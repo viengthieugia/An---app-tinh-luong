@@ -19,13 +19,10 @@
     return list.length ? list : state.employees.slice(0, 1);
   }
 
-  const isNarrowInitial =
-    typeof window !== 'undefined' && window.innerWidth <= 768;
-
   const uiState = {
     activeTab: 'overview',
     dailyDate: utils.todayISO(),
-    dailyQuickFilter: isNarrowInitial && getActiveEmployees()[0] ? getActiveEmployees()[0].id : 'all',
+    dailySelectedEmpId: getActiveEmployees()[0].id,
     collapsedCards: {},
     compareEmployeeId: getActiveEmployees()[0].id,
     searchQuery: '',
@@ -220,21 +217,19 @@
     if (titleEl) titleEl.textContent = appName;
     document.title = appName + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
 
-    // IME toggle state
+    // IME toggle state (single compact button, no dropdown arrow or duplicate label)
     const mode = ime.loadMode();
     if (mode !== 'off') uiState.lastActiveImeMode = mode;
     const imeBtn = document.getElementById('btn-ime-toggle');
-    const imeSel = document.getElementById('select-ime-mode');
     if (imeBtn) {
       if (mode === 'off') {
-        imeBtn.className = 'btn btn-xs btn-outline';
-        imeBtn.textContent = '⌨️ Tắt TV';
+        imeBtn.className = 'btn btn-sm btn-outline';
+        imeBtn.textContent = '⌨️ TV: Tắt';
       } else {
-        imeBtn.className = 'btn btn-xs btn-primary';
+        imeBtn.className = 'btn btn-sm btn-primary';
         imeBtn.textContent = '🇻🇳 ' + mode.toUpperCase();
       }
     }
-    if (imeSel) imeSel.value = mode;
 
     // Undo button
     const undoBtn = document.getElementById('btn-global-undo');
@@ -861,7 +856,7 @@
   }
 
   /* =========================================================
-     TAB 2: GHI SỔ HÀNG NGÀY (QUICK TABS 1..N, TIP, AI, CALENDAR)
+     TAB 2: GHI SỔ HÀNG NGÀY (3-COL EMPLOYEE GRID, TIP, AI SCAN)
      ========================================================= */
   function renderDaily() {
     const rootEl = document.getElementById('view-daily');
@@ -871,22 +866,12 @@
     const aiCfg = storage.loadAIConfig();
     const activeEmps = getActiveEmployees();
 
-    // Ensure quick filter is valid
     if (
-      uiState.dailyQuickFilter !== 'all' &&
-      !activeEmps.some(function (e) { return e.id === uiState.dailyQuickFilter; })
+      !uiState.dailySelectedEmpId ||
+      !activeEmps.some(function (e) { return e.id === uiState.dailySelectedEmpId; })
     ) {
-      uiState.dailyQuickFilter = 'all';
+      uiState.dailySelectedEmpId = activeEmps[0].id;
     }
-
-    const visibleEmps =
-      uiState.dailyQuickFilter === 'all'
-        ? activeEmps
-        : activeEmps.filter(function (e) { return e.id === uiState.dailyQuickFilter; });
-
-    const allCollapsed = activeEmps.every(function (e) {
-      return Boolean(uiState.collapsedCards[e.id]);
-    });
 
     rootEl.innerHTML =
       '<div class="page-header">' +
@@ -902,41 +887,35 @@
       '  </div>' +
       '</div>' +
 
-      // Quick 1-2-3-4-5... Switcher Bar + Collapse All Toggle
+      // 3-Column Grid for ALL Active Employees
       '<div class="quick-emp-bar">' +
-      '  <div class="quick-emp-tabs">' +
-      '    <button type="button" class="quick-tab-btn ' +
-      (uiState.dailyQuickFilter === 'all' ? 'active' : '') +
-      '" data-action="quick-select-emp" data-emp-id="all">Xem tất cả (' +
-      activeEmps.length +
-      ')</button>' +
+      '  <div class="quick-emp-grid">' +
       activeEmps
         .map(function (emp, idx) {
           const entry = state.dailyEntries.find(function (e) {
             return e.employeeId === emp.id && e.date === d;
           });
-          const doneMark = entry ? (entry.isOffDay ? ' 🏖️' : ' ✓') : '';
+          const doneMark = entry ? (entry.isOffDay ? '🏖️' : '✓') : '';
           return (
             '<button type="button" class="quick-tab-btn ' +
-            (uiState.dailyQuickFilter === emp.id ? 'active' : '') +
+            (uiState.dailySelectedEmpId === emp.id ? 'active' : '') +
             '" data-action="quick-select-emp" data-emp-id="' +
             utils.escapeHTML(emp.id) +
+            '" title="' +
+            utils.escapeHTML(emp.name) +
             '">' +
             '<span class="quick-tab-num">' +
             (idx + 1) +
             '</span>' +
-            '<span>' +
+            '<span class="quick-tab-name">' +
             utils.escapeHTML(emp.name) +
-            doneMark +
             '</span>' +
+            (doneMark ? '<span class="quick-tab-done">' + doneMark + '</span>' : '') +
             '</button>'
           );
         })
         .join('') +
       '  </div>' +
-      '  <button type="button" class="btn btn-outline btn-xs" id="btn-toggle-all-cards">' +
-      (allCollapsed ? '📂 Mở rộng tất cả' : '📁 Thu gọn tất cả') +
-      '</button>' +
       '</div>' +
 
       // AI Scan Banner Box
@@ -958,23 +937,9 @@
       '  </div>' +
       '</div>' +
 
-      // Employee Daily Cards
-      '<div class="emp-daily-grid mb-3">' +
-      visibleEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('') +
-      '</div>' +
-
-      // Visual Calendar Strip with Red Sundays right below employee cards
-      renderRedSundayCalendarStrip(d) +
-
-      // Recent Audit Log
-      '<div class="card">' +
-      '  <div class="card-header">' +
-      '    <h3 class="card-title">Lịch sử chỉnh sửa gần đây</h3>' +
-      '    <button class="btn btn-outline btn-sm" data-action="undo-last"' +
-      (storage.getLatestUndoItem() ? '' : ' disabled') +
-      '>↩️ Hoàn tác thao tác gần nhất</button>' +
-      '  </div>' +
-      renderAuditLogTableHTML(state.auditLogs.slice(0, 8)) +
+      // Employee Daily Cards (default compact: selected employee expanded, others collapsed)
+      '<div class="emp-daily-grid">' +
+      activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('') +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -998,7 +963,10 @@
     const isOff = entry && entry.isOffDay === true;
     const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
     const hasTip = entry && entry.tip > 0;
-    const isCollapsed = uiState.dailyQuickFilter === 'all' && Boolean(uiState.collapsedCards[emp.id]);
+    const hasExplicitCollapse = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, emp.id);
+    const isCollapsed = hasExplicitCollapse
+      ? Boolean(uiState.collapsedCards[emp.id])
+      : emp.id !== uiState.dailySelectedEmpId;
 
     let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
     if (isOff) dayStatusBadge = '<span class="badge badge-open">🏖️ Ngày nghỉ</span>';
@@ -1025,13 +993,11 @@
       '    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">' +
       dayStatusBadge +
       (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '') +
-      (uiState.dailyQuickFilter === 'all'
-        ? '<button type="button" class="btn btn-xs btn-ghost" data-action="toggle-card-collapse" data-emp-id="' +
-          utils.escapeHTML(emp.id) +
-          '">' +
-          (isCollapsed ? '▼ Mở rộng' : '▲ Thu gọn') +
-          '</button>'
-        : '') +
+      '      <button type="button" class="btn btn-xs btn-ghost" data-action="toggle-card-collapse" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '">' +
+      (isCollapsed ? '▼ Mở rộng' : '▲ Thu gọn') +
+      '</button>' +
       '    </div>' +
       '  </div>' +
 
@@ -1083,67 +1049,6 @@
       '    </div>' +
 
       renderDailySubItemsList(dayBonuses, dayPenalties, dayAdvances) +
-      '  </div>' +
-      '</div>'
-    );
-  }
-
-  function renderRedSundayCalendarStrip(selectedDateISO) {
-    const dt = utils.parseISODate(selectedDateISO) || new Date();
-    const year = dt.getFullYear();
-    const month = dt.getMonth(); // 0-based
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const todayStr = utils.todayISO();
-    const dowLabels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-
-    // Collect dates that have any record
-    const dataDates = new Set();
-    (state.dailyEntries || []).forEach(function (e) { if (e.date) dataDates.add(e.date); });
-    (state.bonuses || []).forEach(function (b) { if (b.date) dataDates.add(b.date); });
-    (state.penalties || []).forEach(function (p) { if (p.date) dataDates.add(p.date); });
-    (state.advances || []).forEach(function (a) { if (a.date) dataDates.add(a.date); });
-
-    let daysHTML = '';
-    for (let day = 1; day <= daysInMonth; day++) {
-      const cur = new Date(year, month, day);
-      const iso = utils.toISODate(cur);
-      const dow = cur.getDay(); // 0 = Sunday
-      const isSunday = dow === 0;
-      const isSelected = iso === selectedDateISO;
-      const isToday = iso === todayStr;
-      const hasData = dataDates.has(iso);
-
-      daysHTML +=
-        '<button type="button" class="cal-day-btn ' +
-        (isSunday ? 'is-sunday ' : '') +
-        (isSelected ? 'is-selected ' : '') +
-        (isToday ? 'is-today ' : '') +
-        '" data-action="select-calendar-day" data-date="' +
-        iso +
-        '" title="' +
-        (isSunday ? 'Chủ nhật — ' : '') +
-        utils.formatDateVN(iso) +
-        '">' +
-        '<span class="cal-dow">' + dowLabels[dow] + '</span>' +
-        '<span class="cal-num">' + day + '</span>' +
-        (hasData ? '<span class="cal-dot" title="Có dữ liệu"></span>' : '') +
-        '</button>';
-    }
-
-    return (
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">📅 Lịch tháng ' + (month + 1) + '/' + year + ' (<span style="color:#dc2626">Chủ nhật tô đỏ</span>)</h3>' +
-      '      <div class="small text-muted">Chạm vào ngày bất kỳ để chuyển nhanh sổ ngày đó · Chấm xanh = có dữ liệu</div>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
-      '      <button type="button" class="btn btn-xs btn-outline" id="btn-cal-prev-month">◀ Tháng trước</button>' +
-      '      <button type="button" class="btn btn-xs btn-outline" id="btn-cal-next-month">Tháng sau ▶</button>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="calendar-strip-grid">' +
-      daysHTML +
       '  </div>' +
       '</div>'
     );
@@ -3525,7 +3430,7 @@
     document.getElementById('btn-header-apikey').addEventListener('click', openApiKeyModal);
     document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
 
-    // Built-in Vietnamese IME header controls
+    // Built-in Vietnamese IME header toggle (single button)
     document.getElementById('btn-ime-toggle').addEventListener('click', function () {
       const cur = ime.loadMode();
       const next = cur === 'off' ? uiState.lastActiveImeMode || 'telex' : 'off';
@@ -3537,13 +3442,6 @@
         'info',
         2000
       );
-    });
-    document.getElementById('select-ime-mode').addEventListener('change', function (e) {
-      const next = e.target.value;
-      if (next !== 'off') uiState.lastActiveImeMode = next;
-      ime.saveMode(next);
-      renderSystemChrome();
-      if (uiState.activeTab === 'settings') renderSettings();
     });
 
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
@@ -3564,18 +3462,24 @@
         const action = actEl.getAttribute('data-action');
 
         if (action === 'quick-select-emp') {
-          uiState.dailyQuickFilter = actEl.getAttribute('data-emp-id');
+          const empId = actEl.getAttribute('data-emp-id');
+          uiState.dailySelectedEmpId = empId;
+          uiState.collapsedCards = {};
+          uiState.collapsedCards[empId] = false;
           renderDaily();
+          const cardEl = document.querySelector('[data-emp-card="' + empId + '"]');
+          if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+            cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
           return;
         }
         if (action === 'toggle-card-collapse') {
           const empId = actEl.getAttribute('data-emp-id');
-          uiState.collapsedCards[empId] = !uiState.collapsedCards[empId];
-          renderDaily();
-          return;
-        }
-        if (action === 'select-calendar-day') {
-          uiState.dailyDate = actEl.getAttribute('data-date');
+          const hasExplicit = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, empId);
+          const curCollapsed = hasExplicit
+            ? Boolean(uiState.collapsedCards[empId])
+            : empId !== uiState.dailySelectedEmpId;
+          uiState.collapsedCards[empId] = !curCollapsed;
           renderDaily();
           return;
         }
@@ -3711,22 +3615,6 @@
         renderDaily();
       } else if (id === 'btn-today') {
         uiState.dailyDate = utils.todayISO();
-        renderDaily();
-      } else if (id === 'btn-cal-prev-month') {
-        uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, -1);
-        renderDaily();
-      } else if (id === 'btn-cal-next-month') {
-        uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, 1);
-        renderDaily();
-      } else if (id === 'btn-toggle-all-cards') {
-        const activeEmps = getActiveEmployees();
-        const allCollapsed = activeEmps.every(function (emp) {
-          return Boolean(uiState.collapsedCards[emp.id]);
-        });
-        uiState.dailyQuickFilter = 'all';
-        activeEmps.forEach(function (emp) {
-          uiState.collapsedCards[emp.id] = !allCollapsed;
-        });
         renderDaily();
       } else if (id === 'btn-ai-key-modal') {
         openApiKeyModal();
