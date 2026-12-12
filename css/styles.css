@@ -262,91 +262,126 @@ html, body {
   display: none;
 }
 
-/* Visual Calendar Strip with Red Sundays */
-.calendar-strip-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
-  gap: 6px;
+/* Per-Employee 7-Column Monthly Calendar (CN on right, light red) */
+.emp-cal-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
 }
 
-.cal-day-btn {
-  appearance: none;
-  border: 1px solid var(--border);
+.emp-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.emp-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.emp-cal-dow {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  padding: 4px 2px;
+  border-radius: 6px;
   background: var(--surface-alt);
+}
+
+.emp-cal-dow.is-sunday {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.emp-cal-empty {
+  min-height: 46px;
+}
+
+.emp-cal-cell {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--text);
-  border-radius: 10px;
-  padding: 6px 4px;
-  min-height: 54px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 2px;
-  position: relative;
-  transition: all 0.12s ease;
+  overflow: hidden;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
-.cal-day-btn:hover {
+.emp-cal-cell:hover {
   border-color: var(--primary);
 }
 
-.cal-day-btn .cal-dow {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text-light);
+.emp-cal-cell.is-sunday {
+  background: #fef2f2;
+  border-color: #fecaca;
 }
 
-.cal-day-btn .cal-num {
-  font-size: 14px;
+.emp-cal-cell.is-sunday .emp-cal-day {
+  color: #dc2626;
+}
+
+.emp-cal-cell.is-off {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.emp-cal-cell.is-selected {
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
+}
+
+.emp-cal-cell.is-sunday.is-selected {
+  border: 2px solid #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.emp-cal-day {
+  font-size: 11px;
   font-weight: 800;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
-.cal-day-btn.is-sunday {
-  background: #fef2f2;
-  border-color: #fca5a5;
-  color: #dc2626;
+.emp-cal-rev {
+  width: 100%;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+  overflow: hidden;
 }
 
-.cal-day-btn.is-sunday .cal-dow,
-.cal-day-btn.is-sunday .cal-num {
-  color: #dc2626;
+.emp-cal-cell.is-off .emp-cal-rev {
+  color: var(--warning);
 }
 
-.cal-day-btn.is-today {
-  border-style: dashed;
-  border-color: var(--primary);
+@media (max-width: 480px) {
+  .emp-cal-grid { gap: 3px; }
+  .emp-cal-cell { min-height: 44px; padding: 3px 1px; border-radius: 6px; }
+  .emp-cal-empty { min-height: 44px; }
+  .emp-cal-day { font-size: 10.5px; }
+  .emp-cal-rev { font-size: 8.5px; }
 }
 
-.cal-day-btn.is-selected {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.28);
-}
 
-.cal-day-btn.is-selected .cal-dow,
-.cal-day-btn.is-selected .cal-num {
-  color: #fff;
-}
-
-.cal-day-btn.is-sunday.is-selected {
-  background: #dc2626;
-  border-color: #b91c1c;
-  color: #fff;
-}
-
-.cal-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #16a34a;
-}
-
-.cal-day-btn.is-selected .cal-dot {
-  background: #fde047;
-}
 
 .brand-edit-btn {
   border: none;

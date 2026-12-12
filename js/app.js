@@ -5,7 +5,6 @@
   const utils = App.utils;
   const calc = App.calc;
   const storage = App.storage;
-  const ime = App.ime;
   const charts = App.charts;
   const ai = App.ai;
   const exporter = App.exporter;
@@ -32,8 +31,7 @@
     searchMonth: '',
     searchYear: '',
     payslipEmployeeFilter: 'all',
-    payslipSnapshotId: 'active',
-    lastActiveImeMode: ime.loadMode() === 'off' ? 'telex' : ime.loadMode()
+    payslipSnapshotId: 'active'
   };
 
   /* =========================================================
@@ -217,20 +215,6 @@
     if (titleEl) titleEl.textContent = appName;
     document.title = appName + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
 
-    // IME toggle state (single compact button, no dropdown arrow or duplicate label)
-    const mode = ime.loadMode();
-    if (mode !== 'off') uiState.lastActiveImeMode = mode;
-    const imeBtn = document.getElementById('btn-ime-toggle');
-    if (imeBtn) {
-      if (mode === 'off') {
-        imeBtn.className = 'btn btn-sm btn-outline';
-        imeBtn.textContent = '⌨️ TV: Tắt';
-      } else {
-        imeBtn.className = 'btn btn-sm btn-primary';
-        imeBtn.textContent = '🇻🇳 ' + mode.toUpperCase();
-      }
-    }
-
     // Undo button
     const undoBtn = document.getElementById('btn-global-undo');
     const latestUndo = storage.getLatestUndoItem();
@@ -297,7 +281,7 @@
         utils.escapeHTML(getAppName()) +
         '" placeholder="Ví dụ: Sổ lương 5N" />' +
         '</div>' +
-        '<p class="small text-muted" style="margin:0">Bạn có thể gõ tiếng Việt trực tiếp bằng bộ gõ Telex/VNI tích hợp sẵn.</p>',
+        '<p class="small text-muted" style="margin:0">Tên ứng dụng được lưu tự động và hiển thị trên tiêu đề cũng như phiếu lương.</p>',
       buttons: [
         { label: 'Đóng', className: 'btn-outline' },
         {
@@ -1019,7 +1003,7 @@
 
       '    <div class="form-group mt-1">' +
       '      <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
-      '      <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú (hỗ trợ gõ Telex/VNI)..." value="' +
+      '      <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú..." value="' +
       utils.escapeHTML(entry ? entry.note || '' : '') +
       '" />' +
       '    </div>' +
@@ -1033,13 +1017,6 @@
       ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       (isOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
       '</button>' +
-      (entry
-        ? '<button class="btn btn-ghost btn-xs text-danger" data-action="delete-record" data-kind="' +
-          (isOff ? 'offday' : 'revenue') +
-          '" data-id="' +
-          utils.escapeHTML(entry.id) +
-          '">🗑️ Xóa ngày này</button>'
-        : '') +
       '    </div>' +
 
       '    <div class="btn-group mt-2" style="padding-top:8px;border-top:1px dashed var(--border)">' +
@@ -1049,6 +1026,89 @@
       '    </div>' +
 
       renderDailySubItemsList(dayBonuses, dayPenalties, dayAdvances) +
+      renderEmployeeMonthlyCalendar(emp, dateISO) +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function renderEmployeeMonthlyCalendar(emp, selectedDateISO) {
+    const dt = utils.parseISODate(selectedDateISO) || new Date();
+    const year = dt.getFullYear();
+    const month = dt.getMonth(); // 0-based
+    const ymPrefix = year + '-' + (month + 1 < 10 ? '0' + (month + 1) : String(month + 1));
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
+
+    const entryMap = {};
+    (state.dailyEntries || []).forEach(function (e) {
+      if (e.employeeId === emp.id && e.date && e.date.startsWith(ymPrefix)) {
+        entryMap[e.date] = e;
+      }
+    });
+
+    const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    let cellsHTML = dows
+      .map(function (label, idx) {
+        return '<div class="emp-cal-dow' + (idx === 6 ? ' is-sunday' : '') + '">' + label + '</div>';
+      })
+      .join('');
+
+    for (let b = 0; b < leadingBlanks; b++) {
+      cellsHTML += '<div class="emp-cal-empty"></div>';
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
+      const dow = new Date(year, month, day).getDay();
+      const isSunday = dow === 0;
+      const isSelected = iso === selectedDateISO;
+      const entry = entryMap[iso];
+      const isOff = entry && entry.isOffDay === true;
+      const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
+
+      let revLabel = '';
+      let titleText = utils.formatDateVN(iso);
+      if (isOff) {
+        revLabel = 'Nghỉ';
+        titleText += ' — Ngày nghỉ';
+      } else if (hasRev) {
+        revLabel = utils.formatPLN(entry.revenue, true);
+        titleText += ' — Doanh thu: ' + revLabel;
+      } else {
+        titleText += ' — Chưa có doanh thu';
+      }
+
+      cellsHTML +=
+        '<button type="button" class="emp-cal-cell' +
+        (isSunday ? ' is-sunday' : '') +
+        (isOff ? ' is-off' : '') +
+        (isSelected ? ' is-selected' : '') +
+        '" data-action="select-emp-calendar-day" data-date="' +
+        iso +
+        '" data-emp-id="' +
+        utils.escapeHTML(emp.id) +
+        '" title="' +
+        utils.escapeHTML(titleText) +
+        '">' +
+        '<span class="emp-cal-day">' +
+        day +
+        '</span>' +
+        '<span class="emp-cal-rev">' +
+        utils.escapeHTML(revLabel) +
+        '</span>' +
+        '</button>';
+    }
+
+    return (
+      '<div class="emp-cal-wrap">' +
+      '  <div class="emp-cal-head">' +
+      '    <span class="small fw-bold">📅 Lịch tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
+      '    <span class="small text-light">Doanh thu gốc (PLN)</span>' +
+      '  </div>' +
+      '  <div class="emp-cal-grid">' +
+      cellsHTML +
       '  </div>' +
       '</div>'
     );
@@ -1527,18 +1587,17 @@
     const aiCfg = storage.loadAIConfig();
     const usage = storage.getStorageUsageInfo();
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
-    const imeMode = ime.loadMode();
 
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Cài đặt hệ thống &amp; Dữ liệu</h2>' +
-      '    <p class="page-desc">Đổi tên ứng dụng, quản lý danh sách nhân viên linh hoạt, quy tắc làm tròn PLN, bộ gõ tiếng Việt &amp; sao lưu</p>' +
+      '    <p class="page-desc">Đổi tên ứng dụng, quản lý danh sách nhân viên linh hoạt, quy tắc làm tròn PLN &amp; sao lưu</p>' +
       '  </div>' +
       '</div>' +
 
-      // App Name + Rounding Rule + IME Settings
-      '<div class="grid grid-3 mb-3">' +
+      // App Name + Rounding Rule Settings
+      '<div class="grid grid-2 mb-3">' +
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
       '    <div class="form-group">' +
@@ -1559,19 +1618,6 @@
       '      </select>' +
       '    </div>' +
       '    <p class="small text-muted mt-1 mb-1">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
-      '  </div>' +
-
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">⌨️ Bộ gõ tiếng Việt tích hợp</h3></div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Kiểu gõ áp dụng cho mọi ô nhập chữ trong app</label>' +
-      '      <select id="settings-ime-mode" class="select">' +
-      '        <option value="telex"' + (imeMode === 'telex' ? ' selected' : '') + '>Telex (aw, aa, dd, s-f-r-x-j)</option>' +
-      '        <option value="vni"' + (imeMode === 'vni' ? ' selected' : '') + '>VNI (1-2-3-4-5, 6-7-8-9)</option>' +
-      '        <option value="off"' + (imeMode === 'off' ? ' selected' : '') + '>Tắt bộ gõ trong app (dùng bộ gõ máy)</option>' +
-      '      </select>' +
-      '    </div>' +
-      '    <p class="small text-muted mt-1 mb-1">Có thể bật/tắt nhanh ngay trên thanh tiêu đề phía trên.</p>' +
       '  </div>' +
       '</div>' +
 
@@ -3430,20 +3476,6 @@
     document.getElementById('btn-header-apikey').addEventListener('click', openApiKeyModal);
     document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
 
-    // Built-in Vietnamese IME header toggle (single button)
-    document.getElementById('btn-ime-toggle').addEventListener('click', function () {
-      const cur = ime.loadMode();
-      const next = cur === 'off' ? uiState.lastActiveImeMode || 'telex' : 'off';
-      ime.saveMode(next);
-      renderSystemChrome();
-      if (uiState.activeTab === 'settings') renderSettings();
-      utils.showToast(
-        next === 'off' ? 'Đã tắt bộ gõ tiếng Việt trong app.' : 'Đã bật bộ gõ ' + next.toUpperCase(),
-        'info',
-        2000
-      );
-    });
-
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         switchTab(btn.getAttribute('data-tab'));
@@ -3480,6 +3512,18 @@
             ? Boolean(uiState.collapsedCards[empId])
             : empId !== uiState.dailySelectedEmpId;
           uiState.collapsedCards[empId] = !curCollapsed;
+          renderDaily();
+          return;
+        }
+        if (action === 'select-emp-calendar-day') {
+          const clickedDate = actEl.getAttribute('data-date');
+          const empId = actEl.getAttribute('data-emp-id');
+          uiState.dailyDate = clickedDate;
+          if (empId) {
+            uiState.dailySelectedEmpId = empId;
+            uiState.collapsedCards = {};
+            uiState.collapsedCards[empId] = false;
+          }
           renderDaily();
           return;
         }
@@ -3715,11 +3759,6 @@
         state.settings.roundingMode = t.value;
         storage.saveStateRaw(state);
         utils.showToast('Đã đổi quy tắc làm tròn: ' + calc.roundingModeLabel(t.value), 'success');
-      } else if (t.id === 'settings-ime-mode') {
-        if (t.value !== 'off') uiState.lastActiveImeMode = t.value;
-        ime.saveMode(t.value);
-        renderSystemChrome();
-        utils.showToast('Đã cập nhật bộ gõ tiếng Việt.', 'info', 2000);
       }
     });
 
@@ -3773,7 +3812,6 @@
      INIT
      ========================================================= */
   document.addEventListener('DOMContentLoaded', function () {
-    ime.initDOMBinding();
     bindGlobalEvents();
     renderAll();
   });
