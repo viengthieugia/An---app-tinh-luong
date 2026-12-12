@@ -1,0 +1,417 @@
+(function (root) {
+  'use strict';
+
+  const App = (root.App = root.App || {});
+  const utils = App.utils;
+
+  function applySplitRounding(totalRevenue, roundingMode) {
+    const mode = roundingMode || 'floor';
+    if (mode === 'ceil') return Math.ceil(totalRevenue / 2);
+    if (mode === 'round') return Math.round(totalRevenue / 2);
+    return Math.floor(totalRevenue / 2);
+  }
+
+  function roundingModeLabel(roundingMode) {
+    const mode = roundingMode || 'floor';
+    if (mode === 'ceil') return 'Làm tròn lên (Math.ceil)';
+    if (mode === 'round') return 'Làm tròn gần nhất (Math.round)';
+    return 'Làm tròn xuống (Math.floor)';
+  }
+
+  /**
+   * Compute live payroll summary for a single employee over [startDate, endDate].
+   * Strictly integer PLN arithmetic per Mục 4.
+   * TongTip is added 100% directly to ThucLanh, NOT split 50/50 and NOT mixed into Owner revenue.
+   */
+  function calculateEmployeePayroll(employee, startDate, endDate, state, overrideBaseSalary) {
+    const baseSalary = Math.trunc(
+      Number(overrideBaseSalary !== undefined ? overrideBaseSalary : employee.baseSalary) || 0
+    );
+    const splitThreshold = baseSalary * 2;
+    const roundingMode =
+      (state && state.settings && state.settings.roundingMode) || 'floor';
+
+    const entries = (state.dailyEntries || []).filter(function (e) {
+      return e.employeeId === employee.id && utils.isDateInRange(e.date, startDate, endDate);
+    });
+    const entryByDate = {};
+    entries.forEach(function (e) {
+      entryByDate[e.date] = e;
+    });
+
+    const bonuses = (state.bonuses || [])
+      .filter(function (b) {
+        return b.employeeId === employee.id && utils.isDateInRange(b.date, startDate, endDate);
+      })
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+
+    const penalties = (state.penalties || [])
+      .filter(function (p) {
+        return p.employeeId === employee.id && utils.isDateInRange(p.date, startDate, endDate);
+      })
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+
+    const advances = (state.advances || [])
+      .filter(function (a) {
+        return a.employeeId === employee.id && utils.isDateInRange(a.date, startDate, endDate);
+      })
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+
+    let totalRevenue = 0;
+    let totalTip = 0;
+    let workingDays = 0;
+    let offDays = 0;
+    let noDataDays = 0;
+
+    const allDates = utils.enumerateDatesISO(startDate, endDate);
+    const dailyBreakdown = allDates.map(function (date) {
+      const entry = entryByDate[date] || null;
+      const dayBonuses = bonuses.filter(function (b) { return b.date === date; });
+      const dayPenalties = penalties.filter(function (p) { return p.date === date; });
+      const dayAdvances = advances.filter(function (a) { return a.date === date; });
+
+      let status = 'nodata';
+      let rev = 0;
+      let tip = 0;
+      let note = '';
+
+      if (entry) {
+        note = entry.note || '';
+        tip = Math.max(0, Math.trunc(Number(entry.tip) || 0));
+        if (entry.isOffDay === true) {
+          status = 'off';
+          offDays++;
+          if (tip > 0) totalTip += tip;
+        } else if (
+          (entry.revenue !== null && entry.revenue !== undefined) ||
+          tip > 0
+        ) {
+          status = 'worked';
+          rev = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
+          totalRevenue += rev;
+          totalTip += tip;
+          workingDays++;
+        } else {
+          noDataDays++;
+        }
+      } else {
+        noDataDays++;
+      }
+
+      return {
+        date: date,
+        status: status, // 'worked' | 'off' | 'nodata'
+        revenue: rev,
+        tip: tip,
+        hasEntry: !!entry,
+        entryId: entry ? entry.id : null,
+        note: note,
+        bonusTotal: dayBonuses.reduce(function (s, x) { return s + Math.trunc(Number(x.amount) || 0); }, 0),
+        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + Math.trunc(Number(x.amount) || 0); }, 0),
+        advanceTotal: dayAdvances.reduce(function (s, x) { return s + Math.trunc(Number(x.amount) || 0); }, 0),
+        bonuses: dayBonuses,
+        penalties: dayPenalties,
+        advances: dayAdvances
+      };
+    });
+
+    const totalBonus = bonuses.reduce(function (s, x) {
+      return s + Math.trunc(Number(x.amount) || 0);
+    }, 0);
+    const totalPenalty = penalties.reduce(function (s, x) {
+      return s + Math.trunc(Number(x.amount) || 0);
+    }, 0);
+    const totalAdvance = advances.reduce(function (s, x) {
+      return s + Math.trunc(Number(x.amount) || 0);
+    }, 0);
+
+    // Mục 4 formula (exact, unified rounding rule)
+    let revenueSalary = 0;
+    let formulaMode = 'base'; // 'base' | 'split'
+    if (totalRevenue <= splitThreshold) {
+      revenueSalary = baseSalary;
+      formulaMode = 'base';
+    } else {
+      revenueSalary = applySplitRounding(totalRevenue, roundingMode);
+      formulaMode = 'split';
+    }
+
+    // Tip belongs 100% to employee, never split, never included in owner revenue share
+    const netPay = revenueSalary + totalTip + totalBonus - totalPenalty - totalAdvance;
+    const ownerRemaining = totalRevenue - revenueSalary - totalBonus + totalPenalty;
+
+    // Cashflow distinction (Tạm ứng không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
+    const shopSalaryCost = revenueSalary + totalBonus - totalPenalty;
+    const shopPayBeforeTip = shopSalaryCost - totalAdvance;
+    const cashBeforeSettlement = totalRevenue - totalAdvance;
+    const cashAfterSettlement = cashBeforeSettlement - shopPayBeforeTip; // == ownerRemaining
+
+    return {
+      isSnapshot: false,
+      snapshotId: null,
+      status: 'open',
+      employeeId: employee.id,
+      employeeName: employee.name,
+      startDate: startDate,
+      endDate: endDate,
+      baseSalary: baseSalary,
+      splitThreshold: splitThreshold,
+      roundingMode: roundingMode,
+      formulaMode: formulaMode,
+      totalRevenue: totalRevenue,
+      totalTip: totalTip,
+      revenueSalary: revenueSalary,
+      totalBonus: totalBonus,
+      totalPenalty: totalPenalty,
+      totalAdvance: totalAdvance,
+      netPay: netPay,
+      ownerRemaining: ownerRemaining,
+      shopSalaryCost: shopSalaryCost,
+      shopPayBeforeTip: shopPayBeforeTip,
+      cashBeforeSettlement: cashBeforeSettlement,
+      cashAfterSettlement: cashAfterSettlement,
+      workingDays: workingDays,
+      offDays: offDays,
+      noDataDays: noDataDays,
+      totalPeriodDays: allDates.length,
+      bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
+      penalties: penalties.map(function (p) { return Object.assign({}, p); }),
+      advances: advances.map(function (a) { return Object.assign({}, a); }),
+      dailyBreakdown: dailyBreakdown,
+      lockedAt: null,
+      paidAt: null
+    };
+  }
+
+  function getLockedPeriodForDate(employeeId, date, closedPeriods) {
+    if (!closedPeriods || !date) return null;
+    for (let i = 0; i < closedPeriods.length; i++) {
+      const p = closedPeriods[i];
+      if (
+        p.employeeId === employeeId &&
+        (p.status === 'locked' || p.status === 'paid') &&
+        utils.isDateInRange(date, p.startDate, p.endDate)
+      ) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  function findClosedPeriodExact(employeeId, startDate, endDate, closedPeriods) {
+    if (!closedPeriods) return null;
+    for (let i = 0; i < closedPeriods.length; i++) {
+      const p = closedPeriods[i];
+      if (
+        p.employeeId === employeeId &&
+        p.startDate === startDate &&
+        p.endDate === endDate &&
+        (p.status === 'locked' || p.status === 'paid')
+      ) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  function findOverlappingLockedPeriod(employeeId, startDate, endDate, closedPeriods) {
+    if (!closedPeriods) return null;
+    for (let i = 0; i < closedPeriods.length; i++) {
+      const p = closedPeriods[i];
+      if (p.employeeId === employeeId && (p.status === 'locked' || p.status === 'paid')) {
+        if (startDate <= p.endDate && endDate >= p.startDate) {
+          return p;
+        }
+      }
+    }
+    return null;
+  }
+
+  function getActivePeriodSummary(employee, state) {
+    const snap = findClosedPeriodExact(
+      employee.id,
+      employee.periodStart,
+      employee.periodEnd,
+      state.closedPeriods
+    );
+    if (snap) {
+      // Ensure backward compatibility with any old snapshots missing totalTip
+      return Object.assign(
+        { totalTip: 0, shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0) },
+        snap,
+        { isSnapshot: true, snapshotId: snap.id }
+      );
+    }
+    return calculateEmployeePayroll(employee, employee.periodStart, employee.periodEnd, state);
+  }
+
+  function calculateMonthlyAggregates(state) {
+    const monthSet = new Set();
+    (state.dailyEntries || []).forEach(function (e) {
+      if (e.date && e.date.length >= 7) monthSet.add(e.date.slice(0, 7));
+    });
+    (state.bonuses || []).forEach(function (b) {
+      if (b.date && b.date.length >= 7) monthSet.add(b.date.slice(0, 7));
+    });
+    (state.penalties || []).forEach(function (p) {
+      if (p.date && p.date.length >= 7) monthSet.add(p.date.slice(0, 7));
+    });
+    (state.advances || []).forEach(function (a) {
+      if (a.date && a.date.length >= 7) monthSet.add(a.date.slice(0, 7));
+    });
+
+    const months = Array.from(monthSet).sort();
+    return months.map(function (ym) {
+      const parts = ym.split('-');
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10);
+      const lastDay = new Date(year, month, 0).getDate();
+      const startDate = ym + '-01';
+      const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+
+      let totalRevenue = 0;
+      let totalTip = 0;
+      let totalSalary = 0;
+      let totalBonus = 0;
+      let totalPenalty = 0;
+      let totalAdvance = 0;
+      let totalNetPay = 0;
+      let totalOwnerRemaining = 0;
+
+      (state.employees || []).forEach(function (emp) {
+        const summary = calculateEmployeePayroll(emp, startDate, endDate, state);
+        totalRevenue += summary.totalRevenue;
+        totalTip += summary.totalTip;
+        totalSalary += summary.revenueSalary;
+        totalBonus += summary.totalBonus;
+        totalPenalty += summary.totalPenalty;
+        totalAdvance += summary.totalAdvance;
+        totalNetPay += summary.netPay;
+        totalOwnerRemaining += summary.ownerRemaining;
+      });
+
+      return {
+        monthKey: ym,
+        label: parts[1] + '/' + parts[0],
+        totalRevenue: totalRevenue,
+        totalTip: totalTip,
+        totalSalary: totalSalary,
+        totalBonus: totalBonus,
+        totalPenalty: totalPenalty,
+        totalAdvance: totalAdvance,
+        totalNetPay: totalNetPay,
+        totalOwnerRemaining: totalOwnerRemaining
+      };
+    });
+  }
+
+  /**
+   * Strict JSON backup validator before restore. Supports flexible employee count (>= 1).
+   */
+  function validateBackupPayload(payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { valid: false, error: 'Tệp JSON không phải đối tượng dữ liệu hợp lệ.' };
+    }
+    if (!Array.isArray(payload.employees) || payload.employees.length < 1) {
+      return { valid: false, error: 'Danh sách nhân viên phải có ít nhất 1 nhân viên.' };
+    }
+    for (let i = 0; i < payload.employees.length; i++) {
+      const emp = payload.employees[i];
+      if (!emp || typeof emp.id !== 'string' || !emp.id.trim()) {
+        return { valid: false, error: 'Nhân viên thứ ' + (i + 1) + ' thiếu mã định danh id.' };
+      }
+      if (typeof emp.name !== 'string' || !emp.name.trim()) {
+        return { valid: false, error: 'Nhân viên thứ ' + (i + 1) + ' thiếu tên.' };
+      }
+      if (!Number.isInteger(emp.baseSalary) || emp.baseSalary < 0) {
+        return {
+          valid: false,
+          error: 'Lương cứng của ' + emp.name + ' phải là số nguyên PLN không âm.'
+        };
+      }
+      if (!utils.parseISODate(emp.periodStart) || !utils.parseISODate(emp.periodEnd)) {
+        return {
+          valid: false,
+          error: 'Kỳ tính lương của ' + emp.name + ' có ngày không hợp lệ.'
+        };
+      }
+    }
+
+    const requiredArrays = [
+      'dailyEntries',
+      'bonuses',
+      'penalties',
+      'advances',
+      'closedPeriods',
+      'auditLogs'
+    ];
+    for (let i = 0; i < requiredArrays.length; i++) {
+      const k = requiredArrays[i];
+      if (!Array.isArray(payload[k])) {
+        return { valid: false, error: 'Thiếu hoặc sai định dạng mảng dữ liệu: ' + k };
+      }
+    }
+
+    for (let i = 0; i < payload.dailyEntries.length; i++) {
+      const e = payload.dailyEntries[i];
+      if (!e || typeof e.id !== 'string' || !e.employeeId || !utils.parseISODate(e.date)) {
+        return { valid: false, error: 'Bản ghi doanh thu hàng ngày thứ ' + (i + 1) + ' không hợp lệ.' };
+      }
+      if (e.revenue !== null && e.revenue !== undefined && (!Number.isInteger(e.revenue) || e.revenue < 0)) {
+        return { valid: false, error: 'Doanh thu ở bản ghi #' + e.id + ' phải là số nguyên không âm.' };
+      }
+      if (e.tip !== null && e.tip !== undefined && (!Number.isInteger(e.tip) || e.tip < 0)) {
+        return { valid: false, error: 'Tiền tip ở bản ghi #' + e.id + ' phải là số nguyên không âm.' };
+      }
+    }
+
+    const itemCollections = [
+      { key: 'bonuses', label: 'Thưởng' },
+      { key: 'penalties', label: 'Phạt' },
+      { key: 'advances', label: 'Tạm ứng' }
+    ];
+    for (let c = 0; c < itemCollections.length; c++) {
+      const col = payload[itemCollections[c].key];
+      for (let i = 0; i < col.length; i++) {
+        const item = col[i];
+        if (
+          !item ||
+          typeof item.id !== 'string' ||
+          !item.employeeId ||
+          !utils.parseISODate(item.date) ||
+          !Number.isInteger(item.amount) ||
+          item.amount < 0
+        ) {
+          return {
+            valid: false,
+            error: 'Khoản ' + itemCollections[c].label + ' thứ ' + (i + 1) + ' không hợp lệ.'
+          };
+        }
+      }
+    }
+
+    return { valid: true };
+  }
+
+  App.calc = {
+    applySplitRounding: applySplitRounding,
+    roundingModeLabel: roundingModeLabel,
+    calculateEmployeePayroll: calculateEmployeePayroll,
+    getLockedPeriodForDate: getLockedPeriodForDate,
+    findClosedPeriodExact: findClosedPeriodExact,
+    findOverlappingLockedPeriod: findOverlappingLockedPeriod,
+    getActivePeriodSummary: getActivePeriodSummary,
+    calculateMonthlyAggregates: calculateMonthlyAggregates,
+    validateBackupPayload: validateBackupPayload
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = App.calc;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

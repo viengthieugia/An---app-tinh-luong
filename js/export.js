@@ -1,0 +1,521 @@
+(function (root) {
+  'use strict';
+
+  const App = (root.App = root.App || {});
+  const utils = App.utils;
+
+  function statusLabelVN(status) {
+    if (status === 'paid') return 'Đã thanh toán';
+    if (status === 'locked') return 'Đã chốt';
+    return 'Chưa chốt';
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 250);
+  }
+
+  function safeSlug(str) {
+    return String(str || 'nhan-vien')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase();
+  }
+
+  /**
+   * 1. Zalo / Messenger copyable text (PLN)
+   */
+  function formatPayslipShareText(s, appName) {
+    const lines = [];
+    lines.push('🧾 ' + (appName || 'Sổ lương 5N') + ' — PHIẾU LƯƠNG: ' + s.employeeName.toUpperCase());
+    lines.push(
+      '📅 Kỳ lương: ' + utils.formatDateVN(s.startDate) + ' - ' + utils.formatDateVN(s.endDate)
+    );
+    lines.push('📌 Trạng thái: ' + statusLabelVN(s.status));
+    lines.push('--------------------------------');
+    lines.push(
+      '• Ngày làm thực tế: ' +
+        s.workingDays +
+        ' ngày | Ngày nghỉ: ' +
+        s.offDays +
+        ' ngày | Chưa có DL: ' +
+        s.noDataDays +
+        ' ngày'
+    );
+    lines.push('• Tổng doanh thu: ' + utils.formatPLN(s.totalRevenue, true));
+    lines.push(
+      '• Lương cứng: ' +
+        utils.formatPLN(s.baseSalary, true) +
+        ' (Mốc chia 50/50: ' +
+        utils.formatPLN(s.splitThreshold, true) +
+        ')'
+    );
+    lines.push(
+      '• Lương theo doanh thu (' +
+        (s.formulaMode === 'split' ? 'Ăn chia 50/50' : 'Nhận lương cứng') +
+        '): ' +
+        utils.formatPLN(s.revenueSalary, true)
+    );
+    lines.push('• Tiền tip của khách (100%): +' + utils.formatPLN(s.totalTip || 0, true));
+    lines.push('• Tổng thưởng (+): +' + utils.formatPLN(s.totalBonus, true));
+    if (s.bonuses && s.bonuses.length) {
+      s.bonuses.forEach(function (b) {
+        lines.push(
+          '   + ' +
+            utils.formatDateVN(b.date) +
+            ': ' +
+            utils.formatPLN(b.amount, true) +
+            ' — ' +
+            (b.reason || 'Thưởng') +
+            (b.note ? ' (' + b.note + ')' : '')
+        );
+      });
+    }
+    lines.push('• Tổng phạt (-): -' + utils.formatPLN(s.totalPenalty, true));
+    if (s.penalties && s.penalties.length) {
+      s.penalties.forEach(function (p) {
+        lines.push(
+          '   - ' +
+            utils.formatDateVN(p.date) +
+            ': ' +
+            utils.formatPLN(p.amount, true) +
+            ' — ' +
+            (p.reason || 'Phạt') +
+            (p.note ? ' (' + p.note + ')' : '')
+        );
+      });
+    }
+    lines.push('• Đã tạm ứng (-): -' + utils.formatPLN(s.totalAdvance, true));
+    if (s.advances && s.advances.length) {
+      s.advances.forEach(function (a) {
+        lines.push(
+          '   • ' +
+            utils.formatDateVN(a.date) +
+            ': ' +
+            utils.formatPLN(a.amount, true) +
+            (a.reason ? ' — ' + a.reason : '')
+        );
+      });
+    }
+    lines.push('--------------------------------');
+    lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
+    return lines.join('\n');
+  }
+
+  /**
+   * 2. CSV Export (UTF-8 BOM for Vietnamese Excel, PLN)
+   */
+  function csvCell(val) {
+    const str = val === null || val === undefined ? '' : String(val);
+    if (/[",\n\r]/.test(str)) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  function exportPayslipCSV(summaries, filenamePrefix) {
+    const rows = [];
+    rows.push([
+      'Nhân viên',
+      'Từ ngày',
+      'Đến ngày',
+      'Trạng thái',
+      'Ngày làm thực tế',
+      'Ngày nghỉ',
+      'Ngày chưa có dữ liệu',
+      'Lương cứng (PLN)',
+      'Mốc chia 50/50 (PLN)',
+      'Tổng doanh thu (PLN)',
+      'Lương theo doanh thu (PLN)',
+      'Tiền tip 100% (PLN)',
+      'Tổng thưởng (PLN)',
+      'Tổng phạt (PLN)',
+      'Tổng tạm ứng (PLN)',
+      'Thực lãnh (PLN)',
+      'Doanh thu còn lại của chủ (PLN)'
+    ]);
+
+    summaries.forEach(function (s) {
+      rows.push([
+        s.employeeName,
+        utils.formatDateVN(s.startDate),
+        utils.formatDateVN(s.endDate),
+        statusLabelVN(s.status),
+        s.workingDays,
+        s.offDays,
+        s.noDataDays,
+        s.baseSalary,
+        s.splitThreshold,
+        s.totalRevenue,
+        s.revenueSalary,
+        s.totalTip || 0,
+        s.totalBonus,
+        s.totalPenalty,
+        s.totalAdvance,
+        s.netPay,
+        s.ownerRemaining
+      ]);
+    });
+
+    rows.push([]);
+    rows.push(['CHI TIẾT THEO NGÀY & KHOẢN MỤC']);
+    rows.push([
+      'Nhân viên',
+      'Ngày',
+      'Loại',
+      'Trạng thái ngày',
+      'Số tiền (PLN)',
+      'Tip (PLN)',
+      'Lý do / Ghi chú'
+    ]);
+
+    summaries.forEach(function (s) {
+      (s.dailyBreakdown || []).forEach(function (d) {
+        if (d.status === 'nodata' && !d.tip && !d.bonusTotal && !d.penaltyTotal && !d.advanceTotal) return;
+        const stText =
+          d.status === 'worked' ? 'Làm việc' : d.status === 'off' ? 'Ngày nghỉ' : 'Chưa có dữ liệu';
+        rows.push([
+          s.employeeName,
+          utils.formatDateVN(d.date),
+          'Doanh thu / Chấm công',
+          stText,
+          d.status === 'worked' ? d.revenue : 0,
+          d.tip || 0,
+          d.note || ''
+        ]);
+      });
+      (s.bonuses || []).forEach(function (b) {
+        rows.push([
+          s.employeeName,
+          utils.formatDateVN(b.date),
+          'Thưởng',
+          '',
+          b.amount,
+          0,
+          (b.reason || '') + (b.note ? ' - ' + b.note : '')
+        ]);
+      });
+      (s.penalties || []).forEach(function (p) {
+        rows.push([
+          s.employeeName,
+          utils.formatDateVN(p.date),
+          'Phạt',
+          '',
+          p.amount,
+          0,
+          (p.reason || '') + (p.note ? ' - ' + p.note : '')
+        ]);
+      });
+      (s.advances || []).forEach(function (a) {
+        rows.push([
+          s.employeeName,
+          utils.formatDateVN(a.date),
+          'Tạm ứng',
+          '',
+          a.amount,
+          0,
+          (a.reason || '') + (a.note ? ' - ' + a.note : '')
+        ]);
+      });
+    });
+
+    const csvText =
+      '\uFEFF' +
+      rows
+        .map(function (r) {
+          return r.map(csvCell).join(',');
+        })
+        .join('\r\n');
+
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const fname =
+      (filenamePrefix || 'phieu-luong') + '-' + utils.todayISO() + '.csv';
+    downloadBlob(blob, fname);
+  }
+
+  /**
+   * 3. High-DPI Canvas PNG Payslip Generator (PLN)
+   */
+  function exportPayslipPNG(s, appName) {
+    const activeDays = (s.dailyBreakdown || []).filter(function (d) {
+      return d.status !== 'nodata' || d.tip || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
+    });
+    const extraLines =
+      activeDays.length +
+      (s.bonuses ? s.bonuses.length : 0) +
+      (s.penalties ? s.penalties.length : 0) +
+      (s.advances ? s.advances.length : 0);
+
+    const W = 820;
+    const H = Math.max(700, 540 + extraLines * 24 + 120);
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(16, 16, W - 32, H - 32);
+
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(16, 16, W - 32, 74);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 21px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('PHIẾU LƯƠNG NHÂN VIÊN (PLN)', 36, 48);
+
+    ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ccfbf1';
+    ctx.fillText(
+      'Kỳ lương: ' +
+        utils.formatDateVN(s.startDate) +
+        ' - ' +
+        utils.formatDateVN(s.endDate) +
+        '   |   Trạng thái: ' +
+        statusLabelVN(s.status),
+      36,
+      72
+    );
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(s.employeeName, W - 36, 52);
+    ctx.textAlign = 'left';
+
+    let y = 116;
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(34, y, W - 68, 56);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(34, y, W - 68, 56);
+
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText(
+      'Ngày làm thực tế: ' +
+        s.workingDays +
+        ' ngày    |    Ngày nghỉ: ' +
+        s.offDays +
+        ' ngày    |    Chưa có dữ liệu: ' +
+        s.noDataDays +
+        ' ngày',
+      50,
+      y + 22
+    );
+    ctx.fillText(
+      'Lương cứng: ' +
+        utils.formatPLN(s.baseSalary, true) +
+        '    |    Mốc chia 50/50: ' +
+        utils.formatPLN(s.splitThreshold, true) +
+        '    |    Chế độ: ' +
+        (s.formulaMode === 'split' ? 'Ăn chia 50/50' : 'Nhận lương cứng'),
+      50,
+      y + 43
+    );
+
+    y += 76;
+
+    function drawLineRow(label, value, bold, color) {
+      ctx.fillStyle = color || '#0f172a';
+      ctx.font = (bold ? '800 ' : '500 ') + '14px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(label, 40, y);
+      ctx.textAlign = 'right';
+      ctx.fillText(value, W - 40, y);
+      ctx.textAlign = 'left';
+      y += 24;
+    }
+
+    drawLineRow('Tổng doanh thu trong kỳ', utils.formatPLN(s.totalRevenue, true), true, '#0f172a');
+    drawLineRow('Lương theo doanh thu', utils.formatPLN(s.revenueSalary, true), false, '#4338ca');
+    drawLineRow('Tiền tip của khách (100% cho NV)', '+' + utils.formatPLN(s.totalTip || 0, true), false, '#0f766e');
+    drawLineRow('Tổng thưởng (+)', '+' + utils.formatPLN(s.totalBonus, true), false, '#15803d');
+    drawLineRow('Tổng phạt (-)', '-' + utils.formatPLN(s.totalPenalty, true), false, '#b91c1c');
+    drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
+
+    ctx.fillStyle = '#f0fdfa';
+    ctx.fillRect(34, y - 4, W - 68, 40);
+    ctx.strokeStyle = '#0f766e';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(34, y - 4, W - 68, 40);
+    ctx.fillStyle = '#0f766e';
+    ctx.font = '800 17px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText('THỰC LÃNH', 48, y + 22);
+    ctx.textAlign = 'right';
+    ctx.fillText(utils.formatPLN(s.netPay, true), W - 48, y + 22);
+    ctx.textAlign = 'left';
+    y += 56;
+
+    function drawSectionHeader(title) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(34, y - 14, W - 68, 22);
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(title, 42, y + 1);
+      y += 20;
+    }
+
+    if (activeDays.length) {
+      drawSectionHeader('CHI TIẾT CHẤM CÔNG, DOANH THU & TIP THEO NGÀY');
+      activeDays.forEach(function (d) {
+        const st = d.status === 'worked' ? 'Làm việc' : d.status === 'off' ? 'Ngày nghỉ' : 'Chưa có DL';
+        const left =
+          utils.formatDateVN(d.date) +
+          ' [' +
+          st +
+          ']' +
+          (d.note ? ' — ' + d.note.slice(0, 32) : '');
+        const right =
+          (d.status === 'worked' ? 'DT: ' + utils.formatPLN(d.revenue, true) : '-') +
+          (d.tip ? ' | Tip: +' + utils.formatPLN(d.tip, true) : '');
+        ctx.fillStyle = d.status === 'off' ? '#b45309' : '#334155';
+        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(left, 42, y);
+        ctx.textAlign = 'right';
+        ctx.fillText(right, W - 42, y);
+        ctx.textAlign = 'left';
+        y += 22;
+      });
+      y += 8;
+    }
+
+    if (s.bonuses && s.bonuses.length) {
+      drawSectionHeader('CHI TIẾT CÁC KHOẢN THƯỞNG');
+      s.bonuses.forEach(function (b) {
+        const txt =
+          utils.formatDateVN(b.date) +
+          ' — ' +
+          (b.reason || 'Thưởng') +
+          (b.note ? ' (' + b.note + ')' : '');
+        ctx.fillStyle = '#15803d';
+        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.textAlign = 'right';
+        ctx.fillText('+' + utils.formatPLN(b.amount, true), W - 42, y);
+        ctx.textAlign = 'left';
+        y += 22;
+      });
+      y += 8;
+    }
+
+    if (s.penalties && s.penalties.length) {
+      drawSectionHeader('CHI TIẾT CÁC KHOẢN PHẠT');
+      s.penalties.forEach(function (p) {
+        const txt =
+          utils.formatDateVN(p.date) +
+          ' — ' +
+          (p.reason || 'Phạt') +
+          (p.note ? ' (' + p.note + ')' : '');
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.textAlign = 'right';
+        ctx.fillText('-' + utils.formatPLN(p.amount, true), W - 42, y);
+        ctx.textAlign = 'left';
+        y += 22;
+      });
+      y += 8;
+    }
+
+    if (s.advances && s.advances.length) {
+      drawSectionHeader('CHI TIẾT TẠM ỨNG');
+      s.advances.forEach(function (a) {
+        const txt =
+          utils.formatDateVN(a.date) +
+          ' — ' +
+          (a.reason || 'Tạm ứng') +
+          (a.note ? ' (' + a.note + ')' : '');
+        ctx.fillStyle = '#b45309';
+        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.textAlign = 'right';
+        ctx.fillText('-' + utils.formatPLN(a.amount, true), W - 42, y);
+        ctx.textAlign = 'left';
+        y += 22;
+      });
+    }
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '400 11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText(
+      'Xuất từ ' + (appName || 'Sổ lương 5N') + ' lúc ' + utils.formatDateTimeVN(new Date().toISOString()),
+      36,
+      H - 28
+    );
+
+    canvas.toBlob(function (blob) {
+      if (!blob) {
+        utils.showToast('Không thể tạo ảnh PNG phiếu lương.', 'error');
+        return;
+      }
+      const fname =
+        'phieu-luong-' +
+        safeSlug(s.employeeName) +
+        '-' +
+        s.startDate +
+        '-den-' +
+        s.endDate +
+        '.png';
+      downloadBlob(blob, fname);
+      utils.showToast('Đã xuất ảnh PNG phiếu lương cho ' + s.employeeName, 'success');
+    }, 'image/png');
+  }
+
+  function printPayslips(htmlContent) {
+    const area = document.getElementById('print-area');
+    if (!area) return;
+    area.innerHTML = htmlContent;
+    setTimeout(function () {
+      window.print();
+    }, 60);
+  }
+
+  function exportBackupJSON(state) {
+    const payload = {
+      app: (state.settings && state.settings.appName) || 'Sổ lương 5N',
+      version: state.version || 2,
+      exportedAt: new Date().toISOString(),
+      settings: state.settings,
+      employees: state.employees,
+      dailyEntries: state.dailyEntries,
+      bonuses: state.bonuses,
+      penalties: state.penalties,
+      advances: state.advances,
+      closedPeriods: state.closedPeriods,
+      auditLogs: state.auditLogs
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+    downloadBlob(blob, 'sao-luu-so-luong-' + utils.todayISO() + '.json');
+    App.storage.markBackupCompleted(state);
+    utils.showToast('Đã xuất tệp sao lưu JSON thành công!', 'success');
+  }
+
+  App.exporter = {
+    statusLabelVN: statusLabelVN,
+    formatPayslipShareText: formatPayslipShareText,
+    formatPayslipZaloText: formatPayslipShareText,
+    exportPayslipCSV: exportPayslipCSV,
+    exportPayslipPNG: exportPayslipPNG,
+    printPayslips: printPayslips,
+    exportBackupJSON: exportBackupJSON
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

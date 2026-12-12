@@ -1,0 +1,3892 @@
+(function (root) {
+  'use strict';
+
+  const App = (root.App = root.App || {});
+  const utils = App.utils;
+  const calc = App.calc;
+  const storage = App.storage;
+  const ime = App.ime;
+  const charts = App.charts;
+  const ai = App.ai;
+  const exporter = App.exporter;
+
+  let state = storage.loadState();
+
+  function getActiveEmployees() {
+    const list = (state.employees || []).filter(function (e) {
+      return !e.isHidden;
+    });
+    return list.length ? list : state.employees.slice(0, 1);
+  }
+
+  const isNarrowInitial =
+    typeof window !== 'undefined' && window.innerWidth <= 768;
+
+  const uiState = {
+    activeTab: 'overview',
+    dailyDate: utils.todayISO(),
+    dailyQuickFilter: isNarrowInitial && getActiveEmployees()[0] ? getActiveEmployees()[0].id : 'all',
+    collapsedCards: {},
+    compareEmployeeId: getActiveEmployees()[0].id,
+    searchQuery: '',
+    searchEmployeeId: 'all',
+    searchType: 'all',
+    searchDate: '',
+    searchMonth: '',
+    searchYear: '',
+    payslipEmployeeFilter: 'all',
+    payslipSnapshotId: 'active',
+    lastActiveImeMode: ime.loadMode() === 'off' ? 'telex' : ime.loadMode()
+  };
+
+  /* =========================================================
+     MODAL SYSTEM
+     ========================================================= */
+  function closeModal() {
+    const overlay = document.getElementById('modal-overlay');
+    if (overlay) overlay.classList.add('hidden');
+  }
+
+  function openModal(opts) {
+    const overlay = document.getElementById('modal-overlay');
+    const box = document.getElementById('modal-box');
+    const titleEl = document.getElementById('modal-title');
+    const bodyEl = document.getElementById('modal-body');
+    const footerEl = document.getElementById('modal-footer');
+    if (!overlay || !box || !titleEl || !bodyEl || !footerEl) return;
+
+    box.className = 'modal-box' + (opts.large ? ' modal-lg' : '');
+    titleEl.textContent = opts.title || 'Thông báo';
+    bodyEl.innerHTML = opts.bodyHTML || '';
+    footerEl.innerHTML = '';
+
+    (opts.buttons || []).forEach(function (btn) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ' + (btn.className || 'btn-outline');
+      b.textContent = btn.label;
+      if (btn.id) b.id = btn.id;
+      b.addEventListener('click', function () {
+        if (btn.onClick) {
+          btn.onClick(closeModal, bodyEl);
+        } else {
+          closeModal();
+        }
+      });
+      footerEl.appendChild(b);
+    });
+
+    overlay.classList.remove('hidden');
+    if (opts.onMount) opts.onMount(bodyEl, closeModal);
+  }
+
+  function askConfirm(opts) {
+    return new Promise(function (resolve) {
+      openModal({
+        title: opts.title || 'Xác nhận thao tác',
+        bodyHTML:
+          '<p style="margin:0">' +
+          utils.escapeHTML(opts.message) +
+          '</p>' +
+          (opts.requireReason
+            ? '<div class="form-group mt-2">' +
+              '<label class="form-label">' +
+              utils.escapeHTML(opts.reasonLabel || 'Lý do (bắt buộc) *') +
+              '</label>' +
+              '<input id="modal-reason-input" class="input" type="text" placeholder="' +
+              utils.escapeHTML(opts.reasonPlaceholder || 'Nhập lý do...') +
+              '" />' +
+              '<div id="modal-reason-err" class="small text-danger hidden">Vui lòng nhập lý do trước khi xác nhận.</div>' +
+              '</div>'
+            : ''),
+        buttons: [
+          {
+            label: opts.cancelLabel || 'Hủy',
+            className: 'btn-outline',
+            onClick: function (close) {
+              close();
+              resolve({ confirmed: false, reason: '' });
+            }
+          },
+          {
+            label: opts.confirmLabel || 'Xác nhận',
+            className: opts.confirmClass || 'btn-primary',
+            onClick: function (close, bodyEl) {
+              let reason = '';
+              if (opts.requireReason) {
+                const inp = bodyEl.querySelector('#modal-reason-input');
+                const err = bodyEl.querySelector('#modal-reason-err');
+                reason = inp ? inp.value.trim() : '';
+                if (!reason) {
+                  if (err) err.classList.remove('hidden');
+                  if (inp) inp.focus();
+                  return;
+                }
+              }
+              close();
+              resolve({ confirmed: true, reason: reason });
+            }
+          }
+        ],
+        onMount: function (bodyEl) {
+          const inp = bodyEl.querySelector('#modal-reason-input');
+          if (inp) setTimeout(function () { inp.focus(); }, 40);
+        }
+      });
+    });
+  }
+
+  async function ensureDateUnlocked(employeeId, dateISO) {
+    const locked = calc.getLockedPeriodForDate(employeeId, dateISO, state.closedPeriods);
+    if (!locked) return true;
+
+    const emp = getEmployee(employeeId);
+    const stText = exporter.statusLabelVN(locked.status);
+    const res = await askConfirm({
+      title: 'Kỳ lương đã chốt — Cần mở khóa',
+      message:
+        'Ngày ' +
+        utils.formatDateVN(dateISO) +
+        ' của ' +
+        (emp ? emp.name : employeeId) +
+        ' nằm trong kỳ lương "' +
+        utils.formatDateVN(locked.startDate) +
+        ' - ' +
+        utils.formatDateVN(locked.endDate) +
+        '" đang ở trạng thái [' +
+        stText +
+        ']. Bạn phải mở khóa kỳ lương này và nhập lý do để tiếp tục chỉnh sửa.',
+      requireReason: true,
+      reasonLabel: 'Lý do mở khóa & chỉnh sửa (bắt buộc) *',
+      reasonPlaceholder: 'Ví dụ: Nhập bổ sung hóa đơn thiếu ngày...',
+      confirmLabel: 'Mở khóa & Tiếp tục',
+      confirmClass: 'btn-warning'
+    });
+
+    if (!res.confirmed) return false;
+
+    const ok = storage.commitMutation(state, {
+      action: 'UNLOCK',
+      entityType: 'period',
+      entityId: locked.id,
+      employeeId: employeeId,
+      employeeName: emp ? emp.name : '',
+      date: locked.startDate + ' -> ' + locked.endDate,
+      oldValue: { status: locked.status, snapshotId: locked.id },
+      newValue: { status: 'open' },
+      reason: res.reason,
+      description:
+        'Mở khóa kỳ lương ' +
+        utils.formatDateVN(locked.startDate) +
+        ' - ' +
+        utils.formatDateVN(locked.endDate) +
+        ' của ' +
+        (emp ? emp.name : ''),
+      mutate: function (st) {
+        st.closedPeriods = st.closedPeriods.filter(function (p) {
+          return p.id !== locked.id;
+        });
+      }
+    });
+
+    if (ok) {
+      utils.showToast('Đã mở khóa kỳ lương để chỉnh sửa.', 'warning');
+    }
+    return ok;
+  }
+
+  function getEmployee(id) {
+    return (state.employees || []).find(function (e) {
+      return e.id === id;
+    });
+  }
+
+  function getAppName() {
+    return (state.settings && state.settings.appName) || 'Sổ lương 5N';
+  }
+
+  function statusBadgeHTML(status) {
+    if (status === 'paid') return '<span class="badge badge-paid">✅ Đã thanh toán</span>';
+    if (status === 'locked') return '<span class="badge badge-locked">🔒 Đã chốt</span>';
+    return '<span class="badge badge-open">⏳ Chưa chốt</span>';
+  }
+
+  /* =========================================================
+     SYSTEM CHROME (APP NAME, IME CONTROLS, UNDO, BANNERS)
+     ========================================================= */
+  function renderSystemChrome() {
+    const appName = getAppName();
+    const titleEl = document.getElementById('header-app-name');
+    if (titleEl) titleEl.textContent = appName;
+    document.title = appName + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
+
+    // IME toggle state
+    const mode = ime.loadMode();
+    if (mode !== 'off') uiState.lastActiveImeMode = mode;
+    const imeBtn = document.getElementById('btn-ime-toggle');
+    const imeSel = document.getElementById('select-ime-mode');
+    if (imeBtn) {
+      if (mode === 'off') {
+        imeBtn.className = 'btn btn-xs btn-outline';
+        imeBtn.textContent = '⌨️ Tắt TV';
+      } else {
+        imeBtn.className = 'btn btn-xs btn-primary';
+        imeBtn.textContent = '🇻🇳 ' + mode.toUpperCase();
+      }
+    }
+    if (imeSel) imeSel.value = mode;
+
+    // Undo button
+    const undoBtn = document.getElementById('btn-global-undo');
+    const latestUndo = storage.getLatestUndoItem();
+    if (undoBtn) {
+      undoBtn.disabled = !latestUndo;
+      undoBtn.title = latestUndo
+        ? 'Hoàn tác: ' + latestUndo.description
+        : 'Chưa có thao tác để hoàn tác';
+    }
+
+    // API key button badge
+    const apiBtn = document.getElementById('btn-header-apikey');
+    const aiCfg = storage.loadAIConfig();
+    if (apiBtn) {
+      apiBtn.innerHTML = aiCfg.apiKey
+        ? '🔑 <span class="hide-sm">API Key ✓</span>'
+        : '🔑 <span class="hide-sm">Cài API Key</span>';
+    }
+
+    // System banners
+    const bannerEl = document.getElementById('system-banners');
+    if (!bannerEl) return;
+    let html = '';
+    const usage = storage.getStorageUsageInfo();
+    if (usage.level === 'danger' || usage.level === 'warn') {
+      html +=
+        '<div class="banner ' +
+        (usage.level === 'danger' ? 'banner-danger' : 'banner-warning') +
+        '">' +
+        '<span>⚠️ <strong>Dung lượng LocalStorage đạt ' +
+        usage.percent +
+        '% (' +
+        usage.usedKB +
+        ' KB / ' +
+        usage.quotaMB +
+        ' MB).</strong> Hãy xuất sao lưu JSON để tránh mất dữ liệu.</span>' +
+        '<button class="btn btn-xs btn-outline" data-action="quick-backup-json">Xuất JSON ngay</button>' +
+        '</div>';
+    }
+
+    const reminder = storage.checkBackupReminder(state);
+    if (reminder.needed) {
+      html +=
+        '<div class="banner banner-info">' +
+        '<span>💾 <strong>Nhắc sao lưu định kỳ:</strong> ' +
+        utils.escapeHTML(reminder.reason) +
+        '</span>' +
+        '<div class="btn-group">' +
+        '<button class="btn btn-xs btn-primary" data-action="quick-backup-json">Sao lưu JSON ngay</button>' +
+        '<button class="btn btn-xs btn-ghost" data-action="snooze-backup">Nhắc lại sau</button>' +
+        '</div>' +
+        '</div>';
+    }
+    bannerEl.innerHTML = html;
+  }
+
+  function openRenameAppModal() {
+    openModal({
+      title: '✏️ Đổi tên ứng dụng',
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label">Tên ứng dụng (tự động lưu)</label>' +
+        '  <input id="modal-app-name-input" class="input" type="text" value="' +
+        utils.escapeHTML(getAppName()) +
+        '" placeholder="Ví dụ: Sổ lương 5N" />' +
+        '</div>' +
+        '<p class="small text-muted" style="margin:0">Bạn có thể gõ tiếng Việt trực tiếp bằng bộ gõ Telex/VNI tích hợp sẵn.</p>',
+      buttons: [
+        { label: 'Đóng', className: 'btn-outline' },
+        {
+          label: '💾 Lưu tên',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const val = bodyEl.querySelector('#modal-app-name-input').value.trim();
+            if (!val) {
+              utils.showToast('Tên ứng dụng không được để trống.', 'warning');
+              return;
+            }
+            state.settings = state.settings || {};
+            state.settings.appName = val;
+            storage.saveStateRaw(state);
+            close();
+            renderSystemChrome();
+            if (uiState.activeTab === 'settings') renderSettings();
+            utils.showToast('Đã đổi tên ứng dụng thành "' + val + '".', 'success');
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        const inp = bodyEl.querySelector('#modal-app-name-input');
+        if (inp) {
+          inp.addEventListener('input', function () {
+            const v = inp.value.trim();
+            if (v) {
+              state.settings = state.settings || {};
+              state.settings.appName = v;
+              storage.saveStateRaw(state);
+              const t = document.getElementById('header-app-name');
+              if (t) t.textContent = v;
+              document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
+            }
+          });
+          setTimeout(function () { inp.focus(); }, 40);
+        }
+      }
+    });
+  }
+
+  /* =========================================================
+     TAB 1: TỔNG QUAN (DASHBOARD, CHARTS, COMPARISON, SEARCH)
+     ========================================================= */
+  function renderOverview() {
+    const rootEl = document.getElementById('view-overview');
+    if (!rootEl) return;
+
+    const activeEmps = getActiveEmployees();
+    const summaries = activeEmps.map(function (emp) {
+      return calc.getActivePeriodSummary(emp, state);
+    });
+
+    const totals = summaries.reduce(
+      function (acc, s) {
+        acc.revenue += s.totalRevenue;
+        acc.tip += s.totalTip || 0;
+        acc.revenueSalary += s.revenueSalary;
+        acc.bonus += s.totalBonus;
+        acc.penalty += s.totalPenalty;
+        acc.advance += s.totalAdvance;
+        acc.netPay += s.netPay;
+        acc.ownerRemaining += s.ownerRemaining;
+        acc.cashBeforeSettlement += s.cashBeforeSettlement;
+        acc.workingDays += s.workingDays;
+        return acc;
+      },
+      {
+        revenue: 0,
+        tip: 0,
+        revenueSalary: 0,
+        bonus: 0,
+        penalty: 0,
+        advance: 0,
+        netPay: 0,
+        ownerRemaining: 0,
+        cashBeforeSettlement: 0,
+        workingDays: 0
+      }
+    );
+
+    const allRecords = buildUnifiedRecordList();
+    const filteredRecords = filterUnifiedRecords(allRecords);
+
+    const compEmp = getEmployee(uiState.compareEmployeeId) || activeEmps[0];
+    const compPeriods = buildEmployeeComparisonPeriods(compEmp);
+    const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">Tổng quan hoạt động &amp; Doanh thu</h2>' +
+      '    <p class="page-desc">Đang theo dõi ' + activeEmps.length + ' nhân viên · Đơn vị: số nguyên PLN · ' + calc.roundingModeLabel(roundingMode) + '</p>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">📝 Ghi sổ hôm nay</button>' +
+      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">💰 Xem bảng lương</button>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="grid kpi-grid mb-3">' +
+      kpiCard('Tổng doanh thu (' + activeEmps.length + ' NV)', utils.formatPLN(totals.revenue, true), totals.workingDays + ' ngày làm thực tế', 'highlight') +
+      kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
+      kpiCard('Tổng lương theo DT', utils.formatPLN(totals.revenueSalary, true), 'Theo mốc chia 50/50', '') +
+      kpiCard('Tổng thưởng', '+' + utils.formatPLN(totals.bonus, true), 'Cộng vào thực lãnh', '') +
+      kpiCard('Tổng phạt', '-' + utils.formatPLN(totals.penalty, true), 'Trừ vào lương', '') +
+      kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
+      kpiCard('Tổng thực lãnh', utils.formatPLN(totals.netPay, true), 'Gồm lương DT + Tip + Thưởng − Phạt − Ứng', 'highlight') +
+      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng + Phạt (tách Tip)', 'owner-card') +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">Tình hình kỳ lương hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
+      '    <span class="small text-muted">Tip của khách cộng thẳng 100% cho nhân viên, tách biệt với doanh thu của chủ</span>' +
+      '  </div>' +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table">' +
+      '      <thead>' +
+      '        <tr>' +
+      '          <th>Nhân viên</th>' +
+      '          <th>Kỳ tính lương</th>' +
+      '          <th>Trạng thái</th>' +
+      '          <th class="text-right">Ngày làm / Nghỉ</th>' +
+      '          <th class="text-right">Lương cứng</th>' +
+      '          <th class="text-right">Doanh thu</th>' +
+      '          <th class="text-right">Tip (100%)</th>' +
+      '          <th class="text-right">Lương DT</th>' +
+      '          <th class="text-right">Thực lãnh</th>' +
+      '          <th class="text-right">Còn lại của chủ</th>' +
+      '        </tr>' +
+      '      </thead>' +
+      '      <tbody>' +
+      summaries
+        .map(function (s) {
+          return (
+            '<tr>' +
+            '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
+            '  <td class="small">' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</td>' +
+            '  <td>' + statusBadgeHTML(s.status) + '</td>' +
+            '  <td class="text-right num">' + s.workingDays + ' / ' + s.offDays + '</td>' +
+            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+            '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+            '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
+            '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '    </table>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="grid grid-2 mb-3">' +
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">Biểu đồ so sánh doanh thu giữa các nhân viên</h3></div>' +
+      '    <div class="chart-container">' +
+      '      <canvas id="chart-emp-rev"></canvas>' +
+      '      <div id="tooltip-emp-rev" class="chart-tooltip hidden"></div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">Biểu đồ so sánh doanh thu giữa các tháng</h3></div>' +
+      '    <div class="chart-container">' +
+      '      <canvas id="chart-monthly-rev"></canvas>' +
+      '      <div id="tooltip-monthly-rev" class="chart-tooltip hidden"></div>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">So sánh thu nhập &amp; doanh thu giữa các kỳ theo nhân viên</h3>' +
+      '    <div class="form-group" style="min-width:200px">' +
+      '      <select id="overview-compare-emp" class="select">' +
+      state.employees
+        .map(function (e) {
+          return (
+            '<option value="' +
+            utils.escapeHTML(e.id) +
+            '"' +
+            (e.id === compEmp.id ? ' selected' : '') +
+            '>' +
+            utils.escapeHTML(e.name) +
+            (e.isHidden ? ' (Đã ẩn)' : '') +
+            '</option>'
+          );
+        })
+        .join('') +
+      '      </select>' +
+      '    </div>' +
+      '  </div>' +
+      renderComparisonHTML(compPeriods) +
+      '</div>' +
+
+      '<div class="card">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">Tìm kiếm &amp; Lọc lịch sử chi tiết</h3>' +
+      '    <span id="overview-search-count" class="small text-muted">Tìm thấy ' + filteredRecords.length + ' bản ghi</span>' +
+      '  </div>' +
+      '  <div class="form-row mb-2">' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Từ khóa / Tên / Lý do</label>' +
+      '      <input id="search-query" class="input" type="text" placeholder="Tên nhân viên, lý do, ghi chú..." value="' + utils.escapeHTML(uiState.searchQuery) + '" />' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Nhân viên</label>' +
+      '      <select id="search-emp" class="select">' +
+      '        <option value="all">Tất cả nhân viên</option>' +
+      state.employees
+        .map(function (e) {
+          return (
+            '<option value="' +
+            utils.escapeHTML(e.id) +
+            '"' +
+            (uiState.searchEmployeeId === e.id ? ' selected' : '') +
+            '>' +
+            utils.escapeHTML(e.name) +
+            '</option>'
+          );
+        })
+        .join('') +
+      '      </select>' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Loại bản ghi</label>' +
+      '      <select id="search-type" class="select">' +
+      '        <option value="all"' + (uiState.searchType === 'all' ? ' selected' : '') + '>Tất cả loại</option>' +
+      '        <option value="revenue"' + (uiState.searchType === 'revenue' ? ' selected' : '') + '>Doanh thu</option>' +
+      '        <option value="tip"' + (uiState.searchType === 'tip' ? ' selected' : '') + '>Tip của khách</option>' +
+      '        <option value="offday"' + (uiState.searchType === 'offday' ? ' selected' : '') + '>Ngày nghỉ</option>' +
+      '        <option value="bonus"' + (uiState.searchType === 'bonus' ? ' selected' : '') + '>Thưởng</option>' +
+      '        <option value="penalty"' + (uiState.searchType === 'penalty' ? ' selected' : '') + '>Phạt</option>' +
+      '        <option value="advance"' + (uiState.searchType === 'advance' ? ' selected' : '') + '>Tạm ứng</option>' +
+      '      </select>' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Ngày cụ thể</label>' +
+      '      <input id="search-date" class="input" type="date" value="' + utils.escapeHTML(uiState.searchDate) + '" />' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Tháng (YYYY-MM)</label>' +
+      '      <input id="search-month" class="input" type="month" value="' + utils.escapeHTML(uiState.searchMonth) + '" />' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Năm</label>' +
+      '      <input id="search-year" class="input" type="number" min="2020" max="2099" placeholder="VD: 2026" value="' + utils.escapeHTML(uiState.searchYear) + '" />' +
+      '    </div>' +
+      '    <div class="form-group" style="flex:0 0 auto">' +
+      '      <button id="btn-clear-search" class="btn btn-outline">Xóa lọc</button>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div id="overview-search-results">' + renderSearchTableHTML(filteredRecords) + '</div>' +
+      '</div>';
+
+    requestAnimationFrame(function () {
+      charts.renderEmployeeRevenueChart(
+        document.getElementById('chart-emp-rev'),
+        document.getElementById('tooltip-emp-rev'),
+        summaries
+      );
+      charts.renderMonthlyRevenueChart(
+        document.getElementById('chart-monthly-rev'),
+        document.getElementById('tooltip-monthly-rev'),
+        calc.calculateMonthlyAggregates(state)
+      );
+    });
+  }
+
+  function kpiCard(label, value, sub, extraClass) {
+    return (
+      '<div class="kpi-card ' +
+      (extraClass || '') +
+      '">' +
+      '<div class="kpi-label">' +
+      utils.escapeHTML(label) +
+      '</div>' +
+      '<div class="kpi-value">' +
+      utils.escapeHTML(value) +
+      '</div>' +
+      '<div class="kpi-sub">' +
+      utils.escapeHTML(sub) +
+      '</div>' +
+      '</div>'
+    );
+  }
+
+  function buildEmployeeComparisonPeriods(emp) {
+    const active = calc.getActivePeriodSummary(emp, state);
+    const closed = (state.closedPeriods || [])
+      .filter(function (p) {
+        return p.employeeId === emp.id;
+      })
+      .sort(function (a, b) {
+        return b.startDate.localeCompare(a.startDate);
+      });
+
+    const list = [active];
+    closed.forEach(function (c) {
+      if (c.startDate !== active.startDate || c.endDate !== active.endDate) {
+        list.push(c);
+      }
+    });
+
+    const monthSet = new Set();
+    (state.dailyEntries || []).forEach(function (e) {
+      if (e.employeeId === emp.id && e.date) monthSet.add(e.date.slice(0, 7));
+    });
+    const sortedMonths = Array.from(monthSet).sort().reverse();
+    sortedMonths.forEach(function (ym) {
+      const parts = ym.split('-');
+      const lastDay = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10), 0).getDate();
+      const sDate = ym + '-01';
+      const eDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+      const exists = list.some(function (x) {
+        return x.startDate === sDate && x.endDate === eDate;
+      });
+      if (!exists) {
+        const calcMonth = calc.calculateEmployeePayroll(emp, sDate, eDate, state);
+        calcMonth._isCalendarMonth = true;
+        list.push(calcMonth);
+      }
+    });
+
+    return list;
+  }
+
+  function renderComparisonHTML(periods) {
+    if (!periods.length) {
+      return '<p class="text-muted">Chưa có dữ liệu kỳ lương để so sánh.</p>';
+    }
+    return (
+      '<div class="table-wrap">' +
+      '<table class="data-table">' +
+      '<thead><tr>' +
+      '<th>Kỳ so sánh</th>' +
+      '<th>Trạng thái</th>' +
+      '<th class="text-right">Ngày làm</th>' +
+      '<th class="text-right">Doanh thu</th>' +
+      '<th class="text-right">Chênh lệch DT</th>' +
+      '<th class="text-right">Tip (100%)</th>' +
+      '<th class="text-right">Lương DT</th>' +
+      '<th class="text-right">Thưởng / Phạt</th>' +
+      '<th class="text-right">Thực lãnh</th>' +
+      '<th class="text-right">Chênh lệch Thực lãnh</th>' +
+      '</tr></thead>' +
+      '<tbody>' +
+      periods
+        .map(function (p, idx) {
+          const prev = periods[idx + 1];
+          const revDiff = prev ? p.totalRevenue - prev.totalRevenue : null;
+          const payDiff = prev ? p.netPay - prev.netPay : null;
+          return (
+            '<tr>' +
+            '<td class="fw-600">' +
+            utils.formatDateVN(p.startDate) +
+            ' – ' +
+            utils.formatDateVN(p.endDate) +
+            (p._isCalendarMonth ? ' <span class="badge badge-neutral">Theo tháng</span>' : '') +
+            '</td>' +
+            '<td>' +
+            (p._isCalendarMonth ? '<span class="badge badge-neutral">Tham chiếu</span>' : statusBadgeHTML(p.status)) +
+            '</td>' +
+            '<td class="text-right num">' + p.workingDays + '</td>' +
+            '<td class="text-right money fw-bold">' + utils.formatPLN(p.totalRevenue, true) + '</td>' +
+            '<td class="text-right money ' +
+            (revDiff === null ? 'text-muted' : revDiff >= 0 ? 'text-success' : 'text-danger') +
+            '">' +
+            (revDiff === null ? '—' : utils.formatSignedPLN(revDiff, true)) +
+            '</td>' +
+            '<td class="text-right money text-success">+' + utils.formatPLN(p.totalTip || 0, true) + '</td>' +
+            '<td class="text-right money">' + utils.formatPLN(p.revenueSalary, true) + '</td>' +
+            '<td class="text-right money small">+' + utils.formatPLN(p.totalBonus) + ' / -' + utils.formatPLN(p.totalPenalty) + '</td>' +
+            '<td class="text-right money fw-bold text-primary">' + utils.formatPLN(p.netPay, true) + '</td>' +
+            '<td class="text-right money ' +
+            (payDiff === null ? 'text-muted' : payDiff >= 0 ? 'text-success' : 'text-danger') +
+            '">' +
+            (payDiff === null ? '—' : utils.formatSignedPLN(payDiff, true)) +
+            '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '</tbody></table></div>'
+    );
+  }
+
+  function buildUnifiedRecordList() {
+    const rows = [];
+    (state.dailyEntries || []).forEach(function (e) {
+      const emp = getEmployee(e.employeeId);
+      const empName = emp ? emp.name : e.employeeId;
+      if (e.isOffDay) {
+        rows.push({
+          id: e.id,
+          kind: 'offday',
+          kindLabel: 'Ngày nghỉ',
+          date: e.date,
+          employeeId: e.employeeId,
+          employeeName: empName,
+          amount: 0,
+          reason: 'Đánh dấu ngày nghỉ',
+          note: e.note || ''
+        });
+      } else if (e.revenue !== null && e.revenue !== undefined) {
+        rows.push({
+          id: e.id,
+          kind: 'revenue',
+          kindLabel: 'Doanh thu',
+          date: e.date,
+          employeeId: e.employeeId,
+          employeeName: empName,
+          amount: e.revenue,
+          reason: 'Doanh thu ngày',
+          note: e.note || ''
+        });
+      }
+      if (e.tip && e.tip > 0) {
+        rows.push({
+          id: e.id,
+          kind: 'tip',
+          kindLabel: 'Tip khách',
+          date: e.date,
+          employeeId: e.employeeId,
+          employeeName: empName,
+          amount: e.tip,
+          reason: 'Tip của khách (100% NV)',
+          note: e.note || ''
+        });
+      }
+    });
+    (state.bonuses || []).forEach(function (b) {
+      const emp = getEmployee(b.employeeId);
+      rows.push({
+        id: b.id,
+        kind: 'bonus',
+        kindLabel: 'Thưởng',
+        date: b.date,
+        employeeId: b.employeeId,
+        employeeName: emp ? emp.name : b.employeeId,
+        amount: b.amount,
+        reason: b.reason || '',
+        note: b.note || ''
+      });
+    });
+    (state.penalties || []).forEach(function (p) {
+      const emp = getEmployee(p.employeeId);
+      rows.push({
+        id: p.id,
+        kind: 'penalty',
+        kindLabel: 'Phạt',
+        date: p.date,
+        employeeId: p.employeeId,
+        employeeName: emp ? emp.name : p.employeeId,
+        amount: p.amount,
+        reason: p.reason || '',
+        note: p.note || ''
+      });
+    });
+    (state.advances || []).forEach(function (a) {
+      const emp = getEmployee(a.employeeId);
+      rows.push({
+        id: a.id,
+        kind: 'advance',
+        kindLabel: 'Tạm ứng',
+        date: a.date,
+        employeeId: a.employeeId,
+        employeeName: emp ? emp.name : a.employeeId,
+        amount: a.amount,
+        reason: a.reason || '',
+        note: a.note || ''
+      });
+    });
+
+    rows.sort(function (a, b) {
+      return b.date.localeCompare(a.date);
+    });
+    return rows;
+  }
+
+  function filterUnifiedRecords(rows) {
+    const q = uiState.searchQuery.trim().toLowerCase();
+    return rows.filter(function (r) {
+      if (uiState.searchEmployeeId !== 'all' && r.employeeId !== uiState.searchEmployeeId) return false;
+      if (uiState.searchType !== 'all' && r.kind !== uiState.searchType) return false;
+      if (uiState.searchDate && r.date !== uiState.searchDate) return false;
+      if (uiState.searchMonth && !r.date.startsWith(uiState.searchMonth)) return false;
+      if (uiState.searchYear && !r.date.startsWith(uiState.searchYear.trim())) return false;
+      if (q) {
+        const hay = (r.employeeName + ' ' + r.reason + ' ' + r.note + ' ' + r.kindLabel).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderSearchTableHTML(records) {
+    if (!records.length) {
+      return '<p class="text-muted mb-1">Không có bản ghi nào khớp bộ lọc hiện tại.</p>';
+    }
+    const sliced = records.slice(0, 150);
+    return (
+      '<div class="table-wrap">' +
+      '<table class="data-table">' +
+      '<thead><tr>' +
+      '<th>Ngày</th>' +
+      '<th>Nhân viên</th>' +
+      '<th>Loại</th>' +
+      '<th class="text-right">Số tiền (PLN)</th>' +
+      '<th>Lý do / Ghi chú</th>' +
+      '<th class="text-right">Thao tác</th>' +
+      '</tr></thead>' +
+      '<tbody>' +
+      sliced
+        .map(function (r) {
+          const badgeCls =
+            r.kind === 'revenue'
+              ? 'badge-primary'
+              : r.kind === 'tip' || r.kind === 'bonus'
+              ? 'badge-paid'
+              : r.kind === 'penalty'
+              ? 'badge-danger'
+              : r.kind === 'advance'
+              ? 'badge-open'
+              : 'badge-neutral';
+          return (
+            '<tr>' +
+            '<td class="num">' + utils.formatDateVN(r.date) + '</td>' +
+            '<td class="fw-600">' + utils.escapeHTML(r.employeeName) + '</td>' +
+            '<td><span class="badge ' + badgeCls + '">' + r.kindLabel + '</span></td>' +
+            '<td class="text-right money fw-bold">' +
+            (r.kind === 'offday' ? '—' : utils.formatPLN(r.amount, true)) +
+            '</td>' +
+            '<td class="small">' +
+            utils.escapeHTML(r.reason) +
+            (r.note ? '<br><span class="text-light">' + utils.escapeHTML(r.note) + '</span>' : '') +
+            '</td>' +
+            '<td class="text-right">' +
+            '<div class="btn-group" style="justify-content:flex-end">' +
+            '<button class="btn btn-xs btn-outline" data-action="edit-record" data-kind="' + r.kind + '" data-id="' + utils.escapeHTML(r.id) + '">Sửa</button>' +
+            '<button class="btn btn-xs btn-danger" data-action="delete-record" data-kind="' + r.kind + '" data-id="' + utils.escapeHTML(r.id) + '">Xóa</button>' +
+            '</div>' +
+            '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '</tbody></table></div>' +
+      (records.length > 150
+        ? '<p class="small text-muted mt-1">Đang hiển thị 150/' + records.length + ' bản ghi gần nhất.</p>'
+        : '')
+    );
+  }
+
+  /* =========================================================
+     TAB 2: GHI SỔ HÀNG NGÀY (QUICK TABS 1..N, TIP, AI, CALENDAR)
+     ========================================================= */
+  function renderDaily() {
+    const rootEl = document.getElementById('view-daily');
+    if (!rootEl) return;
+
+    const d = uiState.dailyDate;
+    const aiCfg = storage.loadAIConfig();
+    const activeEmps = getActiveEmployees();
+
+    // Ensure quick filter is valid
+    if (
+      uiState.dailyQuickFilter !== 'all' &&
+      !activeEmps.some(function (e) { return e.id === uiState.dailyQuickFilter; })
+    ) {
+      uiState.dailyQuickFilter = 'all';
+    }
+
+    const visibleEmps =
+      uiState.dailyQuickFilter === 'all'
+        ? activeEmps
+        : activeEmps.filter(function (e) { return e.id === uiState.dailyQuickFilter; });
+
+    const allCollapsed = activeEmps.every(function (e) {
+      return Boolean(uiState.collapsedCards[e.id]);
+    });
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">Ghi sổ hàng ngày (' + activeEmps.length + ' nhân viên)</h2>' +
+      '    <p class="page-desc">Nhập doanh thu (PLN), tiền tip (100% NV), ngày nghỉ, thưởng/phạt/tạm ứng hoặc quét ảnh sổ AI</p>' +
+      '  </div>' +
+      '  <div class="date-nav">' +
+      '    <button class="btn btn-outline btn-sm" id="btn-prev-day">◀ Hôm trước</button>' +
+      '    <input id="daily-date-picker" class="input" type="date" style="width:auto" value="' + utils.escapeHTML(d) + '" />' +
+      '    <button class="btn btn-outline btn-sm" id="btn-today">Hôm nay</button>' +
+      '    <button class="btn btn-outline btn-sm" id="btn-next-day">Hôm sau ▶</button>' +
+      '  </div>' +
+      '</div>' +
+
+      // Quick 1-2-3-4-5... Switcher Bar + Collapse All Toggle
+      '<div class="quick-emp-bar">' +
+      '  <div class="quick-emp-tabs">' +
+      '    <button type="button" class="quick-tab-btn ' +
+      (uiState.dailyQuickFilter === 'all' ? 'active' : '') +
+      '" data-action="quick-select-emp" data-emp-id="all">Xem tất cả (' +
+      activeEmps.length +
+      ')</button>' +
+      activeEmps
+        .map(function (emp, idx) {
+          const entry = state.dailyEntries.find(function (e) {
+            return e.employeeId === emp.id && e.date === d;
+          });
+          const doneMark = entry ? (entry.isOffDay ? ' 🏖️' : ' ✓') : '';
+          return (
+            '<button type="button" class="quick-tab-btn ' +
+            (uiState.dailyQuickFilter === emp.id ? 'active' : '') +
+            '" data-action="quick-select-emp" data-emp-id="' +
+            utils.escapeHTML(emp.id) +
+            '">' +
+            '<span class="quick-tab-num">' +
+            (idx + 1) +
+            '</span>' +
+            '<span>' +
+            utils.escapeHTML(emp.name) +
+            doneMark +
+            '</span>' +
+            '</button>'
+          );
+        })
+        .join('') +
+      '  </div>' +
+      '  <button type="button" class="btn btn-outline btn-xs" id="btn-toggle-all-cards">' +
+      (allCollapsed ? '📂 Mở rộng tất cả' : '📁 Thu gọn tất cả') +
+      '</button>' +
+      '</div>' +
+
+      // AI Scan Banner Box
+      '<div class="ai-scan-box mb-3">' +
+      '  <div>' +
+      '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>Khoanh tròn</strong> = Tiền làm / Doanh thu · <strong>Ô vuông</strong> = Tiền Tip của khách (cộng 100%). Luôn mở Bảng xem trước để duyệt trước khi lưu.</div>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button class="btn btn-outline btn-sm" id="btn-ai-key-modal">🔑 Cài đặt API Key' + (aiCfg.apiKey ? ' (Đã lưu)' : '') + '</button>' +
+      '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
+      '      📷 Chụp ảnh sổ' +
+      '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
+      '    </label>' +
+      '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
+      '      🖼️ Tải ảnh sổ' +
+      '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
+      '    </label>' +
+      '  </div>' +
+      '</div>' +
+
+      // Employee Daily Cards
+      '<div class="emp-daily-grid mb-3">' +
+      visibleEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('') +
+      '</div>' +
+
+      // Visual Calendar Strip with Red Sundays right below employee cards
+      renderRedSundayCalendarStrip(d) +
+
+      // Recent Audit Log
+      '<div class="card">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">Lịch sử chỉnh sửa gần đây</h3>' +
+      '    <button class="btn btn-outline btn-sm" data-action="undo-last"' +
+      (storage.getLatestUndoItem() ? '' : ' disabled') +
+      '>↩️ Hoàn tác thao tác gần nhất</button>' +
+      '  </div>' +
+      renderAuditLogTableHTML(state.auditLogs.slice(0, 8)) +
+      '</div>';
+
+    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+  }
+
+  function renderEmployeeDailyCard(emp, dateISO) {
+    const entry = state.dailyEntries.find(function (e) {
+      return e.employeeId === emp.id && e.date === dateISO;
+    });
+    const dayBonuses = state.bonuses.filter(function (b) {
+      return b.employeeId === emp.id && b.date === dateISO;
+    });
+    const dayPenalties = state.penalties.filter(function (p) {
+      return p.employeeId === emp.id && p.date === dateISO;
+    });
+    const dayAdvances = state.advances.filter(function (a) {
+      return a.employeeId === emp.id && a.date === dateISO;
+    });
+
+    const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
+    const isOff = entry && entry.isOffDay === true;
+    const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
+    const hasTip = entry && entry.tip > 0;
+    const isCollapsed = uiState.dailyQuickFilter === 'all' && Boolean(uiState.collapsedCards[emp.id]);
+
+    let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
+    if (isOff) dayStatusBadge = '<span class="badge badge-open">🏖️ Ngày nghỉ</span>';
+    else if (hasRev || hasTip) {
+      dayStatusBadge =
+        '<span class="badge badge-paid">✓ ' +
+        (hasRev ? utils.formatPLN(entry.revenue, true) : '0 PLN') +
+        (hasTip ? ' · Tip +' + utils.formatPLN(entry.tip, true) : '') +
+        '</span>';
+    }
+
+    return (
+      '<div class="emp-daily-card ' +
+      (isOff ? 'is-off ' : '') +
+      (lockedPeriod ? 'is-locked-period' : '') +
+      '" data-emp-card="' +
+      utils.escapeHTML(emp.id) +
+      '">' +
+      '  <div class="emp-card-head">' +
+      '    <div>' +
+      '      <h3 class="emp-name">' + utils.escapeHTML(emp.name) + '</h3>' +
+      '      <div class="small text-muted">Kỳ: ' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + ' · Cứng: ' + utils.formatPLN(emp.baseSalary, true) + '</div>' +
+      '    </div>' +
+      '    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">' +
+      dayStatusBadge +
+      (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '') +
+      (uiState.dailyQuickFilter === 'all'
+        ? '<button type="button" class="btn btn-xs btn-ghost" data-action="toggle-card-collapse" data-emp-id="' +
+          utils.escapeHTML(emp.id) +
+          '">' +
+          (isCollapsed ? '▼ Mở rộng' : '▲ Thu gọn') +
+          '</button>'
+        : '') +
+      '    </div>' +
+      '  </div>' +
+
+      '  <div class="emp-card-body ' + (isCollapsed ? 'collapsed' : '') + '">' +
+      '    <div class="form-row">' +
+      '      <div class="form-group" style="flex:1 1 140px">' +
+      '        <label class="form-label">Doanh thu ngày (PLN)</label>' +
+      '        <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="Số nguyên PLN..." value="' +
+      (hasRev ? utils.formatPLN(entry.revenue) : '') +
+      '" />' +
+      '      </div>' +
+      '      <div class="form-group" style="flex:1 1 130px">' +
+      '        <label class="form-label">Tip của khách (PLN)</label>' +
+      '        <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="Tip 100% NV..." value="' +
+      (hasTip ? utils.formatPLN(entry.tip) : '') +
+      '" />' +
+      '      </div>' +
+      '    </div>' +
+
+      '    <div class="form-group mt-1">' +
+      '      <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
+      '      <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú (hỗ trợ gõ Telex/VNI)..." value="' +
+      utils.escapeHTML(entry ? entry.note || '' : '') +
+      '" />' +
+      '    </div>' +
+
+      '    <div class="btn-group mt-2">' +
+      '      <button class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (hasRev || hasTip ? '💾 Cập nhật DT &amp; Tip' : '💾 Lưu DT &amp; Tip') +
+      '</button>' +
+      '      <button class="btn ' +
+      (isOff ? 'btn-warning' : 'btn-outline') +
+      ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (isOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '</button>' +
+      (entry
+        ? '<button class="btn btn-ghost btn-xs text-danger" data-action="delete-record" data-kind="' +
+          (isOff ? 'offday' : 'revenue') +
+          '" data-id="' +
+          utils.escapeHTML(entry.id) +
+          '">🗑️ Xóa ngày này</button>'
+        : '') +
+      '    </div>' +
+
+      '    <div class="btn-group mt-2" style="padding-top:8px;border-top:1px dashed var(--border)">' +
+      '      <button class="btn btn-xs btn-outline" data-action="add-subitem" data-kind="bonus" data-emp-id="' + utils.escapeHTML(emp.id) + '">➕ Thưởng (' + dayBonuses.length + ')</button>' +
+      '      <button class="btn btn-xs btn-outline" data-action="add-subitem" data-kind="penalty" data-emp-id="' + utils.escapeHTML(emp.id) + '">➕ Phạt (' + dayPenalties.length + ')</button>' +
+      '      <button class="btn btn-xs btn-outline" data-action="add-subitem" data-kind="advance" data-emp-id="' + utils.escapeHTML(emp.id) + '">➕ Tạm ứng (' + dayAdvances.length + ')</button>' +
+      '    </div>' +
+
+      renderDailySubItemsList(dayBonuses, dayPenalties, dayAdvances) +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function renderRedSundayCalendarStrip(selectedDateISO) {
+    const dt = utils.parseISODate(selectedDateISO) || new Date();
+    const year = dt.getFullYear();
+    const month = dt.getMonth(); // 0-based
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayStr = utils.todayISO();
+    const dowLabels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+    // Collect dates that have any record
+    const dataDates = new Set();
+    (state.dailyEntries || []).forEach(function (e) { if (e.date) dataDates.add(e.date); });
+    (state.bonuses || []).forEach(function (b) { if (b.date) dataDates.add(b.date); });
+    (state.penalties || []).forEach(function (p) { if (p.date) dataDates.add(p.date); });
+    (state.advances || []).forEach(function (a) { if (a.date) dataDates.add(a.date); });
+
+    let daysHTML = '';
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cur = new Date(year, month, day);
+      const iso = utils.toISODate(cur);
+      const dow = cur.getDay(); // 0 = Sunday
+      const isSunday = dow === 0;
+      const isSelected = iso === selectedDateISO;
+      const isToday = iso === todayStr;
+      const hasData = dataDates.has(iso);
+
+      daysHTML +=
+        '<button type="button" class="cal-day-btn ' +
+        (isSunday ? 'is-sunday ' : '') +
+        (isSelected ? 'is-selected ' : '') +
+        (isToday ? 'is-today ' : '') +
+        '" data-action="select-calendar-day" data-date="' +
+        iso +
+        '" title="' +
+        (isSunday ? 'Chủ nhật — ' : '') +
+        utils.formatDateVN(iso) +
+        '">' +
+        '<span class="cal-dow">' + dowLabels[dow] + '</span>' +
+        '<span class="cal-num">' + day + '</span>' +
+        (hasData ? '<span class="cal-dot" title="Có dữ liệu"></span>' : '') +
+        '</button>';
+    }
+
+    return (
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">📅 Lịch tháng ' + (month + 1) + '/' + year + ' (<span style="color:#dc2626">Chủ nhật tô đỏ</span>)</h3>' +
+      '      <div class="small text-muted">Chạm vào ngày bất kỳ để chuyển nhanh sổ ngày đó · Chấm xanh = có dữ liệu</div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <button type="button" class="btn btn-xs btn-outline" id="btn-cal-prev-month">◀ Tháng trước</button>' +
+      '      <button type="button" class="btn btn-xs btn-outline" id="btn-cal-next-month">Tháng sau ▶</button>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="calendar-strip-grid">' +
+      daysHTML +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function renderDailySubItemsList(bonuses, penalties, advances) {
+    if (!bonuses.length && !penalties.length && !advances.length) return '';
+    let html = '<div class="sub-items-list mt-2">';
+    bonuses.forEach(function (b) { html += subItemRow('bonus', 'Thưởng', '+', b); });
+    penalties.forEach(function (p) { html += subItemRow('penalty', 'Phạt', '-', p); });
+    advances.forEach(function (a) { html += subItemRow('advance', 'Tạm ứng', '-', a); });
+    html += '</div>';
+    return html;
+  }
+
+  function subItemRow(kind, label, sign, item) {
+    return (
+      '<div class="sub-item-row ' + kind + '">' +
+      '  <div class="sub-item-meta">' +
+      '    <div class="sub-item-title">' +
+      '      <span>' + label + ': ' + sign + utils.formatPLN(item.amount, true) + '</span>' +
+      (item.reason ? '<span class="fw-600 text-muted">— ' + utils.escapeHTML(item.reason) + '</span>' : '') +
+      '    </div>' +
+      (item.note ? '<div class="sub-item-note">Ghi chú: ' + utils.escapeHTML(item.note) + '</div>' : '') +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button class="btn btn-xs btn-outline" data-action="edit-record" data-kind="' + kind + '" data-id="' + utils.escapeHTML(item.id) + '">Sửa</button>' +
+      '    <button class="btn btn-xs btn-danger" data-action="delete-record" data-kind="' + kind + '" data-id="' + utils.escapeHTML(item.id) + '">Xóa</button>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  /* =========================================================
+     TAB 3: BẢNG LƯƠNG (PAYROLL, SNAPSHOTS, ROUNDING, HISTORY)
+     ========================================================= */
+  function renderPayroll() {
+    const rootEl = document.getElementById('view-payroll');
+    if (!rootEl) return;
+
+    const activeEmps = getActiveEmployees();
+    const summaries = activeEmps.map(function (emp) {
+      return calc.getActivePeriodSummary(emp, state);
+    });
+    const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+
+    const closedAll = (state.closedPeriods || []).slice().sort(function (a, b) {
+      return (b.lockedAt || '').localeCompare(a.lockedAt || '');
+    });
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (PLN)</h2>' +
+      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip của khách cộng thẳng 100%, không chia đôi</p>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button class="btn btn-outline btn-sm" data-goto-tab="payslips">🧾 Mở Phiếu lương</button>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">Bảng lương kỳ hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
+      '    <span class="small text-muted">Khi chốt lương, hệ thống lưu snapshot cố định (không tự đổi khi sửa lương cứng về sau)</span>' +
+      '  </div>' +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table">' +
+      '      <thead>' +
+      '        <tr>' +
+      '          <th>Nhân viên</th>' +
+      '          <th>Kỳ tính lương</th>' +
+      '          <th>Trạng thái</th>' +
+      '          <th class="text-right">Làm / Nghỉ / Chưa DL</th>' +
+      '          <th class="text-right">Lương cứng (Mốc)</th>' +
+      '          <th class="text-right">Tổng doanh thu</th>' +
+      '          <th class="text-right">Lương theo DT</th>' +
+      '          <th class="text-right">Tip (100%)</th>' +
+      '          <th class="text-right">Thưởng / Phạt</th>' +
+      '          <th class="text-right">Tạm ứng</th>' +
+      '          <th class="text-right">Thực lãnh</th>' +
+      '          <th class="text-right">Chủ còn lại</th>' +
+      '          <th class="text-right">Thao tác</th>' +
+      '        </tr>' +
+      '      </thead>' +
+      '      <tbody>' +
+      summaries
+        .map(function (s) {
+          const modeLabel = s.formulaMode === 'split' ? '50/50' : 'Lương cứng';
+          let actionBtns = '';
+          if (s.status === 'open') {
+            actionBtns =
+              '<button class="btn btn-xs btn-outline" data-action="edit-emp-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">📅 Đổi kỳ</button>' +
+              '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>' +
+              '<button class="btn btn-xs btn-indigo" data-action="lock-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">🔒 Chốt lương</button>';
+          } else if (s.status === 'locked') {
+            actionBtns =
+              '<button class="btn btn-xs btn-success" data-action="mark-paid" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">✅ Thanh toán</button>' +
+              '<button class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">🔓 Mở khóa</button>' +
+              '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>';
+          } else {
+            actionBtns =
+              '<button class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">🔓 Mở khóa</button>' +
+              '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>';
+          }
+
+          return (
+            '<tr>' +
+            '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
+            '  <td class="small">' + utils.formatDateVN(s.startDate) + '<br>→ ' + utils.formatDateVN(s.endDate) + '</td>' +
+            '  <td>' + statusBadgeHTML(s.status) + '</td>' +
+            '  <td class="text-right num small">' + s.workingDays + ' / ' + s.offDays + ' / ' + s.noDataDays + '</td>' +
+            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span></td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+            '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
+            '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+            '  <td class="text-right money small"><span class="text-success">+' + utils.formatPLN(s.totalBonus) + '</span><br><span class="text-danger">-' + utils.formatPLN(s.totalPenalty) + '</span></td>' +
+            '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
+            '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
+            '  <td class="text-right"><div class="btn-group" style="justify-content:flex-end">' + actionBtns + '</div></td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '    </table>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header"><h3 class="card-title">Phân biệt Doanh thu còn lại của chủ &amp; Tiền mặt thực tế sau thanh toán</h3></div>' +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table">' +
+      '      <thead><tr>' +
+      '        <th>Nhân viên</th>' +
+      '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
+      '        <th class="text-right">Chi phí lương quán trả (Lương DT + Thưởng − Phạt)</th>' +
+      '        <th class="text-right">Đã tạm ứng trước</th>' +
+      '        <th class="text-right">Tiền mặt giữ trước tất toán (DT − Ứng)</th>' +
+      '        <th class="text-right">Tiền quán trả thêm khi tất toán (chưa Tip)</th>' +
+      '        <th class="text-right">Tip khách trả thẳng (100%)</th>' +
+      '        <th class="text-right">Doanh thu còn lại của chủ / Sau tất toán</th>' +
+      '      </tr></thead>' +
+      '      <tbody>' +
+      summaries
+        .map(function (s) {
+          return (
+            '<tr>' +
+            '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + '</td>' +
+            '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+            '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
+            '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
+            '<td class="text-right money">' + utils.formatPLN(s.cashBeforeSettlement, true) + '</td>' +
+            '<td class="text-right money fw-600">' + utils.formatPLN(s.shopPayBeforeTip, true) + '</td>' +
+            '<td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+            '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '    </table>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="card">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">Lịch sử tất cả kỳ lương đã chốt (Snapshot cố định)</h3>' +
+      '    <span class="small text-muted">' + closedAll.length + ' kỳ đã lưu</span>' +
+      '  </div>' +
+      (closedAll.length === 0
+        ? '<p class="text-muted">Chưa có kỳ lương nào được chốt. Bấm "Chốt lương" ở bảng trên để lưu snapshot kỳ lương.</p>'
+        : '<div class="table-wrap"><table class="data-table">' +
+          '<thead><tr>' +
+          '<th>Nhân viên</th>' +
+          '<th>Kỳ lương</th>' +
+          '<th>Trạng thái</th>' +
+          '<th>Ngày chốt / Thanh toán</th>' +
+          '<th class="text-right">Lương cứng lúc chốt</th>' +
+          '<th class="text-right">Doanh thu</th>' +
+          '<th class="text-right">Tip</th>' +
+          '<th class="text-right">Thực lãnh</th>' +
+          '<th class="text-right">Chủ còn lại</th>' +
+          '<th class="text-right">Thao tác</th>' +
+          '</tr></thead><tbody>' +
+          closedAll
+            .map(function (c) {
+              return (
+                '<tr>' +
+                '<td class="fw-bold">' + utils.escapeHTML(c.employeeName) + '</td>' +
+                '<td class="small">' + utils.formatDateVN(c.startDate) + ' – ' + utils.formatDateVN(c.endDate) + '</td>' +
+                '<td>' + statusBadgeHTML(c.status) + '</td>' +
+                '<td class="small">' +
+                'Chốt: ' + utils.formatDateTimeVN(c.lockedAt) +
+                (c.paidAt ? '<br>Trả: ' + utils.formatDateTimeVN(c.paidAt) : '') +
+                '</td>' +
+                '<td class="text-right money">' + utils.formatPLN(c.baseSalary, true) + '</td>' +
+                '<td class="text-right money fw-600">' + utils.formatPLN(c.totalRevenue, true) + '</td>' +
+                '<td class="text-right money text-success">+' + utils.formatPLN(c.totalTip || 0, true) + '</td>' +
+                '<td class="text-right money fw-bold text-primary">' + utils.formatPLN(c.netPay, true) + '</td>' +
+                '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(c.ownerRemaining, true) + '</td>' +
+                '<td class="text-right"><div class="btn-group" style="justify-content:flex-end">' +
+                '<button class="btn btn-xs btn-outline" data-action="view-snapshot-payslip" data-snapshot-id="' + utils.escapeHTML(c.id) + '">🧾 Phiếu</button>' +
+                (c.status === 'locked'
+                  ? '<button class="btn btn-xs btn-success" data-action="mark-paid" data-snapshot-id="' + utils.escapeHTML(c.id) + '">✅ Đã trả</button>'
+                  : '') +
+                '<button class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(c.id) + '">🔓 Mở khóa</button>' +
+                '</div></td>' +
+                '</tr>'
+              );
+            })
+            .join('') +
+          '</tbody></table></div>') +
+      '</div>';
+  }
+
+  /* =========================================================
+     TAB 4: PHIẾU LƯƠNG & XUẤT FILE + ZALO / MESSENGER
+     ========================================================= */
+  function getPayslipSummariesToDisplay() {
+    const empFilter = uiState.payslipEmployeeFilter;
+    const snapFilter = uiState.payslipSnapshotId;
+
+    if (snapFilter && snapFilter !== 'active') {
+      const snap = (state.closedPeriods || []).find(function (p) {
+        return p.id === snapFilter;
+      });
+      if (snap) {
+        return [
+          Object.assign(
+            { totalTip: 0, shopSalaryCost: snap.revenueSalary + snap.totalBonus - snap.totalPenalty, shopPayBeforeTip: snap.netPay - (snap.totalTip || 0) },
+            snap,
+            { isSnapshot: true, snapshotId: snap.id }
+          )
+        ];
+      }
+    }
+
+    const activeEmps = getActiveEmployees();
+    if (empFilter === 'all') {
+      return activeEmps.map(function (emp) {
+        return calc.getActivePeriodSummary(emp, state);
+      });
+    }
+    const emp = getEmployee(empFilter);
+    return emp ? [calc.getActivePeriodSummary(emp, state)] : [];
+  }
+
+  function renderPayslips() {
+    const rootEl = document.getElementById('view-payslips');
+    if (!rootEl) return;
+
+    const activeEmps = getActiveEmployees();
+    const summaries = getPayslipSummariesToDisplay();
+    const closedList = (state.closedPeriods || []).slice().sort(function (a, b) {
+      return (b.lockedAt || '').localeCompare(a.lockedAt || '');
+    });
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">Phiếu lương chi tiết (PLN)</h2>' +
+      '    <p class="page-desc">Xuất PDF chuẩn tiếng Việt, ảnh PNG, bảng CSV, gửi nhanh Zalo hoặc Messenger</p>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button class="btn btn-primary btn-sm" id="btn-print-all-payslips">🖨️ Xuất PDF / In (' + summaries.length + ')</button>' +
+      '    <button class="btn btn-outline btn-sm" id="btn-csv-all-payslips">📊 Xuất CSV (' + summaries.length + ')</button>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="form-row">' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Chọn nhân viên (Kỳ hiện tại)</label>' +
+      '      <select id="payslip-emp-select" class="select">' +
+      '        <option value="all"' + (uiState.payslipEmployeeFilter === 'all' ? ' selected' : '') + '>Tất cả nhân viên đang hoạt động (' + activeEmps.length + ')</option>' +
+      state.employees
+        .map(function (e) {
+          return (
+            '<option value="' +
+            utils.escapeHTML(e.id) +
+            '"' +
+            (uiState.payslipEmployeeFilter === e.id && uiState.payslipSnapshotId === 'active'
+              ? ' selected'
+              : '') +
+            '>' +
+            utils.escapeHTML(e.name) +
+            (e.isHidden ? ' (Đã ẩn)' : '') +
+            '</option>'
+          );
+        })
+        .join('') +
+      '      </select>' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Hoặc xem lại kỳ đã chốt (Snapshot)</label>' +
+      '      <select id="payslip-snap-select" class="select">' +
+      '        <option value="active"' + (uiState.payslipSnapshotId === 'active' ? ' selected' : '') + '>-- Kỳ hiện tại đang chọn --</option>' +
+      closedList
+        .map(function (c) {
+          return (
+            '<option value="' +
+            utils.escapeHTML(c.id) +
+            '"' +
+            (uiState.payslipSnapshotId === c.id ? ' selected' : '') +
+            '>' +
+            utils.escapeHTML(c.employeeName) +
+            ' (' +
+            utils.formatDateVN(c.startDate) +
+            ' - ' +
+            utils.formatDateVN(c.endDate) +
+            ') [' +
+            exporter.statusLabelVN(c.status) +
+            ']</option>'
+          );
+        })
+        .join('') +
+      '      </select>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>' +
+
+      summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('');
+  }
+
+  function buildPayslipCardHTML(s, withActions) {
+    const activeDays = (s.dailyBreakdown || []).filter(function (d) {
+      return d.status !== 'nodata' || d.tip || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
+    });
+
+    const key = s.snapshotId || s.employeeId;
+
+    return (
+      '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
+      '  <div class="payslip-top">' +
+      '    <div>' +
+      '      <div class="small fw-600 text-muted">' + utils.escapeHTML(getAppName()) + '</div>' +
+      '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(s.employeeName.toUpperCase()) + '</h3>' +
+      '      <div class="small text-muted mt-1">' +
+      '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
+      '        · Trạng thái: ' + statusBadgeHTML(s.status) +
+      (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
+      '      </div>' +
+      '      <div class="small text-muted mt-1">' +
+      '        Ngày làm thực tế: <strong>' + s.workingDays + '</strong> · Ngày nghỉ: <strong>' + s.offDays + '</strong> · Ngày chưa có dữ liệu: <strong>' + s.noDataDays + '</strong> (Tổng ' + s.totalPeriodDays + ' ngày trong kỳ)' +
+      '      </div>' +
+      '    </div>' +
+      (withActions
+        ? '<div class="btn-group no-print">' +
+          '  <button class="btn btn-xs btn-primary" data-action="payslip-pdf" data-key="' + utils.escapeHTML(key) + '">🖨️ PDF</button>' +
+          '  <button class="btn btn-xs btn-indigo" data-action="payslip-png" data-key="' + utils.escapeHTML(key) + '">🖼️ PNG</button>' +
+          '  <button class="btn btn-xs btn-outline" data-action="payslip-csv" data-key="' + utils.escapeHTML(key) + '">📊 CSV</button>' +
+          '  <button class="btn btn-xs btn-success" data-action="payslip-zalo" data-key="' + utils.escapeHTML(key) + '">💬 Gửi Zalo</button>' +
+          '  <button class="btn btn-xs btn-indigo" data-action="payslip-messenger" data-key="' + utils.escapeHTML(key) + '">💙 Gửi Messenger</button>' +
+          '</div>'
+        : '') +
+      '  </div>' +
+
+      '  <div class="grid grid-2 mb-2">' +
+      '    <div class="payslip-summary-box">' +
+      '      <div class="fw-bold mb-1">Chi tiết tính lương nhân viên (PLN)</div>' +
+      '      <div class="summary-line"><span>Lương cứng tối thiểu</span><span class="money fw-600">' + utils.formatPLN(s.baseSalary, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Mốc chia 50/50 (2 × Lương cứng)</span><span class="money">' + utils.formatPLN(s.splitThreshold, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tổng doanh thu trong kỳ</span><span class="money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền tip của khách (Cộng thẳng 100%)</span><span class="money text-success fw-600">+' + utils.formatPLN(s.totalTip || 0, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tổng thưởng (+)</span><span class="money text-success">+' + utils.formatPLN(s.totalBonus, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tổng phạt (-)</span><span class="money text-danger">-' + utils.formatPLN(s.totalPenalty, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
+      '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
+      '    </div>' +
+
+      '    <div class="payslip-summary-box">' +
+      '      <div class="fw-bold mb-1">Phần của chủ &amp; Dòng tiền (PLN)</div>' +
+      '      <div class="summary-line"><span>Tổng doanh thu của ' + utils.escapeHTML(s.employeeName) + ' (không gồm Tip)</span><span class="money fw-600">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng − Phạt)</span><span class="money">' + utils.formatPLN(s.shopSalaryCost !== undefined ? s.shopSalaryCost : (s.revenueSalary + s.totalBonus - s.totalPenalty), true) + '</span></div>' +
+      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng + Phạt)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền mặt giữ trước tất toán (DT − Tạm ứng)</span><span class="money">' + utils.formatPLN(s.cashBeforeSettlement, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
+      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
+      '    </div>' +
+      '  </div>' +
+
+      renderPayslipAdjustmentsHTML(s) +
+
+      '<div class="mt-2">' +
+      '  <div class="fw-bold small mb-1">Bảng kê ngày làm việc, doanh thu &amp; Tip (' + activeDays.length + ' ngày có ghi nhận / ' + s.totalPeriodDays + ' ngày trong kỳ)</div>' +
+      (activeDays.length === 0
+        ? '<p class="small text-muted">Chưa có ngày nào được ghi dữ liệu trong kỳ này.</p>'
+        : '<div class="table-wrap"><table class="data-table">' +
+          '<thead><tr>' +
+          '<th>Ngày</th>' +
+          '<th>Trạng thái</th>' +
+          '<th class="text-right">Doanh thu (PLN)</th>' +
+          '<th class="text-right">Tip (100%)</th>' +
+          '<th class="text-right">Thưởng</th>' +
+          '<th class="text-right">Phạt</th>' +
+          '<th class="text-right">Tạm ứng</th>' +
+          '<th>Ghi chú</th>' +
+          '</tr></thead><tbody>' +
+          activeDays
+            .map(function (d) {
+              const stLabel =
+                d.status === 'worked'
+                  ? '<span class="badge badge-paid">Làm việc</span>'
+                  : d.status === 'off'
+                  ? '<span class="badge badge-open">Ngày nghỉ</span>'
+                  : '<span class="badge badge-neutral">Chưa có DT</span>';
+              return (
+                '<tr>' +
+                '<td class="num">' + utils.formatDateVN(d.date) + '</td>' +
+                '<td>' + stLabel + '</td>' +
+                '<td class="text-right money fw-600">' + (d.status === 'worked' ? utils.formatPLN(d.revenue) : '—') + '</td>' +
+                '<td class="text-right money text-success">' + (d.tip ? '+' + utils.formatPLN(d.tip) : '—') + '</td>' +
+                '<td class="text-right money text-success">' + (d.bonusTotal ? '+' + utils.formatPLN(d.bonusTotal) : '—') + '</td>' +
+                '<td class="text-right money text-danger">' + (d.penaltyTotal ? '-' + utils.formatPLN(d.penaltyTotal) : '—') + '</td>' +
+                '<td class="text-right money text-warning">' + (d.advanceTotal ? '-' + utils.formatPLN(d.advanceTotal) : '—') + '</td>' +
+                '<td class="small">' + utils.escapeHTML(d.note) + '</td>' +
+                '</tr>'
+              );
+            })
+            .join('') +
+          '</tbody></table></div>') +
+      '</div>' +
+      '</article>'
+    );
+  }
+
+  function renderPayslipAdjustmentsHTML(s) {
+    const hasAny =
+      (s.bonuses && s.bonuses.length) ||
+      (s.penalties && s.penalties.length) ||
+      (s.advances && s.advances.length);
+    if (!hasAny) return '';
+
+    let html = '<div class="grid grid-3 mt-2">';
+    html += adjustmentListBox('Chi tiết Thưởng', s.bonuses || [], '+', 'text-success');
+    html += adjustmentListBox('Chi tiết Phạt', s.penalties || [], '-', 'text-danger');
+    html += adjustmentListBox('Chi tiết Tạm ứng', s.advances || [], '-', 'text-warning');
+    html += '</div>';
+    return html;
+  }
+
+  function adjustmentListBox(title, list, sign, cls) {
+    return (
+      '<div class="payslip-summary-box">' +
+      '  <div class="fw-bold small mb-1">' + utils.escapeHTML(title) + ' (' + list.length + ')</div>' +
+      (list.length === 0
+        ? '<div class="small text-light">Không có</div>'
+        : list
+            .map(function (it) {
+              return (
+                '<div class="small" style="padding:4px 0;border-bottom:1px dashed var(--border)">' +
+                '  <div style="display:flex;justify-content:space-between;gap:6px">' +
+                '    <span class="num">' + utils.formatDateVN(it.date) + '</span>' +
+                '    <strong class="money ' + cls + '">' + sign + utils.formatPLN(it.amount, true) + '</strong>' +
+                '  </div>' +
+                '  <div>' + utils.escapeHTML(it.reason || 'Không ghi lý do') + '</div>' +
+                (it.note ? '<div class="text-light">Ghi chú: ' + utils.escapeHTML(it.note) + '</div>' : '') +
+                '</div>'
+              );
+            })
+            .join('')) +
+      '</div>'
+    );
+  }
+
+  /* =========================================================
+     TAB 5: CÀI ĐẶT (APP NAME, FLEXIBLE EMPLOYEES, ROUNDING, IME, API KEY, JSON)
+     ========================================================= */
+  function renderSettings() {
+    const rootEl = document.getElementById('view-settings');
+    if (!rootEl) return;
+
+    const aiCfg = storage.loadAIConfig();
+    const usage = storage.getStorageUsageInfo();
+    const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+    const imeMode = ime.loadMode();
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">Cài đặt hệ thống &amp; Dữ liệu</h2>' +
+      '    <p class="page-desc">Đổi tên ứng dụng, quản lý danh sách nhân viên linh hoạt, quy tắc làm tròn PLN, bộ gõ tiếng Việt &amp; sao lưu</p>' +
+      '  </div>' +
+      '</div>' +
+
+      // App Name + Rounding Rule + IME Settings
+      '<div class="grid grid-3 mb-3">' +
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
+      '      <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Sổ lương 5N" />' +
+      '    </div>' +
+      '    <p class="small text-muted mt-1 mb-1">Mặc định: Sổ lương 5N. Tên này hiển thị trên tiêu đề và phiếu lương.</p>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
+      '      <select id="settings-rounding-mode" class="select">' +
+      '        <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
+      '        <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
+      '        <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
+      '      </select>' +
+      '    </div>' +
+      '    <p class="small text-muted mt-1 mb-1">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">⌨️ Bộ gõ tiếng Việt tích hợp</h3></div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Kiểu gõ áp dụng cho mọi ô nhập chữ trong app</label>' +
+      '      <select id="settings-ime-mode" class="select">' +
+      '        <option value="telex"' + (imeMode === 'telex' ? ' selected' : '') + '>Telex (aw, aa, dd, s-f-r-x-j)</option>' +
+      '        <option value="vni"' + (imeMode === 'vni' ? ' selected' : '') + '>VNI (1-2-3-4-5, 6-7-8-9)</option>' +
+      '        <option value="off"' + (imeMode === 'off' ? ' selected' : '') + '>Tắt bộ gõ trong app (dùng bộ gõ máy)</option>' +
+      '      </select>' +
+      '    </div>' +
+      '    <p class="small text-muted mt-1 mb-1">Có thể bật/tắt nhanh ngay trên thanh tiêu đề phía trên.</p>' +
+      '  </div>' +
+      '</div>' +
+
+      // Flexible Employees Configuration
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">👥 Quản lý nhân viên, Lương cứng (PLN) &amp; Kỳ tính lương riêng (' + state.employees.length + ' người)</h3>' +
+      '      <div class="small text-muted">Mặc định 5 người, có thể thêm người thứ 6, 7..., đổi tên, ẩn hoặc xóa.</div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
+      '      <button class="btn btn-primary btn-sm" id="btn-save-employees">💾 Lưu cấu hình nhân viên</button>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table">' +
+      '      <thead><tr>' +
+      '        <th>#</th>' +
+      '        <th>Tên nhân viên</th>' +
+      '        <th>Lương cứng (PLN)</th>' +
+      '        <th>Từ ngày</th>' +
+      '        <th>Đến ngày</th>' +
+      '        <th>Ngày chu kỳ</th>' +
+      '        <th>Thao tác nhanh</th>' +
+      '      </tr></thead>' +
+      '      <tbody>' +
+      state.employees
+        .map(function (emp, idx) {
+          return (
+            '<tr data-emp-setting-row="' + utils.escapeHTML(emp.id) + '" style="' + (emp.isHidden ? 'opacity:0.6' : '') + '">' +
+            '  <td class="fw-bold">' + (idx + 1) + (emp.isHidden ? ' <span class="badge badge-neutral">Ẩn</span>' : '') + '</td>' +
+            '  <td><input class="input" data-field="name" type="text" value="' + utils.escapeHTML(emp.name) + '" /></td>' +
+            '  <td><input class="input input-money" data-field="baseSalary" type="text" inputmode="numeric" value="' + utils.formatPLN(emp.baseSalary) + '" /></td>' +
+            '  <td><input class="input" data-field="periodStart" type="date" value="' + utils.escapeHTML(emp.periodStart) + '" /></td>' +
+            '  <td><input class="input" data-field="periodEnd" type="date" value="' + utils.escapeHTML(emp.periodEnd) + '" /></td>' +
+            '  <td style="max-width:85px"><input class="input" data-field="cycleDay" type="number" min="1" max="28" value="' + (emp.cycleDay || 1) + '" /></td>' +
+            '  <td><div class="btn-group">' +
+            '    <button class="btn btn-xs btn-outline" data-action="apply-cycle-day" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Điền Từ ngày/Đến ngày theo ngày chu kỳ">Theo ngày</button>' +
+            '    <button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(emp.id) + '">➡️ Kỳ kế tiếp</button>' +
+            '    <button class="btn btn-xs btn-outline" data-action="toggle-hide-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">' + (emp.isHidden ? 'Hiện' : 'Ẩn') + '</button>' +
+            '    <button class="btn btn-xs btn-danger" data-action="delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">Xóa</button>' +
+            '  </div></td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '    </table>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="grid grid-2 mb-3">' +
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">🤖 Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
+      '    <div class="form-group mb-2">' +
+      '      <label class="form-label">Gemini API Key</label>' +
+      '      <input id="settings-api-key" class="input" type="password" placeholder="AIza..." value="' + utils.escapeHTML(aiCfg.apiKey) + '" />' +
+      '    </div>' +
+      '    <div class="form-group mb-2">' +
+      '      <label class="form-label">Model Gemini</label>' +
+      '      <select id="settings-ai-model" class="select">' +
+      '        <option value="gemini-2.5-flash"' + (aiCfg.model === 'gemini-2.5-flash' ? ' selected' : '') + '>gemini-2.5-flash (Mặc định)</option>' +
+      '        <option value="gemini-2.5-flash-lite"' + (aiCfg.model === 'gemini-2.5-flash-lite' ? ' selected' : '') + '>gemini-2.5-flash-lite</option>' +
+      '        <option value="gemini-3.5-flash-lite"' + (aiCfg.model === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>' +
+      '      </select>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <button class="btn btn-primary btn-sm" id="btn-save-ai-settings">💾 Lưu API Key</button>' +
+      '      <button class="btn btn-outline btn-sm" id="btn-test-ai-settings">🔌 Kiểm tra kết nối</button>' +
+      '    </div>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">💾 Sao lưu JSON &amp; Dung lượng LocalStorage</h3></div>' +
+      '    <div class="mb-2">' +
+      '      <div style="display:flex;justify-content:space-between" class="small mb-1">' +
+      '        <span>Dung lượng đang dùng: <strong>' + usage.usedKB + ' KB / ' + usage.quotaMB + ' MB</strong></span>' +
+      '        <strong>' + usage.percent + '%</strong>' +
+      '      </div>' +
+      '      <div class="progress-track"><div class="progress-fill ' + (usage.level === 'ok' ? '' : usage.level) + '" style="width:' + usage.percent + '%"></div></div>' +
+      '      <div class="small text-muted mt-1">' +
+      '        Lần sao lưu gần nhất: <strong>' +
+      (state.meta && state.meta.lastBackupAt ? utils.formatDateTimeVN(state.meta.lastBackupAt) : 'Chưa từng sao lưu') +
+      '</strong> · Thay đổi chưa sao lưu: <strong>' +
+      ((state.meta && state.meta.changesSinceBackup) || 0) +
+      '</strong>' +
+      '      </div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
+      '      <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
+      '        ⬆️ Khôi phục từ JSON' +
+      '        <input id="restore-json-input" type="file" accept=".json,application/json" class="hidden" />' +
+      '      </label>' +
+      '      <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="card">' +
+      '  <div class="card-header">' +
+      '    <h3 class="card-title">📜 Toàn bộ lịch sử chỉnh sửa (Audit Log)</h3>' +
+      '    <div class="btn-group">' +
+      '      <button class="btn btn-outline btn-sm" data-action="undo-last"' +
+      (storage.getLatestUndoItem() ? '' : ' disabled') +
+      '>↩️ Hoàn tác thao tác gần nhất</button>' +
+      '    </div>' +
+      '  </div>' +
+      renderAuditLogTableHTML(state.auditLogs.slice(0, 60)) +
+      '</div>';
+
+    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+  }
+
+  function renderAuditLogTableHTML(logs) {
+    if (!logs || !logs.length) {
+      return '<p class="text-muted small">Chưa có lịch sử chỉnh sửa nào.</p>';
+    }
+    return (
+      '<div class="table-wrap">' +
+      '<table class="data-table">' +
+      '<thead><tr>' +
+      '<th>Thời gian</th>' +
+      '<th>Thao tác</th>' +
+      '<th>Nhân viên / Ngày</th>' +
+      '<th>Giá trị cũ → Mới</th>' +
+      '<th>Lý do</th>' +
+      '</tr></thead><tbody>' +
+      logs
+        .map(function (l) {
+          return (
+            '<tr>' +
+            '<td class="small num">' + utils.formatDateTimeVN(l.timestamp) + '</td>' +
+            '<td><span class="badge badge-neutral">' + utils.escapeHTML(l.action) + '</span></td>' +
+            '<td class="small"><strong>' + utils.escapeHTML(l.employeeName || l.entityType) + '</strong>' +
+            (l.date ? '<br>' + utils.escapeHTML(l.date) : '') +
+            '</td>' +
+            '<td class="small">' +
+            '<div class="diff-box">' +
+            'Cũ: ' + utils.escapeHTML(l.oldValue ? JSON.stringify(l.oldValue) : '—') +
+            '\nMới: ' + utils.escapeHTML(l.newValue ? JSON.stringify(l.newValue) : '—') +
+            '</div></td>' +
+            '<td class="small">' + utils.escapeHTML(l.reason || l.description || '—') + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '</tbody></table></div>'
+    );
+  }
+
+  /* =========================================================
+     DAILY LEDGER MUTATIONS (REVENUE + TIP, DUPLICATE, SUBITEMS)
+     ========================================================= */
+  async function handleSaveDailyRevenue(empId) {
+    const card = document.querySelector('[data-emp-card="' + empId + '"]');
+    if (!card) return;
+    const revInput = card.querySelector('[data-rev-input]');
+    const tipInput = card.querySelector('[data-tip-input]');
+    const noteInput = card.querySelector('[data-note-input]');
+    const emp = getEmployee(empId);
+    const dateISO = uiState.dailyDate;
+
+    const revRaw = revInput ? revInput.value.trim() : '';
+    const tipRaw = tipInput ? tipInput.value.trim() : '';
+    const revAmount = revRaw === '' ? null : utils.parsePLN(revRaw, false);
+    const tipAmount = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+
+    if (revRaw !== '' && isNaN(revAmount)) {
+      utils.showToast('Doanh thu phải là số nguyên PLN không âm.', 'warning');
+      revInput.focus();
+      return;
+    }
+    if (tipRaw !== '' && isNaN(tipAmount)) {
+      utils.showToast('Tiền tip phải là số nguyên PLN không âm.', 'warning');
+      tipInput.focus();
+      return;
+    }
+    if (revAmount === null && tipAmount === 0) {
+      utils.showToast('Hãy nhập Doanh thu ngày hoặc Tiền tip trước khi lưu.', 'warning');
+      revInput.focus();
+      return;
+    }
+
+    const finalRevInput = revAmount === null ? 0 : revAmount;
+    const note = noteInput ? noteInput.value.trim() : '';
+
+    const unlocked = await ensureDateUnlocked(empId, dateISO);
+    if (!unlocked) return;
+
+    const existing = state.dailyEntries.find(function (e) {
+      return e.employeeId === empId && e.date === dateISO;
+    });
+
+    if (existing && existing.isOffDay) {
+      const conf = await askConfirm({
+        title: 'Ngày đang đánh dấu Nghỉ',
+        message:
+          'Ngày ' +
+          utils.formatDateVN(dateISO) +
+          ' của ' +
+          emp.name +
+          ' đang được đánh dấu là Ngày nghỉ. Chuyển thành Ngày làm việc với doanh thu ' +
+          utils.formatPLN(finalRevInput, true) +
+          ' và Tip ' +
+          utils.formatPLN(tipAmount, true) +
+          '?',
+        requireReason: true,
+        reasonLabel: 'Lý do thay đổi (bắt buộc) *',
+        confirmLabel: 'Chuyển sang Ngày làm việc',
+        confirmClass: 'btn-primary'
+      });
+      if (!conf.confirmed) return;
+
+      storage.commitMutation(state, {
+        action: 'EDIT',
+        entityType: 'dailyEntry',
+        entityId: existing.id,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: dateISO,
+        oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, note: existing.note },
+        newValue: { isOffDay: false, revenue: finalRevInput, tip: tipAmount, note: note },
+        reason: conf.reason,
+        description: 'Chuyển ngày nghỉ thành làm việc (' + utils.formatPLN(finalRevInput, true) + ', Tip ' + utils.formatPLN(tipAmount, true) + ')',
+        mutate: function (st) {
+          const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+          target.isOffDay = false;
+          target.revenue = finalRevInput;
+          target.tip = tipAmount;
+          target.note = note;
+        }
+      });
+      utils.showToast('Đã lưu doanh thu & Tip cho ' + emp.name, 'success');
+      renderAll();
+      return;
+    }
+
+    // Duplicate date check (already has revenue or tip)
+    if (
+      existing &&
+      !existing.isOffDay &&
+      ((existing.revenue !== null && existing.revenue !== undefined) || (existing.tip || 0) > 0)
+    ) {
+      const oldRev = existing.revenue || 0;
+      const oldTip = existing.tip || 0;
+      const dupChoice = await askDuplicateDateResolution(
+        emp,
+        dateISO,
+        oldRev,
+        finalRevInput,
+        oldTip,
+        tipAmount
+      );
+      if (!dupChoice) return;
+
+      const nextRev = dupChoice.mode === 'add' ? oldRev + finalRevInput : finalRevInput;
+      const nextTip = dupChoice.mode === 'add' ? oldTip + tipAmount : tipAmount;
+
+      storage.commitMutation(state, {
+        action: 'EDIT',
+        entityType: 'dailyEntry',
+        entityId: existing.id,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: dateISO,
+        oldValue: { revenue: oldRev, tip: oldTip, note: existing.note },
+        newValue: { revenue: nextRev, tip: nextTip, note: note || existing.note, mode: dupChoice.mode },
+        reason: dupChoice.reason,
+        description:
+          (dupChoice.mode === 'add' ? 'Cộng dồn' : 'Ghi đè') +
+          ' ' +
+          emp.name +
+          ' ngày ' +
+          utils.formatDateVN(dateISO) +
+          ': DT ' +
+          utils.formatPLN(nextRev, true) +
+          ', Tip ' +
+          utils.formatPLN(nextTip, true),
+        mutate: function (st) {
+          const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+          target.revenue = nextRev;
+          target.tip = nextTip;
+          if (note) target.note = note;
+        }
+      });
+      utils.showToast(
+        (dupChoice.mode === 'add' ? 'Đã cộng dồn' : 'Đã ghi đè') +
+          ' ngày ' +
+          utils.formatDateVN(dateISO) +
+          ': DT ' +
+          utils.formatPLN(nextRev, true) +
+          ' · Tip ' +
+          utils.formatPLN(nextTip, true),
+        'success'
+      );
+      renderAll();
+      return;
+    }
+
+    const newId = utils.genId('rev');
+    storage.commitMutation(state, {
+      action: 'ADD',
+      entityType: 'dailyEntry',
+      entityId: newId,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: dateISO,
+      oldValue: null,
+      newValue: { revenue: finalRevInput, tip: tipAmount, isOffDay: false, note: note },
+      reason: 'Ghi sổ doanh thu & Tip mới',
+      description:
+        'Thêm ' +
+        emp.name +
+        ': DT ' +
+        utils.formatPLN(finalRevInput, true) +
+        (tipAmount ? ', Tip ' + utils.formatPLN(tipAmount, true) : ''),
+      mutate: function (st) {
+        st.dailyEntries.push({
+          id: newId,
+          employeeId: emp.id,
+          date: dateISO,
+          revenue: finalRevInput,
+          tip: tipAmount,
+          isOffDay: false,
+          note: note
+        });
+      }
+    });
+    utils.showToast(
+      'Đã lưu ' +
+        emp.name +
+        ': DT ' +
+        utils.formatPLN(finalRevInput, true) +
+        (tipAmount ? ' · Tip ' + utils.formatPLN(tipAmount, true) : ''),
+      'success'
+    );
+    renderAll();
+  }
+
+  function askDuplicateDateResolution(emp, dateISO, oldRev, newRev, oldTip, newTip) {
+    return new Promise(function (resolve) {
+      openModal({
+        title: 'Trùng ngày đã có dữ liệu',
+        bodyHTML:
+          '<p style="margin:0">' +
+          'Nhân viên <strong>' + utils.escapeHTML(emp.name) + '</strong> đã có dữ liệu ngày <strong>' +
+          utils.formatDateVN(dateISO) + '</strong>:' +
+          '</p>' +
+          '<div class="payslip-summary-box">' +
+          '  <div class="summary-line"><span>Hiện có</span><strong class="money">DT: ' + utils.formatPLN(oldRev, true) + ' · Tip: ' + utils.formatPLN(oldTip || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Vừa nhập</span><strong class="money">DT: ' + utils.formatPLN(newRev, true) + ' · Tip: ' + utils.formatPLN(newTip || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Nếu Cộng dồn</span><strong class="money text-success">DT: ' + utils.formatPLN(oldRev + newRev, true) + ' · Tip: ' + utils.formatPLN((oldTip || 0) + (newTip || 0), true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Nếu Ghi đè</span><strong class="money text-warning">DT: ' + utils.formatPLN(newRev, true) + ' · Tip: ' + utils.formatPLN(newTip || 0, true) + '</strong></div>' +
+          '</div>' +
+          '<div class="form-group">' +
+          '  <label class="form-label">Lý do chỉnh sửa / ghi đè (bắt buộc khi Ghi đè) *</label>' +
+          '  <input id="dup-reason-input" class="input" type="text" placeholder="Ví dụ: Khách bo thêm tip / Nhập nhầm số..." />' +
+          '  <div id="dup-reason-err" class="small text-danger hidden">Khi Ghi đè, bạn bắt buộc phải nhập lý do!</div>' +
+          '</div>',
+        buttons: [
+          {
+            label: 'Hủy',
+            className: 'btn-outline',
+            onClick: function (close) {
+              close();
+              resolve(null);
+            }
+          },
+          {
+            label: '➕ Cộng dồn',
+            className: 'btn-primary',
+            onClick: function (close, bodyEl) {
+              const reason = bodyEl.querySelector('#dup-reason-input').value.trim();
+              close();
+              resolve({ mode: 'add', reason: reason || 'Cộng dồn doanh thu & tip trong ngày' });
+            }
+          },
+          {
+            label: '✏️ Ghi đè',
+            className: 'btn-warning',
+            onClick: function (close, bodyEl) {
+              const inp = bodyEl.querySelector('#dup-reason-input');
+              const err = bodyEl.querySelector('#dup-reason-err');
+              const reason = inp.value.trim();
+              if (!reason) {
+                err.classList.remove('hidden');
+                inp.focus();
+                return;
+              }
+              close();
+              resolve({ mode: 'overwrite', reason: reason });
+            }
+          }
+        ]
+      });
+    });
+  }
+
+  async function handleToggleOffDay(empId) {
+    const dateISO = uiState.dailyDate;
+    const emp = getEmployee(empId);
+    const unlocked = await ensureDateUnlocked(empId, dateISO);
+    if (!unlocked) return;
+
+    const card = document.querySelector('[data-emp-card="' + empId + '"]');
+    const noteInput = card ? card.querySelector('[data-note-input]') : null;
+    const note = noteInput ? noteInput.value.trim() : '';
+
+    const existing = state.dailyEntries.find(function (e) {
+      return e.employeeId === empId && e.date === dateISO;
+    });
+
+    if (existing && existing.isOffDay) {
+      const conf = await askConfirm({
+        title: 'Bỏ đánh dấu Ngày nghỉ',
+        message: 'Xóa trạng thái Ngày nghỉ của ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO) + '?',
+        confirmLabel: 'Bỏ ngày nghỉ',
+        confirmClass: 'btn-primary'
+      });
+      if (!conf.confirmed) return;
+
+      storage.commitMutation(state, {
+        action: 'DELETE',
+        entityType: 'offday',
+        entityId: existing.id,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: dateISO,
+        oldValue: existing,
+        newValue: null,
+        reason: 'Bỏ đánh dấu ngày nghỉ',
+        description: 'Bỏ ngày nghỉ ' + emp.name + ' ' + utils.formatDateVN(dateISO),
+        mutate: function (st) {
+          st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
+        }
+      });
+      utils.showToast('Đã bỏ đánh dấu ngày nghỉ.', 'info');
+      renderAll();
+      return;
+    }
+
+    if (existing && !existing.isOffDay && ((existing.revenue || 0) > 0 || (existing.tip || 0) > 0)) {
+      const conf = await askConfirm({
+        title: 'Xác nhận chuyển sang Ngày nghỉ',
+        message:
+          'Ngày ' +
+          utils.formatDateVN(dateISO) +
+          ' đã có doanh thu ' +
+          utils.formatPLN(existing.revenue || 0, true) +
+          '. Chuyển sang Ngày nghỉ sẽ xóa doanh thu ngày này!',
+        requireReason: true,
+        reasonLabel: 'Lý do chuyển sang ngày nghỉ (bắt buộc) *',
+        confirmLabel: 'Xác nhận Ngày nghỉ',
+        confirmClass: 'btn-warning'
+      });
+      if (!conf.confirmed) return;
+
+      storage.commitMutation(state, {
+        action: 'EDIT',
+        entityType: 'offday',
+        entityId: existing.id,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: dateISO,
+        oldValue: { revenue: existing.revenue, tip: existing.tip || 0, isOffDay: false },
+        newValue: { revenue: null, tip: 0, isOffDay: true, note: note },
+        reason: conf.reason,
+        description: 'Chuyển sang ngày nghỉ ' + emp.name + ' ' + utils.formatDateVN(dateISO),
+        mutate: function (st) {
+          const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+          target.isOffDay = true;
+          target.revenue = null;
+          target.tip = 0;
+          target.note = note || target.note;
+        }
+      });
+      utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'warning');
+      renderAll();
+      return;
+    }
+
+    const newId = existing ? existing.id : utils.genId('off');
+    storage.commitMutation(state, {
+      action: existing ? 'EDIT' : 'ADD',
+      entityType: 'offday',
+      entityId: newId,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: dateISO,
+      oldValue: existing || null,
+      newValue: { isOffDay: true, revenue: null, tip: 0, note: note },
+      reason: note || 'Nghỉ làm',
+      description: 'Đánh dấu ngày nghỉ ' + emp.name + ' ' + utils.formatDateVN(dateISO),
+      mutate: function (st) {
+        if (existing) {
+          const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+          target.isOffDay = true;
+          target.revenue = null;
+          target.tip = 0;
+          target.note = note;
+        } else {
+          st.dailyEntries.push({
+            id: newId,
+            employeeId: emp.id,
+            date: dateISO,
+            revenue: null,
+            tip: 0,
+            isOffDay: true,
+            note: note
+          });
+        }
+      }
+    });
+    utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'success');
+    renderAll();
+  }
+
+  async function handleAddSubItemModal(kind, empId) {
+    const dateISO = uiState.dailyDate;
+    const emp = getEmployee(empId);
+    const unlocked = await ensureDateUnlocked(empId, dateISO);
+    if (!unlocked) return;
+
+    const labelMap = { bonus: 'Thưởng', penalty: 'Phạt', advance: 'Tạm ứng' };
+    const titleLabel = labelMap[kind] || 'Khoản mục';
+
+    openModal({
+      title: 'Thêm khoản ' + titleLabel + ' — ' + emp.name + ' (' + utils.formatDateVN(dateISO) + ')',
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label">Số tiền (số nguyên PLN) *</label>' +
+        '  <input id="sub-amount" class="input input-money" type="text" inputmode="numeric" placeholder="Ví dụ: 200" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Lý do ' + titleLabel.toLowerCase() + ' *</label>' +
+        '  <input id="sub-reason" class="input" type="text" placeholder="Nhập lý do rõ ràng..." />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Ghi chú thêm</label>' +
+        '  <input id="sub-note" class="input" type="text" placeholder="Không bắt buộc..." />' +
+        '</div>' +
+        '<div id="sub-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu khoản ' + titleLabel,
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const amtInp = bodyEl.querySelector('#sub-amount');
+            const rsnInp = bodyEl.querySelector('#sub-reason');
+            const noteInp = bodyEl.querySelector('#sub-note');
+            const errEl = bodyEl.querySelector('#sub-err');
+
+            const amount = utils.parsePLN(amtInp.value, false);
+            const reason = rsnInp.value.trim();
+            const note = noteInp.value.trim();
+
+            if (isNaN(amount) || amount <= 0) {
+              errEl.textContent = 'Số tiền phải là số nguyên PLN lớn hơn 0.';
+              errEl.classList.remove('hidden');
+              amtInp.focus();
+              return;
+            }
+            if (!reason) {
+              errEl.textContent = 'Vui lòng nhập lý do ' + titleLabel.toLowerCase() + '.';
+              errEl.classList.remove('hidden');
+              rsnInp.focus();
+              return;
+            }
+
+            const colName = kind === 'bonus' ? 'bonuses' : kind === 'penalty' ? 'penalties' : 'advances';
+            const newId = utils.genId(kind.slice(0, 3));
+            storage.commitMutation(state, {
+              action: 'ADD',
+              entityType: kind,
+              entityId: newId,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              date: dateISO,
+              oldValue: null,
+              newValue: { amount: amount, reason: reason, note: note },
+              reason: reason,
+              description: 'Thêm ' + titleLabel + ' ' + emp.name + ' (' + utils.formatPLN(amount, true) + ')',
+              mutate: function (st) {
+                st[colName].push({
+                  id: newId,
+                  employeeId: emp.id,
+                  date: dateISO,
+                  amount: amount,
+                  reason: reason,
+                  note: note
+                });
+              }
+            });
+
+            close();
+            utils.showToast('Đã thêm khoản ' + titleLabel + ' cho ' + emp.name, 'success');
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        const amt = bodyEl.querySelector('#sub-amount');
+        utils.attachMoneyInputBehavior(amt);
+        setTimeout(function () { amt.focus(); }, 40);
+      }
+    });
+  }
+
+  /* =========================================================
+     EDIT / DELETE ANY RECORD (WITH MANDATORY REASON & UNLOCK)
+     ========================================================= */
+  async function handleEditRecord(kind, id) {
+    let colName = 'dailyEntries';
+    if (kind === 'bonus') colName = 'bonuses';
+    else if (kind === 'penalty') colName = 'penalties';
+    else if (kind === 'advance') colName = 'advances';
+
+    const record = (state[colName] || []).find(function (x) { return x.id === id; });
+    if (!record) return;
+
+    const unlocked = await ensureDateUnlocked(record.employeeId, record.date);
+    if (!unlocked) return;
+
+    const emp = getEmployee(record.employeeId);
+    const isDaily = colName === 'dailyEntries';
+
+    openModal({
+      title: 'Sửa bản ghi — ' + (emp ? emp.name : ''),
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label">Ngày</label>' +
+        '  <input id="edit-rec-date" class="input" type="date" value="' + utils.escapeHTML(record.date) + '" />' +
+        '</div>' +
+        (isDaily
+          ? '<div class="form-group">' +
+            '  <label class="form-label"><input id="edit-rec-off" type="checkbox"' +
+            (record.isOffDay ? ' checked' : '') +
+            ' /> Đánh dấu là Ngày nghỉ</label>' +
+            '</div>' +
+            '<div class="form-row">' +
+            '  <div class="form-group">' +
+            '    <label class="form-label">Doanh thu (PLN)</label>' +
+            '    <input id="edit-rec-amt" class="input input-money" type="text" inputmode="numeric" value="' +
+            (record.revenue !== null && record.revenue !== undefined ? utils.formatPLN(record.revenue) : '0') +
+            '" />' +
+            '  </div>' +
+            '  <div class="form-group">' +
+            '    <label class="form-label">Tip của khách (PLN)</label>' +
+            '    <input id="edit-rec-tip" class="input input-money" type="text" inputmode="numeric" value="' +
+            utils.formatPLN(record.tip || 0) +
+            '" />' +
+            '  </div>' +
+            '</div>'
+          : '<div class="form-group">' +
+            '  <label class="form-label">Số tiền (PLN) *</label>' +
+            '  <input id="edit-rec-amt" class="input input-money" type="text" inputmode="numeric" value="' +
+            utils.formatPLN(record.amount) +
+            '" />' +
+            '</div>' +
+            '<div class="form-group">' +
+            '  <label class="form-label">Lý do khoản mục *</label>' +
+            '  <input id="edit-rec-item-reason" class="input" type="text" value="' +
+            utils.escapeHTML(record.reason || '') +
+            '" />' +
+            '</div>') +
+        '<div class="form-group">' +
+        '  <label class="form-label">Ghi chú</label>' +
+        '  <input id="edit-rec-note" class="input" type="text" value="' + utils.escapeHTML(record.note || '') + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Lý do sửa bản ghi (bắt buộc) *</label>' +
+        '  <input id="edit-rec-audit-reason" class="input" type="text" placeholder="Nhập lý do sửa để lưu lịch sử..." />' +
+        '</div>' +
+        '<div id="edit-rec-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu thay đổi',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const newDate = bodyEl.querySelector('#edit-rec-date').value;
+            const amtEl = bodyEl.querySelector('#edit-rec-amt');
+            const note = bodyEl.querySelector('#edit-rec-note').value.trim();
+            const auditReason = bodyEl.querySelector('#edit-rec-audit-reason').value.trim();
+            const errEl = bodyEl.querySelector('#edit-rec-err');
+
+            if (!utils.parseISODate(newDate)) {
+              errEl.textContent = 'Ngày không hợp lệ.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            if (!auditReason) {
+              errEl.textContent = 'Bắt buộc phải nhập lý do sửa bản ghi.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+
+            if (newDate !== record.date) {
+              const targetUnlocked = await ensureDateUnlocked(record.employeeId, newDate);
+              if (!targetUnlocked) return;
+            }
+
+            const oldSnapshot = Object.assign({}, record);
+
+            if (isDaily) {
+              const isOff = bodyEl.querySelector('#edit-rec-off').checked;
+              const rev = isOff ? null : utils.parsePLN(amtEl.value, false);
+              const tip = utils.parsePLN(bodyEl.querySelector('#edit-rec-tip').value || '0', false);
+              if (!isOff && isNaN(rev)) {
+                errEl.textContent = 'Doanh thu phải là số nguyên PLN không âm.';
+                errEl.classList.remove('hidden');
+                return;
+              }
+              if (isNaN(tip)) {
+                errEl.textContent = 'Tiền tip phải là số nguyên PLN không âm.';
+                errEl.classList.remove('hidden');
+                return;
+              }
+              const conflict = state.dailyEntries.find(function (x) {
+                return x.id !== record.id && x.employeeId === record.employeeId && x.date === newDate;
+              });
+              if (conflict) {
+                errEl.textContent = 'Đã tồn tại bản ghi khác của nhân viên này ở ngày ' + utils.formatDateVN(newDate);
+                errEl.classList.remove('hidden');
+                return;
+              }
+
+              storage.commitMutation(state, {
+                action: 'EDIT',
+                entityType: isOff ? 'offday' : kind,
+                entityId: record.id,
+                employeeId: record.employeeId,
+                employeeName: emp ? emp.name : '',
+                date: newDate,
+                oldValue: oldSnapshot,
+                newValue: { date: newDate, isOffDay: isOff, revenue: rev, tip: isOff ? 0 : tip, note: note },
+                reason: auditReason,
+                description: 'Sửa bản ghi ngày ' + utils.formatDateVN(newDate) + ' của ' + (emp ? emp.name : ''),
+                mutate: function (st) {
+                  const t = st.dailyEntries.find(function (x) { return x.id === record.id; });
+                  t.date = newDate;
+                  t.isOffDay = isOff;
+                  t.revenue = rev;
+                  t.tip = isOff ? 0 : tip;
+                  t.note = note;
+                }
+              });
+            } else {
+              const amount = utils.parsePLN(amtEl.value, false);
+              const itemReason = bodyEl.querySelector('#edit-rec-item-reason').value.trim();
+              if (isNaN(amount) || amount <= 0) {
+                errEl.textContent = 'Số tiền phải lớn hơn 0.';
+                errEl.classList.remove('hidden');
+                return;
+              }
+              if (!itemReason) {
+                errEl.textContent = 'Vui lòng nhập lý do khoản mục.';
+                errEl.classList.remove('hidden');
+                return;
+              }
+
+              storage.commitMutation(state, {
+                action: 'EDIT',
+                entityType: kind,
+                entityId: record.id,
+                employeeId: record.employeeId,
+                employeeName: emp ? emp.name : '',
+                date: newDate,
+                oldValue: oldSnapshot,
+                newValue: { date: newDate, amount: amount, reason: itemReason, note: note },
+                reason: auditReason,
+                description: 'Sửa ' + kind + ' của ' + (emp ? emp.name : '') + ' (' + utils.formatPLN(amount, true) + ')',
+                mutate: function (st) {
+                  const t = st[colName].find(function (x) { return x.id === record.id; });
+                  t.date = newDate;
+                  t.amount = amount;
+                  t.reason = itemReason;
+                  t.note = note;
+                }
+              });
+            }
+
+            close();
+            utils.showToast('Đã cập nhật bản ghi và lưu lịch sử chỉnh sửa.', 'success');
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+      }
+    });
+  }
+
+  async function handleDeleteRecord(kind, id) {
+    let colName = 'dailyEntries';
+    if (kind === 'bonus') colName = 'bonuses';
+    else if (kind === 'penalty') colName = 'penalties';
+    else if (kind === 'advance') colName = 'advances';
+
+    const record = (state[colName] || []).find(function (x) { return x.id === id; });
+    if (!record) return;
+
+    const unlocked = await ensureDateUnlocked(record.employeeId, record.date);
+    if (!unlocked) return;
+
+    const emp = getEmployee(record.employeeId);
+    const label =
+      kind === 'tip'
+        ? 'tiền tip ' + utils.formatPLN(record.tip || 0, true)
+        : kind === 'revenue'
+        ? 'dữ liệu ngày ' + utils.formatPLN(record.revenue || 0, true)
+        : kind === 'offday'
+        ? 'đánh dấu ngày nghỉ'
+        : (kind === 'bonus' ? 'khoản thưởng ' : kind === 'penalty' ? 'khoản phạt ' : 'khoản tạm ứng ') +
+          utils.formatPLN(record.amount, true);
+
+    const conf = await askConfirm({
+      title: 'Xác nhận xóa bản ghi',
+      message:
+        'Bạn có chắc muốn xóa ' +
+        label +
+        ' của ' +
+        (emp ? emp.name : '') +
+        ' ngày ' +
+        utils.formatDateVN(record.date) +
+        '?',
+      requireReason: true,
+      reasonLabel: 'Lý do xóa (bắt buộc) *',
+      confirmLabel: '🗑️ Xóa bản ghi',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf.confirmed) return;
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: kind,
+      entityId: record.id,
+      employeeId: record.employeeId,
+      employeeName: emp ? emp.name : '',
+      date: record.date,
+      oldValue: record,
+      newValue: null,
+      reason: conf.reason,
+      description: 'Xóa ' + label + ' của ' + (emp ? emp.name : '') + ' (' + utils.formatDateVN(record.date) + ')',
+      mutate: function (st) {
+        if (kind === 'tip') {
+          const t = st.dailyEntries.find(function (x) { return x.id === id; });
+          if (t) t.tip = 0;
+        } else {
+          st[colName] = st[colName].filter(function (x) { return x.id !== id; });
+        }
+      }
+    });
+
+    utils.showToast('Đã xóa bản ghi.', 'info');
+    renderAll();
+  }
+
+  /* =========================================================
+     PAYROLL LOCK / PAY / UNLOCK / PERIOD ADVANCE
+     ========================================================= */
+  async function handleLockPeriod(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+
+    const overlap = calc.findOverlappingLockedPeriod(
+      emp.id,
+      emp.periodStart,
+      emp.periodEnd,
+      state.closedPeriods
+    );
+    if (overlap) {
+      utils.showToast(
+        'Khoảng ngày này bị trùng với một kỳ lương đã chốt (' +
+          utils.formatDateVN(overlap.startDate) +
+          ' - ' +
+          utils.formatDateVN(overlap.endDate) +
+          ').',
+        'error',
+        5000
+      );
+      return;
+    }
+
+    const summary = calc.calculateEmployeePayroll(emp, emp.periodStart, emp.periodEnd, state);
+    const conf = await askConfirm({
+      title: 'Xác nhận chốt lương — ' + emp.name,
+      message:
+        'Chốt kỳ ' +
+        utils.formatDateVN(emp.periodStart) +
+        ' – ' +
+        utils.formatDateVN(emp.periodEnd) +
+        '? Doanh thu: ' +
+        utils.formatPLN(summary.totalRevenue, true) +
+        ' · Tip: ' +
+        utils.formatPLN(summary.totalTip, true) +
+        ' · Thực lãnh: ' +
+        utils.formatPLN(summary.netPay, true) +
+        '. Hệ thống sẽ lưu snapshot cố định không tự đổi khi sửa lương cứng về sau.',
+      confirmLabel: '🔒 Chốt kỳ lương',
+      confirmClass: 'btn-indigo'
+    });
+    if (!conf.confirmed) return;
+
+    const snapId = utils.genId('per');
+    const snapshot = Object.assign({}, summary, {
+      id: snapId,
+      snapshotId: snapId,
+      isSnapshot: true,
+      status: 'locked',
+      lockedAt: new Date().toISOString(),
+      paidAt: null
+    });
+
+    storage.commitMutation(state, {
+      action: 'LOCK',
+      entityType: 'period',
+      entityId: snapId,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: emp.periodStart + ' -> ' + emp.periodEnd,
+      oldValue: { status: 'open' },
+      newValue: { status: 'locked', netPay: snapshot.netPay, totalRevenue: snapshot.totalRevenue },
+      reason: 'Chốt kỳ lương',
+      description: 'Chốt lương ' + emp.name + ' (' + utils.formatDateVN(emp.periodStart) + ' - ' + utils.formatDateVN(emp.periodEnd) + ')',
+      mutate: function (st) {
+        st.closedPeriods.push(snapshot);
+      }
+    });
+
+    utils.showToast('Đã chốt lương và lưu snapshot cho ' + emp.name, 'success');
+    renderAll();
+  }
+
+  async function handleMarkPaid(snapshotId) {
+    const snap = (state.closedPeriods || []).find(function (p) { return p.id === snapshotId; });
+    if (!snap) return;
+
+    const conf = await askConfirm({
+      title: 'Xác nhận đã thanh toán lương',
+      message:
+        'Đánh dấu Đã thanh toán kỳ lương ' +
+        utils.formatDateVN(snap.startDate) +
+        ' – ' +
+        utils.formatDateVN(snap.endDate) +
+        ' cho ' +
+        snap.employeeName +
+        ' (Thực lãnh: ' +
+        utils.formatPLN(snap.netPay, true) +
+        ')?',
+      confirmLabel: '✅ Đã thanh toán',
+      confirmClass: 'btn-success'
+    });
+    if (!conf.confirmed) return;
+
+    storage.commitMutation(state, {
+      action: 'PAY',
+      entityType: 'period',
+      entityId: snap.id,
+      employeeId: snap.employeeId,
+      employeeName: snap.employeeName,
+      date: snap.startDate + ' -> ' + snap.endDate,
+      oldValue: { status: 'locked' },
+      newValue: { status: 'paid' },
+      reason: 'Thanh toán lương',
+      description: 'Đã thanh toán lương ' + snap.employeeName,
+      mutate: function (st) {
+        const target = st.closedPeriods.find(function (p) { return p.id === snapshotId; });
+        target.status = 'paid';
+        target.paidAt = new Date().toISOString();
+      }
+    });
+
+    utils.showToast('Đã đánh dấu Đã thanh toán cho ' + snap.employeeName, 'success');
+    renderAll();
+  }
+
+  async function handleUnlockSnapshot(snapshotId) {
+    const snap = (state.closedPeriods || []).find(function (p) { return p.id === snapshotId; });
+    if (!snap) return;
+
+    const conf = await askConfirm({
+      title: 'Mở khóa kỳ lương đã chốt',
+      message:
+        'Kỳ lương ' +
+        utils.formatDateVN(snap.startDate) +
+        ' – ' +
+        utils.formatDateVN(snap.endDate) +
+        ' của ' +
+        snap.employeeName +
+        ' đang ở trạng thái [' +
+        exporter.statusLabelVN(snap.status) +
+        ']. Mở khóa sẽ cho phép chỉnh sửa dữ liệu trong kỳ và tính lại khi chốt mới.',
+      requireReason: true,
+      reasonLabel: 'Lý do mở khóa (bắt buộc) *',
+      confirmLabel: '🔓 Xác nhận mở khóa',
+      confirmClass: 'btn-warning'
+    });
+    if (!conf.confirmed) return;
+
+    storage.commitMutation(state, {
+      action: 'UNLOCK',
+      entityType: 'period',
+      entityId: snap.id,
+      employeeId: snap.employeeId,
+      employeeName: snap.employeeName,
+      date: snap.startDate + ' -> ' + snap.endDate,
+      oldValue: { status: snap.status, netPay: snap.netPay },
+      newValue: { status: 'open' },
+      reason: conf.reason,
+      description: 'Mở khóa kỳ lương ' + snap.employeeName,
+      mutate: function (st) {
+        st.closedPeriods = st.closedPeriods.filter(function (p) { return p.id !== snapshotId; });
+      }
+    });
+
+    utils.showToast('Đã mở khóa kỳ lương của ' + snap.employeeName, 'warning');
+    renderAll();
+  }
+
+  function handleEditEmployeePeriodModal(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    openModal({
+      title: 'Đổi kỳ tính lương — ' + emp.name,
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label">Từ ngày</label>' +
+        '  <input id="mod-p-start" class="input" type="date" value="' + utils.escapeHTML(emp.periodStart) + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Đến ngày</label>' +
+        '  <input id="mod-p-end" class="input" type="date" value="' + utils.escapeHTML(emp.periodEnd) + '" />' +
+        '</div>' +
+        '<div id="mod-p-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu kỳ tính lương',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const s = bodyEl.querySelector('#mod-p-start').value;
+            const e = bodyEl.querySelector('#mod-p-end').value;
+            const err = bodyEl.querySelector('#mod-p-err');
+            if (!utils.parseISODate(s) || !utils.parseISODate(e) || s > e) {
+              err.textContent = 'Khoảng ngày không hợp lệ (Từ ngày phải ≤ Đến ngày).';
+              err.classList.remove('hidden');
+              return;
+            }
+            storage.commitMutation(state, {
+              action: 'CONFIG',
+              entityType: 'employeePeriod',
+              entityId: emp.id,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              date: s + ' -> ' + e,
+              oldValue: { periodStart: emp.periodStart, periodEnd: emp.periodEnd },
+              newValue: { periodStart: s, periodEnd: e },
+              reason: 'Cập nhật kỳ tính lương',
+              description: 'Đổi kỳ tính lương ' + emp.name,
+              mutate: function (st) {
+                const t = st.employees.find(function (x) { return x.id === emp.id; });
+                t.periodStart = s;
+                t.periodEnd = e;
+              }
+            });
+            close();
+            utils.showToast('Đã cập nhật kỳ tính lương cho ' + emp.name, 'success');
+            renderAll();
+          }
+        }
+      ]
+    });
+  }
+
+  async function handleAdvanceNextPeriod(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const nextStart = utils.addDaysISO(emp.periodEnd, 1);
+    const nextEnd = utils.addDaysISO(utils.addMonthsISO(nextStart, 1), -1);
+
+    const conf = await askConfirm({
+      title: 'Chuyển sang kỳ kế tiếp',
+      message:
+        'Chuyển kỳ hiện tại của ' +
+        emp.name +
+        ' sang kỳ kế tiếp: ' +
+        utils.formatDateVN(nextStart) +
+        ' – ' +
+        utils.formatDateVN(nextEnd) +
+        '? (Các kỳ cũ đã chốt vẫn được giữ nguyên trong Lịch sử).',
+      confirmLabel: '➡️ Kỳ kế tiếp',
+      confirmClass: 'btn-primary'
+    });
+    if (!conf.confirmed) return;
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'employeePeriod',
+      entityId: emp.id,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: nextStart + ' -> ' + nextEnd,
+      oldValue: { periodStart: emp.periodStart, periodEnd: emp.periodEnd },
+      newValue: { periodStart: nextStart, periodEnd: nextEnd },
+      reason: 'Chuyển sang kỳ kế tiếp',
+      description: 'Mở kỳ kế tiếp cho ' + emp.name,
+      mutate: function (st) {
+        const t = st.employees.find(function (x) { return x.id === emp.id; });
+        t.periodStart = nextStart;
+        t.periodEnd = nextEnd;
+      }
+    });
+    utils.showToast('Đã chuyển sang kỳ kế tiếp cho ' + emp.name, 'success');
+    renderAll();
+  }
+
+  /* =========================================================
+     GEMINI AI SCAN & PREVIEW WORKFLOW (CIRCLED REV vs BOXED TIP)
+     ========================================================= */
+  function openApiKeyModal() {
+    const cfg = storage.loadAIConfig();
+    openModal({
+      title: '🔑 Cài đặt Gemini API Key (gemini-2.5-flash)',
+      bodyHTML:
+        '<p class="small text-muted" style="margin:0">API Key được lưu cục bộ trên trình duyệt của bạn (LocalStorage) và chỉ gửi trực tiếp tới Google Gemini API khi bạn quét ảnh sổ.</p>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Gemini API Key</label>' +
+        '  <input id="modal-api-key" class="input" type="password" placeholder="AIza..." value="' + utils.escapeHTML(cfg.apiKey) + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Model</label>' +
+        '  <select id="modal-ai-model" class="select">' +
+        '    <option value="gemini-2.5-flash"' + (cfg.model === 'gemini-2.5-flash' ? ' selected' : '') + '>gemini-2.5-flash (Mặc định)</option>' +
+        '    <option value="gemini-2.5-flash-lite"' + (cfg.model === 'gemini-2.5-flash-lite' ? ' selected' : '') + '>gemini-2.5-flash-lite</option>' +
+        '    <option value="gemini-3.5-flash-lite"' + (cfg.model === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>' +
+        '  </select>' +
+        '</div>' +
+        '<div id="modal-api-status" class="small"></div>',
+      buttons: [
+        { label: 'Đóng', className: 'btn-outline' },
+        {
+          label: '🔌 Kiểm tra Key',
+          className: 'btn-outline',
+          onClick: async function (_close, bodyEl) {
+            const key = bodyEl.querySelector('#modal-api-key').value.trim();
+            const model = bodyEl.querySelector('#modal-ai-model').value;
+            const stEl = bodyEl.querySelector('#modal-api-status');
+            stEl.textContent = '⏳ Đang kiểm tra kết nối Gemini...';
+            stEl.className = 'small text-muted';
+            try {
+              await ai.testGeminiApiKey(key, model);
+              stEl.textContent = '✅ Kết nối Gemini API thành công!';
+              stEl.className = 'small text-success fw-bold';
+            } catch (e) {
+              stEl.textContent = '❌ ' + e.message;
+              stEl.className = 'small text-danger fw-bold';
+            }
+          }
+        },
+        {
+          label: '💾 Lưu API Key',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const key = bodyEl.querySelector('#modal-api-key').value.trim();
+            const model = bodyEl.querySelector('#modal-ai-model').value;
+            storage.saveAIConfig({ apiKey: key, model: model });
+            close();
+            utils.showToast('Đã lưu cài đặt Gemini API Key.', 'success');
+            renderSystemChrome();
+            if (uiState.activeTab === 'daily') renderDaily();
+            if (uiState.activeTab === 'settings') renderSettings();
+          }
+        }
+      ]
+    });
+  }
+
+  async function handleAIScanFile(file) {
+    if (!file) return;
+    const cfg = storage.loadAIConfig();
+    if (!cfg.apiKey) {
+      utils.showToast('Chưa có Gemini API Key. Hãy cài đặt API Key trước.', 'warning');
+      openApiKeyModal();
+      return;
+    }
+
+    openModal({
+      title: '🤖 Đang đọc ảnh sổ bằng Gemini...',
+      bodyHTML:
+        '<p style="margin:0">Đang nén ảnh và gửi tới <strong>' +
+        utils.escapeHTML(cfg.model) +
+        '</strong> để nhận diện số khoanh tròn (Doanh thu) &amp; ô vuông (Tip)...</p>',
+      buttons: []
+    });
+
+    try {
+      const scanResult = await ai.scanLedgerImage(file, state.employees, uiState.dailyDate, cfg);
+      openAIPreviewModal(scanResult);
+    } catch (e) {
+      closeModal();
+      utils.showToast('Lỗi quét ảnh AI: ' + e.message, 'error', 6000);
+    }
+  }
+
+  function openAIPreviewModal(scanResult) {
+    const items = scanResult.items || [];
+    const activeEmps = getActiveEmployees();
+
+    function buildRowsHTML(targetDate) {
+      if (!items.length) {
+        return '<tr><td colspan="9" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
+      }
+      return items
+        .map(function (it, idx) {
+          const existingRev = it.employeeId
+            ? state.dailyEntries.find(function (e) {
+                return (
+                  e.employeeId === it.employeeId &&
+                  e.date === targetDate &&
+                  !e.isOffDay &&
+                  ((e.revenue !== null && e.revenue !== undefined) || (e.tip || 0) > 0)
+                );
+              })
+            : null;
+          const locked = it.employeeId
+            ? calc.getLockedPeriodForDate(it.employeeId, targetDate, state.closedPeriods)
+            : null;
+
+          return (
+            '<tr data-ai-row="' + idx + '">' +
+            '  <td class="text-center"><input type="checkbox" class="ai-chk"' + (it.checked ? ' checked' : '') + ' /></td>' +
+            '  <td>' +
+            '    <div class="small text-muted">Trong ảnh: ' + utils.escapeHTML(it.rawNameInImage || '—') + '</div>' +
+            '    <select class="select ai-emp">' +
+            '      <option value="">-- Chọn nhân viên --</option>' +
+            activeEmps
+              .map(function (e) {
+                return (
+                  '<option value="' +
+                  utils.escapeHTML(e.id) +
+                  '"' +
+                  (it.employeeId === e.id ? ' selected' : '') +
+                  '>' +
+                  utils.escapeHTML(e.name) +
+                  '</option>'
+                );
+              })
+              .join('') +
+            '    </select>' +
+            (existingRev
+              ? '<div class="small text-warning fw-bold">⚠️ Trùng ngày (đã có DT: ' + utils.formatPLN(existingRev.revenue || 0) + ', Tip: ' + utils.formatPLN(existingRev.tip || 0) + ')</div>'
+              : '') +
+            (locked ? '<div class="small text-danger fw-bold">🔒 Kỳ đang chốt</div>' : '') +
+            '  </td>' +
+            '  <td class="text-center"><input type="checkbox" class="ai-off"' + (it.isOffDay ? ' checked' : '') + ' /></td>' +
+            '  <td><input class="input input-money ai-rev" type="text" value="' + (it.isOffDay ? '' : utils.formatPLN(it.revenue || 0)) + '" /></td>' +
+            '  <td><input class="input input-money ai-tip" type="text" value="' + utils.formatPLN(it.tip || 0) + '" /></td>' +
+            '  <td><input class="input input-money ai-bonus" type="text" value="' + utils.formatPLN(it.bonus || 0) + '" />' +
+            '      <input class="input mt-1 ai-bonus-rsn" type="text" placeholder="Lý do thưởng" value="' + utils.escapeHTML(it.bonusReason || '') + '" /></td>' +
+            '  <td><input class="input input-money ai-pen" type="text" value="' + utils.formatPLN(it.penalty || 0) + '" />' +
+            '      <input class="input mt-1 ai-pen-rsn" type="text" placeholder="Lý do phạt" value="' + utils.escapeHTML(it.penaltyReason || '') + '" /></td>' +
+            '  <td><input class="input input-money ai-adv" type="text" value="' + utils.formatPLN(it.advance || 0) + '" /></td>' +
+            '  <td><input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" /></td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+    }
+
+    openModal({
+      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Chỉnh sửa trước khi lưu)',
+      large: true,
+      bodyHTML:
+        '<div class="grid grid-2">' +
+        '  <div>' +
+        '    <img src="' + scanResult.previewUrl + '" alt="Ảnh sổ đã quét" class="ai-thumb" />' +
+        '    <div class="small text-muted mt-1">' + utils.escapeHTML(scanResult.summaryNote || '') + '</div>' +
+        '  </div>' +
+        '  <div>' +
+        '    <div class="form-group mb-2">' +
+        '      <label class="form-label">Ngày áp dụng khi lưu *</label>' +
+        '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(scanResult.detectedDate) + '" />' +
+        '    </div>' +
+        '    <div class="banner banner-info" style="border-radius:8px">' +
+        '      <span><strong>Khoanh tròn</strong> → Doanh thu (chia lương) · <strong>Ô vuông</strong> → Tip (100% cho NV). Dữ liệu cũ không bị tự động ghi đè khi chưa xác nhận.</span>' +
+        '    </div>' +
+        '  </div>' +
+        '</div>' +
+        '<div class="table-wrap">' +
+        '  <table class="data-table">' +
+        '    <thead><tr>' +
+        '      <th>Lưu</th>' +
+        '      <th>Nhân viên đối chiếu</th>' +
+        '      <th>Nghỉ</th>' +
+        '      <th>Doanh thu (Khoanh tròn)</th>' +
+        '      <th>Tip (Ô vuông)</th>' +
+        '      <th>Thưởng &amp; Lý do</th>' +
+        '      <th>Phạt &amp; Lý do</th>' +
+        '      <th>Tạm ứng</th>' +
+        '      <th>Ghi chú</th>' +
+        '    </tr></thead>' +
+        '    <tbody id="ai-preview-tbody">' +
+        buildRowsHTML(scanResult.detectedDate) +
+        '    </tbody>' +
+        '  </table>' +
+        '</div>',
+      buttons: [
+        { label: 'Hủy bỏ', className: 'btn-outline' },
+        {
+          label: '✅ Xác nhận & Lưu',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const targetDate = bodyEl.querySelector('#ai-preview-date').value;
+            if (!utils.parseISODate(targetDate)) {
+              utils.showToast('Ngày áp dụng không hợp lệ.', 'warning');
+              return;
+            }
+            const rows = Array.from(bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]'));
+            const selected = [];
+            for (let i = 0; i < rows.length; i++) {
+              const r = rows[i];
+              if (!r.querySelector('.ai-chk').checked) continue;
+              const empId = r.querySelector('.ai-emp').value;
+              if (!empId) {
+                utils.showToast('Có dòng đã chọn nhưng chưa khớp nhân viên. Hãy chọn tên nhân viên hoặc bỏ tick.', 'warning');
+                return;
+              }
+              const isOff = r.querySelector('.ai-off').checked;
+              const revVal = isOff ? null : utils.parsePLN(r.querySelector('.ai-rev').value, false);
+              if (!isOff && isNaN(revVal)) {
+                utils.showToast('Doanh thu không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
+                return;
+              }
+              const tipVal = utils.parsePLN(r.querySelector('.ai-tip').value || '0', false);
+              const bonVal = utils.parsePLN(r.querySelector('.ai-bonus').value || '0', false);
+              const penVal = utils.parsePLN(r.querySelector('.ai-pen').value || '0', false);
+              const advVal = utils.parsePLN(r.querySelector('.ai-adv').value || '0', false);
+              selected.push({
+                employeeId: empId,
+                isOffDay: isOff,
+                revenue: revVal,
+                tip: isNaN(tipVal) ? 0 : tipVal,
+                bonus: isNaN(bonVal) ? 0 : bonVal,
+                bonusReason: r.querySelector('.ai-bonus-rsn').value.trim() || 'Thưởng (từ ảnh sổ)',
+                penalty: isNaN(penVal) ? 0 : penVal,
+                penaltyReason: r.querySelector('.ai-pen-rsn').value.trim() || 'Phạt (từ ảnh sổ)',
+                advance: isNaN(advVal) ? 0 : advVal,
+                note: r.querySelector('.ai-note').value.trim()
+              });
+            }
+
+            if (!selected.length) {
+              utils.showToast('Chưa chọn dòng nào để lưu.', 'warning');
+              return;
+            }
+
+            close();
+            await commitAIImportedRows(targetDate, selected);
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const dateInp = bodyEl.querySelector('#ai-preview-date');
+        const tbody = bodyEl.querySelector('#ai-preview-tbody');
+        if (dateInp && tbody) {
+          dateInp.addEventListener('change', function () {
+            if (utils.parseISODate(dateInp.value)) {
+              tbody.innerHTML = buildRowsHTML(dateInp.value);
+              tbody.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+            }
+          });
+        }
+      }
+    });
+  }
+
+  async function commitAIImportedRows(targetDate, rows) {
+    let savedCount = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const emp = getEmployee(row.employeeId);
+      const unlocked = await ensureDateUnlocked(row.employeeId, targetDate);
+      if (!unlocked) continue;
+
+      const existing = state.dailyEntries.find(function (e) {
+        return e.employeeId === row.employeeId && e.date === targetDate;
+      });
+
+      let dupMode = null;
+      let dupReason = 'Nhập từ quét ảnh sổ AI';
+
+      if (
+        existing &&
+        !row.isOffDay &&
+        !existing.isOffDay &&
+        ((existing.revenue !== null && existing.revenue !== undefined) || (existing.tip || 0) > 0)
+      ) {
+        const res = await askDuplicateDateResolution(
+          emp,
+          targetDate,
+          existing.revenue || 0,
+          row.revenue || 0,
+          existing.tip || 0,
+          row.tip || 0
+        );
+        if (!res) continue;
+        dupMode = res.mode;
+        dupReason = res.reason;
+      }
+
+      storage.commitMutation(state, {
+        action: existing ? 'EDIT' : 'ADD',
+        entityType: 'aiScanImport',
+        entityId: existing ? existing.id : utils.genId('rev'),
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: targetDate,
+        oldValue: existing || null,
+        newValue: row,
+        reason: dupReason,
+        description: 'Nhập từ quét ảnh AI cho ' + emp.name + ' ngày ' + utils.formatDateVN(targetDate),
+        mutate: function (st) {
+          if (row.isOffDay) {
+            if (existing) {
+              const t = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+              t.isOffDay = true;
+              t.revenue = null;
+              t.tip = 0;
+              t.note = row.note || t.note;
+            } else {
+              st.dailyEntries.push({
+                id: utils.genId('off'),
+                employeeId: emp.id,
+                date: targetDate,
+                revenue: null,
+                tip: 0,
+                isOffDay: true,
+                note: row.note
+              });
+            }
+          } else {
+            if (existing) {
+              const t = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+              t.isOffDay = false;
+              t.revenue = dupMode === 'add' ? (t.revenue || 0) + (row.revenue || 0) : row.revenue;
+              t.tip = dupMode === 'add' ? (t.tip || 0) + (row.tip || 0) : row.tip || 0;
+              if (row.note) t.note = row.note;
+            } else {
+              st.dailyEntries.push({
+                id: utils.genId('rev'),
+                employeeId: emp.id,
+                date: targetDate,
+                revenue: row.revenue,
+                tip: row.tip || 0,
+                isOffDay: false,
+                note: row.note
+              });
+            }
+          }
+
+          if (row.bonus > 0) {
+            st.bonuses.push({
+              id: utils.genId('bon'),
+              employeeId: emp.id,
+              date: targetDate,
+              amount: row.bonus,
+              reason: row.bonusReason,
+              note: 'Quét ảnh sổ AI'
+            });
+          }
+          if (row.penalty > 0) {
+            st.penalties.push({
+              id: utils.genId('pen'),
+              employeeId: emp.id,
+              date: targetDate,
+              amount: row.penalty,
+              reason: row.penaltyReason,
+              note: 'Quét ảnh sổ AI'
+            });
+          }
+          if (row.advance > 0) {
+            st.advances.push({
+              id: utils.genId('adv'),
+              employeeId: emp.id,
+              date: targetDate,
+              amount: row.advance,
+              reason: 'Tạm ứng (từ ảnh sổ)',
+              note: 'Quét ảnh sổ AI'
+            });
+          }
+        }
+      });
+      savedCount++;
+    }
+
+    uiState.dailyDate = targetDate;
+    if (savedCount > 0) {
+      utils.showToast('Đã lưu ' + savedCount + ' dòng từ ảnh sổ vào ngày ' + utils.formatDateVN(targetDate), 'success');
+    }
+    renderAll();
+  }
+
+  /* =========================================================
+     SETTINGS: FLEXIBLE EMPLOYEES, JSON RESTORE, RESET, UNDO
+     ========================================================= */
+  function handleSaveEmployees() {
+    const rows = Array.from(document.querySelectorAll('[data-emp-setting-row]'));
+    const updated = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const id = r.getAttribute('data-emp-setting-row');
+      const prevEmp = getEmployee(id) || {};
+      const name = r.querySelector('[data-field="name"]').value.trim();
+      const baseSalary = utils.parsePLN(r.querySelector('[data-field="baseSalary"]').value, false);
+      const periodStart = r.querySelector('[data-field="periodStart"]').value;
+      const periodEnd = r.querySelector('[data-field="periodEnd"]').value;
+      const cycleDay = Math.max(1, Math.min(28, parseInt(r.querySelector('[data-field="cycleDay"]').value || 1, 10)));
+
+      if (!name) {
+        utils.showToast('Tên nhân viên thứ ' + (i + 1) + ' không được để trống.', 'warning');
+        return;
+      }
+      if (isNaN(baseSalary) || baseSalary < 0) {
+        utils.showToast('Lương cứng của ' + name + ' phải là số nguyên PLN không âm.', 'warning');
+        return;
+      }
+      if (!utils.parseISODate(periodStart) || !utils.parseISODate(periodEnd) || periodStart > periodEnd) {
+        utils.showToast('Kỳ tính lương của ' + name + ' không hợp lệ.', 'warning');
+        return;
+      }
+      updated.push({
+        id: id,
+        name: name,
+        baseSalary: baseSalary,
+        periodStart: periodStart,
+        periodEnd: periodEnd,
+        cycleDay: cycleDay,
+        isHidden: Boolean(prevEmp.isHidden)
+      });
+    }
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'employees',
+      entityId: 'all',
+      employeeId: '',
+      employeeName: updated.length + ' nhân viên',
+      date: '',
+      oldValue: state.employees,
+      newValue: updated,
+      reason: 'Cập nhật cấu hình danh sách nhân viên',
+      description: 'Cập nhật tên, lương cứng và kỳ tính lương (' + updated.length + ' nhân viên)',
+      mutate: function (st) {
+        st.employees = updated;
+      }
+    });
+
+    utils.showToast('Đã lưu cấu hình ' + updated.length + ' nhân viên!', 'success');
+    renderAll();
+  }
+
+  function handleAddEmployeeModal() {
+    const defPeriod = utils.getDefaultMonthPeriod(1);
+    const nextNum = state.employees.length + 1;
+    openModal({
+      title: '➕ Thêm nhân viên mới',
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label">Tên nhân viên *</label>' +
+        '  <input id="new-emp-name" class="input" type="text" value="Nhân viên ' + nextNum + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Lương cứng tối thiểu (PLN) *</label>' +
+        '  <input id="new-emp-salary" class="input input-money" type="text" inputmode="numeric" value="6.000" />' +
+        '</div>' +
+        '<div class="form-row">' +
+        '  <div class="form-group">' +
+        '    <label class="form-label">Từ ngày</label>' +
+        '    <input id="new-emp-start" class="input" type="date" value="' + defPeriod.startDate + '" />' +
+        '  </div>' +
+        '  <div class="form-group">' +
+        '    <label class="form-label">Đến ngày</label>' +
+        '    <input id="new-emp-end" class="input" type="date" value="' + defPeriod.endDate + '" />' +
+        '  </div>' +
+        '</div>' +
+        '<div id="new-emp-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '➕ Thêm nhân viên',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const name = bodyEl.querySelector('#new-emp-name').value.trim();
+            const sal = utils.parsePLN(bodyEl.querySelector('#new-emp-salary').value, false);
+            const pStart = bodyEl.querySelector('#new-emp-start').value;
+            const pEnd = bodyEl.querySelector('#new-emp-end').value;
+            const err = bodyEl.querySelector('#new-emp-err');
+
+            if (!name) {
+              err.textContent = 'Vui lòng nhập tên nhân viên.';
+              err.classList.remove('hidden');
+              return;
+            }
+            if (isNaN(sal) || sal < 0) {
+              err.textContent = 'Lương cứng phải là số nguyên PLN không âm.';
+              err.classList.remove('hidden');
+              return;
+            }
+            if (!utils.parseISODate(pStart) || !utils.parseISODate(pEnd) || pStart > pEnd) {
+              err.textContent = 'Khoảng ngày kỳ tính lương không hợp lệ.';
+              err.classList.remove('hidden');
+              return;
+            }
+
+            const newEmp = {
+              id: utils.genId('emp'),
+              name: name,
+              baseSalary: sal,
+              periodStart: pStart,
+              periodEnd: pEnd,
+              cycleDay: parseInt(pStart.slice(8, 10), 10) || 1,
+              isHidden: false
+            };
+
+            storage.commitMutation(state, {
+              action: 'ADD',
+              entityType: 'employee',
+              entityId: newEmp.id,
+              employeeId: newEmp.id,
+              employeeName: newEmp.name,
+              date: '',
+              oldValue: null,
+              newValue: newEmp,
+              reason: 'Thêm nhân viên mới',
+              description: 'Thêm nhân viên ' + newEmp.name + ' (' + utils.formatPLN(sal, true) + ')',
+              mutate: function (st) {
+                st.employees.push(newEmp);
+              }
+            });
+
+            close();
+            utils.showToast('Đã thêm ' + newEmp.name + '!', 'success');
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+      }
+    });
+  }
+
+  function handleToggleHideEmployee(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const activeCount = getActiveEmployees().length;
+    if (!emp.isHidden && activeCount <= 1) {
+      utils.showToast('Phải giữ ít nhất 1 nhân viên đang hiển thị.', 'warning');
+      return;
+    }
+    const nextHidden = !emp.isHidden;
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'employee',
+      entityId: emp.id,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: '',
+      oldValue: { isHidden: emp.isHidden },
+      newValue: { isHidden: nextHidden },
+      reason: nextHidden ? 'Ẩn nhân viên' : 'Hiện lại nhân viên',
+      description: (nextHidden ? 'Ẩn ' : 'Hiện lại ') + emp.name,
+      mutate: function (st) {
+        const t = st.employees.find(function (x) { return x.id === empId; });
+        t.isHidden = nextHidden;
+      }
+    });
+    utils.showToast((nextHidden ? 'Đã ẩn ' : 'Đã hiện lại ') + emp.name, 'info');
+    renderAll();
+  }
+
+  async function handleDeleteEmployee(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    if (state.employees.length <= 1) {
+      utils.showToast('Không thể xóa nhân viên cuối cùng.', 'warning');
+      return;
+    }
+    const conf = await askConfirm({
+      title: 'Xác nhận xóa nhân viên',
+      message:
+        'Bạn có chắc muốn xóa "' +
+        emp.name +
+        '" khỏi danh sách nhân viên? (Các kỳ đã chốt trước đó vẫn được giữ trong Lịch sử; nếu chỉ muốn tạm ngưng theo dõi, hãy dùng nút "Ẩn").',
+      requireReason: true,
+      reasonLabel: 'Lý do xóa nhân viên (bắt buộc) *',
+      confirmLabel: '🗑️ Xóa nhân viên',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf.confirmed) return;
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: 'employee',
+      entityId: emp.id,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: '',
+      oldValue: emp,
+      newValue: null,
+      reason: conf.reason,
+      description: 'Xóa nhân viên ' + emp.name,
+      mutate: function (st) {
+        st.employees = st.employees.filter(function (x) { return x.id !== empId; });
+      }
+    });
+    utils.showToast('Đã xóa nhân viên ' + emp.name, 'info');
+    renderAll();
+  }
+
+  async function handleRestoreJSON(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      let payload;
+      try {
+        payload = JSON.parse(text);
+      } catch (e) {
+        utils.showToast('Tệp không phải JSON hợp lệ. Dữ liệu hiện tại được giữ nguyên!', 'error', 5000);
+        return;
+      }
+
+      const check = calc.validateBackupPayload(payload);
+      if (!check.valid) {
+        utils.showToast('Tệp JSON không đúng cấu trúc: ' + check.error + ' (Không ghi đè dữ liệu)', 'error', 6000);
+        return;
+      }
+
+      const conf = await askConfirm({
+        title: 'Xác nhận khôi phục dữ liệu từ JSON',
+        message:
+          'Tệp JSON hợp lệ! Gồm ' +
+          payload.employees.length +
+          ' nhân viên, ' +
+          payload.dailyEntries.length +
+          ' bản ghi ngày, ' +
+          payload.bonuses.length +
+          ' khoản thưởng, ' +
+          payload.penalties.length +
+          ' khoản phạt, ' +
+          payload.advances.length +
+          ' khoản tạm ứng, và ' +
+          payload.closedPeriods.length +
+          ' kỳ đã chốt. Khôi phục sẽ thay thế dữ liệu hiện tại. Bạn chắc chắn muốn tiếp tục?',
+        confirmLabel: '⬆️ Khôi phục dữ liệu',
+        confirmClass: 'btn-warning'
+      });
+      if (!conf.confirmed) return;
+
+      const restored = {
+        version: payload.version || 2,
+        settings: Object.assign(
+          { appName: 'Sổ lương 5N', roundingMode: 'floor' },
+          payload.settings || {}
+        ),
+        employees: payload.employees.map(function (e) {
+          return Object.assign({ isHidden: false, cycleDay: 1 }, e);
+        }),
+        dailyEntries: payload.dailyEntries,
+        bonuses: payload.bonuses,
+        penalties: payload.penalties,
+        advances: payload.advances,
+        closedPeriods: payload.closedPeriods,
+        auditLogs: payload.auditLogs || [],
+        meta: {
+          createdAt: state.meta ? state.meta.createdAt : new Date().toISOString(),
+          lastBackupAt: new Date().toISOString(),
+          changesSinceBackup: 0,
+          backupSnoozedUntil: null
+        }
+      };
+
+      const saved = storage.saveStateRaw(restored);
+      if (saved.ok) {
+        state = restored;
+        storage.clearUndoStack();
+        utils.showToast('Đã khôi phục toàn bộ dữ liệu từ tệp JSON!', 'success');
+        renderAll();
+      }
+    } catch (e) {
+      utils.showToast('Lỗi đọc tệp sao lưu: ' + e.message, 'error');
+    }
+  }
+
+  async function handleUndoLast() {
+    const latest = storage.getLatestUndoItem();
+    if (!latest) return;
+
+    const conf = await askConfirm({
+      title: 'Hoàn tác thao tác gần nhất',
+      message: 'Bạn muốn hoàn tác thao tác: "' + latest.description + '" (lúc ' + utils.formatDateTimeVN(latest.timestamp) + ')?',
+      confirmLabel: '↩️ Hoàn tác ngay',
+      confirmClass: 'btn-warning'
+    });
+    if (!conf.confirmed) return;
+
+    const res = storage.undoLastAction(state);
+    if (res.ok) {
+      utils.showToast('Đã hoàn tác: ' + res.description, 'success');
+      renderAll();
+    } else {
+      utils.showToast(res.error || 'Không thể hoàn tác.', 'error');
+    }
+  }
+
+  /* =========================================================
+     NAVIGATION & GLOBAL EVENT DELEGATION
+     ========================================================= */
+  function switchTab(tabName) {
+    uiState.activeTab = tabName;
+    document.querySelectorAll('.nav-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+    });
+    document.querySelectorAll('.tab-view').forEach(function (v) {
+      v.classList.toggle('active', v.id === 'view-' + tabName);
+    });
+    renderActiveTab();
+  }
+
+  function renderActiveTab() {
+    if (uiState.activeTab === 'overview') renderOverview();
+    else if (uiState.activeTab === 'daily') renderDaily();
+    else if (uiState.activeTab === 'payroll') renderPayroll();
+    else if (uiState.activeTab === 'payslips') renderPayslips();
+    else if (uiState.activeTab === 'settings') renderSettings();
+  }
+
+  function renderAll() {
+    renderSystemChrome();
+    renderActiveTab();
+  }
+
+  function bindGlobalEvents() {
+    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+    document.getElementById('modal-overlay').addEventListener('click', function (e) {
+      if (e.target.id === 'modal-overlay') closeModal();
+    });
+
+    document.getElementById('btn-global-undo').addEventListener('click', handleUndoLast);
+    document.getElementById('btn-header-apikey').addEventListener('click', openApiKeyModal);
+    document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
+
+    // Built-in Vietnamese IME header controls
+    document.getElementById('btn-ime-toggle').addEventListener('click', function () {
+      const cur = ime.loadMode();
+      const next = cur === 'off' ? uiState.lastActiveImeMode || 'telex' : 'off';
+      ime.saveMode(next);
+      renderSystemChrome();
+      if (uiState.activeTab === 'settings') renderSettings();
+      utils.showToast(
+        next === 'off' ? 'Đã tắt bộ gõ tiếng Việt trong app.' : 'Đã bật bộ gõ ' + next.toUpperCase(),
+        'info',
+        2000
+      );
+    });
+    document.getElementById('select-ime-mode').addEventListener('change', function (e) {
+      const next = e.target.value;
+      if (next !== 'off') uiState.lastActiveImeMode = next;
+      ime.saveMode(next);
+      renderSystemChrome();
+      if (uiState.activeTab === 'settings') renderSettings();
+    });
+
+    document.querySelectorAll('.nav-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchTab(btn.getAttribute('data-tab'));
+      });
+    });
+
+    document.addEventListener('click', async function (e) {
+      const gotoBtn = e.target.closest('[data-goto-tab]');
+      if (gotoBtn) {
+        switchTab(gotoBtn.getAttribute('data-goto-tab'));
+        return;
+      }
+
+      const actEl = e.target.closest('[data-action]');
+      if (actEl) {
+        const action = actEl.getAttribute('data-action');
+
+        if (action === 'quick-select-emp') {
+          uiState.dailyQuickFilter = actEl.getAttribute('data-emp-id');
+          renderDaily();
+          return;
+        }
+        if (action === 'toggle-card-collapse') {
+          const empId = actEl.getAttribute('data-emp-id');
+          uiState.collapsedCards[empId] = !uiState.collapsedCards[empId];
+          renderDaily();
+          return;
+        }
+        if (action === 'select-calendar-day') {
+          uiState.dailyDate = actEl.getAttribute('data-date');
+          renderDaily();
+          return;
+        }
+        if (action === 'quick-backup-json') {
+          exporter.exportBackupJSON(state);
+          renderSystemChrome();
+          if (uiState.activeTab === 'settings') renderSettings();
+          return;
+        }
+        if (action === 'snooze-backup') {
+          storage.snoozeBackupReminder(state);
+          renderSystemChrome();
+          return;
+        }
+        if (action === 'undo-last') {
+          await handleUndoLast();
+          return;
+        }
+        if (action === 'save-daily-rev') {
+          await handleSaveDailyRevenue(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'toggle-offday') {
+          await handleToggleOffDay(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'add-subitem') {
+          await handleAddSubItemModal(
+            actEl.getAttribute('data-kind'),
+            actEl.getAttribute('data-emp-id')
+          );
+          return;
+        }
+        if (action === 'edit-record') {
+          await handleEditRecord(actEl.getAttribute('data-kind'), actEl.getAttribute('data-id'));
+          return;
+        }
+        if (action === 'delete-record') {
+          await handleDeleteRecord(actEl.getAttribute('data-kind'), actEl.getAttribute('data-id'));
+          return;
+        }
+        if (action === 'lock-period') {
+          await handleLockPeriod(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'mark-paid') {
+          await handleMarkPaid(actEl.getAttribute('data-snapshot-id'));
+          return;
+        }
+        if (action === 'unlock-snapshot') {
+          await handleUnlockSnapshot(actEl.getAttribute('data-snapshot-id'));
+          return;
+        }
+        if (action === 'edit-emp-period') {
+          handleEditEmployeePeriodModal(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'advance-next-period') {
+          await handleAdvanceNextPeriod(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'toggle-hide-emp') {
+          handleToggleHideEmployee(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'delete-emp') {
+          await handleDeleteEmployee(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'view-snapshot-payslip') {
+          uiState.payslipSnapshotId = actEl.getAttribute('data-snapshot-id');
+          switchTab('payslips');
+          return;
+        }
+        if (action === 'apply-cycle-day') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const row = document.querySelector('[data-emp-setting-row="' + empId + '"]');
+          if (row) {
+            const cDay = row.querySelector('[data-field="cycleDay"]').value;
+            const p = utils.getDefaultMonthPeriod(cDay);
+            row.querySelector('[data-field="periodStart"]').value = p.startDate;
+            row.querySelector('[data-field="periodEnd"]').value = p.endDate;
+          }
+          return;
+        }
+        if (
+          action === 'payslip-pdf' ||
+          action === 'payslip-png' ||
+          action === 'payslip-csv' ||
+          action === 'payslip-zalo' ||
+          action === 'payslip-messenger'
+        ) {
+          const key = actEl.getAttribute('data-key');
+          const summaries = getPayslipSummariesToDisplay();
+          const target = summaries.find(function (s) {
+            return (s.snapshotId || s.employeeId) === key;
+          });
+          if (!target) return;
+          if (action === 'payslip-pdf') {
+            exporter.printPayslips(buildPayslipCardHTML(target, false));
+          } else if (action === 'payslip-png') {
+            exporter.exportPayslipPNG(target, getAppName());
+          } else if (action === 'payslip-csv') {
+            exporter.exportPayslipCSV([target], 'phieu-luong-' + target.employeeId);
+            utils.showToast('Đã xuất file CSV cho ' + target.employeeName, 'success');
+          } else if (action === 'payslip-zalo') {
+            const text = exporter.formatPayslipShareText(target, getAppName());
+            const ok = await utils.copyText(text);
+            utils.showToast(
+              ok ? 'Đã sao chép phiếu lương & mở Zalo cho ' + target.employeeName : 'Không thể sao chép tự động.',
+              ok ? 'success' : 'error'
+            );
+            window.open('https://zalo.me', '_blank', 'noopener');
+          } else if (action === 'payslip-messenger') {
+            const text = exporter.formatPayslipShareText(target, getAppName());
+            const ok = await utils.copyText(text);
+            utils.showToast(
+              ok ? 'Đã sao chép phiếu lương & mở Messenger cho ' + target.employeeName : 'Không thể sao chép tự động.',
+              ok ? 'success' : 'error'
+            );
+            window.open('https://www.messenger.com', '_blank', 'noopener');
+          }
+          return;
+        }
+      }
+
+      const id = e.target.id;
+      if (id === 'btn-prev-day') {
+        uiState.dailyDate = utils.addDaysISO(uiState.dailyDate, -1);
+        renderDaily();
+      } else if (id === 'btn-next-day') {
+        uiState.dailyDate = utils.addDaysISO(uiState.dailyDate, 1);
+        renderDaily();
+      } else if (id === 'btn-today') {
+        uiState.dailyDate = utils.todayISO();
+        renderDaily();
+      } else if (id === 'btn-cal-prev-month') {
+        uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, -1);
+        renderDaily();
+      } else if (id === 'btn-cal-next-month') {
+        uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, 1);
+        renderDaily();
+      } else if (id === 'btn-toggle-all-cards') {
+        const activeEmps = getActiveEmployees();
+        const allCollapsed = activeEmps.every(function (emp) {
+          return Boolean(uiState.collapsedCards[emp.id]);
+        });
+        uiState.dailyQuickFilter = 'all';
+        activeEmps.forEach(function (emp) {
+          uiState.collapsedCards[emp.id] = !allCollapsed;
+        });
+        renderDaily();
+      } else if (id === 'btn-ai-key-modal') {
+        openApiKeyModal();
+      } else if (id === 'btn-clear-search') {
+        uiState.searchQuery = '';
+        uiState.searchEmployeeId = 'all';
+        uiState.searchType = 'all';
+        uiState.searchDate = '';
+        uiState.searchMonth = '';
+        uiState.searchYear = '';
+        renderOverview();
+      } else if (id === 'btn-print-all-payslips') {
+        const sums = getPayslipSummariesToDisplay();
+        exporter.printPayslips(
+          sums.map(function (s) { return buildPayslipCardHTML(s, false); }).join('')
+        );
+      } else if (id === 'btn-csv-all-payslips') {
+        const sums = getPayslipSummariesToDisplay();
+        exporter.exportPayslipCSV(sums, 'bang-phieu-luong');
+        utils.showToast('Đã xuất tệp CSV phiếu lương!', 'success');
+      } else if (id === 'btn-add-employee') {
+        handleAddEmployeeModal();
+      } else if (id === 'btn-save-employees') {
+        handleSaveEmployees();
+      } else if (id === 'btn-save-ai-settings') {
+        const key = document.getElementById('settings-api-key').value.trim();
+        const model = document.getElementById('settings-ai-model').value;
+        storage.saveAIConfig({ apiKey: key, model: model });
+        utils.showToast('Đã lưu Gemini API Key.', 'success');
+        renderSystemChrome();
+      } else if (id === 'btn-test-ai-settings') {
+        const key = document.getElementById('settings-api-key').value.trim();
+        const model = document.getElementById('settings-ai-model').value;
+        utils.showToast('Đang kiểm tra kết nối Gemini...', 'info');
+        try {
+          await ai.testGeminiApiKey(key, model);
+          utils.showToast('Kết nối Gemini API thành công!', 'success');
+        } catch (err) {
+          utils.showToast('Lỗi kiểm tra API Key: ' + err.message, 'error', 5000);
+        }
+      } else if (id === 'btn-reset-all-data') {
+        const conf = await askConfirm({
+          title: 'Cảnh báo — Đặt lại toàn bộ dữ liệu',
+          message:
+            'Thao tác này sẽ xóa sạch toàn bộ doanh thu, tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt và khôi phục về 5 nhân viên mặc định. Bạn chắc chắn chứ?',
+          requireReason: true,
+          reasonLabel: 'Nhập "XAC NHAN" hoặc lý do để tiếp tục *',
+          confirmLabel: '🗑️ Xóa & Đặt lại',
+          confirmClass: 'btn-danger'
+        });
+        if (conf.confirmed) {
+          state = storage.createDefaultState();
+          storage.saveStateRaw(state);
+          storage.clearUndoStack();
+          utils.showToast('Đã đặt lại dữ liệu mặc định.', 'info');
+          renderAll();
+        }
+      }
+    });
+
+    document.addEventListener('change', function (e) {
+      const t = e.target;
+      if (t.id === 'daily-date-picker' && t.value) {
+        uiState.dailyDate = t.value;
+        renderDaily();
+      } else if (t.id === 'ai-camera-input' || t.id === 'ai-file-input') {
+        const file = t.files && t.files[0];
+        t.value = '';
+        if (file) handleAIScanFile(file);
+      } else if (t.id === 'restore-json-input') {
+        const file = t.files && t.files[0];
+        t.value = '';
+        if (file) handleRestoreJSON(file);
+      } else if (t.id === 'overview-compare-emp') {
+        uiState.compareEmployeeId = t.value;
+        renderOverview();
+      } else if (t.id === 'search-emp') {
+        uiState.searchEmployeeId = t.value;
+        renderOverview();
+      } else if (t.id === 'search-type') {
+        uiState.searchType = t.value;
+        renderOverview();
+      } else if (t.id === 'search-date') {
+        uiState.searchDate = t.value;
+        renderOverview();
+      } else if (t.id === 'search-month') {
+        uiState.searchMonth = t.value;
+        renderOverview();
+      } else if (t.id === 'payslip-emp-select') {
+        uiState.payslipEmployeeFilter = t.value;
+        uiState.payslipSnapshotId = 'active';
+        renderPayslips();
+      } else if (t.id === 'payslip-snap-select') {
+        uiState.payslipSnapshotId = t.value;
+        renderPayslips();
+      } else if (t.id === 'settings-rounding-mode') {
+        state.settings = state.settings || {};
+        state.settings.roundingMode = t.value;
+        storage.saveStateRaw(state);
+        utils.showToast('Đã đổi quy tắc làm tròn: ' + calc.roundingModeLabel(t.value), 'success');
+      } else if (t.id === 'settings-ime-mode') {
+        if (t.value !== 'off') uiState.lastActiveImeMode = t.value;
+        ime.saveMode(t.value);
+        renderSystemChrome();
+        utils.showToast('Đã cập nhật bộ gõ tiếng Việt.', 'info', 2000);
+      }
+    });
+
+    document.addEventListener('input', function (e) {
+      const t = e.target;
+      if (t.id === 'settings-app-name') {
+        const v = t.value.trim();
+        if (v) {
+          state.settings = state.settings || {};
+          state.settings.appName = v;
+          storage.saveStateRaw(state);
+          const hdr = document.getElementById('header-app-name');
+          if (hdr) hdr.textContent = v;
+          document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
+        }
+      } else if (t.id === 'search-query' || t.id === 'search-year') {
+        if (t.id === 'search-query') uiState.searchQuery = t.value;
+        else uiState.searchYear = t.value;
+        const filtered = filterUnifiedRecords(buildUnifiedRecordList());
+        const cntEl = document.getElementById('overview-search-count');
+        const resEl = document.getElementById('overview-search-results');
+        if (cntEl) cntEl.textContent = 'Tìm thấy ' + filtered.length + ' bản ghi';
+        if (resEl) resEl.innerHTML = renderSearchTableHTML(filtered);
+      }
+    });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', function () {
+      if (uiState.activeTab !== 'overview') return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        const activeEmps = getActiveEmployees();
+        const summaries = activeEmps.map(function (emp) {
+          return calc.getActivePeriodSummary(emp, state);
+        });
+        charts.renderEmployeeRevenueChart(
+          document.getElementById('chart-emp-rev'),
+          document.getElementById('tooltip-emp-rev'),
+          summaries
+        );
+        charts.renderMonthlyRevenueChart(
+          document.getElementById('chart-monthly-rev'),
+          document.getElementById('tooltip-monthly-rev'),
+          calc.calculateMonthlyAggregates(state)
+        );
+      }, 140);
+    });
+  }
+
+  /* =========================================================
+     INIT
+     ========================================================= */
+  document.addEventListener('DOMContentLoaded', function () {
+    ime.initDOMBinding();
+    bindGlobalEvents();
+    renderAll();
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

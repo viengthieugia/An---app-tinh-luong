@@ -1,0 +1,366 @@
+(function (root) {
+  'use strict';
+
+  const App = (root.App = root.App || {});
+  const utils = App.utils;
+
+  const STORAGE_KEY = 'so_luong_5nv_pln_v1';
+  const AI_KEY_STORAGE = 'so_luong_5nv_ai_v1';
+  const UNDO_KEY = 'so_luong_5nv_undo_v1';
+  const QUOTA_BYTES = 5 * 1024 * 1024; // ~5 MB standard LocalStorage quota
+
+  function createDefaultState() {
+    const defPeriod = utils.getDefaultMonthPeriod(1);
+    const defaultSalaries = [6000, 7000, 8000, 9000, 10000];
+    const employees = [];
+    for (let i = 0; i < 5; i++) {
+      employees.push({
+        id: 'emp_' + (i + 1),
+        name: 'Nhân viên ' + (i + 1),
+        baseSalary: defaultSalaries[i],
+        periodStart: defPeriod.startDate,
+        periodEnd: defPeriod.endDate,
+        cycleDay: 1,
+        isHidden: false
+      });
+    }
+    return {
+      version: 2,
+      settings: {
+        appName: 'Sổ lương 5N',
+        roundingMode: 'floor'
+      },
+      employees: employees,
+      dailyEntries: [],
+      bonuses: [],
+      penalties: [],
+      advances: [],
+      closedPeriods: [],
+      auditLogs: [],
+      meta: {
+        createdAt: new Date().toISOString(),
+        lastBackupAt: null,
+        changesSinceBackup: 0,
+        backupSnoozedUntil: null
+      }
+    };
+  }
+
+  function cloneBusinessData(state) {
+    return JSON.parse(
+      JSON.stringify({
+        settings: state.settings,
+        employees: state.employees,
+        dailyEntries: state.dailyEntries,
+        bonuses: state.bonuses,
+        penalties: state.penalties,
+        advances: state.advances,
+        closedPeriods: state.closedPeriods
+      })
+    );
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const def = createDefaultState();
+        saveStateRaw(def);
+        return def;
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.employees) || parsed.employees.length < 1) {
+        return createDefaultState();
+      }
+      parsed.settings = parsed.settings || {};
+      if (!parsed.settings.appName) parsed.settings.appName = 'Sổ lương 5N';
+      if (!parsed.settings.roundingMode) parsed.settings.roundingMode = 'floor';
+      parsed.employees = parsed.employees.map(function (e) {
+        return Object.assign({ isHidden: false, cycleDay: 1 }, e);
+      });
+      parsed.dailyEntries = Array.isArray(parsed.dailyEntries) ? parsed.dailyEntries : [];
+      parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
+      parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
+      parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
+      parsed.closedPeriods = Array.isArray(parsed.closedPeriods) ? parsed.closedPeriods : [];
+      parsed.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
+      parsed.meta = parsed.meta || {
+        createdAt: new Date().toISOString(),
+        lastBackupAt: null,
+        changesSinceBackup: 0,
+        backupSnoozedUntil: null
+      };
+      return parsed;
+    } catch (e) {
+      console.error('Lỗi đọc LocalStorage:', e);
+      return createDefaultState();
+    }
+  }
+
+  function saveStateRaw(state) {
+    try {
+      const serialized = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      return { ok: true };
+    } catch (e) {
+      if (e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014)) {
+        utils.showToast(
+          'Bộ nhớ LocalStorage đã đầy! Vui lòng xuất sao lưu JSON và dọn bớt lịch sử cũ.',
+          'error',
+          7000
+        );
+        return { ok: false, error: 'QuotaExceededError' };
+      }
+      utils.showToast('Không thể lưu dữ liệu vào LocalStorage.', 'error');
+      return { ok: false, error: e ? e.message : 'Unknown error' };
+    }
+  }
+
+  function loadUndoStack() {
+    try {
+      const raw = localStorage.getItem(UNDO_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveUndoStack(stack) {
+    try {
+      const trimmed = stack.slice(0, 15);
+      localStorage.setItem(UNDO_KEY, JSON.stringify(trimmed));
+    } catch (e) {
+      try {
+        localStorage.setItem(UNDO_KEY, JSON.stringify(stack.slice(0, 3)));
+      } catch (err) {
+        // Ignore
+      }
+    }
+  }
+
+  function clearUndoStack() {
+    localStorage.removeItem(UNDO_KEY);
+  }
+
+  function loadAIConfig() {
+    try {
+      const raw = localStorage.getItem(AI_KEY_STORAGE);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        apiKey: parsed.apiKey || '',
+        model: parsed.model || 'gemini-2.5-flash'
+      };
+    } catch (e) {
+      return { apiKey: '', model: 'gemini-2.5-flash' };
+    }
+  }
+
+  function saveAIConfig(cfg) {
+    localStorage.setItem(
+      AI_KEY_STORAGE,
+      JSON.stringify({
+        apiKey: (cfg.apiKey || '').trim(),
+        model: cfg.model || 'gemini-2.5-flash'
+      })
+    );
+  }
+
+  function commitMutation(state, options) {
+    const beforeSnapshot = cloneBusinessData(state);
+    const result = options.mutate(state);
+    if (result === false) return false;
+
+    const logEntry = {
+      id: utils.genId('log'),
+      timestamp: new Date().toISOString(),
+      action: options.action || 'EDIT',
+      entityType: options.entityType || 'record',
+      entityId: options.entityId || '',
+      employeeId: options.employeeId || '',
+      employeeName: options.employeeName || '',
+      date: options.date || '',
+      oldValue: options.oldValue !== undefined ? options.oldValue : null,
+      newValue: options.newValue !== undefined ? options.newValue : null,
+      reason: options.reason || '',
+      description: options.description || ''
+    };
+
+    state.auditLogs.unshift(logEntry);
+    if (state.auditLogs.length > 500) {
+      state.auditLogs = state.auditLogs.slice(0, 500);
+    }
+
+    state.meta = state.meta || {};
+    state.meta.changesSinceBackup = (state.meta.changesSinceBackup || 0) + 1;
+
+    const saved = saveStateRaw(state);
+    if (!saved.ok) {
+      Object.assign(state, beforeSnapshot);
+      return false;
+    }
+
+    if (!options.skipUndo) {
+      const stack = loadUndoStack();
+      stack.unshift({
+        id: utils.genId('undo'),
+        logId: logEntry.id,
+        timestamp: logEntry.timestamp,
+        description:
+          options.description ||
+          logEntry.action + ' ' + (logEntry.employeeName || '') + ' ' + (logEntry.date || ''),
+        beforeData: beforeSnapshot
+      });
+      saveUndoStack(stack);
+    }
+
+    return true;
+  }
+
+  function getLatestUndoItem() {
+    const stack = loadUndoStack();
+    return stack.length > 0 ? stack[0] : null;
+  }
+
+  function undoLastAction(state) {
+    const stack = loadUndoStack();
+    if (!stack.length) return { ok: false, error: 'Không có thao tác nào để hoàn tác.' };
+
+    const item = stack.shift();
+    const before = item.beforeData;
+    const currentSnapshot = cloneBusinessData(state);
+
+    if (before.settings) state.settings = before.settings;
+    state.employees = before.employees;
+    state.dailyEntries = before.dailyEntries;
+    state.bonuses = before.bonuses;
+    state.penalties = before.penalties;
+    state.advances = before.advances;
+    state.closedPeriods = before.closedPeriods;
+
+    state.auditLogs.unshift({
+      id: utils.genId('log'),
+      timestamp: new Date().toISOString(),
+      action: 'UNDO',
+      entityType: 'system',
+      entityId: item.logId || '',
+      employeeId: '',
+      employeeName: '',
+      date: '',
+      oldValue: { undoneDescription: item.description },
+      newValue: { restoredFromTimestamp: item.timestamp },
+      reason: 'Hoàn tác thao tác gần nhất',
+      description: 'Hoàn tác: ' + item.description
+    });
+
+    const saved = saveStateRaw(state);
+    if (!saved.ok) {
+      Object.assign(state, currentSnapshot);
+      return { ok: false, error: 'Lỗi ghi LocalStorage khi hoàn tác.' };
+    }
+    saveUndoStack(stack);
+    return { ok: true, description: item.description };
+  }
+
+  function getStorageUsageInfo() {
+    let totalChars = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const v = localStorage.getItem(k) || '';
+        totalChars += (k ? k.length : 0) + v.length;
+      }
+    } catch (e) {
+      totalChars = 0;
+    }
+    const usedBytes = totalChars * 2;
+    const percent = Math.min(100, Math.round((usedBytes / QUOTA_BYTES) * 100));
+    let level = 'ok';
+    if (percent >= 90) level = 'danger';
+    else if (percent >= 75) level = 'warn';
+
+    return {
+      usedBytes: usedBytes,
+      usedKB: Math.round((usedBytes / 1024) * 10) / 10,
+      quotaMB: 5,
+      percent: percent,
+      level: level
+    };
+  }
+
+  function checkBackupReminder(state) {
+    const meta = state.meta || {};
+    const hasData =
+      (state.dailyEntries && state.dailyEntries.length > 0) ||
+      (state.bonuses && state.bonuses.length > 0) ||
+      (state.penalties && state.penalties.length > 0) ||
+      (state.advances && state.advances.length > 0) ||
+      (state.closedPeriods && state.closedPeriods.length > 0);
+
+    if (!hasData) return { needed: false };
+
+    if (meta.backupSnoozedUntil && Date.now() < new Date(meta.backupSnoozedUntil).getTime()) {
+      return { needed: false };
+    }
+
+    const changes = meta.changesSinceBackup || 0;
+    if (!meta.lastBackupAt && changes >= 8) {
+      return {
+        needed: true,
+        reason: 'Bạn đã thực hiện ' + changes + ' thay đổi nhưng chưa từng sao lưu dữ liệu JSON.'
+      };
+    }
+    if (changes >= 25) {
+      return {
+        needed: true,
+        reason: 'Có ' + changes + ' thay đổi mới kể từ lần sao lưu JSON gần nhất.'
+      };
+    }
+    if (meta.lastBackupAt && changes > 0) {
+      const days = (Date.now() - new Date(meta.lastBackupAt).getTime()) / (1000 * 60 * 60 * 24);
+      if (days >= 7) {
+        return {
+          needed: true,
+          reason:
+            'Đã ' + Math.floor(days) + ' ngày kể từ lần sao lưu JSON gần nhất (' + changes + ' thay đổi mới).'
+        };
+      }
+    }
+    return { needed: false };
+  }
+
+  function markBackupCompleted(state) {
+    state.meta = state.meta || {};
+    state.meta.lastBackupAt = new Date().toISOString();
+    state.meta.changesSinceBackup = 0;
+    state.meta.backupSnoozedUntil = null;
+    saveStateRaw(state);
+  }
+
+  function snoozeBackupReminder(state) {
+    state.meta = state.meta || {};
+    state.meta.backupSnoozedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    saveStateRaw(state);
+  }
+
+  App.storage = {
+    STORAGE_KEY: STORAGE_KEY,
+    createDefaultState: createDefaultState,
+    loadState: loadState,
+    saveStateRaw: saveStateRaw,
+    loadAIConfig: loadAIConfig,
+    saveAIConfig: saveAIConfig,
+    commitMutation: commitMutation,
+    getLatestUndoItem: getLatestUndoItem,
+    undoLastAction: undoLastAction,
+    clearUndoStack: clearUndoStack,
+    getStorageUsageInfo: getStorageUsageInfo,
+    checkBackupReminder: checkBackupReminder,
+    markBackupCompleted: markBackupCompleted,
+    snoozeBackupReminder: snoozeBackupReminder
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = App.storage;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
