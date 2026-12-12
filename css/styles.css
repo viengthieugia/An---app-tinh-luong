@@ -618,6 +618,38 @@ html, body {
   color: var(--danger);
 }
 
+.badge-daily-earned {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.daily-three-inputs {
+  display: grid;
+  grid-template-columns: 1.75fr 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+}
+
+.daily-three-inputs .form-group {
+  min-width: 0;
+}
+
+.daily-three-inputs .input {
+  padding: 8px 6px;
+}
+
+@media (max-width: 600px) {
+  .daily-three-inputs {
+    grid-template-columns: 1.6fr 1fr 1fr;
+    gap: 6px;
+  }
+  .daily-three-inputs .input {
+    font-size: 15px;
+    padding: 8px 6px;
+  }
+}
+
 .badge-primary {
   background: var(--primary-soft);
   color: var(--primary-text);

@@ -947,6 +947,14 @@
     const isOff = entry && entry.isOffDay === true;
     const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
     const hasTip = entry && entry.tip > 0;
+    const dayAdvanceTotal = dayAdvances.reduce(function (s, a) {
+      return s + Math.trunc(Number(a.amount) || 0);
+    }, 0);
+    const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+    const dayRevVal = hasRev ? Math.max(0, Math.trunc(Number(entry.revenue) || 0)) : 0;
+    const dayTipVal = hasTip ? Math.max(0, Math.trunc(Number(entry.tip) || 0)) : 0;
+    const dailyEarned = calc.applySplitRounding(dayRevVal, roundingMode) + dayTipVal;
+
     const hasExplicitCollapse = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, emp.id);
     const isCollapsed = hasExplicitCollapse
       ? Boolean(uiState.collapsedCards[emp.id])
@@ -959,6 +967,9 @@
         '<span class="badge badge-paid">✓ ' +
         (hasRev ? utils.formatPLN(entry.revenue, true) : '0 PLN') +
         (hasTip ? ' · Tip +' + utils.formatPLN(entry.tip, true) : '') +
+        '</span>' +
+        '<span class="badge badge-daily-earned" title="(Doanh thu chia 2) + Tip">' +
+        utils.formatPLN(dailyEarned, false) +
         '</span>';
     }
 
@@ -975,7 +986,9 @@
       '      <div class="small text-muted">Kỳ: ' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + ' · Cứng: ' + utils.formatPLN(emp.baseSalary, true) + '</div>' +
       '    </div>' +
       '    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">' +
+      '      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
       dayStatusBadge +
+      '      </div>' +
       (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '') +
       '      <button type="button" class="btn btn-xs btn-ghost" data-action="toggle-card-collapse" data-emp-id="' +
       utils.escapeHTML(emp.id) +
@@ -986,17 +999,23 @@
       '  </div>' +
 
       '  <div class="emp-card-body ' + (isCollapsed ? 'collapsed' : '') + '">' +
-      '    <div class="form-row">' +
-      '      <div class="form-group" style="flex:1 1 140px">' +
-      '        <label class="form-label">Doanh thu ngày (PLN)</label>' +
-      '        <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="Số nguyên PLN..." value="' +
+      '    <div class="daily-three-inputs">' +
+      '      <div class="form-group">' +
+      '        <label class="form-label">Doanh thu</label>' +
+      '        <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
       (hasRev ? utils.formatPLN(entry.revenue) : '') +
       '" />' +
       '      </div>' +
-      '      <div class="form-group" style="flex:1 1 130px">' +
-      '        <label class="form-label">Tip của khách (PLN)</label>' +
-      '        <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="Tip 100% NV..." value="' +
+      '      <div class="form-group">' +
+      '        <label class="form-label">Tip</label>' +
+      '        <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
       (hasTip ? utils.formatPLN(entry.tip) : '') +
+      '" />' +
+      '      </div>' +
+      '      <div class="form-group">' +
+      '        <label class="form-label">Ứng</label>' +
+      '        <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      (dayAdvanceTotal > 0 ? utils.formatPLN(dayAdvanceTotal) : '') +
       '" />' +
       '      </div>' +
       '    </div>' +
@@ -1019,13 +1038,6 @@
       '</button>' +
       '    </div>' +
 
-      '    <div class="btn-group mt-2" style="padding-top:8px;border-top:1px dashed var(--border)">' +
-      '      <button class="btn btn-xs btn-outline" data-action="add-subitem" data-kind="bonus" data-emp-id="' + utils.escapeHTML(emp.id) + '">➕ Thưởng (' + dayBonuses.length + ')</button>' +
-      '      <button class="btn btn-xs btn-outline" data-action="add-subitem" data-kind="penalty" data-emp-id="' + utils.escapeHTML(emp.id) + '">➕ Phạt (' + dayPenalties.length + ')</button>' +
-      '      <button class="btn btn-xs btn-outline" data-action="add-subitem" data-kind="advance" data-emp-id="' + utils.escapeHTML(emp.id) + '">➕ Tạm ứng (' + dayAdvances.length + ')</button>' +
-      '    </div>' +
-
-      renderDailySubItemsList(dayBonuses, dayPenalties, dayAdvances) +
       renderEmployeeMonthlyCalendar(emp, dateISO) +
       '  </div>' +
       '</div>'
@@ -1773,19 +1785,38 @@
   /* =========================================================
      DAILY LEDGER MUTATIONS (REVENUE + TIP, DUPLICATE, SUBITEMS)
      ========================================================= */
+  function setAdvanceForDate(st, empId, dateISO, newAdvAmount, note) {
+    st.advances = (st.advances || []).filter(function (a) {
+      return !(a.employeeId === empId && a.date === dateISO);
+    });
+    if (newAdvAmount > 0) {
+      st.advances.push({
+        id: utils.genId('adv'),
+        employeeId: empId,
+        date: dateISO,
+        amount: newAdvAmount,
+        reason: 'Tạm ứng trong ngày',
+        note: note || ''
+      });
+    }
+  }
+
   async function handleSaveDailyRevenue(empId) {
     const card = document.querySelector('[data-emp-card="' + empId + '"]');
     if (!card) return;
     const revInput = card.querySelector('[data-rev-input]');
     const tipInput = card.querySelector('[data-tip-input]');
+    const advInput = card.querySelector('[data-adv-input]');
     const noteInput = card.querySelector('[data-note-input]');
     const emp = getEmployee(empId);
     const dateISO = uiState.dailyDate;
 
     const revRaw = revInput ? revInput.value.trim() : '';
     const tipRaw = tipInput ? tipInput.value.trim() : '';
+    const advRaw = advInput ? advInput.value.trim() : '';
     const revAmount = revRaw === '' ? null : utils.parsePLN(revRaw, false);
     const tipAmount = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+    const advAmount = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
 
     if (revRaw !== '' && isNaN(revAmount)) {
       utils.showToast('Doanh thu phải là số nguyên PLN không âm.', 'warning');
@@ -1797,17 +1828,50 @@
       tipInput.focus();
       return;
     }
-    if (revAmount === null && tipAmount === 0) {
-      utils.showToast('Hãy nhập Doanh thu ngày hoặc Tiền tip trước khi lưu.', 'warning');
+    if (advRaw !== '' && isNaN(advAmount)) {
+      utils.showToast('Tiền tạm ứng phải là số nguyên PLN không âm.', 'warning');
+      advInput.focus();
+      return;
+    }
+
+    const oldAdvTotal = state.advances
+      .filter(function (a) { return a.employeeId === empId && a.date === dateISO; })
+      .reduce(function (s, a) { return s + Math.trunc(Number(a.amount) || 0); }, 0);
+    const advChanged = advAmount !== oldAdvTotal;
+
+    if (revAmount === null && tipAmount === 0 && !advChanged) {
+      utils.showToast('Hãy nhập Doanh thu, Tip hoặc Ứng trước khi lưu.', 'warning');
       revInput.focus();
       return;
     }
 
-    const finalRevInput = revAmount === null ? 0 : revAmount;
     const note = noteInput ? noteInput.value.trim() : '';
-
     const unlocked = await ensureDateUnlocked(empId, dateISO);
     if (!unlocked) return;
+
+    // Advance-only change when no revenue & no tip entered
+    if (revAmount === null && tipAmount === 0 && advChanged) {
+      storage.commitMutation(state, {
+        action: oldAdvTotal === 0 ? 'ADD' : advAmount === 0 ? 'DELETE' : 'EDIT',
+        entityType: 'advance',
+        entityId: emp.id + '_' + dateISO,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: dateISO,
+        oldValue: { advance: oldAdvTotal },
+        newValue: { advance: advAmount, note: note },
+        reason: 'Cập nhật tạm ứng trong ngày',
+        description: 'Cập nhật Ứng ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO) + ': ' + utils.formatPLN(advAmount, true),
+        mutate: function (st) {
+          setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
+        }
+      });
+      utils.showToast('Đã lưu tạm ứng ' + utils.formatPLN(advAmount, true) + ' cho ' + emp.name, 'success');
+      renderAll();
+      return;
+    }
+
+    const finalRevInput = revAmount === null ? 0 : revAmount;
 
     const existing = state.dailyEntries.find(function (e) {
       return e.employeeId === empId && e.date === dateISO;
@@ -1840,8 +1904,8 @@
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
-        oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, note: existing.note },
-        newValue: { isOffDay: false, revenue: finalRevInput, tip: tipAmount, note: note },
+        oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, advance: oldAdvTotal, note: existing.note },
+        newValue: { isOffDay: false, revenue: finalRevInput, tip: tipAmount, advance: advAmount, note: note },
         reason: conf.reason,
         description: 'Chuyển ngày nghỉ thành làm việc (' + utils.formatPLN(finalRevInput, true) + ', Tip ' + utils.formatPLN(tipAmount, true) + ')',
         mutate: function (st) {
@@ -1850,9 +1914,10 @@
           target.revenue = finalRevInput;
           target.tip = tipAmount;
           target.note = note;
+          if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
         }
       });
-      utils.showToast('Đã lưu doanh thu & Tip cho ' + emp.name, 'success');
+      utils.showToast('Đã lưu dữ liệu ngày cho ' + emp.name, 'success');
       renderAll();
       return;
     }
@@ -1885,8 +1950,8 @@
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
-        oldValue: { revenue: oldRev, tip: oldTip, note: existing.note },
-        newValue: { revenue: nextRev, tip: nextTip, note: note || existing.note, mode: dupChoice.mode },
+        oldValue: { revenue: oldRev, tip: oldTip, advance: oldAdvTotal, note: existing.note },
+        newValue: { revenue: nextRev, tip: nextTip, advance: advAmount, note: note || existing.note, mode: dupChoice.mode },
         reason: dupChoice.reason,
         description:
           (dupChoice.mode === 'add' ? 'Cộng dồn' : 'Ghi đè') +
@@ -1903,6 +1968,7 @@
           target.revenue = nextRev;
           target.tip = nextTip;
           if (note) target.note = note;
+          if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
         }
       });
       utils.showToast(
@@ -1928,14 +1994,15 @@
       employeeName: emp.name,
       date: dateISO,
       oldValue: null,
-      newValue: { revenue: finalRevInput, tip: tipAmount, isOffDay: false, note: note },
-      reason: 'Ghi sổ doanh thu & Tip mới',
+      newValue: { revenue: finalRevInput, tip: tipAmount, advance: advAmount, isOffDay: false, note: note },
+      reason: 'Ghi sổ doanh thu, Tip & Ứng',
       description:
         'Thêm ' +
         emp.name +
         ': DT ' +
         utils.formatPLN(finalRevInput, true) +
-        (tipAmount ? ', Tip ' + utils.formatPLN(tipAmount, true) : ''),
+        (tipAmount ? ', Tip ' + utils.formatPLN(tipAmount, true) : '') +
+        (advAmount ? ', Ứng ' + utils.formatPLN(advAmount, true) : ''),
       mutate: function (st) {
         st.dailyEntries.push({
           id: newId,
@@ -1946,6 +2013,7 @@
           isOffDay: false,
           note: note
         });
+        if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
       }
     });
     utils.showToast(
@@ -1953,7 +2021,8 @@
         emp.name +
         ': DT ' +
         utils.formatPLN(finalRevInput, true) +
-        (tipAmount ? ' · Tip ' + utils.formatPLN(tipAmount, true) : ''),
+        (tipAmount ? ' · Tip ' + utils.formatPLN(tipAmount, true) : '') +
+        (advAmount ? ' · Ứng ' + utils.formatPLN(advAmount, true) : ''),
       'success'
     );
     renderAll();
