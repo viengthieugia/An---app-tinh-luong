@@ -227,7 +227,7 @@
   }
 
   function getAppName() {
-    return (state.settings && state.settings.appName) || 'Sổ lương 5N';
+    return (state.settings && state.settings.appName) || 'Số lương';
   }
 
   function statusBadgeHTML(status) {
@@ -309,7 +309,7 @@
         '  <label class="form-label">Tên ứng dụng (tự động lưu)</label>' +
         '  <input id="modal-app-name-input" class="input" type="text" value="' +
         utils.escapeHTML(getAppName()) +
-        '" placeholder="Ví dụ: Sổ lương 5N" />' +
+        '" placeholder="Ví dụ: Số lương" />' +
         '</div>' +
         '<p class="small text-muted" style="margin:0">Tên ứng dụng được lưu tự động và hiển thị trên tiêu đề cũng như phiếu lương.</p>',
       buttons: [
@@ -1082,7 +1082,7 @@
       '<div class="ai-scan-box mb-3">' +
       '  <div>' +
       '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
-      '    <div class="small text-muted">Quy ước sổ tay: <strong>Khoanh tròn</strong> = Số tổng khoanh tròn · <strong>Khách lẻ / TM + Thẻ</strong> = Tự cộng đối chiếu · <strong>Ô vuông</strong> = Tiền Tip (cộng 100%). Chọn nguồn doanh thu trước khi lưu.</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn</strong> = Doanh thu nhân viên · <strong>⬜ Ô vuông</strong> = Tiền Tip của khách (cộng thẳng 100%).</div>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
@@ -1184,20 +1184,20 @@
       utils.escapeHTML(emp.id) +
       '">' +
       '  <div class="emp-card-head">' +
-      '    <div>' +
+      '    <div class="emp-card-head-left">' +
       '      <h3 class="emp-name">' + utils.escapeHTML(emp.name) + '</h3>' +
       '      <div class="small text-muted">Kỳ: ' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + ' · Cứng: ' + utils.formatPLN(emp.baseSalary, true) + '</div>' +
-      '    </div>' +
-      '    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">' +
-      '      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
-      dayStatusBadge +
-      '      </div>' +
-      (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '') +
-      '      <button type="button" class="btn btn-xs btn-ghost" data-action="toggle-card-collapse" data-emp-id="' +
+      '      <button type="button" class="btn btn-xs btn-outline emp-collapse-btn" data-action="toggle-card-collapse" data-emp-id="' +
       utils.escapeHTML(emp.id) +
       '">' +
       (isCollapsed ? '▼ Mở rộng' : '▲ Thu gọn') +
       '</button>' +
+      '    </div>' +
+      '    <div class="emp-card-head-right">' +
+      '      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
+      dayStatusBadge +
+      '      </div>' +
+      (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '') +
       '    </div>' +
       '  </div>' +
 
@@ -1232,7 +1232,7 @@
 
       '    <div class="emp-action-grid">' +
       '      <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (hasRev || hasTip ? '💾 Cập nhật' : '💾 Lưu DT') +
+      (hasRev || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
       '</button>' +
       '      <button type="button" class="btn ' +
       (isOff ? 'btn-warning' : 'btn-outline') +
@@ -2562,7 +2562,7 @@
       '    <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
       '    <div class="form-group">' +
       '      <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
-      '      <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Sổ lương 5N" />' +
+      '      <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Số lương" />' +
       '    </div>' +
       '  </div>' +
 
@@ -2780,7 +2780,9 @@
     const revRaw = revInput ? revInput.value.trim() : '';
     const tipRaw = tipInput ? tipInput.value.trim() : '';
     const advRaw = advInput ? advInput.value.trim() : '';
-    const revAmount = revRaw === '' ? null : utils.parsePLN(revRaw, false);
+    const note = noteInput ? noteInput.value.trim() : '';
+
+    const revAmount = revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
     const tipAmount = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
     const advAmount = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
 
@@ -2800,50 +2802,53 @@
       return;
     }
 
-    const oldAdvTotal = state.advances
-      .filter(function (a) { return a.employeeId === empId && a.date === dateISO; })
-      .reduce(function (s, a) { return s + Math.trunc(Number(a.amount) || 0); }, 0);
-    const advChanged = advAmount !== oldAdvTotal;
-
-    if (revAmount === null && tipAmount === 0 && !advChanged) {
-      utils.showToast('Hãy nhập Doanh thu, Tip hoặc Ứng trước khi lưu.', 'warning');
-      revInput.focus();
-      return;
-    }
-
-    const note = noteInput ? noteInput.value.trim() : '';
     const unlocked = await ensureDateUnlocked(empId, dateISO);
     if (!unlocked) return;
-
-    // Advance-only change when no revenue & no tip entered
-    if (revAmount === null && tipAmount === 0 && advChanged) {
-      storage.commitMutation(state, {
-        action: oldAdvTotal === 0 ? 'ADD' : advAmount === 0 ? 'DELETE' : 'EDIT',
-        entityType: 'advance',
-        entityId: emp.id + '_' + dateISO,
-        employeeId: emp.id,
-        employeeName: emp.name,
-        date: dateISO,
-        oldValue: { advance: oldAdvTotal },
-        newValue: { advance: advAmount, note: note },
-        reason: 'Cập nhật tạm ứng trong ngày',
-        description: 'Cập nhật Ứng ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO) + ': ' + utils.formatPLN(advAmount, true),
-        mutate: function (st) {
-          setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
-        }
-      });
-      utils.showToast('Đã lưu tạm ứng ' + utils.formatPLN(advAmount, true) + ' cho ' + emp.name, 'success');
-      renderAll();
-      return;
-    }
-
-    const finalRevInput = revAmount === null ? 0 : revAmount;
 
     const existing = state.dailyEntries.find(function (e) {
       return e.employeeId === empId && e.date === dateISO;
     });
+    const oldAdvTotal = state.advances
+      .filter(function (a) { return a.employeeId === empId && a.date === dateISO; })
+      .reduce(function (s, a) { return s + Math.trunc(Number(a.amount) || 0); }, 0);
+    const advChanged = advAmount !== oldAdvTotal;
+    const oldHasRev = Boolean(
+      existing && !existing.isOffDay && existing.revenue !== null && existing.revenue !== undefined
+    );
+    const oldRev = oldHasRev ? Math.max(0, Math.trunc(Number(existing.revenue) || 0)) : 0;
+    const oldTip = existing ? Math.max(0, Math.trunc(Number(existing.tip) || 0)) : 0;
+    const oldNote = existing ? existing.note || '' : '';
+    const revChanged = revAmount !== oldRev;
+    const tipChanged = tipAmount !== oldTip;
+    const noteChanged = note !== oldNote;
 
+    // 1. Existing off-day entry
     if (existing && existing.isOffDay) {
+      if (revRaw === '' && tipRaw === '') {
+        if (advChanged || noteChanged) {
+          storage.commitMutation(state, {
+            action: 'EDIT',
+            entityType: 'offday',
+            entityId: existing.id,
+            employeeId: emp.id,
+            employeeName: emp.name,
+            date: dateISO,
+            oldValue: { isOffDay: true, advance: oldAdvTotal, note: oldNote },
+            newValue: { isOffDay: true, advance: advAmount, note: note },
+            reason: 'Cập nhật ghi chú / tạm ứng ngày nghỉ',
+            description: 'Cập nhật ngày nghỉ ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO),
+            mutate: function (st) {
+              const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+              if (target) target.note = note;
+              if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
+            }
+          });
+          renderAll();
+        }
+        utils.showToast('Đã cập nhật dữ liệu cho ' + emp.name, 'success');
+        return;
+      }
+
       const conf = await askConfirm({
         title: 'Ngày đang đánh dấu Nghỉ',
         message:
@@ -2852,7 +2857,7 @@
           ' của ' +
           emp.name +
           ' đang được đánh dấu là Ngày nghỉ. Chuyển thành Ngày làm việc với doanh thu ' +
-          utils.formatPLN(finalRevInput, true) +
+          utils.formatPLN(revAmount, true) +
           ' và Tip ' +
           utils.formatPLN(tipAmount, true) +
           '?',
@@ -2863,6 +2868,7 @@
       });
       if (!conf.confirmed) return;
 
+      const nextEntryRev = revRaw === '' ? null : revAmount;
       storage.commitMutation(state, {
         action: 'EDIT',
         entityType: 'dailyEntry',
@@ -2871,13 +2877,13 @@
         employeeName: emp.name,
         date: dateISO,
         oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, advance: oldAdvTotal, note: existing.note },
-        newValue: { isOffDay: false, revenue: finalRevInput, tip: tipAmount, advance: advAmount, note: note },
+        newValue: { isOffDay: false, revenue: revAmount, tip: tipAmount, advance: advAmount, note: note },
         reason: conf.reason,
-        description: 'Chuyển ngày nghỉ thành làm việc (' + utils.formatPLN(finalRevInput, true) + ', Tip ' + utils.formatPLN(tipAmount, true) + ')',
+        description: 'Chuyển ngày nghỉ thành làm việc (' + utils.formatPLN(revAmount, true) + ', Tip ' + utils.formatPLN(tipAmount, true) + ')',
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.isOffDay = false;
-          target.revenue = finalRevInput;
+          target.revenue = nextEntryRev;
           target.tip = tipAmount;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -2888,25 +2894,139 @@
       return;
     }
 
-    // Duplicate date check (already has revenue or tip)
-    if (
-      existing &&
-      !existing.isOffDay &&
-      ((existing.revenue !== null && existing.revenue !== undefined) || (existing.tip || 0) > 0)
-    ) {
-      const oldRev = existing.revenue || 0;
-      const oldTip = existing.tip || 0;
+    // 2. All daily-entry inputs cleared (empty Doanh thu, Tip, Ghi chú)
+    if (revRaw === '' && tipRaw === '' && note === '') {
+      if (existing) {
+        storage.commitMutation(state, {
+          action: advAmount === 0 ? 'DELETE' : 'EDIT',
+          entityType: 'dailyEntry',
+          entityId: existing.id,
+          employeeId: emp.id,
+          employeeName: emp.name,
+          date: dateISO,
+          oldValue: { revenue: oldRev, tip: oldTip, advance: oldAdvTotal, note: oldNote },
+          newValue: { revenue: 0, tip: 0, advance: advAmount, note: '' },
+          reason: 'Xóa trắng / đặt về 0 dữ liệu trong ngày',
+          description:
+            'Cập nhật ' +
+            emp.name +
+            ' ngày ' +
+            utils.formatDateVN(dateISO) +
+            ': DT 0 PLN, Tip 0 PLN' +
+            (advAmount ? ', Ứng ' + utils.formatPLN(advAmount, true) : ', Ứng 0 PLN'),
+          mutate: function (st) {
+            st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
+            if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, '');
+          }
+        });
+        utils.showToast(
+          'Đã cập nhật ' +
+            emp.name +
+            ': DT 0 PLN · Tip 0 PLN' +
+            (advAmount ? ' · Ứng ' + utils.formatPLN(advAmount, true) : ' · Ứng 0 PLN'),
+          'success'
+        );
+        renderAll();
+        return;
+      }
+
+      if (advChanged) {
+        storage.commitMutation(state, {
+          action: oldAdvTotal === 0 ? 'ADD' : advAmount === 0 ? 'DELETE' : 'EDIT',
+          entityType: 'advance',
+          entityId: emp.id + '_' + dateISO,
+          employeeId: emp.id,
+          employeeName: emp.name,
+          date: dateISO,
+          oldValue: { advance: oldAdvTotal },
+          newValue: { advance: advAmount, note: '' },
+          reason: 'Cập nhật tạm ứng trong ngày',
+          description: 'Cập nhật Ứng ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO) + ': ' + utils.formatPLN(advAmount, true),
+          mutate: function (st) {
+            setAdvanceForDate(st, emp.id, dateISO, advAmount, '');
+          }
+        });
+        utils.showToast(
+          advAmount === 0
+            ? 'Đã cập nhật tạm ứng về 0 PLN cho ' + emp.name
+            : 'Đã lưu tạm ứng ' + utils.formatPLN(advAmount, true) + ' cho ' + emp.name,
+          'success'
+        );
+        renderAll();
+        return;
+      }
+
+      utils.showToast('Đã lưu ' + emp.name + ': DT 0 PLN · Tip 0 PLN · Ứng 0 PLN', 'success');
+      return;
+    }
+
+    const nextEntryRev = revRaw === '' ? null : revAmount;
+
+    // 3. Existing non-off entry
+    if (existing && !existing.isOffDay) {
+      const hasExistingWorkData = oldHasRev || oldTip > 0;
+      const isClearingRevOrTip =
+        (revRaw === '' && oldHasRev) ||
+        (tipRaw === '' && oldTip > 0) ||
+        (revAmount === 0 && tipAmount === 0);
+
+      // Direct update when only note/advance changed, when clearing fields, or when existing had no work numbers
+      if (!hasExistingWorkData || (!revChanged && !tipChanged) || isClearingRevOrTip) {
+        storage.commitMutation(state, {
+          action: 'EDIT',
+          entityType: 'dailyEntry',
+          entityId: existing.id,
+          employeeId: emp.id,
+          employeeName: emp.name,
+          date: dateISO,
+          oldValue: { revenue: oldRev, tip: oldTip, advance: oldAdvTotal, note: oldNote },
+          newValue: { revenue: revAmount, tip: tipAmount, advance: advAmount, note: note },
+          reason: 'Cập nhật dữ liệu trong ngày',
+          description:
+            'Cập nhật ' +
+            emp.name +
+            ' ngày ' +
+            utils.formatDateVN(dateISO) +
+            ': DT ' +
+            utils.formatPLN(revAmount, true) +
+            ', Tip ' +
+            utils.formatPLN(tipAmount, true) +
+            (advChanged ? ', Ứng ' + utils.formatPLN(advAmount, true) : ''),
+          mutate: function (st) {
+            const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+            target.revenue = nextEntryRev;
+            target.tip = tipAmount;
+            target.note = note;
+            if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
+          }
+        });
+        utils.showToast(
+          'Đã cập nhật ' +
+            emp.name +
+            ': DT ' +
+            utils.formatPLN(revAmount, true) +
+            ' · Tip ' +
+            utils.formatPLN(tipAmount, true) +
+            (advAmount ? ' · Ứng ' + utils.formatPLN(advAmount, true) : ''),
+          'success'
+        );
+        renderAll();
+        return;
+      }
+
+      // Duplicate date check when replacing/adding positive revenue or tip
       const dupChoice = await askDuplicateDateResolution(
         emp,
         dateISO,
         oldRev,
-        finalRevInput,
+        revAmount,
         oldTip,
         tipAmount
       );
       if (!dupChoice) return;
 
-      const nextRev = dupChoice.mode === 'add' ? oldRev + finalRevInput : finalRevInput;
+      const nextRev = dupChoice.mode === 'add' ? oldRev + revAmount : nextEntryRev;
+      const nextRevDisplay = nextRev === null ? 0 : nextRev;
       const nextTip = dupChoice.mode === 'add' ? oldTip + tipAmount : tipAmount;
 
       storage.commitMutation(state, {
@@ -2916,8 +3036,8 @@
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
-        oldValue: { revenue: oldRev, tip: oldTip, advance: oldAdvTotal, note: existing.note },
-        newValue: { revenue: nextRev, tip: nextTip, advance: advAmount, note: note || existing.note, mode: dupChoice.mode },
+        oldValue: { revenue: oldRev, tip: oldTip, advance: oldAdvTotal, note: oldNote },
+        newValue: { revenue: nextRevDisplay, tip: nextTip, advance: advAmount, note: note, mode: dupChoice.mode },
         reason: dupChoice.reason,
         description:
           (dupChoice.mode === 'add' ? 'Cộng dồn' : 'Ghi đè') +
@@ -2926,14 +3046,14 @@
           ' ngày ' +
           utils.formatDateVN(dateISO) +
           ': DT ' +
-          utils.formatPLN(nextRev, true) +
+          utils.formatPLN(nextRevDisplay, true) +
           ', Tip ' +
           utils.formatPLN(nextTip, true),
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.revenue = nextRev;
           target.tip = nextTip;
-          if (note) target.note = note;
+          target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
         }
       });
@@ -2942,7 +3062,7 @@
           ' ngày ' +
           utils.formatDateVN(dateISO) +
           ': DT ' +
-          utils.formatPLN(nextRev, true) +
+          utils.formatPLN(nextRevDisplay, true) +
           ' · Tip ' +
           utils.formatPLN(nextTip, true),
         'success'
@@ -2951,6 +3071,7 @@
       return;
     }
 
+    // 4. New daily entry
     const newId = utils.genId('rev');
     storage.commitMutation(state, {
       action: 'ADD',
@@ -2960,13 +3081,13 @@
       employeeName: emp.name,
       date: dateISO,
       oldValue: null,
-      newValue: { revenue: finalRevInput, tip: tipAmount, advance: advAmount, isOffDay: false, note: note },
+      newValue: { revenue: revAmount, tip: tipAmount, advance: advAmount, isOffDay: false, note: note },
       reason: 'Ghi sổ doanh thu, Tip & Ứng',
       description:
         'Thêm ' +
         emp.name +
         ': DT ' +
-        utils.formatPLN(finalRevInput, true) +
+        utils.formatPLN(revAmount, true) +
         (tipAmount ? ', Tip ' + utils.formatPLN(tipAmount, true) : '') +
         (advAmount ? ', Ứng ' + utils.formatPLN(advAmount, true) : ''),
       mutate: function (st) {
@@ -2974,7 +3095,7 @@
           id: newId,
           employeeId: emp.id,
           date: dateISO,
-          revenue: finalRevInput,
+          revenue: nextEntryRev,
           tip: tipAmount,
           isOffDay: false,
           note: note
@@ -2986,7 +3107,7 @@
       'Đã lưu ' +
         emp.name +
         ': DT ' +
-        utils.formatPLN(finalRevInput, true) +
+        utils.formatPLN(revAmount, true) +
         (tipAmount ? ' · Tip ' + utils.formatPLN(tipAmount, true) : '') +
         (advAmount ? ' · Ứng ' + utils.formatPLN(advAmount, true) : ''),
       'success'
@@ -3608,14 +3729,16 @@
 
             if (isDaily) {
               const isOff = bodyEl.querySelector('#edit-rec-off').checked;
-              const rev = isOff ? null : utils.parsePLN(amtEl.value, false);
-              const tip = utils.parsePLN(bodyEl.querySelector('#edit-rec-tip').value || '0', false);
-              if (!isOff && isNaN(rev)) {
+              const revRaw = amtEl.value.trim();
+              const tipRaw = bodyEl.querySelector('#edit-rec-tip').value.trim();
+              const rev = isOff ? null : revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
+              const tip = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+              if (!isOff && revRaw !== '' && isNaN(rev)) {
                 errEl.textContent = 'Doanh thu phải là số nguyên PLN không âm.';
                 errEl.classList.remove('hidden');
                 return;
               }
-              if (isNaN(tip)) {
+              if (tipRaw !== '' && isNaN(tip)) {
                 errEl.textContent = 'Tiền tip phải là số nguyên PLN không âm.';
                 errEl.classList.remove('hidden');
                 return;
@@ -4334,7 +4457,7 @@
       bodyHTML:
         '<p style="margin:0">Đang nén ảnh và gửi tới <strong>' +
         utils.escapeHTML(cfg.model) +
-        '</strong> để đọc chi tiết dòng khách, cột tiền mặt (tm), cột thẻ, số khoanh tròn &amp; ô vuông tiền Tip...</p>',
+        '</strong> để bóc tách ô khoanh tròn (Doanh thu) &amp; ô vuông (Tiền Tip)...</p>',
       buttons: []
     });
 
@@ -4354,17 +4477,10 @@
         it.circledRevenue !== undefined && it.circledRevenue !== null
           ? Math.max(0, Math.trunc(Number(it.circledRevenue) || 0))
           : null;
-      const calcVal =
-        it.calculatedRevenue !== undefined && it.calculatedRevenue !== null
-          ? Math.max(0, Math.trunc(Number(it.calculatedRevenue) || 0))
-          : null;
       const isOff = Boolean(it.isOffDay);
-      let source = it.revenueSource || (circledVal !== null ? 'circled' : calcVal !== null ? 'calculated' : 'circled');
-      if (isOff) source = 'off';
       let rev = null;
       if (!isOff) {
-        if (source === 'calculated' && calcVal !== null) rev = calcVal;
-        else if (source === 'circled' && circledVal !== null) rev = circledVal;
+        if (circledVal !== null) rev = circledVal;
         else if (it.revenue !== null && it.revenue !== undefined) rev = Math.max(0, Math.trunc(Number(it.revenue) || 0));
         else rev = 0;
       }
@@ -4375,9 +4491,6 @@
         isOffDay: isOff,
         circledRevenue: circledVal,
         circledBreakdown: it.circledBreakdown || '',
-        calculatedRevenue: calcVal,
-        calculatedBreakdown: it.calculatedBreakdown || '',
-        revenueSource: source,
         revenue: rev,
         tip: Math.max(0, Math.trunc(Number(it.tip) || 0)),
         tipBreakdown: it.tipBreakdown || '',
@@ -4385,72 +4498,6 @@
         note: it.note || ''
       };
     });
-
-    function getSourceLabel(row) {
-      if (row.isOffDay) return '🏖️ Ngày nghỉ';
-      if (row.revenueSource === 'circled') return 'Đang chọn: ⭕ Ô khoanh tròn';
-      if (row.revenueSource === 'calculated') return 'Đang chọn: ➕ Tự cộng (không khoanh)';
-      return 'Đang chọn: ✏️ Tự nhập tay';
-    }
-
-    function buildComparisonBadgeHTML(row) {
-      if (row.isOffDay) {
-        return '<span class="ai-cmp-badge is-neutral">🏖️ Ngày nghỉ</span>';
-      }
-      const cmp = ai.getRevenueComparison(row.circledRevenue, row.calculatedRevenue);
-      if (cmp.status === 'match') {
-        return (
-          '<span class="ai-cmp-badge is-match">✓ Khớp (' +
-          utils.formatPLN(row.circledRevenue, true) +
-          ')</span>'
-        );
-      }
-      if (cmp.status === 'mismatch') {
-        const signText = utils.formatSignedPLN(cmp.diff, true);
-        return (
-          '<span class="ai-cmp-badge is-mismatch">⚠️ Lệch ' +
-          signText +
-          ' (Tự cộng ' +
-          (cmp.diff > 0 ? '&gt;' : '&lt;') +
-          ' Khoanh tròn)</span>'
-        );
-      }
-      if (cmp.status === 'circled_only') {
-        return '<span class="ai-cmp-badge is-info">ℹ️ Chỉ có ô khoanh tròn</span>';
-      }
-      if (cmp.status === 'calculated_only') {
-        return '<span class="ai-cmp-badge is-warn">ℹ️ Chưa thấy ô khoanh tròn</span>';
-      }
-      return '<span class="ai-cmp-badge is-warn">⚠️ Chưa đọc được số doanh thu</span>';
-    }
-
-    function buildSummaryPillsHTML() {
-      let matchCount = 0;
-      let mismatchCount = 0;
-      let partialCount = 0;
-      let workingCount = 0;
-      draftRows.forEach(function (r) {
-        if (r.isOffDay) return;
-        workingCount++;
-        const cmp = ai.getRevenueComparison(r.circledRevenue, r.calculatedRevenue);
-        if (cmp.status === 'match') matchCount++;
-        else if (cmp.status === 'mismatch') mismatchCount++;
-        else partialCount++;
-      });
-      const pills = [
-        '<span class="badge badge-neutral">' + draftRows.length + ' nhân viên</span>'
-      ];
-      if (matchCount > 0) {
-        pills.push('<span class="badge badge-paid">✓ ' + matchCount + ' khớp</span>');
-      }
-      if (mismatchCount > 0) {
-        pills.push('<span class="badge badge-danger">⚠️ ' + mismatchCount + ' lệch cần kiểm tra</span>');
-      }
-      if (partialCount > 0 && workingCount > 0) {
-        pills.push('<span class="badge badge-open">ℹ️ ' + partialCount + ' chỉ có 1 nguồn</span>');
-      }
-      return pills.join(' ');
-    }
 
     function buildEmpWarningsHTML(empId, targetDate) {
       if (!empId) return '';
@@ -4480,21 +4527,20 @@
 
     function buildRowsHTML(targetDate) {
       if (!draftRows.length) {
-        return '<tr><td colspan="8" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
+        return '<tr><td colspan="7" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
       }
       return draftRows
         .map(function (it, idx) {
-          const hasCircled = it.circledRevenue !== null;
-          const hasCalculated = it.calculatedRevenue !== null;
-          const isCircledSelected = !it.isOffDay && it.revenueSource === 'circled';
-          const isCalcSelected = !it.isOffDay && it.revenueSource === 'calculated';
-          const cmp = it.isOffDay
-            ? { status: 'off', diff: null }
-            : ai.getRevenueComparison(it.circledRevenue, it.calculatedRevenue);
-          const rowClass = cmp.status === 'mismatch' ? ' class="ai-row-mismatch"' : '';
+          const revSub = it.isOffDay
+            ? ''
+            : it.circledBreakdown
+            ? '<div class="small text-muted mt-1">' + utils.escapeHTML(it.circledBreakdown) + '</div>'
+            : it.circledRevenue === null
+            ? '<div class="small text-muted mt-1">Không thấy ô khoanh tròn</div>'
+            : '';
 
           return (
-            '<tr data-ai-row="' + idx + '"' + rowClass + '>' +
+            '<tr data-ai-row="' + idx + '">' +
             '  <td class="text-center"><input type="checkbox" class="ai-chk"' + (it.checked ? ' checked' : '') + ' /></td>' +
             '  <td class="ai-col-emp">' +
             '    <div class="small text-muted">Trong ảnh: <strong>' + utils.escapeHTML(it.rawNameInImage || '—') + '</strong></div>' +
@@ -4517,60 +4563,21 @@
             '    <div class="ai-emp-warnings">' + buildEmpWarningsHTML(it.employeeId, targetDate) + '</div>' +
             '  </td>' +
             '  <td class="text-center"><input type="checkbox" class="ai-off"' + (it.isOffDay ? ' checked' : '') + ' /></td>' +
-            '  <td class="ai-col-compare">' +
-            '    <div class="ai-choice-group' + (it.isOffDay ? ' is-disabled' : '') + '">' +
-            '      <label class="ai-choice-option' + (isCircledSelected ? ' is-active' : '') + (!hasCircled ? ' is-empty' : '') + '">' +
-            '        <input type="radio" class="ai-src-radio" name="ai-src-' + idx + '" value="circled"' +
-            (isCircledSelected ? ' checked' : '') +
-            (it.isOffDay || !hasCircled ? ' disabled' : '') +
-            ' />' +
-            '        <span class="ai-choice-body">' +
-            '          <span class="ai-choice-head">' +
-            '            <span class="ai-choice-title">⭕ Ô khoanh tròn</span>' +
-            '            <strong class="ai-choice-val">' +
-            (hasCircled ? utils.formatPLN(it.circledRevenue, true) : 'Không thấy') +
-            '</strong>' +
-            '          </span>' +
-            (it.circledBreakdown
-              ? '<span class="ai-choice-sub">' + utils.escapeHTML(it.circledBreakdown) + '</span>'
-              : '') +
-            '        </span>' +
-            '      </label>' +
-            '      <label class="ai-choice-option' + (isCalcSelected ? ' is-active' : '') + (!hasCalculated ? ' is-empty' : '') + '">' +
-            '        <input type="radio" class="ai-src-radio" name="ai-src-' + idx + '" value="calculated"' +
-            (isCalcSelected ? ' checked' : '') +
-            (it.isOffDay || !hasCalculated ? ' disabled' : '') +
-            ' />' +
-            '        <span class="ai-choice-body">' +
-            '          <span class="ai-choice-head">' +
-            '            <span class="ai-choice-title">➕ Tự cộng (không khoanh)</span>' +
-            '            <strong class="ai-choice-val">' +
-            (hasCalculated ? utils.formatPLN(it.calculatedRevenue, true) : 'Không có dòng lẻ') +
-            '</strong>' +
-            '          </span>' +
-            (it.calculatedBreakdown
-              ? '<span class="ai-choice-sub">' + utils.escapeHTML(it.calculatedBreakdown) + '</span>'
-              : '') +
-            '        </span>' +
-            '      </label>' +
-            '      <div class="ai-cmp-wrap">' + buildComparisonBadgeHTML(it) + '</div>' +
-            '    </div>' +
-            '  </td>' +
             '  <td class="ai-col-rev">' +
-            '    <input class="input input-money ai-rev" type="text" value="' +
+            '    <input class="input input-money ai-rev" type="text" inputmode="numeric" value="' +
             (it.isOffDay ? '' : utils.formatPLN(it.revenue || 0)) +
             '"' +
-            (it.isOffDay ? ' disabled placeholder="Ngày nghỉ"' : '') +
+            (it.isOffDay ? ' disabled placeholder="Ngày nghỉ"' : ' placeholder="0"') +
             ' />' +
-            '    <div class="ai-rev-source-tag">' + getSourceLabel(it) + '</div>' +
+            revSub +
             '  </td>' +
             '  <td class="ai-col-tip">' +
-            '    <input class="input input-money ai-tip" type="text" value="' + utils.formatPLN(it.tip || 0) + '" />' +
+            '    <input class="input input-money ai-tip" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(it.tip || 0) + '" />' +
             (it.tipBreakdown
               ? '<div class="small text-muted mt-1">' + utils.escapeHTML(it.tipBreakdown) + '</div>'
               : '') +
             '  </td>' +
-            '  <td class="ai-col-adv"><input class="input input-money ai-adv" type="text" value="' + utils.formatPLN(it.advance || 0) + '" /></td>' +
+            '  <td class="ai-col-adv"><input class="input input-money ai-adv" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(it.advance || 0) + '" /></td>' +
             '  <td class="ai-col-note"><input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" placeholder="Ghi chú..." /></td>' +
             '</tr>'
           );
@@ -4578,72 +4585,17 @@
         .join('');
     }
 
-    function updateQuickModeButtons(bodyEl) {
-      const btnCircled = bodyEl.querySelector('#ai-apply-all-circled');
-      const btnCalc = bodyEl.querySelector('#ai-apply-all-calculated');
-      const summaryEl = bodyEl.querySelector('#ai-compare-summary');
-      if (summaryEl) summaryEl.innerHTML = buildSummaryPillsHTML();
-
-      const workingRows = draftRows.filter(function (r) { return !r.isOffDay; });
-      const circledCapable = workingRows.filter(function (r) { return r.circledRevenue !== null; });
-      const calcCapable = workingRows.filter(function (r) { return r.calculatedRevenue !== null; });
-
-      const allCircled =
-        circledCapable.length > 0 &&
-        circledCapable.every(function (r) { return r.revenueSource === 'circled'; });
-      const allCalc =
-        calcCapable.length > 0 &&
-        calcCapable.every(function (r) { return r.revenueSource === 'calculated'; });
-
-      if (btnCircled) {
-        btnCircled.classList.toggle('btn-primary', allCircled);
-        btnCircled.classList.toggle('btn-outline', !allCircled);
-        btnCircled.disabled = circledCapable.length === 0;
-      }
-      if (btnCalc) {
-        btnCalc.classList.toggle('btn-primary', allCalc);
-        btnCalc.classList.toggle('btn-outline', !allCalc);
-        btnCalc.disabled = calcCapable.length === 0;
-      }
-    }
-
-    function refreshRowUI(tr, row, bodyEl) {
-      const hasCircled = row.circledRevenue !== null;
-      const hasCalculated = row.calculatedRevenue !== null;
+    function refreshRowUI(tr, row) {
       const revInput = tr.querySelector('.ai-rev');
-      const tagEl = tr.querySelector('.ai-rev-source-tag');
-      const choiceGroup = tr.querySelector('.ai-choice-group');
-      const cmpWrap = tr.querySelector('.ai-cmp-wrap');
-      const radios = tr.querySelectorAll('.ai-src-radio');
-
-      if (choiceGroup) choiceGroup.classList.toggle('is-disabled', row.isOffDay);
-      if (cmpWrap) cmpWrap.innerHTML = buildComparisonBadgeHTML(row);
-      const cmp = row.isOffDay
-        ? { status: 'off' }
-        : ai.getRevenueComparison(row.circledRevenue, row.calculatedRevenue);
-      tr.classList.toggle('ai-row-mismatch', cmp.status === 'mismatch');
-
-      radios.forEach(function (radio) {
-        const val = radio.value;
-        const available = val === 'circled' ? hasCircled : hasCalculated;
-        const active = !row.isOffDay && row.revenueSource === val;
-        radio.checked = active;
-        radio.disabled = row.isOffDay || !available;
-        const label = radio.closest('.ai-choice-option');
-        if (label) label.classList.toggle('is-active', active);
-      });
-
       if (revInput) {
         revInput.disabled = row.isOffDay;
-        revInput.placeholder = row.isOffDay ? 'Ngày nghỉ' : '';
+        revInput.placeholder = row.isOffDay ? 'Ngày nghỉ' : '0';
         if (row.isOffDay) {
           revInput.value = '';
         } else if (document.activeElement !== revInput) {
           revInput.value = utils.formatPLN(row.revenue || 0);
         }
       }
-      if (tagEl) tagEl.textContent = getSourceLabel(row);
-      updateQuickModeButtons(bodyEl);
     }
 
     function bindTableEvents(bodyEl) {
@@ -4684,64 +4636,35 @@
           offEl.addEventListener('change', function () {
             row.isOffDay = offEl.checked;
             if (row.isOffDay) {
-              row.revenueSource = 'off';
               row.revenue = null;
             } else {
-              if (row.circledRevenue !== null) {
-                row.revenueSource = 'circled';
-                row.revenue = row.circledRevenue;
-              } else if (row.calculatedRevenue !== null) {
-                row.revenueSource = 'calculated';
-                row.revenue = row.calculatedRevenue;
-              } else {
-                row.revenueSource = 'circled';
-                row.revenue = 0;
-              }
+              row.revenue = row.circledRevenue !== null ? row.circledRevenue : 0;
             }
-            refreshRowUI(tr, row, bodyEl);
+            refreshRowUI(tr, row);
           });
         }
-
-        tr.querySelectorAll('.ai-src-radio').forEach(function (radio) {
-          radio.addEventListener('change', function () {
-            if (!radio.checked || row.isOffDay) return;
-            if (radio.value === 'circled' && row.circledRevenue !== null) {
-              row.revenueSource = 'circled';
-              row.revenue = row.circledRevenue;
-            } else if (radio.value === 'calculated' && row.calculatedRevenue !== null) {
-              row.revenueSource = 'calculated';
-              row.revenue = row.calculatedRevenue;
-            }
-            refreshRowUI(tr, row, bodyEl);
-          });
-        });
 
         if (revEl) {
           revEl.addEventListener('input', function () {
             if (row.isOffDay) return;
-            const parsed = utils.parsePLN(revEl.value, false);
+            const raw = revEl.value.trim();
+            const parsed = raw === '' ? 0 : utils.parsePLN(raw, false);
             row.revenue = isNaN(parsed) ? 0 : parsed;
-            if (row.revenueSource === 'circled' && row.circledRevenue === row.revenue) {
-              // keep circled
-            } else if (row.revenueSource === 'calculated' && row.calculatedRevenue === row.revenue) {
-              // keep calculated
-            } else {
-              row.revenueSource = 'custom';
-            }
-            refreshRowUI(tr, row, bodyEl);
           });
         }
 
         if (tipEl) {
           tipEl.addEventListener('input', function () {
-            const parsed = utils.parsePLN(tipEl.value || '0', false);
+            const raw = tipEl.value.trim();
+            const parsed = raw === '' ? 0 : utils.parsePLN(raw, false);
             row.tip = isNaN(parsed) ? 0 : parsed;
           });
         }
 
         if (advEl) {
           advEl.addEventListener('input', function () {
-            const parsed = utils.parsePLN(advEl.value || '0', false);
+            const raw = advEl.value.trim();
+            const parsed = raw === '' ? 0 : utils.parsePLN(raw, false);
             row.advance = isNaN(parsed) ? 0 : parsed;
           });
         }
@@ -4752,12 +4675,10 @@
           });
         }
       });
-
-      updateQuickModeButtons(bodyEl);
     }
 
     openModal({
-      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Đối chiếu & Chọn nguồn trước khi lưu)',
+      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Kiểm tra trước khi lưu)',
       xlarge: true,
       bodyHTML:
         '<div class="grid grid-2">' +
@@ -4775,29 +4696,18 @@
         '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(scanResult.detectedDate) + '" />' +
         '    </div>' +
         '    <div class="banner banner-info" style="border-radius:8px">' +
-        '      <span><strong>2 lựa chọn doanh thu:</strong> Chọn <strong>⭕ Ô khoanh tròn</strong> (tổng nhân viên tự cộng) hoặc <strong>➕ Tự cộng (không khoanh)</strong> (tổng khách lẻ / TM + Thẻ để đối chiếu). <strong>Ô vuông</strong> → Tiền Tip (cộng thẳng 100%, không chia đôi).</span>' +
+        '      <span><strong>Quy ước đọc ảnh:</strong> Chỉ lấy <strong>⭕ Ô khoanh tròn</strong> (Doanh thu/tiền làm của nhân viên) và <strong>⬜ Ô vuông</strong> (Tiền Tip của khách, cộng thẳng 100%, không chia đôi). Kiểm tra và chỉnh sửa lại nếu cần trước khi lưu.</span>' +
         '    </div>' +
         '  </div>' +
         '</div>' +
-        (draftRows.length
-          ? '<div class="ai-mode-bar">' +
-            '  <div class="ai-mode-summary" id="ai-compare-summary">' + buildSummaryPillsHTML() + '</div>' +
-            '  <div class="ai-mode-actions">' +
-            '    <span class="small text-muted fw-bold">Áp dụng nhanh:</span>' +
-            '    <button type="button" class="btn btn-sm btn-outline" id="ai-apply-all-circled">⭕ Chỉ lấy ô khoanh tròn</button>' +
-            '    <button type="button" class="btn btn-sm btn-outline" id="ai-apply-all-calculated">➕ Tự cộng (không khoanh tròn)</button>' +
-            '  </div>' +
-            '</div>'
-          : '') +
         '<div class="table-wrap">' +
         '  <table class="data-table ai-preview-table">' +
         '    <thead><tr>' +
         '      <th>Lưu</th>' +
         '      <th>Nhân viên đối chiếu</th>' +
         '      <th>Nghỉ</th>' +
-        '      <th>Chọn nguồn Doanh thu &amp; Đối chiếu</th>' +
-        '      <th>Doanh thu lưu (PLN)</th>' +
-        '      <th>Tip (Ô vuông · 100%)</th>' +
+        '      <th>Doanh thu (⭕ Khoanh tròn · PLN)</th>' +
+        '      <th>Tip (⬜ Ô vuông · 100%)</th>' +
         '      <th>Tạm ứng</th>' +
         '      <th>Ghi chú</th>' +
         '    </tr></thead>' +
@@ -4828,19 +4738,30 @@
                 return;
               }
               const isOff = r.querySelector('.ai-off').checked;
-              const revVal = isOff ? null : utils.parsePLN(r.querySelector('.ai-rev').value, false);
-              if (!isOff && isNaN(revVal)) {
+              const revRaw = r.querySelector('.ai-rev').value.trim();
+              const revVal = isOff ? null : revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
+              if (!isOff && revRaw !== '' && isNaN(revVal)) {
                 utils.showToast('Doanh thu không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
                 return;
               }
-              const tipVal = utils.parsePLN(r.querySelector('.ai-tip').value || '0', false);
-              const advVal = utils.parsePLN(r.querySelector('.ai-adv').value || '0', false);
+              const tipRaw = r.querySelector('.ai-tip').value.trim();
+              const tipVal = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+              if (tipRaw !== '' && isNaN(tipVal)) {
+                utils.showToast('Tiền tip không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
+                return;
+              }
+              const advRaw = r.querySelector('.ai-adv').value.trim();
+              const advVal = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
+              if (advRaw !== '' && isNaN(advVal)) {
+                utils.showToast('Tạm ứng không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
+                return;
+              }
               selected.push({
                 employeeId: empId,
                 isOffDay: isOff,
                 revenue: revVal,
-                tip: isNaN(tipVal) ? 0 : tipVal,
-                advance: isNaN(advVal) ? 0 : advVal,
+                tip: tipVal,
+                advance: advVal,
                 note: r.querySelector('.ai-note').value.trim()
               });
             }
@@ -4872,68 +4793,6 @@
             if (utils.parseISODate(dateInp.value)) {
               tbody.innerHTML = buildRowsHTML(dateInp.value);
               bindTableEvents(bodyEl);
-            }
-          });
-        }
-
-        const btnAllCircled = bodyEl.querySelector('#ai-apply-all-circled');
-        if (btnAllCircled) {
-          btnAllCircled.addEventListener('click', function () {
-            let applied = 0;
-            let skipped = 0;
-            const trs = bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]');
-            trs.forEach(function (tr) {
-              const idx = parseInt(tr.getAttribute('data-ai-row'), 10);
-              const row = draftRows[idx];
-              if (!row || row.isOffDay) return;
-              if (row.circledRevenue !== null) {
-                row.revenueSource = 'circled';
-                row.revenue = row.circledRevenue;
-                applied++;
-                refreshRowUI(tr, row, bodyEl);
-              } else {
-                skipped++;
-              }
-            });
-            if (applied > 0) {
-              utils.showToast(
-                'Đã chọn Ô khoanh tròn cho ' +
-                  applied +
-                  ' nhân viên' +
-                  (skipped > 0 ? ' (' + skipped + ' nhân viên không có ô khoanh tròn được giữ nguyên).' : '.'),
-                'info'
-              );
-            }
-          });
-        }
-
-        const btnAllCalc = bodyEl.querySelector('#ai-apply-all-calculated');
-        if (btnAllCalc) {
-          btnAllCalc.addEventListener('click', function () {
-            let applied = 0;
-            let skipped = 0;
-            const trs = bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]');
-            trs.forEach(function (tr) {
-              const idx = parseInt(tr.getAttribute('data-ai-row'), 10);
-              const row = draftRows[idx];
-              if (!row || row.isOffDay) return;
-              if (row.calculatedRevenue !== null) {
-                row.revenueSource = 'calculated';
-                row.revenue = row.calculatedRevenue;
-                applied++;
-                refreshRowUI(tr, row, bodyEl);
-              } else {
-                skipped++;
-              }
-            });
-            if (applied > 0) {
-              utils.showToast(
-                'Đã chọn Tự cộng (không khoanh tròn) cho ' +
-                  applied +
-                  ' nhân viên' +
-                  (skipped > 0 ? ' (' + skipped + ' nhân viên không có dòng thành phần được giữ nguyên).' : '.'),
-                'info'
-              );
             }
           });
         }
@@ -5440,7 +5299,7 @@
       const restored = {
         version: payload.version || 2,
         settings: Object.assign(
-          { appName: 'Sổ lương 5N', roundingMode: 'floor', goodReviewBonus: 200 },
+          { appName: 'Số lương', roundingMode: 'floor', goodReviewBonus: 200 },
           payload.settings || {}
         ),
         employees: payload.employees.map(function (e) {

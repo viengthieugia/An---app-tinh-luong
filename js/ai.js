@@ -214,55 +214,6 @@
       .join(' + ');
   }
 
-  function buildCalculatedBreakdown(cashItems, cardItems, serviceItems, calculatedRevenue, fallbackNote) {
-    const parts = [];
-    if (cashItems.length > 0) {
-      const cashSum = sumAmounts(cashItems);
-      parts.push(
-        cashItems.length > 1
-          ? 'TM (' + formatAmountList(cashItems) + ' = ' + utils.formatPLN(cashSum) + ')'
-          : 'TM: ' + utils.formatPLN(cashSum)
-      );
-    }
-    if (cardItems.length > 0) {
-      const cardSum = sumAmounts(cardItems);
-      parts.push(
-        cardItems.length > 1
-          ? 'Thẻ (' + formatAmountList(cardItems) + ' = ' + utils.formatPLN(cardSum) + ')'
-          : 'Thẻ: ' + utils.formatPLN(cardSum)
-      );
-    }
-    if (serviceItems.length > 0) {
-      parts.push('Khách: ' + formatAmountList(serviceItems));
-    }
-    if (parts.length > 0) {
-      return parts.join(' + ') + ' = ' + utils.formatPLN(calculatedRevenue);
-    }
-    if (calculatedRevenue !== null) {
-      return fallbackNote || 'Tự cộng: ' + utils.formatPLN(calculatedRevenue);
-    }
-    return '';
-  }
-
-  function getRevenueComparison(circledRevenue, calculatedRevenue) {
-    const hasCircled = circledRevenue !== null && circledRevenue !== undefined;
-    const hasCalculated = calculatedRevenue !== null && calculatedRevenue !== undefined;
-    if (hasCircled && hasCalculated) {
-      const diff = calculatedRevenue - circledRevenue;
-      return {
-        status: diff === 0 ? 'match' : 'mismatch',
-        diff: diff
-      };
-    }
-    if (hasCircled) {
-      return { status: 'circled_only', diff: null };
-    }
-    if (hasCalculated) {
-      return { status: 'calculated_only', diff: null };
-    }
-    return { status: 'none', diff: null };
-  }
-
   function normalizeScannedItem(it, activeEmps) {
     const matchedEmp = fuzzyMatchEmployee(it.rawNameInImage, it.employeeId, activeEmps);
     const isOff = Boolean(it.isOffDay);
@@ -283,30 +234,6 @@
       }
     }
 
-    const cashItems = isOff ? [] : sanitizeAmountList(it.cashItems, false);
-    const cardItems = isOff ? [] : sanitizeAmountList(it.cardItems, false);
-    const serviceItems = isOff ? [] : sanitizeAmountList(it.serviceItems, false);
-    const hasDetailItems = cashItems.length > 0 || cardItems.length > 0 || serviceItems.length > 0;
-
-    let calculatedRevenue = null;
-    if (!isOff) {
-      if (hasDetailItems) {
-        calculatedRevenue = sumAmounts(cashItems) + sumAmounts(cardItems) + sumAmounts(serviceItems);
-      } else {
-        calculatedRevenue = parseOptionalInt(it.calculatedRevenue);
-      }
-    }
-
-    const calculatedBreakdown = isOff
-      ? ''
-      : buildCalculatedBreakdown(
-          cashItems,
-          cardItems,
-          serviceItems,
-          calculatedRevenue,
-          it.breakdownNote ? String(it.breakdownNote).trim() : ''
-        );
-
     const circledBreakdown =
       !isOff && circledAmounts.length > 1
         ? 'Ô khoanh: ' + formatAmountList(circledAmounts) + ' = ' + utils.formatPLN(circledRevenue)
@@ -324,25 +251,7 @@
         ? 'Ô vuông: ' + utils.formatPLN(tipAmounts[0])
         : '';
 
-    let revenueSource = 'circled';
-    let revenue = null;
-    if (isOff) {
-      revenueSource = 'off';
-      revenue = null;
-    } else if (circledRevenue !== null) {
-      revenueSource = 'circled';
-      revenue = circledRevenue;
-    } else if (calculatedRevenue !== null) {
-      revenueSource = 'calculated';
-      revenue = calculatedRevenue;
-    } else {
-      revenueSource = 'circled';
-      revenue = 0;
-    }
-
-    const comparison = isOff
-      ? { status: 'off', diff: null }
-      : getRevenueComparison(circledRevenue, calculatedRevenue);
+    const revenue = isOff ? null : circledRevenue !== null ? circledRevenue : 0;
 
     return {
       checked: true,
@@ -352,14 +261,7 @@
       circledAmounts: circledAmounts,
       circledRevenue: circledRevenue,
       circledBreakdown: circledBreakdown,
-      cashItems: cashItems,
-      cardItems: cardItems,
-      serviceItems: serviceItems,
-      calculatedRevenue: calculatedRevenue,
-      calculatedBreakdown: calculatedBreakdown,
-      revenueSource: revenueSource,
       revenue: revenue,
-      comparison: comparison,
       tipAmounts: tipAmounts,
       tip: tip,
       tipBreakdown: tipBreakdown,
@@ -389,32 +291,22 @@
       empListText +
       '\n\nNgày mặc định đang chọn trên sổ: ' +
       defaultDate +
-      '\n\nNHIỆM VỤ CHÍNH — ĐỌC THẬT KỸ CHỮ VIẾT TAY VÀ TÁCH BẠCH 2 NGUỒN DOANH THU CHO TỪNG NHÂN VIÊN:\n' +
+      '\n\nNHIỆM VỤ CHÍNH — ĐỌC THẬT KỸ CHỮ VIẾT TAY VÀ CHỈ BÓC TÁCH ĐÚNG 2 LOẠI Ô CHO TỪNG NHÂN VIÊN:\n' +
       '1. Đọc chính xác tên từng nhân viên trên sổ (cả dạng cột đứng hoặc dạng dòng/khối riêng, ví dụ: Linh, Anna, Sara, Dawid...).\n' +
-      '2. Với MỖI nhân viên, tách riêng TUYỆT ĐỐI 3 loại con số sau, KHÔNG BAO GIỜ CỘNG TRÙNG:\n' +
-      '   (A) SỐ KHOANH TRÒN (vòng tròn / elip bao quanh số) -> đưa vào "circledAmounts" và "circledRevenue":\n' +
-      '       - Đây là con số tổng tiền làm cuối ngày nhân viên tự cộng và khoanh tròn lại (ví dụ: Linh 300, Anna 200, Sara 200, Dawid 200).\n' +
-      '       - CHỈ lấy đúng con số nằm trong vòng tròn. KHÔNG cộng thêm các dòng khách lẻ vào "circledRevenue".\n' +
+      '2. Với MỖI nhân viên, CHỈ lấy 2 loại con số sau, TUYỆT ĐỐI KHÔNG CỘNG CÁC DÒNG KHÁCH LẺ KHÔNG KHOANH TRÒN:\n' +
+      '   (A) Ô KHOANH TRÒN (vòng tròn / elip bao quanh số) -> đưa vào "circledAmounts" và "circledRevenue":\n' +
+      '       - Đây là doanh thu / tiền làm của nhân viên.\n' +
+      '       - CHỈ lấy đúng con số nằm trong vòng tròn/elip. BỎ QUA hoàn toàn các dòng khách lẻ không khoanh tròn, cột tiền mặt (tm), cột thẻ, tổng phụ hoặc các con số không có vòng tròn bao quanh.\n' +
+      '       - Nếu nhân viên có nhiều vòng tròn, liệt kê tất cả vào "circledAmounts" và cộng tổng vào "circledRevenue".\n' +
       '       - Nếu nhân viên đó không có số nào khoanh tròn, đặt "circledAmounts": [] và "circledRevenue": null.\n' +
-      '   (B) CÁC KHOẢN TIỀN LÀM KHÔNG KHOANH TRÒN -> tách vào "cashItems", "cardItems", "serviceItems" để đối chiếu xem cộng thủ công có đúng với số khoanh tròn không:\n' +
-      '       - Nếu nhân viên có tách cột Tiền mặt ("tm", "TM", "tiền mặt", "cash", "gotówka") và cột Thẻ ("thẻ", "the", "card", "karta", "ck"):\n' +
-      '         * Đưa từng khoản tiền mặt (KHÔNG khoanh tròn, KHÔNG phải ô vuông tip) vào "cashItems".\n' +
-      '         * Đưa từng khoản thẻ (KHÔNG khoanh tròn, KHÔNG phải ô vuông tip) vào "cardItems".\n' +
-      '         * LƯU Ý CHỐNG CỘNG TRÙNG: Nếu cột tm hoặc cột thẻ có dòng gạch ngang cộng tổng phụ của cột (subtotal), CHỈ ghi các dòng khách thành phần vào mảng, TUYỆT ĐỐI KHÔNG đưa cả dòng thành phần lẫn tổng phụ vào cùng mảng. Nếu cột chỉ ghi đúng 1 con số tổng cột (không liệt kê từng khách), thì đưa con số đó vào mảng (vd: Dawid có tm + thẻ cộng lại ra 200).\n' +
-      '       - Nếu nhân viên chỉ liệt kê các dòng khách lẻ không chia cột tm/thẻ (ví dụ: Anna có 100 và 100; Sara tương tự):\n' +
-      '         * Đưa từng khoản khách lẻ không khoanh tròn vào "serviceItems" (ví dụ: [100, 100]).\n' +
-      '         * "serviceItems" CHỈ dùng cho các khoản KHÔNG nằm trong "cashItems" và "cardItems" (tránh trùng lặp).\n' +
-      '       - TUYỆT ĐỐI KHÔNG đưa số trong vòng tròn ("circledAmounts") hoặc dòng tổng cuối ngày (= tổng) vào "cashItems", "cardItems" hay "serviceItems".\n' +
-      '       - TUYỆT ĐỐI KHÔNG đưa tiền tip trong ô vuông vào các mảng doanh thu.\n' +
-      '       - "calculatedRevenue" = tổng của cashItems + cardItems + serviceItems. Nếu nhân viên CHỈ ghi 1 con số khoanh tròn mà không có bất kỳ dòng khách lẻ hay cột tm/thẻ nào khác, đặt cashItems=[], cardItems=[], serviceItems=[] và calculatedRevenue=null.\n' +
-      '   (C) TIỀN TIP TRONG Ô VUÔNG (khung vuông / chữ nhật bao quanh số, hoặc ghi rõ "tip") -> đưa vào "tipAmounts" và "tip":\n' +
-      '       - Tiền tip ô vuông được cộng thẳng 100% cho nhân viên, KHÔNG đưa vào doanh thu.\n' +
+      '   (B) Ô VUÔNG (khung vuông / chữ nhật bao quanh số, hoặc ghi rõ "tip") -> đưa vào "tipAmounts" và "tip":\n' +
+      '       - Đây là tiền tip của khách, cộng thẳng 100% cho nhân viên, KHÔNG đưa vào doanh thu.\n' +
       '       - Nếu có nhiều ô vuông cho cùng 1 nhân viên, liệt kê tất cả vào "tipAmounts" và cộng tổng vào "tip".\n\n' +
       'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
       '1. Đối chiếu tên nhân viên trong ảnh (kể cả viết tắt, không dấu hoặc hơi lệch chữ) với đúng employeeId trong danh sách trên. Nếu không khớp chắc chắn, đặt employeeId = null và giữ nguyên rawNameInImage.\n' +
       '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 100 -> 100). Không dùng số thập phân.\n' +
       '3. Bỏ qua hoàn toàn các số bị gạch xóa, số giờ hẹn (vd 10:30, 14h), số thứ tự hoặc ngày tháng — không nhầm với tiền.\n' +
-      '4. Nếu ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true, circledRevenue = null, calculatedRevenue = null.\n' +
+      '4. Nếu ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true và circledRevenue = null.\n' +
       '5. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") thì điền vào "advance" (không đưa vào doanh thu). KHÔNG đọc hay xuất mục thưởng/phạt.\n' +
       '6. Nếu thấy ngày tháng rõ ràng trên trang sổ, điền detectedDate theo định dạng YYYY-MM-DD (năm mặc định ' +
       defaultDate.slice(0, 4) +
@@ -422,7 +314,7 @@
       '7. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
       '{\n' +
       '  "detectedDate": "YYYY-MM-DD hoặc null",\n' +
-      '  "summaryNote": "ghi chú tổng quan ngắn gọn về trang sổ (nhân viên, số khoanh tròn, cột tm/thẻ, ô vuông tip)",\n' +
+      '  "summaryNote": "ghi chú tổng quan ngắn gọn về trang sổ (nhân viên, số khoanh tròn, ô vuông tip)",\n' +
       '  "items": [\n' +
       '    {\n' +
       '      "employeeId": "emp_1 hoặc null",\n' +
@@ -430,14 +322,9 @@
       '      "isOffDay": false,\n' +
       '      "circledAmounts": [200],\n' +
       '      "circledRevenue": 200,\n' +
-      '      "cashItems": [100],\n' +
-      '      "cardItems": [100],\n' +
-      '      "serviceItems": [],\n' +
-      '      "calculatedRevenue": 200,\n' +
       '      "tipAmounts": [20],\n' +
       '      "tip": 20,\n' +
       '      "advance": 0,\n' +
-      '      "breakdownNote": "TM: 100 + Thẻ: 100 = 200",\n' +
       '      "note": ""\n' +
       '    }\n' +
       '  ]\n' +
@@ -539,7 +426,6 @@
     DEFAULT_JPEG_QUALITY: DEFAULT_JPEG_QUALITY,
     fileToResizedBase64: fileToResizedBase64,
     fuzzyMatchEmployee: fuzzyMatchEmployee,
-    getRevenueComparison: getRevenueComparison,
     normalizeScannedItem: normalizeScannedItem,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey
