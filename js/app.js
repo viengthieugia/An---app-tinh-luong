@@ -1103,6 +1103,12 @@
     const dayRevVal = hasRev ? Math.max(0, Math.trunc(Number(entry.revenue) || 0)) : 0;
     const dayTipVal = hasTip ? Math.max(0, Math.trunc(Number(entry.tip) || 0)) : 0;
     const dailyEarned = calc.applySplitRounding(dayRevVal, roundingMode) + dayTipVal;
+    const monthAccum = calc.calculateEmployeeMonthAccumulated(
+      emp.id,
+      dateISO,
+      utils.todayISO(),
+      state
+    );
 
     const hasExplicitCollapse = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, emp.id);
     const isCollapsed = hasExplicitCollapse
@@ -1143,7 +1149,7 @@
         : 'btn-outline';
     const rateBtnLabel =
       ratingStars >= 1 && ratingStars <= 5
-        ? '⭐ Đánh giá xấu (' + ratingStars + '★)'
+        ? '⭐ Đánh giá (' + ratingStars + '★)'
         : '⭐ Đánh giá xấu';
 
     return (
@@ -1200,29 +1206,42 @@
       '" />' +
       '    </div>' +
 
-      '    <div class="btn-group mt-2">' +
-      '      <button class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (hasRev || hasTip ? '💾 Cập nhật DT &amp; Tip' : '💾 Lưu DT &amp; Tip') +
+      '    <div class="emp-action-grid">' +
+      '      <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (hasRev || hasTip ? '💾 Cập nhật' : '💾 Lưu DT') +
       '</button>' +
-      '      <button class="btn ' +
+      '      <button type="button" class="btn ' +
       (isOff ? 'btn-warning' : 'btn-outline') +
       ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (isOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      (isOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
       '</button>' +
-      '      <button class="btn ' +
+      '      <button type="button" class="btn ' +
       rateBtnCls +
       ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       rateBtnLabel +
       '</button>' +
       '    </div>' +
 
-      renderEmployeeMonthlyCalendar(emp, dateISO) +
+      '    <div class="emp-month-stats-grid">' +
+      '      <div class="emp-stat-box is-total" data-emp-stat="total">' +
+      '        <div class="emp-stat-label">Tổng DT (' + utils.escapeHTML(monthAccum.rangeShortLabel) + ')</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.totalRevenue, true) + '</div>' +
+      '        <div class="emp-stat-sub">' + (monthAccum.isCurrentMonth ? 'Lũy kế đến nay · Không tip/ứng' : 'Trọn tháng ' + monthAccum.month + '/' + monthAccum.year + ' · Không tip/ứng') + '</div>' +
+      '      </div>' +
+      '      <div class="emp-stat-box is-half" data-emp-stat="half">' +
+      '        <div class="emp-stat-label">Một nửa DT (50%)</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.halfRevenue, true) + '</div>' +
+      '        <div class="emp-stat-sub">= Tổng DT ÷ 2</div>' +
+      '      </div>' +
+      '    </div>' +
+
+      renderEmployeeMonthlyCalendar(emp, dateISO, monthAccum) +
       '  </div>' +
       '</div>'
     );
   }
 
-  function renderEmployeeMonthlyCalendar(emp, selectedDateISO) {
+  function renderEmployeeMonthlyCalendar(emp, selectedDateISO, precomputedAccum) {
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
     const month = dt.getMonth(); // 0-based
@@ -1231,6 +1250,9 @@
     const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
     const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
     const todayISO = utils.todayISO();
+    const monthAccum =
+      precomputedAccum ||
+      calc.calculateEmployeeMonthAccumulated(emp.id, selectedDateISO, todayISO, state);
 
     const entryMap = {};
     (state.dailyEntries || []).forEach(function (e) {
@@ -1330,10 +1352,13 @@
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
-      '      <span class="small fw-bold">📅 Lịch tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
+      '      <span class="small fw-bold">📅 Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
       '    </div>' +
-      '    <span class="small text-light">Doanh thu gốc (PLN)</span>' +
+      '    <div class="emp-cal-summary-pills">' +
+      '      <span class="emp-cal-pill is-total" title="Tổng doanh thu lũy kế (' + utils.escapeHTML(monthAccum.rangeShortLabel) + ')">Tổng: ' + utils.formatPLN(monthAccum.totalRevenue, true) + '</span>' +
+      '      <span class="emp-cal-pill is-half" title="Một nửa tổng doanh thu (50%)">½ DT: ' + utils.formatPLN(monthAccum.halfRevenue, true) + '</span>' +
+      '    </div>' +
       '  </div>' +
       '  <div class="emp-cal-grid">' +
       cellsHTML +

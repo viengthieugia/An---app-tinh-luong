@@ -651,11 +651,70 @@
     };
   }
 
+  /**
+   * Compute cumulative working revenue (excluding tip, advance, and off days) for an employee
+   * in the viewed calendar month:
+   * - Current month: day 1 through todayISO
+   * - Previous / other month: day 1 through the last day of that month
+   * Also computes halfRevenue = applySplitRounding(totalRevenue, roundingMode).
+   */
+  function calculateEmployeeMonthAccumulated(employeeId, viewedDateISO, todayISO, state) {
+    const dt = utils.parseISODate(viewedDateISO) || new Date();
+    const year = dt.getFullYear();
+    const month = dt.getMonth() + 1; // 1..12
+    const ymPrefix = year + '-' + (month < 10 ? '0' + month : String(month));
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const lastDayStr = daysInMonth < 10 ? '0' + daysInMonth : String(daysInMonth);
+    const today = utils.parseISODate(todayISO) ? todayISO : utils.todayISO();
+    const isCurrentMonth = ymPrefix === today.slice(0, 7);
+
+    const startDate = ymPrefix + '-01';
+    const endDate = isCurrentMonth ? today : ymPrefix + '-' + lastDayStr;
+    const endDayLabel = endDate.slice(8, 10);
+    const monthLabel = ymPrefix.slice(5, 7);
+
+    let totalRevenue = 0;
+    let workedDays = 0;
+    (state && state.dailyEntries ? state.dailyEntries : []).forEach(function (e) {
+      if (
+        e.employeeId === employeeId &&
+        e.date &&
+        e.date >= startDate &&
+        e.date <= endDate &&
+        !e.isOffDay &&
+        e.revenue !== null &&
+        e.revenue !== undefined
+      ) {
+        totalRevenue += Math.max(0, Math.trunc(Number(e.revenue) || 0));
+        workedDays++;
+      }
+    });
+
+    const roundingMode =
+      (state && state.settings && state.settings.roundingMode) || 'floor';
+    const halfRevenue = applySplitRounding(totalRevenue, roundingMode);
+
+    return {
+      year: year,
+      month: month,
+      monthKey: ymPrefix,
+      isCurrentMonth: isCurrentMonth,
+      startDate: startDate,
+      endDate: endDate,
+      rangeShortLabel: '01–' + endDayLabel + '/' + monthLabel,
+      totalRevenue: totalRevenue,
+      halfRevenue: halfRevenue,
+      workedDays: workedDays,
+      roundingMode: roundingMode
+    };
+  }
+
   App.calc = {
     applySplitRounding: applySplitRounding,
     roundingModeLabel: roundingModeLabel,
     getGoodReviewBonusSetting: getGoodReviewBonusSetting,
     calculateEmployeePayroll: calculateEmployeePayroll,
+    calculateEmployeeMonthAccumulated: calculateEmployeeMonthAccumulated,
     getLockedPeriodForDate: getLockedPeriodForDate,
     findClosedPeriodExact: findClosedPeriodExact,
     findOverlappingLockedPeriod: findOverlappingLockedPeriod,

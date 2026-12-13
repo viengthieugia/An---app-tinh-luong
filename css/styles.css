@@ -672,6 +672,15 @@ html, body {
 }
 
 @media (max-width: 480px) {
+  .emp-daily-card { padding: 12px 10px; gap: 10px; }
+  .emp-action-grid { gap: 5px; }
+  .emp-action-grid .btn { font-size: 11px; padding: 6px 4px; min-height: 42px; }
+  .emp-month-stats-grid { gap: 6px; }
+  .emp-stat-box { padding: 7px 8px; }
+  .emp-stat-label { font-size: 10.5px; }
+  .emp-stat-value { font-size: 14.5px; }
+  .emp-stat-sub { font-size: 9.5px; }
+  .emp-cal-pill { font-size: 10px; padding: 2px 6px; }
   .emp-cal-grid { gap: 3px; }
   .emp-cal-cell { min-height: 48px; padding: 3px 1px; border-radius: 6px; }
   .emp-cal-empty { min-height: 48px; }
@@ -1322,6 +1331,113 @@ table.data-table {
   margin: 0;
   font-size: 16px;
   font-weight: 800;
+}
+
+.emp-action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.emp-action-grid .btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.emp-month-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.emp-stat-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  min-width: 0;
+}
+
+.emp-stat-box.is-total {
+  background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
+  border-color: #99f6e4;
+}
+
+.emp-stat-box.is-half {
+  background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%);
+  border-color: #c7d2fe;
+}
+
+.emp-stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.emp-stat-value {
+  font-size: 16px;
+  font-weight: 800;
+  margin-top: 2px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.emp-stat-box.is-total .emp-stat-value {
+  color: var(--primary);
+}
+
+.emp-stat-box.is-half .emp-stat-value {
+  color: var(--indigo);
+}
+
+.emp-stat-sub {
+  font-size: 10.5px;
+  color: var(--text-light);
+  margin-top: 2px;
+  line-height: 1.25;
+}
+
+.emp-cal-summary-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.emp-cal-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.emp-cal-pill.is-total {
+  background: #f0fdfa;
+  color: var(--primary);
+  border: 1px solid #99f6e4;
+}
+
+.emp-cal-pill.is-half {
+  background: #eef2ff;
+  color: var(--indigo);
+  border: 1px solid #c7d2fe;
 }
 
 .sub-items-list {
