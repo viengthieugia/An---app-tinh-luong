@@ -1088,29 +1088,27 @@
         titleText += ' — Chưa có dữ liệu';
       }
       if (!isCollectMode) {
-        titleText += ' (Nhấn giữ 2 giây để sửa TM/Thẻ)';
+        titleText += ' (Nhấn giữ 1 giây để sửa TM/Thẻ)';
       }
 
       let linesHTML = '';
       if (isClosed && !hasCash && !hasCard && dayTotal === 0) {
         linesHTML = '<span class="salon-cal-closed-lbl">Đóng cửa</span>';
-      } else if (hasCash || hasCard || dayTotal > 0) {
-        const line1 = hasCash
-          ? '<span class="salon-cal-line is-cash' +
-            (isCashCollected ? ' is-collected' : '') +
-            '">' +
-            utils.formatPLN(fin.cash, false) +
-            '</span>'
-          : hasCard
-          ? '<span class="salon-cal-line is-cash is-placeholder">&nbsp;</span>'
-          : '';
-        const line2 = hasCard
-          ? '<span class="salon-cal-line is-card">' + utils.formatPLN(fin.card, false) + '</span>'
-          : '';
+      } else {
+        const line1 =
+          '<span class="salon-cal-line is-cash' +
+          (hasCash && isCashCollected ? ' is-collected' : '') +
+          '">' +
+          (hasCash ? utils.formatPLN(fin.cash, false) : '0') +
+          '</span>';
+        const line2 =
+          '<span class="salon-cal-line is-card">' +
+          (hasCard ? utils.formatPLN(fin.card, false) : '0') +
+          '</span>';
         const line3 =
-          dayTotal > 0
-            ? '<span class="salon-cal-line is-rev">' + utils.formatPLN(dayTotal, false) + '</span>'
-            : '';
+          '<span class="salon-cal-line is-rev">' +
+          (dayTotal > 0 ? utils.formatPLN(dayTotal, false) : '0') +
+          '</span>';
         linesHTML = '<div class="salon-cal-lines">' + line1 + line2 + line3 + '</div>';
       }
 
@@ -1159,18 +1157,6 @@
 
     return (
       '<div class="salon-cal-card cal-swipeable" data-cal-type="salon">' +
-      '  <div class="salon-cal-top-bar">' +
-      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
-      '    <button type="button" class="btn btn-xs btn-cash-collect' +
-      (isCollectMode ? ' active' : '') +
-      '" data-action="toggle-cash-collect-mode" data-month="' +
-      ymPrefix +
-      '" title="Bấm để chọn các ngày thu tiền mặt · Nhấn giữ 2 giây để xem lịch sử thu tháng ' +
-      (month + 1) +
-      '/' +
-      year +
-      '">💵 Thu tiền mặt</button>' +
-      '  </div>' +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
@@ -1181,6 +1167,18 @@
       '    <div class="cal-head-right">' +
       '      <span class="badge badge-primary money">Tổng tháng: ' + utils.formatPLN(monthlySalonTotal, true) + '</span>' +
       '    </div>' +
+      '  </div>' +
+      '  <div class="salon-cal-top-bar">' +
+      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
+      '    <button type="button" class="btn btn-xs btn-cash-collect' +
+      (isCollectMode ? ' active' : '') +
+      '" data-action="toggle-cash-collect-mode" data-month="' +
+      ymPrefix +
+      '" title="Bấm để chọn các ngày thu tiền mặt · Nhấn giữ 1 giây để xem lịch sử thu tháng ' +
+      (month + 1) +
+      '/' +
+      year +
+      '">💵 Thu tiền mặt</button>' +
       '  </div>' +
       collectBarHTML +
       '  <div class="emp-cal-grid' +
@@ -1195,7 +1193,7 @@
       '    <span>·</span>' +
       '    <span class="text-danger"><strong>D3:</strong> Tổng NV</span>' +
       '    <span>·</span>' +
-      '    <span class="text-light">Giữ 2s ngày để sửa TM/Thẻ · Giữ 2s "Thu tiền mặt" xem lịch sử</span>' +
+      '    <span class="text-light">Giữ 1s ngày để sửa TM/Thẻ · Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
       '  </div>' +
       renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
@@ -1262,7 +1260,7 @@
       '<div class="ai-scan-box mb-3">' +
       '  <div>' +
       '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
-      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn</strong> = Doanh thu nhân viên · <strong>⬜ Ô vuông</strong> = Tiền Tip của khách (cộng thẳng 100%) · <strong>TM / Thẻ</strong> = Tự điền vào lịch salon.</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
@@ -5262,7 +5260,7 @@
       bodyHTML:
         '<p style="margin:0">Đang nén ảnh và gửi tới <strong>' +
         utils.escapeHTML(cfg.model) +
-        '</strong> để bóc tách ô khoanh tròn (Doanh thu) &amp; ô vuông (Tiền Tip)...</p>',
+        '</strong> để bóc tách số khoanh tròn (Doanh thu NV &amp; TM/Thẻ cột Salon) và khung vuông (Tiền Tip)...</p>',
       buttons: []
     });
 
@@ -5482,6 +5480,21 @@
       });
     }
 
+    let cashUserEdited = false;
+    let cardUserEdited = false;
+    const initSalonCash = Math.max(0, Math.trunc(Number(scanResult.salonCash) || 0));
+    const initSalonCard = Math.max(0, Math.trunc(Number(scanResult.salonCard) || 0));
+    const cashSubNote = scanResult.salonCashBreakdown
+      ? '<div class="small text-muted mt-1">' + utils.escapeHTML(scanResult.salonCashBreakdown) + '</div>'
+      : initSalonCash === 0
+      ? '<div class="small text-muted mt-1">Không có số khoanh tròn → 0</div>'
+      : '';
+    const cardSubNote = scanResult.salonCardBreakdown
+      ? '<div class="small text-muted mt-1">' + utils.escapeHTML(scanResult.salonCardBreakdown) + '</div>'
+      : initSalonCard === 0
+      ? '<div class="small text-muted mt-1">Không có số khoanh tròn → 0</div>'
+      : '';
+
     openModal({
       title: '📋 Bảng xem trước kết quả quét ảnh sổ (Kiểm tra trước khi lưu)',
       xlarge: true,
@@ -5502,20 +5515,22 @@
         '    </div>' +
         '    <div class="grid grid-2 mb-2" style="gap:8px">' +
         '      <div class="form-group">' +
-        '        <label class="form-label" for="ai-preview-cash">💵 Tiền mặt — TM (Dòng 1 lịch)</label>' +
-        '        <input id="ai-preview-cash" class="input input-money" type="text" inputmode="numeric" placeholder="Để trống nếu không có" value="' +
-        (scanResult.salonCash ? utils.formatPLN(scanResult.salonCash) : '') +
+        '        <label class="form-label" for="ai-preview-cash">💵 Tiền mặt — TM (⭕ Cột Salon · Dòng 1)</label>' +
+        '        <input id="ai-preview-cash" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
+        utils.formatPLN(initSalonCash) +
         '" />' +
+        cashSubNote +
         '      </div>' +
         '      <div class="form-group">' +
-        '        <label class="form-label" for="ai-preview-card">💳 Tiền thẻ — Thẻ (Dòng 2 lịch)</label>' +
-        '        <input id="ai-preview-card" class="input input-money" type="text" inputmode="numeric" placeholder="Để trống nếu không có" value="' +
-        (scanResult.salonCard ? utils.formatPLN(scanResult.salonCard) : '') +
+        '        <label class="form-label" for="ai-preview-card">💳 Tiền thẻ — Thẻ (⭕ Cột Salon · Dòng 2)</label>' +
+        '        <input id="ai-preview-card" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
+        utils.formatPLN(initSalonCard) +
         '" />' +
+        cardSubNote +
         '      </div>' +
         '    </div>' +
         '    <div class="banner banner-info" style="border-radius:8px">' +
-        '      <span><strong>Quy ước đọc ảnh:</strong> Chỉ lấy <strong>⭕ Ô khoanh tròn</strong> (Doanh thu nhân viên), <strong>⬜ Ô vuông</strong> (Tiền Tip 100%) và <strong>TM / Thẻ</strong> (nếu có trên sổ) để cập nhật lịch salon. Kiểm tra lại trước khi lưu.</span>' +
+        '      <span><strong>Quy ước đọc ảnh:</strong> Chỉ lấy số có <strong>⭕ nét khoanh tròn / gần tròn</strong> (Doanh thu từng NV &amp; TM / Thẻ ở cột Salon) và <strong>⬜ khung vuông / chữ nhật</strong> (Tiền Tip 100%). Bỏ qua số không khoanh; nếu không có TM / Thẻ được khoanh thì để 0.</span>' +
         '    </div>' +
         '  </div>' +
         '</div>' +
@@ -5526,7 +5541,7 @@
         '      <th>Nhân viên đối chiếu</th>' +
         '      <th>Nghỉ</th>' +
         '      <th>Doanh thu (⭕ Khoanh tròn · PLN)</th>' +
-        '      <th>Tip (⬜ Ô vuông · 100%)</th>' +
+        '      <th>Tip (⬜ Khung vuông · 100%)</th>' +
         '      <th>Tạm ứng</th>' +
         '      <th>Ghi chú</th>' +
         '    </tr></thead>' +
@@ -5612,13 +5627,24 @@
               });
             }
 
-            if (!selected.length && salonCash === null && salonCard === null) {
+            if (
+              !selected.length &&
+              salonCash === null &&
+              salonCard === null &&
+              !cashUserEdited &&
+              !cardUserEdited
+            ) {
               utils.showToast('Chưa chọn dòng nào hoặc nhập TM/Thẻ để lưu.', 'warning');
               return;
             }
 
             close();
-            await commitAIImportedRows(targetDate, selected, { cash: salonCash, card: salonCard });
+            await commitAIImportedRows(targetDate, selected, {
+              cash: salonCash,
+              card: salonCard,
+              cashExplicit: salonCash !== null || cashUserEdited,
+              cardExplicit: salonCard !== null || cardUserEdited
+            });
           }
         }
       ],
@@ -5626,8 +5652,14 @@
         bindTableEvents(bodyEl);
         const cashInp = bodyEl.querySelector('#ai-preview-cash');
         const cardInp = bodyEl.querySelector('#ai-preview-card');
-        if (cashInp) utils.attachMoneyInputBehavior(cashInp);
-        if (cardInp) utils.attachMoneyInputBehavior(cardInp);
+        if (cashInp) {
+          utils.attachMoneyInputBehavior(cashInp);
+          cashInp.addEventListener('input', function () { cashUserEdited = true; });
+        }
+        if (cardInp) {
+          utils.attachMoneyInputBehavior(cardInp);
+          cardInp.addEventListener('input', function () { cardUserEdited = true; });
+        }
 
         const thumbEl = bodyEl.querySelector('.ai-thumb-zoomable');
         if (thumbEl) {
@@ -5757,43 +5789,68 @@
     }
 
     let financeSaved = false;
-    if (salonFinance && (salonFinance.cash !== null || salonFinance.card !== null)) {
+    if (
+      salonFinance &&
+      (salonFinance.cash !== null ||
+        salonFinance.card !== null ||
+        salonFinance.cashExplicit ||
+        salonFinance.cardExplicit)
+    ) {
       const prevFin = getSalonDayFinance(targetDate);
-      const nextCash = salonFinance.cash !== null ? salonFinance.cash : prevFin.cash;
-      const nextCard = salonFinance.card !== null ? salonFinance.card : prevFin.card;
-      storage.commitMutation(state, {
-        action: prevFin.cash !== null || prevFin.card !== null ? 'EDIT' : 'ADD',
-        entityType: 'salonFinance',
-        entityId: 'sal_fin_' + targetDate,
-        employeeId: '',
-        employeeName: 'Salon',
-        date: targetDate,
-        oldValue: prevFin,
-        newValue: { cash: nextCash, card: nextCard, cashCollected: prevFin.cashCollected },
-        reason: 'Cập nhật TM & Thẻ từ quét ảnh sổ AI',
-        description:
-          'Cập nhật TM/Thẻ ngày ' +
-          utils.formatDateVN(targetDate) +
-          ' từ ảnh sổ (TM: ' +
-          (nextCash !== null ? utils.formatPLN(nextCash) : 'trống') +
-          ', Thẻ: ' +
-          (nextCard !== null ? utils.formatPLN(nextCard) : 'trống') +
-          ')',
-        mutate: function (st) {
-          st.salonDailyFinance =
-            st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
-              ? st.salonDailyFinance
-              : {};
-          const prevRec = st.salonDailyFinance[targetDate] || {};
-          st.salonDailyFinance[targetDate] = {
+      const nextCash = salonFinance.cashExplicit
+        ? salonFinance.cash
+        : salonFinance.cash !== null
+        ? salonFinance.cash
+        : prevFin.cash;
+      const nextCard = salonFinance.cardExplicit
+        ? salonFinance.card
+        : salonFinance.card !== null
+        ? salonFinance.card
+        : prevFin.card;
+      if (nextCash !== prevFin.cash || nextCard !== prevFin.card) {
+        storage.commitMutation(state, {
+          action: prevFin.cash !== null || prevFin.card !== null ? 'EDIT' : 'ADD',
+          entityType: 'salonFinance',
+          entityId: 'sal_fin_' + targetDate,
+          employeeId: '',
+          employeeName: 'Salon',
+          date: targetDate,
+          oldValue: prevFin,
+          newValue: {
             cash: nextCash,
             card: nextCard,
-            cashCollected: Boolean(prevRec.cashCollected && nextCash !== null),
-            cashCollectionId: prevRec.cashCollected && nextCash !== null ? prevRec.cashCollectionId || null : null
-          };
-        }
-      });
-      financeSaved = true;
+            cashCollected: Boolean(prevFin.cashCollected && nextCash !== null)
+          },
+          reason: 'Cập nhật TM & Thẻ từ quét ảnh sổ AI',
+          description:
+            'Cập nhật TM/Thẻ ngày ' +
+            utils.formatDateVN(targetDate) +
+            ' từ ảnh sổ (TM: ' +
+            (nextCash !== null ? utils.formatPLN(nextCash) : '0') +
+            ', Thẻ: ' +
+            (nextCard !== null ? utils.formatPLN(nextCard) : '0') +
+            ')',
+          mutate: function (st) {
+            st.salonDailyFinance =
+              st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
+                ? st.salonDailyFinance
+                : {};
+            if (nextCash === null && nextCard === null) {
+              delete st.salonDailyFinance[targetDate];
+            } else {
+              const prevRec = st.salonDailyFinance[targetDate] || {};
+              st.salonDailyFinance[targetDate] = {
+                cash: nextCash,
+                card: nextCard,
+                cashCollected: Boolean(prevRec.cashCollected && nextCash !== null),
+                cashCollectionId:
+                  prevRec.cashCollected && nextCash !== null ? prevRec.cashCollectionId || null : null
+              };
+            }
+          }
+        });
+        financeSaved = true;
+      }
     }
 
     uiState.dailyDate = targetDate;
@@ -6385,12 +6442,12 @@
     });
 
     // Horizontal swipe left/right to change months on both Salon & Employee calendars
-    // + 2-second long-press on Salon calendar day cells (edit TM/Card) & 'Thu tiền mặt' button (view monthly history)
+    // + 1-second long-press on Salon calendar day cells (edit TM/Card) & 'Thu tiền mặt' button (view monthly history)
     let calSwipeStart = null;
     let calLastSwipeTs = 0;
     let longPressState = null;
     let lastLongPressTs = 0;
-    const LONG_PRESS_MS = 2000;
+    const LONG_PRESS_MS = 1000;
 
     function cancelLongPress() {
       if (!longPressState) return;

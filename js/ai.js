@@ -223,6 +223,11 @@
     if (!isOff) {
       if (circledAmounts.length > 0) {
         circledRevenue = sumAmounts(circledAmounts);
+      } else if (Array.isArray(it.circledAmounts) && it.circledAmounts.length === 0) {
+        const directCircled = parseOptionalInt(it.circledRevenue);
+        if (directCircled !== null && directCircled > 0) {
+          circledRevenue = directCircled;
+        }
       } else {
         const directCircled = parseOptionalInt(it.circledRevenue);
         if (directCircled !== null) {
@@ -240,15 +245,20 @@
         : '';
 
     const tipAmounts = sanitizeAmountList(it.tipAmounts, false);
+    const parsedTip = parseOptionalInt(it.tip);
     const tip =
       tipAmounts.length > 0
         ? sumAmounts(tipAmounts)
-        : Math.max(0, parseOptionalInt(it.tip) || 0);
+        : Array.isArray(it.tipAmounts) &&
+          it.tipAmounts.length === 0 &&
+          (parsedTip === null || parsedTip === 0)
+        ? 0
+        : Math.max(0, parsedTip || 0);
     const tipBreakdown =
       tipAmounts.length > 1
-        ? 'Ô vuông: ' + formatAmountList(tipAmounts)
+        ? 'Khung vuông: ' + formatAmountList(tipAmounts)
         : tipAmounts.length === 1
-        ? 'Ô vuông: ' + utils.formatPLN(tipAmounts[0])
+        ? 'Khung vuông: ' + utils.formatPLN(tipAmounts[0])
         : '';
 
     const revenue = isOff ? null : circledRevenue !== null ? circledRevenue : 0;
@@ -270,6 +280,87 @@
     };
   }
 
+  function normalizeScannedItems(rawItems, activeEmps) {
+    if (!Array.isArray(rawItems)) return [];
+    const out = [];
+    for (let i = 0; i < rawItems.length; i++) {
+      const normalized = normalizeScannedItem(rawItems[i], activeEmps);
+      // Skip accidental "Salon" column entries that do not match any real employee
+      if (!normalized.employeeId && normalizeForMatch(normalized.rawNameInImage) === 'salon') {
+        continue;
+      }
+      out.push(normalized);
+    }
+    return out;
+  }
+
+  function normalizeSalonFinanceFromParsed(parsed) {
+    const src = parsed && typeof parsed === 'object' ? parsed : {};
+    const cashAmounts = sanitizeAmountList(src.salonCashCircledAmounts, false);
+    const cardAmounts = sanitizeAmountList(src.salonCardCircledAmounts, false);
+
+    let salonCash = 0;
+    if (cashAmounts.length > 0) {
+      salonCash = sumAmounts(cashAmounts);
+    } else if (Array.isArray(src.salonCashCircledAmounts) && src.salonCashCircledAmounts.length === 0) {
+      const directCash = parseOptionalInt(src.salonCash);
+      salonCash = directCash !== null && directCash > 0 ? directCash : 0;
+    } else {
+      const rawCash = parseOptionalInt(
+        src.salonCash !== undefined
+          ? src.salonCash
+          : src.tm !== undefined
+          ? src.tm
+          : src.cash
+      );
+      salonCash = rawCash !== null && rawCash > 0 ? rawCash : 0;
+    }
+
+    let salonCard = 0;
+    if (cardAmounts.length > 0) {
+      salonCard = sumAmounts(cardAmounts);
+    } else if (Array.isArray(src.salonCardCircledAmounts) && src.salonCardCircledAmounts.length === 0) {
+      const directCard = parseOptionalInt(src.salonCard);
+      salonCard = directCard !== null && directCard > 0 ? directCard : 0;
+    } else {
+      const rawCard = parseOptionalInt(
+        src.salonCard !== undefined
+          ? src.salonCard
+          : src.card !== undefined
+          ? src.card
+          : src.the
+      );
+      salonCard = rawCard !== null && rawCard > 0 ? rawCard : 0;
+    }
+
+    const salonCashBreakdown =
+      cashAmounts.length > 1
+        ? 'Ô khoanh: ' + formatAmountList(cashAmounts) + ' = ' + utils.formatPLN(salonCash)
+        : cashAmounts.length === 1
+        ? 'Ô khoanh: ' + utils.formatPLN(cashAmounts[0])
+        : salonCash > 0
+        ? 'Ô khoanh: ' + utils.formatPLN(salonCash)
+        : '';
+
+    const salonCardBreakdown =
+      cardAmounts.length > 1
+        ? 'Ô khoanh: ' + formatAmountList(cardAmounts) + ' = ' + utils.formatPLN(salonCard)
+        : cardAmounts.length === 1
+        ? 'Ô khoanh: ' + utils.formatPLN(cardAmounts[0])
+        : salonCard > 0
+        ? 'Ô khoanh: ' + utils.formatPLN(salonCard)
+        : '';
+
+    return {
+      salonCashCircledAmounts: cashAmounts,
+      salonCardCircledAmounts: cardAmounts,
+      salonCash: salonCash,
+      salonCard: salonCard,
+      salonCashBreakdown: salonCashBreakdown,
+      salonCardBreakdown: salonCardBreakdown
+    };
+  }
+
   async function scanLedgerImage(file, employees, defaultDate, aiConfig) {
     const apiKey = (aiConfig && aiConfig.apiKey ? aiConfig.apiKey : '').trim();
     const model = (aiConfig && aiConfig.model) || 'gemini-2.5-flash';
@@ -286,41 +377,47 @@
       .join('\n');
 
     const prompt =
-      'Bạn là trợ lý kế toán chuyên đọc ảnh chụp sổ tay viết tay ghi doanh thu hàng ngày của tiệm (đơn vị tiền tệ PLN).\n' +
+      'Bạn là trợ lý kế toán chuyên đọc ảnh chụp sổ tay viết tay ghi doanh thu hàng ngày của tiệm salon (đơn vị tiền tệ PLN).\n' +
       'Danh sách nhân viên hiện có:\n' +
       empListText +
       '\n\nNgày mặc định đang chọn trên sổ: ' +
       defaultDate +
-      '\n\nNHIỆM VỤ CHÍNH — ĐỌC THẬT KỸ CHỮ VIẾT TAY VÀ CHỈ BÓC TÁCH ĐÚNG 2 LOẠI Ô CHO TỪNG NHÂN VIÊN:\n' +
-      '1. Đọc chính xác tên từng nhân viên trên sổ (cả dạng cột đứng hoặc dạng dòng/khối riêng, ví dụ: Linh, Anna, Sara, Dawid...).\n' +
-      '2. Với MỖI nhân viên, CHỈ lấy 2 loại con số sau, TUYỆT ĐỐI KHÔNG CỘNG CÁC DÒNG KHÁCH LẺ KHÔNG KHOANH TRÒN:\n' +
-      '   (A) Ô KHOANH TRÒN (vòng tròn / elip bao quanh số) -> đưa vào "circledAmounts" và "circledRevenue":\n' +
-      '       - Đây là doanh thu / tiền làm của nhân viên.\n' +
-      '       - CHỈ lấy đúng con số nằm trong vòng tròn/elip. BỎ QUA hoàn toàn các dòng khách lẻ không khoanh tròn, cột tiền mặt (tm), cột thẻ, tổng phụ hoặc các con số không có vòng tròn bao quanh.\n' +
-      '       - Nếu nhân viên có nhiều vòng tròn, liệt kê tất cả vào "circledAmounts" và cộng tổng vào "circledRevenue".\n' +
-      '       - Nếu nhân viên đó không có số nào khoanh tròn, đặt "circledAmounts": [] và "circledRevenue": null.\n' +
-      '   (B) Ô VUÔNG (khung vuông / chữ nhật bao quanh số, hoặc ghi rõ "tip") -> đưa vào "tipAmounts" và "tip":\n' +
-      '       - Đây là tiền tip của khách, cộng thẳng 100% cho nhân viên, KHÔNG đưa vào doanh thu.\n' +
-      '       - Nếu có nhiều ô vuông cho cùng 1 nhân viên, liệt kê tất cả vào "tipAmounts" và cộng tổng vào "tip".\n' +
-      '3. ĐỌC THÊM PHẦN TIỀN MẶT (TM) VÀ TIỀN THẺ (THẺ) CỦA CẢ NGÀY TRÊN SỔ (NẾU CÓ):\n' +
-      '   - Nếu trang sổ có ghi tổng Tiền mặt (TM / tiền mặt / cash / gotówka) của ngày đó -> điền số nguyên PLN vào "salonCash". Nếu không có trên ảnh -> đặt null.\n' +
-      '   - Nếu trang sổ có ghi tổng Tiền thẻ (Thẻ / tiền thẻ / card / karta) của ngày đó -> điền số nguyên PLN vào "salonCard". Nếu không có trên ảnh -> đặt null.\n' +
-      '   - Tuyệt đối KHÔNG trộn TM / Thẻ này vào doanh thu khoanh tròn của từng nhân viên.\n\n' +
+      '\n\nNGUYÊN TẮC BẮT BUỘC — CHỈ LẤY CON SỐ CÓ NÉT KHOANH TRÒN / OVAL / GẦN TRÒN HOẶC KHUNG VUÔNG / CHỮ NHẬT. MỌI CON SỐ KHÔNG CÓ NÉT KHOANH/KHUNG ĐỀU PHẢI BỎ QUA:\n' +
+      '1. TIỀN NHÂN VIÊN LÀM (cột/vùng của từng nhân viên, ví dụ: Linh, Anna, Sara, Dawid...):\n' +
+      '   - CHỈ lấy các con số nằm trong NÉT KHOANH TRÒN / OVAL / ELIP / GẦN TRÒN (kể cả nét khoanh viết tay hơi méo hoặc chưa khép kín hoàn toàn) của từng nhân viên -> đưa vào "circledAmounts" và "circledRevenue".\n' +
+      '   - TUYỆT ĐỐI BỎ QUA mọi con số KHÔNG có nét khoanh tròn (như danh sách tiền từng khách lẻ viết thành cột, phép tính nháp, ghi chú, số nằm trong khung vuông/chữ nhật).\n' +
+      '   - Ví dụ minh họa: nếu cột Linh có nhiều số lẻ nhưng chỉ số 200 được khoanh tròn thì chỉ lấy 200 (tương tự Anna 300, Sara 100, Dawid 400).\n' +
+      '   - Nếu một nhân viên có nhiều số được khoanh tròn, liệt kê tất cả vào "circledAmounts" và cộng tổng vào "circledRevenue".\n' +
+      '   - Nếu nhân viên không có số nào khoanh tròn, đặt "circledAmounts": [] và "circledRevenue": 0.\n' +
+      '2. TIỀN TIP CỦA NHÂN VIÊN:\n' +
+      '   - CHỈ lấy các con số nằm trong KHUNG VUÔNG HOẶC KHUNG CHỮ NHẬT (có cạnh thẳng / 4 góc đóng khung quanh con số, ví dụ [20]) thuộc nhân viên tương ứng -> đưa vào "tipAmounts" và "tip".\n' +
+      '   - Tiền tip cộng thẳng 100% cho nhân viên đó, KHÔNG cộng vào doanh thu ("circledAmounts"/"circledRevenue").\n' +
+      '   - Phân biệt rõ: nét khoanh tròn/oval = Doanh thu; khung vuông/chữ nhật = Tip. Nếu nhân viên có nhiều khung vuông/chữ nhật thì liệt kê vào "tipAmounts" và cộng tổng vào "tip". Nếu không có -> "tipAmounts": [], "tip": 0.\n' +
+      '3. CỘT SALON (đưa vào Dòng 1 TM và Dòng 2 Thẻ trên lịch salon — CHỈ LẤY SỐ ĐƯỢC KHOANH):\n' +
+      '   - Tìm cột/vùng "Salon" (hoặc vùng ghi TM / Thẻ của tiệm trong ngày).\n' +
+      '   - TIỀN MẶT ("salonCashCircledAmounts" & "salonCash"): CHỈ lấy số TM (TM / tiền mặt / cash / gotówka) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon (nét khoanh có thể bao quanh riêng con số hoặc bao quanh cả cụm "TM : 200").\n' +
+      '   - TIỀN THẺ ("salonCardCircledAmounts" & "salonCard"): CHỈ lấy số Thẻ (Thẻ / tiền thẻ / card / karta) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon (nét khoanh có thể bao quanh riêng con số hoặc bao quanh cả cụm "Thẻ 400").\n' +
+      '   - TUYỆT ĐỐI BỎ QUA mọi dòng TM / Thẻ KHÔNG CÓ NÉT KHOANH ở cột Salon. Ví dụ: nếu cột Salon ghi dòng "TM : 400 - 200 mua đồ" KHÔNG khoanh, và bên dưới ghi "TM : 200" ĐƯỢC KHOANH cùng "Thẻ 400" ĐƯỢC KHOANH -> chỉ lấy salonCash = 200 và salonCard = 400, bỏ qua hoàn toàn dòng "TM : 400 - 200 mua đồ".\n' +
+      '   - Nếu ngày đó KHÔNG có số TM nào được khoanh ở cột Salon -> đặt "salonCashCircledAmounts": [] và "salonCash": 0.\n' +
+      '   - Nếu ngày đó KHÔNG có số Thẻ nào được khoanh ở cột Salon -> đặt "salonCardCircledAmounts": [] và "salonCard": 0.\n' +
+      '   - KHÔNG đưa cột "Salon" vào mảng "items" và KHÔNG trộn TM / Thẻ vào doanh thu từng nhân viên.\n\n' +
       'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
       '1. Đối chiếu tên nhân viên trong ảnh (kể cả viết tắt, không dấu hoặc hơi lệch chữ) với đúng employeeId trong danh sách trên. Nếu không khớp chắc chắn, đặt employeeId = null và giữ nguyên rawNameInImage.\n' +
-      '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 100 -> 100). Không dùng số thập phân.\n' +
+      '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 200 -> 200). Không dùng số thập phân.\n' +
       '3. Bỏ qua hoàn toàn các số bị gạch xóa, số giờ hẹn (vd 10:30, 14h), số thứ tự hoặc ngày tháng — không nhầm với tiền.\n' +
-      '4. Nếu ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true và circledRevenue = null.\n' +
+      '4. Nếu nhân viên ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true, circledAmounts = [] và circledRevenue = null.\n' +
       '5. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") thì điền vào "advance" (không đưa vào doanh thu). KHÔNG đọc hay xuất mục thưởng/phạt.\n' +
-      '6. Nếu thấy ngày tháng rõ ràng trên trang sổ, điền detectedDate theo định dạng YYYY-MM-DD (năm mặc định ' +
+      '6. Nếu thấy ngày tháng rõ ràng trên trang sổ (ví dụ 13/12, 14/12), điền detectedDate theo định dạng YYYY-MM-DD (năm mặc định ' +
       defaultDate.slice(0, 4) +
       '), nếu không thấy thì để null.\n' +
       '7. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
       '{\n' +
       '  "detectedDate": "YYYY-MM-DD hoặc null",\n' +
-      '  "salonCash": 1500,\n' +
-      '  "salonCard": 2300,\n' +
-      '  "summaryNote": "ghi chú tổng quan ngắn gọn về trang sổ (nhân viên, số khoanh tròn, ô vuông tip, TM, Thẻ)",\n' +
+      '  "salonCashCircledAmounts": [200],\n' +
+      '  "salonCash": 200,\n' +
+      '  "salonCardCircledAmounts": [400],\n' +
+      '  "salonCard": 400,\n' +
+      '  "summaryNote": "ghi chú ngắn gọn: các số khoanh tròn của từng NV, khung vuông tip, và TM/Thẻ được khoanh ở cột Salon",\n' +
       '  "items": [\n' +
       '    {\n' +
       '      "employeeId": "emp_1 hoặc null",\n' +
@@ -389,33 +486,18 @@
         ? parsed.detectedDate
         : defaultDate;
 
-    const rawCash = parseOptionalInt(
-      parsed.salonCash !== undefined
-        ? parsed.salonCash
-        : parsed.tm !== undefined
-        ? parsed.tm
-        : parsed.cash
-    );
-    const rawCard = parseOptionalInt(
-      parsed.salonCard !== undefined
-        ? parsed.salonCard
-        : parsed.card !== undefined
-        ? parsed.card
-        : parsed.the
-    );
-    const salonCash = rawCash !== null && rawCash > 0 ? rawCash : null;
-    const salonCard = rawCard !== null && rawCard > 0 ? rawCard : null;
-
-    const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
-    const normalizedItems = rawItems.map(function (it) {
-      return normalizeScannedItem(it, activeEmps);
-    });
+    const salonFin = normalizeSalonFinanceFromParsed(parsed);
+    const normalizedItems = normalizeScannedItems(parsed.items, activeEmps);
 
     return {
       previewUrl: imgData.previewUrl,
       detectedDate: detectedDate,
-      salonCash: salonCash,
-      salonCard: salonCard,
+      salonCash: salonFin.salonCash,
+      salonCard: salonFin.salonCard,
+      salonCashCircledAmounts: salonFin.salonCashCircledAmounts,
+      salonCardCircledAmounts: salonFin.salonCardCircledAmounts,
+      salonCashBreakdown: salonFin.salonCashBreakdown,
+      salonCardBreakdown: salonFin.salonCardBreakdown,
       summaryNote: parsed.summaryNote || '',
       items: normalizedItems
     };
@@ -452,6 +534,8 @@
     fileToResizedBase64: fileToResizedBase64,
     fuzzyMatchEmployee: fuzzyMatchEmployee,
     normalizeScannedItem: normalizeScannedItem,
+    normalizeScannedItems: normalizeScannedItems,
+    normalizeSalonFinanceFromParsed: normalizeSalonFinanceFromParsed,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey
   };
