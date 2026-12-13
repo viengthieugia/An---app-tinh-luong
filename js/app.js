@@ -2678,7 +2678,7 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">👥 Quản lý nhân viên, Lương cứng (PLN) &amp; Kỳ tính lương riêng (' + state.employees.length + ' người)</h3>' +
-      '      <div class="small text-muted">Mặc định 5 người, có thể thêm người thứ 6, 7..., đổi tên, ẩn hoặc xóa.</div>' +
+      '      <div class="small text-muted">Có thể thêm/xóa nhân viên, sắp xếp thứ tự ▲▼, đổi tên, lương cứng và kỳ tính lương.</div>' +
       '    </div>' +
       '    <div class="btn-group">' +
       '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
@@ -2687,33 +2687,34 @@
       '    </div>' +
       '  </div>' +
       '  <div class="table-wrap">' +
-      '    <table class="data-table">' +
+      '    <table class="data-table settings-emp-table">' +
       '      <thead><tr>' +
       '        <th>#</th>' +
       '        <th>Tên nhân viên</th>' +
       '        <th>Lương cứng (PLN)</th>' +
       '        <th>Từ ngày</th>' +
       '        <th>Đến ngày</th>' +
-      '        <th>Ngày chu kỳ</th>' +
-      '        <th>Thao tác nhanh</th>' +
       '      </tr></thead>' +
-      '      <tbody>' +
+      '      <tbody id="settings-emp-tbody">' +
       state.employees
         .map(function (emp, idx) {
+          const isFirst = idx === 0;
+          const isLast = idx === state.employees.length - 1;
           return (
             '<tr data-emp-setting-row="' + utils.escapeHTML(emp.id) + '" style="' + (emp.isHidden ? 'opacity:0.6' : '') + '">' +
-            '  <td class="fw-bold">' + (idx + 1) + (emp.isHidden ? ' <span class="badge badge-neutral">Ẩn</span>' : '') + '</td>' +
+            '  <td class="emp-order-cell">' +
+            '    <div class="emp-order-controls">' +
+            '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
+            '      <div class="emp-order-btns">' +
+            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-up" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển lên" aria-label="Di chuyển lên"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
+            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-down" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển xuống" aria-label="Di chuyển xuống"' + (isLast ? ' disabled' : '') + '>▼</button>' +
+            '      </div>' +
+            '    </div>' +
+            '  </td>' +
             '  <td><input class="input" data-field="name" type="text" value="' + utils.escapeHTML(emp.name) + '" /></td>' +
             '  <td><input class="input input-money" data-field="baseSalary" type="text" inputmode="numeric" value="' + utils.formatPLN(emp.baseSalary) + '" /></td>' +
             '  <td><input class="input" data-field="periodStart" type="date" value="' + utils.escapeHTML(emp.periodStart) + '" /></td>' +
             '  <td><input class="input" data-field="periodEnd" type="date" value="' + utils.escapeHTML(emp.periodEnd) + '" /></td>' +
-            '  <td style="max-width:85px"><input class="input" data-field="cycleDay" type="number" min="1" max="28" value="' + (emp.cycleDay || 1) + '" /></td>' +
-            '  <td><div class="btn-group">' +
-            '    <button class="btn btn-xs btn-outline" data-action="apply-cycle-day" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Điền Từ ngày/Đến ngày theo ngày chu kỳ">Theo ngày</button>' +
-            '    <button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(emp.id) + '">➡️ Kỳ kế tiếp</button>' +
-            '    <button class="btn btn-xs btn-outline" data-action="toggle-hide-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">' + (emp.isHidden ? 'Hiện' : 'Ẩn') + '</button>' +
-            '    <button class="btn btn-xs btn-danger" data-action="delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">Xóa</button>' +
-            '  </div></td>' +
             '</tr>'
           );
         })
@@ -4990,6 +4991,38 @@
   /* =========================================================
      SETTINGS: FLEXIBLE EMPLOYEES, JSON RESTORE, RESET, UNDO
      ========================================================= */
+  function refreshEmployeeSettingsOrderUI() {
+    const tbody = document.getElementById('settings-emp-tbody');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll('[data-emp-setting-row]'));
+    rows.forEach(function (row, idx) {
+      const numEl = row.querySelector('.emp-order-num');
+      if (numEl) numEl.textContent = String(idx + 1);
+      const upBtn = row.querySelector('[data-action="move-emp-up"]');
+      const downBtn = row.querySelector('[data-action="move-emp-down"]');
+      if (upBtn) upBtn.disabled = idx === 0;
+      if (downBtn) downBtn.disabled = idx === rows.length - 1;
+    });
+  }
+
+  function handleMoveEmployeeRow(empId, direction) {
+    const tbody = document.getElementById('settings-emp-tbody');
+    if (!tbody) return;
+    const row = tbody.querySelector('[data-emp-setting-row="' + empId + '"]');
+    if (!row) return;
+    if (direction < 0 && row.previousElementSibling) {
+      tbody.insertBefore(row, row.previousElementSibling);
+    } else if (direction > 0 && row.nextElementSibling) {
+      tbody.insertBefore(row.nextElementSibling, row);
+    } else {
+      return;
+    }
+    refreshEmployeeSettingsOrderUI();
+    row.classList.remove('emp-row-moved');
+    void row.offsetWidth;
+    row.classList.add('emp-row-moved');
+  }
+
   function handleSaveEmployees() {
     const rows = Array.from(document.querySelectorAll('[data-emp-setting-row]'));
     const updated = [];
@@ -5001,7 +5034,10 @@
       const baseSalary = utils.parsePLN(r.querySelector('[data-field="baseSalary"]').value, false);
       const periodStart = r.querySelector('[data-field="periodStart"]').value;
       const periodEnd = r.querySelector('[data-field="periodEnd"]').value;
-      const cycleDay = Math.max(1, Math.min(28, parseInt(r.querySelector('[data-field="cycleDay"]').value || 1, 10)));
+      const startDayNum = parseInt((periodStart || '').slice(8, 10), 10);
+      const cycleDay = Number.isFinite(startDayNum)
+        ? Math.max(1, Math.min(28, startDayNum))
+        : prevEmp.cycleDay || 1;
 
       if (!name) {
         utils.showToast('Tên nhân viên thứ ' + (i + 1) + ' không được để trống.', 'warning');
@@ -5133,6 +5169,15 @@
       ],
       onMount: function (bodyEl) {
         bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const startEl = bodyEl.querySelector('#new-emp-start');
+        const endEl = bodyEl.querySelector('#new-emp-end');
+        if (startEl && endEl) {
+          startEl.addEventListener('change', function () {
+            if (utils.parseISODate(startEl.value)) {
+              endEl.value = utils.addMonthsISO(startEl.value, 1);
+            }
+          });
+        }
       }
     });
   }
@@ -5752,12 +5797,12 @@
           await handleAdvanceNextPeriod(actEl.getAttribute('data-emp-id'));
           return;
         }
-        if (action === 'toggle-hide-emp') {
-          handleToggleHideEmployee(actEl.getAttribute('data-emp-id'));
+        if (action === 'move-emp-up') {
+          handleMoveEmployeeRow(actEl.getAttribute('data-emp-id'), -1);
           return;
         }
-        if (action === 'delete-emp') {
-          await handleDeleteEmployee(actEl.getAttribute('data-emp-id'));
+        if (action === 'move-emp-down') {
+          handleMoveEmployeeRow(actEl.getAttribute('data-emp-id'), 1);
           return;
         }
         if (action === 'toggle-audit-log') {
@@ -5769,17 +5814,6 @@
           uiState.payslipSnapshotId = actEl.getAttribute('data-snapshot-id');
           uiState.payslipCustomPeriod = null;
           switchTab('payslips');
-          return;
-        }
-        if (action === 'apply-cycle-day') {
-          const empId = actEl.getAttribute('data-emp-id');
-          const row = document.querySelector('[data-emp-setting-row="' + empId + '"]');
-          if (row) {
-            const cDay = row.querySelector('[data-field="cycleDay"]').value;
-            const p = utils.getDefaultMonthPeriod(cDay);
-            row.querySelector('[data-field="periodStart"]').value = p.startDate;
-            row.querySelector('[data-field="periodEnd"]').value = p.endDate;
-          }
           return;
         }
         if (
@@ -5952,6 +5986,14 @@
         if (y >= 2020 && y <= 2099) {
           uiState.salonYear = y;
           renderSalon();
+        }
+      } else if (t.matches && t.matches('[data-emp-setting-row] [data-field="periodStart"]')) {
+        if (utils.parseISODate(t.value)) {
+          const row = t.closest('[data-emp-setting-row]');
+          const endInput = row && row.querySelector('[data-field="periodEnd"]');
+          if (endInput) {
+            endInput.value = utils.addMonthsISO(t.value, 1);
+          }
         }
       } else if (t.id === 'settings-rounding-mode') {
         state.settings = state.settings || {};
