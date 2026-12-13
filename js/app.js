@@ -34,7 +34,8 @@
     payslipEmployeeFilter: 'all',
     payslipSnapshotId: 'active',
     salonYear: parseInt(_todayParts[0], 10),
-    salonMonth: parseInt(_todayParts[1], 10)
+    salonMonth: parseInt(_todayParts[1], 10),
+    auditLogExpanded: false
   };
 
   /* =========================================================
@@ -1762,7 +1763,6 @@
       '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (Chi phí chủ)</span><span class="money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
       '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng ĐG + Thưởng − Phạt)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
       '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng ĐG − Thưởng + Phạt)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Tiền mặt giữ trước tất toán (DT − Tạm ứng)</span><span class="money">' + utils.formatPLN(s.cashBeforeSettlement, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
       '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Thưởng đánh giá tốt được tính vào chi phí lương của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
       '    </div>' +
@@ -1820,18 +1820,20 @@
   }
 
   function renderPayslipAdjustmentsHTML(s) {
-    const hasAny =
-      (s.bonuses && s.bonuses.length) ||
-      (s.penalties && s.penalties.length) ||
-      (s.advances && s.advances.length);
-    if (!hasAny) return '';
+    const boxes = [];
+    if (s.bonuses && s.bonuses.length) {
+      boxes.push(adjustmentListBox('Chi tiết Thưởng', s.bonuses, '+', 'text-success'));
+    }
+    if (s.penalties && s.penalties.length) {
+      boxes.push(adjustmentListBox('Chi tiết Phạt', s.penalties, '-', 'text-danger'));
+    }
+    if (s.advances && s.advances.length) {
+      boxes.push(adjustmentListBox('Chi tiết Tạm ứng', s.advances, '-', 'text-warning'));
+    }
+    if (!boxes.length) return '';
 
-    let html = '<div class="grid grid-3 mt-2">';
-    html += adjustmentListBox('Chi tiết Thưởng', s.bonuses || [], '+', 'text-success');
-    html += adjustmentListBox('Chi tiết Phạt', s.penalties || [], '-', 'text-danger');
-    html += adjustmentListBox('Chi tiết Tạm ứng', s.advances || [], '-', 'text-warning');
-    html += '</div>';
-    return html;
+    const gridCls = boxes.length === 1 ? 'grid mt-2' : boxes.length === 2 ? 'grid grid-2 mt-2' : 'grid grid-3 mt-2';
+    return '<div class="' + gridCls + '">' + boxes.join('') + '</div>';
   }
 
   function adjustmentListBox(title, list, sign, cls) {
@@ -2250,7 +2252,6 @@
       '      <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
       '      <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Sổ lương 5N" />' +
       '    </div>' +
-      '    <p class="small text-muted mt-1 mb-1">Mặc định: Sổ lương 5N. Tên này hiển thị trên tiêu đề và phiếu lương.</p>' +
       '  </div>' +
 
       '  <div class="card">' +
@@ -2288,6 +2289,7 @@
       '    </div>' +
       '    <div class="btn-group">' +
       '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
+      '      <button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (state.employees.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
       '      <button class="btn btn-primary btn-sm" id="btn-save-employees">💾 Lưu cấu hình nhân viên</button>' +
       '    </div>' +
       '  </div>' +
@@ -2377,15 +2379,21 @@
       '</div>' +
 
       '<div class="card">' +
-      '  <div class="card-header">' +
-      '    <h3 class="card-title">📜 Toàn bộ lịch sử chỉnh sửa (Audit Log)</h3>' +
+      '  <div class="card-header" style="' + (uiState.auditLogExpanded ? '' : 'margin-bottom:0;padding-bottom:0;border-bottom:none') + '">' +
+      '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer" data-action="toggle-audit-log">' +
+      '      <h3 class="card-title">📜 Lịch sử chỉnh sửa (Audit Log)</h3>' +
+      '      <span class="badge badge-neutral">' + (state.auditLogs ? state.auditLogs.length : 0) + ' bản ghi</span>' +
+      '    </div>' +
       '    <div class="btn-group">' +
-      '      <button class="btn btn-outline btn-sm" data-action="undo-last"' +
+      '      <button type="button" class="btn btn-outline btn-sm" data-action="undo-last"' +
       (storage.getLatestUndoItem() ? '' : ' disabled') +
-      '>↩️ Hoàn tác thao tác gần nhất</button>' +
+      '>↩️ Hoàn tác gần nhất</button>' +
+      '      <button type="button" class="btn ' + (uiState.auditLogExpanded ? 'btn-primary' : 'btn-outline') + ' btn-sm" id="btn-toggle-audit-log" data-action="toggle-audit-log">' +
+      (uiState.auditLogExpanded ? '▲ Thu gọn' : '▼ Xem / Mở rộng') +
+      '</button>' +
       '    </div>' +
       '  </div>' +
-      renderAuditLogTableHTML(state.auditLogs.slice(0, 60)) +
+      (uiState.auditLogExpanded ? renderAuditLogTableHTML(state.auditLogs) : '') +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -4268,6 +4276,54 @@
     renderAll();
   }
 
+  function handleDeleteEmployeePickerModal() {
+    if (state.employees.length <= 1) {
+      utils.showToast('Không thể xóa nhân viên cuối cùng.', 'warning');
+      return;
+    }
+    openModal({
+      title: '🗑️ Chọn nhân viên cần xóa',
+      bodyHTML:
+        '<p class="small text-muted" style="margin:0">Chọn nhân viên bạn muốn xóa khỏi danh sách. Dữ liệu và bảng tính của các nhân viên còn lại sẽ được giữ nguyên an toàn; các kỳ lương đã chốt trước đó vẫn được bảo toàn trong Lịch sử.</p>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Nhân viên cần xóa *</label>' +
+        '  <select id="delete-emp-select" class="select">' +
+        state.employees
+          .map(function (e, idx) {
+            return (
+              '<option value="' +
+              utils.escapeHTML(e.id) +
+              '">' +
+              (idx + 1) +
+              '. ' +
+              utils.escapeHTML(e.name) +
+              ' — Lương cứng: ' +
+              utils.formatPLN(e.baseSalary, true) +
+              (e.isHidden ? ' (Đang ẩn)' : '') +
+              '</option>'
+            );
+          })
+          .join('') +
+        '  </select>' +
+        '</div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: 'Tiếp tục xóa',
+          className: 'btn-danger',
+          onClick: function (close, bodyEl) {
+            const sel = bodyEl.querySelector('#delete-emp-select');
+            const targetId = sel ? sel.value : '';
+            close();
+            if (targetId) {
+              handleDeleteEmployee(targetId);
+            }
+          }
+        }
+      ]
+    });
+  }
+
   async function handleDeleteEmployee(empId) {
     const emp = getEmployee(empId);
     if (!emp) return;
@@ -4280,7 +4336,7 @@
       message:
         'Bạn có chắc muốn xóa "' +
         emp.name +
-        '" khỏi danh sách nhân viên? (Các kỳ đã chốt trước đó vẫn được giữ trong Lịch sử; nếu chỉ muốn tạm ngưng theo dõi, hãy dùng nút "Ẩn").',
+        '" khỏi danh sách nhân viên? (Dữ liệu và bảng tính của các nhân viên còn lại không bị ảnh hưởng; các kỳ đã chốt trước đó vẫn được giữ trong Lịch sử; nếu chỉ muốn tạm ngưng theo dõi, hãy dùng nút "Ẩn").',
       requireReason: true,
       reasonLabel: 'Lý do xóa nhân viên (bắt buộc) *',
       confirmLabel: '🗑️ Xóa nhân viên',
@@ -4301,8 +4357,22 @@
       description: 'Xóa nhân viên ' + emp.name,
       mutate: function (st) {
         st.employees = st.employees.filter(function (x) { return x.id !== empId; });
+        // Ensure at least one remaining employee stays visible so tabs and payroll remain valid
+        const hasVisible = st.employees.some(function (x) { return !x.isHidden; });
+        if (!hasVisible && st.employees.length > 0) {
+          st.employees[0].isHidden = false;
+        }
       }
     });
+
+    const nextActive = getActiveEmployees();
+    const fallbackId = nextActive.length ? nextActive[0].id : '';
+    if (uiState.dailySelectedEmpId === empId) uiState.dailySelectedEmpId = fallbackId;
+    if (uiState.compareEmployeeId === empId) uiState.compareEmployeeId = fallbackId;
+    if (uiState.payslipEmployeeFilter === empId) uiState.payslipEmployeeFilter = 'all';
+    if (uiState.searchEmployeeId === empId) uiState.searchEmployeeId = 'all';
+    delete uiState.collapsedCards[empId];
+
     utils.showToast('Đã xóa nhân viên ' + emp.name, 'info');
     renderAll();
   }
@@ -4681,6 +4751,11 @@
           await handleDeleteEmployee(actEl.getAttribute('data-emp-id'));
           return;
         }
+        if (action === 'toggle-audit-log') {
+          uiState.auditLogExpanded = !uiState.auditLogExpanded;
+          renderSettings();
+          return;
+        }
         if (action === 'view-snapshot-payslip') {
           uiState.payslipSnapshotId = actEl.getAttribute('data-snapshot-id');
           switchTab('payslips');
@@ -4758,6 +4833,8 @@
         utils.showToast('Đã xuất tệp CSV phiếu lương!', 'success');
       } else if (id === 'btn-add-employee') {
         handleAddEmployeeModal();
+      } else if (id === 'btn-delete-employee-modal') {
+        handleDeleteEmployeePickerModal();
       } else if (id === 'btn-save-employees') {
         handleSaveEmployees();
       } else if (id === 'btn-save-review-bonus') {
