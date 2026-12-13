@@ -80,7 +80,7 @@
     const footerEl = document.getElementById('modal-footer');
     if (!overlay || !box || !titleEl || !bodyEl || !footerEl) return;
 
-    box.className = 'modal-box' + (opts.large ? ' modal-lg' : '');
+    box.className = 'modal-box' + (opts.xlarge ? ' modal-xl' : opts.large ? ' modal-lg' : '');
     titleEl.textContent = opts.title || 'Thông báo';
     bodyEl.innerHTML = opts.bodyHTML || '';
     footerEl.innerHTML = '';
@@ -1082,7 +1082,7 @@
       '<div class="ai-scan-box mb-3">' +
       '  <div>' +
       '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
-      '    <div class="small text-muted">Quy ước sổ tay: <strong>Khoanh tròn</strong> = Tiền làm / Doanh thu · <strong>Ô vuông</strong> = Tiền Tip của khách (cộng 100%). Luôn mở Bảng xem trước để duyệt trước khi lưu.</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>Khoanh tròn</strong> = Số tổng khoanh tròn · <strong>Khách lẻ / TM + Thẻ</strong> = Tự cộng đối chiếu · <strong>Ô vuông</strong> = Tiền Tip (cộng 100%). Chọn nguồn doanh thu trước khi lưu.</div>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
@@ -4334,7 +4334,7 @@
       bodyHTML:
         '<p style="margin:0">Đang nén ảnh và gửi tới <strong>' +
         utils.escapeHTML(cfg.model) +
-        '</strong> để nhận diện số khoanh tròn (Doanh thu) &amp; ô vuông (Tip)...</p>',
+        '</strong> để đọc chi tiết dòng khách, cột tiền mặt (tm), cột thẻ, số khoanh tròn &amp; ô vuông tiền Tip...</p>',
       buttons: []
     });
 
@@ -4348,34 +4348,156 @@
   }
 
   function openAIPreviewModal(scanResult) {
-    const items = scanResult.items || [];
     const activeEmps = getActiveEmployees();
+    const draftRows = (scanResult.items || []).map(function (it) {
+      const circledVal =
+        it.circledRevenue !== undefined && it.circledRevenue !== null
+          ? Math.max(0, Math.trunc(Number(it.circledRevenue) || 0))
+          : null;
+      const calcVal =
+        it.calculatedRevenue !== undefined && it.calculatedRevenue !== null
+          ? Math.max(0, Math.trunc(Number(it.calculatedRevenue) || 0))
+          : null;
+      const isOff = Boolean(it.isOffDay);
+      let source = it.revenueSource || (circledVal !== null ? 'circled' : calcVal !== null ? 'calculated' : 'circled');
+      if (isOff) source = 'off';
+      let rev = null;
+      if (!isOff) {
+        if (source === 'calculated' && calcVal !== null) rev = calcVal;
+        else if (source === 'circled' && circledVal !== null) rev = circledVal;
+        else if (it.revenue !== null && it.revenue !== undefined) rev = Math.max(0, Math.trunc(Number(it.revenue) || 0));
+        else rev = 0;
+      }
+      return {
+        checked: it.checked !== false,
+        employeeId: it.employeeId || '',
+        rawNameInImage: it.rawNameInImage || '',
+        isOffDay: isOff,
+        circledRevenue: circledVal,
+        circledBreakdown: it.circledBreakdown || '',
+        calculatedRevenue: calcVal,
+        calculatedBreakdown: it.calculatedBreakdown || '',
+        revenueSource: source,
+        revenue: rev,
+        tip: Math.max(0, Math.trunc(Number(it.tip) || 0)),
+        tipBreakdown: it.tipBreakdown || '',
+        advance: Math.max(0, Math.trunc(Number(it.advance) || 0)),
+        note: it.note || ''
+      };
+    });
+
+    function getSourceLabel(row) {
+      if (row.isOffDay) return '🏖️ Ngày nghỉ';
+      if (row.revenueSource === 'circled') return 'Đang chọn: ⭕ Ô khoanh tròn';
+      if (row.revenueSource === 'calculated') return 'Đang chọn: ➕ Tự cộng (không khoanh)';
+      return 'Đang chọn: ✏️ Tự nhập tay';
+    }
+
+    function buildComparisonBadgeHTML(row) {
+      if (row.isOffDay) {
+        return '<span class="ai-cmp-badge is-neutral">🏖️ Ngày nghỉ</span>';
+      }
+      const cmp = ai.getRevenueComparison(row.circledRevenue, row.calculatedRevenue);
+      if (cmp.status === 'match') {
+        return (
+          '<span class="ai-cmp-badge is-match">✓ Khớp (' +
+          utils.formatPLN(row.circledRevenue, true) +
+          ')</span>'
+        );
+      }
+      if (cmp.status === 'mismatch') {
+        const signText = utils.formatSignedPLN(cmp.diff, true);
+        return (
+          '<span class="ai-cmp-badge is-mismatch">⚠️ Lệch ' +
+          signText +
+          ' (Tự cộng ' +
+          (cmp.diff > 0 ? '&gt;' : '&lt;') +
+          ' Khoanh tròn)</span>'
+        );
+      }
+      if (cmp.status === 'circled_only') {
+        return '<span class="ai-cmp-badge is-info">ℹ️ Chỉ có ô khoanh tròn</span>';
+      }
+      if (cmp.status === 'calculated_only') {
+        return '<span class="ai-cmp-badge is-warn">ℹ️ Chưa thấy ô khoanh tròn</span>';
+      }
+      return '<span class="ai-cmp-badge is-warn">⚠️ Chưa đọc được số doanh thu</span>';
+    }
+
+    function buildSummaryPillsHTML() {
+      let matchCount = 0;
+      let mismatchCount = 0;
+      let partialCount = 0;
+      let workingCount = 0;
+      draftRows.forEach(function (r) {
+        if (r.isOffDay) return;
+        workingCount++;
+        const cmp = ai.getRevenueComparison(r.circledRevenue, r.calculatedRevenue);
+        if (cmp.status === 'match') matchCount++;
+        else if (cmp.status === 'mismatch') mismatchCount++;
+        else partialCount++;
+      });
+      const pills = [
+        '<span class="badge badge-neutral">' + draftRows.length + ' nhân viên</span>'
+      ];
+      if (matchCount > 0) {
+        pills.push('<span class="badge badge-paid">✓ ' + matchCount + ' khớp</span>');
+      }
+      if (mismatchCount > 0) {
+        pills.push('<span class="badge badge-danger">⚠️ ' + mismatchCount + ' lệch cần kiểm tra</span>');
+      }
+      if (partialCount > 0 && workingCount > 0) {
+        pills.push('<span class="badge badge-open">ℹ️ ' + partialCount + ' chỉ có 1 nguồn</span>');
+      }
+      return pills.join(' ');
+    }
+
+    function buildEmpWarningsHTML(empId, targetDate) {
+      if (!empId) return '';
+      const existingRev = state.dailyEntries.find(function (e) {
+        return (
+          e.employeeId === empId &&
+          e.date === targetDate &&
+          !e.isOffDay &&
+          ((e.revenue !== null && e.revenue !== undefined) || (e.tip || 0) > 0)
+        );
+      });
+      const locked = calc.getLockedPeriodForDate(empId, targetDate, state.closedPeriods);
+      let html = '';
+      if (existingRev) {
+        html +=
+          '<div class="small text-warning fw-bold">⚠️ Trùng ngày (đã có DT: ' +
+          utils.formatPLN(existingRev.revenue || 0) +
+          ', Tip: ' +
+          utils.formatPLN(existingRev.tip || 0) +
+          ')</div>';
+      }
+      if (locked) {
+        html += '<div class="small text-danger fw-bold">🔒 Kỳ đang chốt</div>';
+      }
+      return html;
+    }
 
     function buildRowsHTML(targetDate) {
-      if (!items.length) {
-        return '<tr><td colspan="9" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
+      if (!draftRows.length) {
+        return '<tr><td colspan="8" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
       }
-      return items
+      return draftRows
         .map(function (it, idx) {
-          const existingRev = it.employeeId
-            ? state.dailyEntries.find(function (e) {
-                return (
-                  e.employeeId === it.employeeId &&
-                  e.date === targetDate &&
-                  !e.isOffDay &&
-                  ((e.revenue !== null && e.revenue !== undefined) || (e.tip || 0) > 0)
-                );
-              })
-            : null;
-          const locked = it.employeeId
-            ? calc.getLockedPeriodForDate(it.employeeId, targetDate, state.closedPeriods)
-            : null;
+          const hasCircled = it.circledRevenue !== null;
+          const hasCalculated = it.calculatedRevenue !== null;
+          const isCircledSelected = !it.isOffDay && it.revenueSource === 'circled';
+          const isCalcSelected = !it.isOffDay && it.revenueSource === 'calculated';
+          const cmp = it.isOffDay
+            ? { status: 'off', diff: null }
+            : ai.getRevenueComparison(it.circledRevenue, it.calculatedRevenue);
+          const rowClass = cmp.status === 'mismatch' ? ' class="ai-row-mismatch"' : '';
 
           return (
-            '<tr data-ai-row="' + idx + '">' +
+            '<tr data-ai-row="' + idx + '"' + rowClass + '>' +
             '  <td class="text-center"><input type="checkbox" class="ai-chk"' + (it.checked ? ' checked' : '') + ' /></td>' +
-            '  <td>' +
-            '    <div class="small text-muted">Trong ảnh: ' + utils.escapeHTML(it.rawNameInImage || '—') + '</div>' +
+            '  <td class="ai-col-emp">' +
+            '    <div class="small text-muted">Trong ảnh: <strong>' + utils.escapeHTML(it.rawNameInImage || '—') + '</strong></div>' +
             '    <select class="select ai-emp">' +
             '      <option value="">-- Chọn nhân viên --</option>' +
             activeEmps
@@ -4392,34 +4514,260 @@
               })
               .join('') +
             '    </select>' +
-            (existingRev
-              ? '<div class="small text-warning fw-bold">⚠️ Trùng ngày (đã có DT: ' + utils.formatPLN(existingRev.revenue || 0) + ', Tip: ' + utils.formatPLN(existingRev.tip || 0) + ')</div>'
-              : '') +
-            (locked ? '<div class="small text-danger fw-bold">🔒 Kỳ đang chốt</div>' : '') +
+            '    <div class="ai-emp-warnings">' + buildEmpWarningsHTML(it.employeeId, targetDate) + '</div>' +
             '  </td>' +
             '  <td class="text-center"><input type="checkbox" class="ai-off"' + (it.isOffDay ? ' checked' : '') + ' /></td>' +
-            '  <td><input class="input input-money ai-rev" type="text" value="' + (it.isOffDay ? '' : utils.formatPLN(it.revenue || 0)) + '" /></td>' +
-            '  <td><input class="input input-money ai-tip" type="text" value="' + utils.formatPLN(it.tip || 0) + '" /></td>' +
-            '  <td><input class="input input-money ai-bonus" type="text" value="' + utils.formatPLN(it.bonus || 0) + '" />' +
-            '      <input class="input mt-1 ai-bonus-rsn" type="text" placeholder="Lý do thưởng" value="' + utils.escapeHTML(it.bonusReason || '') + '" /></td>' +
-            '  <td><input class="input input-money ai-pen" type="text" value="' + utils.formatPLN(it.penalty || 0) + '" />' +
-            '      <input class="input mt-1 ai-pen-rsn" type="text" placeholder="Lý do phạt" value="' + utils.escapeHTML(it.penaltyReason || '') + '" /></td>' +
-            '  <td><input class="input input-money ai-adv" type="text" value="' + utils.formatPLN(it.advance || 0) + '" /></td>' +
-            '  <td><input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" /></td>' +
+            '  <td class="ai-col-compare">' +
+            '    <div class="ai-choice-group' + (it.isOffDay ? ' is-disabled' : '') + '">' +
+            '      <label class="ai-choice-option' + (isCircledSelected ? ' is-active' : '') + (!hasCircled ? ' is-empty' : '') + '">' +
+            '        <input type="radio" class="ai-src-radio" name="ai-src-' + idx + '" value="circled"' +
+            (isCircledSelected ? ' checked' : '') +
+            (it.isOffDay || !hasCircled ? ' disabled' : '') +
+            ' />' +
+            '        <span class="ai-choice-body">' +
+            '          <span class="ai-choice-head">' +
+            '            <span class="ai-choice-title">⭕ Ô khoanh tròn</span>' +
+            '            <strong class="ai-choice-val">' +
+            (hasCircled ? utils.formatPLN(it.circledRevenue, true) : 'Không thấy') +
+            '</strong>' +
+            '          </span>' +
+            (it.circledBreakdown
+              ? '<span class="ai-choice-sub">' + utils.escapeHTML(it.circledBreakdown) + '</span>'
+              : '') +
+            '        </span>' +
+            '      </label>' +
+            '      <label class="ai-choice-option' + (isCalcSelected ? ' is-active' : '') + (!hasCalculated ? ' is-empty' : '') + '">' +
+            '        <input type="radio" class="ai-src-radio" name="ai-src-' + idx + '" value="calculated"' +
+            (isCalcSelected ? ' checked' : '') +
+            (it.isOffDay || !hasCalculated ? ' disabled' : '') +
+            ' />' +
+            '        <span class="ai-choice-body">' +
+            '          <span class="ai-choice-head">' +
+            '            <span class="ai-choice-title">➕ Tự cộng (không khoanh)</span>' +
+            '            <strong class="ai-choice-val">' +
+            (hasCalculated ? utils.formatPLN(it.calculatedRevenue, true) : 'Không có dòng lẻ') +
+            '</strong>' +
+            '          </span>' +
+            (it.calculatedBreakdown
+              ? '<span class="ai-choice-sub">' + utils.escapeHTML(it.calculatedBreakdown) + '</span>'
+              : '') +
+            '        </span>' +
+            '      </label>' +
+            '      <div class="ai-cmp-wrap">' + buildComparisonBadgeHTML(it) + '</div>' +
+            '    </div>' +
+            '  </td>' +
+            '  <td class="ai-col-rev">' +
+            '    <input class="input input-money ai-rev" type="text" value="' +
+            (it.isOffDay ? '' : utils.formatPLN(it.revenue || 0)) +
+            '"' +
+            (it.isOffDay ? ' disabled placeholder="Ngày nghỉ"' : '') +
+            ' />' +
+            '    <div class="ai-rev-source-tag">' + getSourceLabel(it) + '</div>' +
+            '  </td>' +
+            '  <td class="ai-col-tip">' +
+            '    <input class="input input-money ai-tip" type="text" value="' + utils.formatPLN(it.tip || 0) + '" />' +
+            (it.tipBreakdown
+              ? '<div class="small text-muted mt-1">' + utils.escapeHTML(it.tipBreakdown) + '</div>'
+              : '') +
+            '  </td>' +
+            '  <td class="ai-col-adv"><input class="input input-money ai-adv" type="text" value="' + utils.formatPLN(it.advance || 0) + '" /></td>' +
+            '  <td class="ai-col-note"><input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" placeholder="Ghi chú..." /></td>' +
             '</tr>'
           );
         })
         .join('');
     }
 
+    function updateQuickModeButtons(bodyEl) {
+      const btnCircled = bodyEl.querySelector('#ai-apply-all-circled');
+      const btnCalc = bodyEl.querySelector('#ai-apply-all-calculated');
+      const summaryEl = bodyEl.querySelector('#ai-compare-summary');
+      if (summaryEl) summaryEl.innerHTML = buildSummaryPillsHTML();
+
+      const workingRows = draftRows.filter(function (r) { return !r.isOffDay; });
+      const circledCapable = workingRows.filter(function (r) { return r.circledRevenue !== null; });
+      const calcCapable = workingRows.filter(function (r) { return r.calculatedRevenue !== null; });
+
+      const allCircled =
+        circledCapable.length > 0 &&
+        circledCapable.every(function (r) { return r.revenueSource === 'circled'; });
+      const allCalc =
+        calcCapable.length > 0 &&
+        calcCapable.every(function (r) { return r.revenueSource === 'calculated'; });
+
+      if (btnCircled) {
+        btnCircled.classList.toggle('btn-primary', allCircled);
+        btnCircled.classList.toggle('btn-outline', !allCircled);
+        btnCircled.disabled = circledCapable.length === 0;
+      }
+      if (btnCalc) {
+        btnCalc.classList.toggle('btn-primary', allCalc);
+        btnCalc.classList.toggle('btn-outline', !allCalc);
+        btnCalc.disabled = calcCapable.length === 0;
+      }
+    }
+
+    function refreshRowUI(tr, row, bodyEl) {
+      const hasCircled = row.circledRevenue !== null;
+      const hasCalculated = row.calculatedRevenue !== null;
+      const revInput = tr.querySelector('.ai-rev');
+      const tagEl = tr.querySelector('.ai-rev-source-tag');
+      const choiceGroup = tr.querySelector('.ai-choice-group');
+      const cmpWrap = tr.querySelector('.ai-cmp-wrap');
+      const radios = tr.querySelectorAll('.ai-src-radio');
+
+      if (choiceGroup) choiceGroup.classList.toggle('is-disabled', row.isOffDay);
+      if (cmpWrap) cmpWrap.innerHTML = buildComparisonBadgeHTML(row);
+      const cmp = row.isOffDay
+        ? { status: 'off' }
+        : ai.getRevenueComparison(row.circledRevenue, row.calculatedRevenue);
+      tr.classList.toggle('ai-row-mismatch', cmp.status === 'mismatch');
+
+      radios.forEach(function (radio) {
+        const val = radio.value;
+        const available = val === 'circled' ? hasCircled : hasCalculated;
+        const active = !row.isOffDay && row.revenueSource === val;
+        radio.checked = active;
+        radio.disabled = row.isOffDay || !available;
+        const label = radio.closest('.ai-choice-option');
+        if (label) label.classList.toggle('is-active', active);
+      });
+
+      if (revInput) {
+        revInput.disabled = row.isOffDay;
+        revInput.placeholder = row.isOffDay ? 'Ngày nghỉ' : '';
+        if (row.isOffDay) {
+          revInput.value = '';
+        } else if (document.activeElement !== revInput) {
+          revInput.value = utils.formatPLN(row.revenue || 0);
+        }
+      }
+      if (tagEl) tagEl.textContent = getSourceLabel(row);
+      updateQuickModeButtons(bodyEl);
+    }
+
+    function bindTableEvents(bodyEl) {
+      const tbody = bodyEl.querySelector('#ai-preview-tbody');
+      const dateInp = bodyEl.querySelector('#ai-preview-date');
+      if (!tbody) return;
+      tbody.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+
+      tbody.querySelectorAll('tr[data-ai-row]').forEach(function (tr) {
+        const idx = parseInt(tr.getAttribute('data-ai-row'), 10);
+        const row = draftRows[idx];
+        if (!row) return;
+
+        const chkEl = tr.querySelector('.ai-chk');
+        const empEl = tr.querySelector('.ai-emp');
+        const offEl = tr.querySelector('.ai-off');
+        const revEl = tr.querySelector('.ai-rev');
+        const tipEl = tr.querySelector('.ai-tip');
+        const advEl = tr.querySelector('.ai-adv');
+        const noteEl = tr.querySelector('.ai-note');
+
+        if (chkEl) {
+          chkEl.addEventListener('change', function () {
+            row.checked = chkEl.checked;
+          });
+        }
+
+        if (empEl) {
+          empEl.addEventListener('change', function () {
+            row.employeeId = empEl.value;
+            const warnEl = tr.querySelector('.ai-emp-warnings');
+            const targetDate = dateInp ? dateInp.value : scanResult.detectedDate;
+            if (warnEl) warnEl.innerHTML = buildEmpWarningsHTML(row.employeeId, targetDate);
+          });
+        }
+
+        if (offEl) {
+          offEl.addEventListener('change', function () {
+            row.isOffDay = offEl.checked;
+            if (row.isOffDay) {
+              row.revenueSource = 'off';
+              row.revenue = null;
+            } else {
+              if (row.circledRevenue !== null) {
+                row.revenueSource = 'circled';
+                row.revenue = row.circledRevenue;
+              } else if (row.calculatedRevenue !== null) {
+                row.revenueSource = 'calculated';
+                row.revenue = row.calculatedRevenue;
+              } else {
+                row.revenueSource = 'circled';
+                row.revenue = 0;
+              }
+            }
+            refreshRowUI(tr, row, bodyEl);
+          });
+        }
+
+        tr.querySelectorAll('.ai-src-radio').forEach(function (radio) {
+          radio.addEventListener('change', function () {
+            if (!radio.checked || row.isOffDay) return;
+            if (radio.value === 'circled' && row.circledRevenue !== null) {
+              row.revenueSource = 'circled';
+              row.revenue = row.circledRevenue;
+            } else if (radio.value === 'calculated' && row.calculatedRevenue !== null) {
+              row.revenueSource = 'calculated';
+              row.revenue = row.calculatedRevenue;
+            }
+            refreshRowUI(tr, row, bodyEl);
+          });
+        });
+
+        if (revEl) {
+          revEl.addEventListener('input', function () {
+            if (row.isOffDay) return;
+            const parsed = utils.parsePLN(revEl.value, false);
+            row.revenue = isNaN(parsed) ? 0 : parsed;
+            if (row.revenueSource === 'circled' && row.circledRevenue === row.revenue) {
+              // keep circled
+            } else if (row.revenueSource === 'calculated' && row.calculatedRevenue === row.revenue) {
+              // keep calculated
+            } else {
+              row.revenueSource = 'custom';
+            }
+            refreshRowUI(tr, row, bodyEl);
+          });
+        }
+
+        if (tipEl) {
+          tipEl.addEventListener('input', function () {
+            const parsed = utils.parsePLN(tipEl.value || '0', false);
+            row.tip = isNaN(parsed) ? 0 : parsed;
+          });
+        }
+
+        if (advEl) {
+          advEl.addEventListener('input', function () {
+            const parsed = utils.parsePLN(advEl.value || '0', false);
+            row.advance = isNaN(parsed) ? 0 : parsed;
+          });
+        }
+
+        if (noteEl) {
+          noteEl.addEventListener('input', function () {
+            row.note = noteEl.value;
+          });
+        }
+      });
+
+      updateQuickModeButtons(bodyEl);
+    }
+
     openModal({
-      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Chỉnh sửa trước khi lưu)',
-      large: true,
+      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Đối chiếu & Chọn nguồn trước khi lưu)',
+      xlarge: true,
       bodyHTML:
         '<div class="grid grid-2">' +
         '  <div>' +
-        '    <img src="' + scanResult.previewUrl + '" alt="Ảnh sổ đã quét" class="ai-thumb" />' +
-        '    <div class="small text-muted mt-1">' + utils.escapeHTML(scanResult.summaryNote || '') + '</div>' +
+        '    <img src="' + scanResult.previewUrl + '" alt="Ảnh sổ đã quét" class="ai-thumb ai-thumb-zoomable" title="Bấm để phóng to / thu nhỏ ảnh sổ" />' +
+        '    <div class="small text-muted mt-1">' +
+        (scanResult.summaryNote
+          ? utils.escapeHTML(scanResult.summaryNote)
+          : 'Bấm vào ảnh để phóng to đối chiếu trực tiếp.') +
+        '</div>' +
         '  </div>' +
         '  <div>' +
         '    <div class="form-group mb-2">' +
@@ -4427,20 +4775,29 @@
         '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(scanResult.detectedDate) + '" />' +
         '    </div>' +
         '    <div class="banner banner-info" style="border-radius:8px">' +
-        '      <span><strong>Khoanh tròn</strong> → Doanh thu (chia lương) · <strong>Ô vuông</strong> → Tip (100% cho NV). Dữ liệu cũ không bị tự động ghi đè khi chưa xác nhận.</span>' +
+        '      <span><strong>2 lựa chọn doanh thu:</strong> Chọn <strong>⭕ Ô khoanh tròn</strong> (tổng nhân viên tự cộng) hoặc <strong>➕ Tự cộng (không khoanh)</strong> (tổng khách lẻ / TM + Thẻ để đối chiếu). <strong>Ô vuông</strong> → Tiền Tip (cộng thẳng 100%, không chia đôi).</span>' +
         '    </div>' +
         '  </div>' +
         '</div>' +
+        (draftRows.length
+          ? '<div class="ai-mode-bar">' +
+            '  <div class="ai-mode-summary" id="ai-compare-summary">' + buildSummaryPillsHTML() + '</div>' +
+            '  <div class="ai-mode-actions">' +
+            '    <span class="small text-muted fw-bold">Áp dụng nhanh:</span>' +
+            '    <button type="button" class="btn btn-sm btn-outline" id="ai-apply-all-circled">⭕ Chỉ lấy ô khoanh tròn</button>' +
+            '    <button type="button" class="btn btn-sm btn-outline" id="ai-apply-all-calculated">➕ Tự cộng (không khoanh tròn)</button>' +
+            '  </div>' +
+            '</div>'
+          : '') +
         '<div class="table-wrap">' +
-        '  <table class="data-table">' +
+        '  <table class="data-table ai-preview-table">' +
         '    <thead><tr>' +
         '      <th>Lưu</th>' +
         '      <th>Nhân viên đối chiếu</th>' +
         '      <th>Nghỉ</th>' +
-        '      <th>Doanh thu (Khoanh tròn)</th>' +
-        '      <th>Tip (Ô vuông)</th>' +
-        '      <th>Thưởng &amp; Lý do</th>' +
-        '      <th>Phạt &amp; Lý do</th>' +
+        '      <th>Chọn nguồn Doanh thu &amp; Đối chiếu</th>' +
+        '      <th>Doanh thu lưu (PLN)</th>' +
+        '      <th>Tip (Ô vuông · 100%)</th>' +
         '      <th>Tạm ứng</th>' +
         '      <th>Ghi chú</th>' +
         '    </tr></thead>' +
@@ -4477,18 +4834,12 @@
                 return;
               }
               const tipVal = utils.parsePLN(r.querySelector('.ai-tip').value || '0', false);
-              const bonVal = utils.parsePLN(r.querySelector('.ai-bonus').value || '0', false);
-              const penVal = utils.parsePLN(r.querySelector('.ai-pen').value || '0', false);
               const advVal = utils.parsePLN(r.querySelector('.ai-adv').value || '0', false);
               selected.push({
                 employeeId: empId,
                 isOffDay: isOff,
                 revenue: revVal,
                 tip: isNaN(tipVal) ? 0 : tipVal,
-                bonus: isNaN(bonVal) ? 0 : bonVal,
-                bonusReason: r.querySelector('.ai-bonus-rsn').value.trim() || 'Thưởng (từ ảnh sổ)',
-                penalty: isNaN(penVal) ? 0 : penVal,
-                penaltyReason: r.querySelector('.ai-pen-rsn').value.trim() || 'Phạt (từ ảnh sổ)',
                 advance: isNaN(advVal) ? 0 : advVal,
                 note: r.querySelector('.ai-note').value.trim()
               });
@@ -4505,14 +4856,84 @@
         }
       ],
       onMount: function (bodyEl) {
-        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        bindTableEvents(bodyEl);
+
+        const thumbEl = bodyEl.querySelector('.ai-thumb-zoomable');
+        if (thumbEl) {
+          thumbEl.addEventListener('click', function () {
+            thumbEl.classList.toggle('is-zoomed');
+          });
+        }
+
         const dateInp = bodyEl.querySelector('#ai-preview-date');
         const tbody = bodyEl.querySelector('#ai-preview-tbody');
         if (dateInp && tbody) {
           dateInp.addEventListener('change', function () {
             if (utils.parseISODate(dateInp.value)) {
               tbody.innerHTML = buildRowsHTML(dateInp.value);
-              tbody.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+              bindTableEvents(bodyEl);
+            }
+          });
+        }
+
+        const btnAllCircled = bodyEl.querySelector('#ai-apply-all-circled');
+        if (btnAllCircled) {
+          btnAllCircled.addEventListener('click', function () {
+            let applied = 0;
+            let skipped = 0;
+            const trs = bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]');
+            trs.forEach(function (tr) {
+              const idx = parseInt(tr.getAttribute('data-ai-row'), 10);
+              const row = draftRows[idx];
+              if (!row || row.isOffDay) return;
+              if (row.circledRevenue !== null) {
+                row.revenueSource = 'circled';
+                row.revenue = row.circledRevenue;
+                applied++;
+                refreshRowUI(tr, row, bodyEl);
+              } else {
+                skipped++;
+              }
+            });
+            if (applied > 0) {
+              utils.showToast(
+                'Đã chọn Ô khoanh tròn cho ' +
+                  applied +
+                  ' nhân viên' +
+                  (skipped > 0 ? ' (' + skipped + ' nhân viên không có ô khoanh tròn được giữ nguyên).' : '.'),
+                'info'
+              );
+            }
+          });
+        }
+
+        const btnAllCalc = bodyEl.querySelector('#ai-apply-all-calculated');
+        if (btnAllCalc) {
+          btnAllCalc.addEventListener('click', function () {
+            let applied = 0;
+            let skipped = 0;
+            const trs = bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]');
+            trs.forEach(function (tr) {
+              const idx = parseInt(tr.getAttribute('data-ai-row'), 10);
+              const row = draftRows[idx];
+              if (!row || row.isOffDay) return;
+              if (row.calculatedRevenue !== null) {
+                row.revenueSource = 'calculated';
+                row.revenue = row.calculatedRevenue;
+                applied++;
+                refreshRowUI(tr, row, bodyEl);
+              } else {
+                skipped++;
+              }
+            });
+            if (applied > 0) {
+              utils.showToast(
+                'Đã chọn Tự cộng (không khoanh tròn) cho ' +
+                  applied +
+                  ' nhân viên' +
+                  (skipped > 0 ? ' (' + skipped + ' nhân viên không có dòng thành phần được giữ nguyên).' : '.'),
+                'info'
+              );
             }
           });
         }
@@ -4604,26 +5025,6 @@
             }
           }
 
-          if (row.bonus > 0) {
-            st.bonuses.push({
-              id: utils.genId('bon'),
-              employeeId: emp.id,
-              date: targetDate,
-              amount: row.bonus,
-              reason: row.bonusReason,
-              note: 'Quét ảnh sổ AI'
-            });
-          }
-          if (row.penalty > 0) {
-            st.penalties.push({
-              id: utils.genId('pen'),
-              employeeId: emp.id,
-              date: targetDate,
-              amount: row.penalty,
-              reason: row.penaltyReason,
-              note: 'Quét ảnh sổ AI'
-            });
-          }
           if (row.advance > 0) {
             st.advances.push({
               id: utils.genId('adv'),

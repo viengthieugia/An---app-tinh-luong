@@ -51,8 +51,8 @@
     return null;
   }
 
-  const DEFAULT_MAX_IMAGE_DIM = 1280;
-  const DEFAULT_JPEG_QUALITY = 0.75;
+  const DEFAULT_MAX_IMAGE_DIM = 1600;
+  const DEFAULT_JPEG_QUALITY = 0.85;
 
   function fileToResizedBase64(file, maxDim, quality) {
     const limit = typeof maxDim === 'number' && maxDim > 0 ? maxDim : DEFAULT_MAX_IMAGE_DIM;
@@ -93,7 +93,7 @@
             let w = origW;
             let h = origH;
 
-            // Keep aspect ratio; shrink longest edge to at most limit (1280px), keep original if smaller.
+            // Keep aspect ratio; shrink longest edge to at most limit (1600px), keep original if smaller.
             if (w > limit || h > limit) {
               if (w >= h) {
                 h = Math.max(1, Math.round((h * limit) / w));
@@ -180,6 +180,194 @@
     }
   }
 
+  function parseOptionalInt(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const n = utils.parsePLN(val, false);
+    return isNaN(n) ? null : n;
+  }
+
+  function sanitizeAmountList(arr, allowZero) {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (let i = 0; i < arr.length; i++) {
+      const n = parseOptionalInt(arr[i]);
+      if (n !== null && (allowZero ? n >= 0 : n > 0)) {
+        out.push(n);
+      }
+    }
+    return out;
+  }
+
+  function sumAmounts(arr) {
+    let total = 0;
+    for (let i = 0; i < arr.length; i++) {
+      total += arr[i];
+    }
+    return total;
+  }
+
+  function formatAmountList(arr) {
+    return arr
+      .map(function (n) {
+        return utils.formatPLN(n);
+      })
+      .join(' + ');
+  }
+
+  function buildCalculatedBreakdown(cashItems, cardItems, serviceItems, calculatedRevenue, fallbackNote) {
+    const parts = [];
+    if (cashItems.length > 0) {
+      const cashSum = sumAmounts(cashItems);
+      parts.push(
+        cashItems.length > 1
+          ? 'TM (' + formatAmountList(cashItems) + ' = ' + utils.formatPLN(cashSum) + ')'
+          : 'TM: ' + utils.formatPLN(cashSum)
+      );
+    }
+    if (cardItems.length > 0) {
+      const cardSum = sumAmounts(cardItems);
+      parts.push(
+        cardItems.length > 1
+          ? 'Thẻ (' + formatAmountList(cardItems) + ' = ' + utils.formatPLN(cardSum) + ')'
+          : 'Thẻ: ' + utils.formatPLN(cardSum)
+      );
+    }
+    if (serviceItems.length > 0) {
+      parts.push('Khách: ' + formatAmountList(serviceItems));
+    }
+    if (parts.length > 0) {
+      return parts.join(' + ') + ' = ' + utils.formatPLN(calculatedRevenue);
+    }
+    if (calculatedRevenue !== null) {
+      return fallbackNote || 'Tự cộng: ' + utils.formatPLN(calculatedRevenue);
+    }
+    return '';
+  }
+
+  function getRevenueComparison(circledRevenue, calculatedRevenue) {
+    const hasCircled = circledRevenue !== null && circledRevenue !== undefined;
+    const hasCalculated = calculatedRevenue !== null && calculatedRevenue !== undefined;
+    if (hasCircled && hasCalculated) {
+      const diff = calculatedRevenue - circledRevenue;
+      return {
+        status: diff === 0 ? 'match' : 'mismatch',
+        diff: diff
+      };
+    }
+    if (hasCircled) {
+      return { status: 'circled_only', diff: null };
+    }
+    if (hasCalculated) {
+      return { status: 'calculated_only', diff: null };
+    }
+    return { status: 'none', diff: null };
+  }
+
+  function normalizeScannedItem(it, activeEmps) {
+    const matchedEmp = fuzzyMatchEmployee(it.rawNameInImage, it.employeeId, activeEmps);
+    const isOff = Boolean(it.isOffDay);
+
+    const circledAmounts = sanitizeAmountList(it.circledAmounts, true);
+    let circledRevenue = null;
+    if (!isOff) {
+      if (circledAmounts.length > 0) {
+        circledRevenue = sumAmounts(circledAmounts);
+      } else {
+        const directCircled = parseOptionalInt(it.circledRevenue);
+        if (directCircled !== null) {
+          circledRevenue = directCircled;
+        } else {
+          const legacyRev = parseOptionalInt(it.revenue);
+          if (legacyRev !== null) circledRevenue = legacyRev;
+        }
+      }
+    }
+
+    const cashItems = isOff ? [] : sanitizeAmountList(it.cashItems, false);
+    const cardItems = isOff ? [] : sanitizeAmountList(it.cardItems, false);
+    const serviceItems = isOff ? [] : sanitizeAmountList(it.serviceItems, false);
+    const hasDetailItems = cashItems.length > 0 || cardItems.length > 0 || serviceItems.length > 0;
+
+    let calculatedRevenue = null;
+    if (!isOff) {
+      if (hasDetailItems) {
+        calculatedRevenue = sumAmounts(cashItems) + sumAmounts(cardItems) + sumAmounts(serviceItems);
+      } else {
+        calculatedRevenue = parseOptionalInt(it.calculatedRevenue);
+      }
+    }
+
+    const calculatedBreakdown = isOff
+      ? ''
+      : buildCalculatedBreakdown(
+          cashItems,
+          cardItems,
+          serviceItems,
+          calculatedRevenue,
+          it.breakdownNote ? String(it.breakdownNote).trim() : ''
+        );
+
+    const circledBreakdown =
+      !isOff && circledAmounts.length > 1
+        ? 'Ô khoanh: ' + formatAmountList(circledAmounts) + ' = ' + utils.formatPLN(circledRevenue)
+        : '';
+
+    const tipAmounts = sanitizeAmountList(it.tipAmounts, false);
+    const tip =
+      tipAmounts.length > 0
+        ? sumAmounts(tipAmounts)
+        : Math.max(0, parseOptionalInt(it.tip) || 0);
+    const tipBreakdown =
+      tipAmounts.length > 1
+        ? 'Ô vuông: ' + formatAmountList(tipAmounts)
+        : tipAmounts.length === 1
+        ? 'Ô vuông: ' + utils.formatPLN(tipAmounts[0])
+        : '';
+
+    let revenueSource = 'circled';
+    let revenue = null;
+    if (isOff) {
+      revenueSource = 'off';
+      revenue = null;
+    } else if (circledRevenue !== null) {
+      revenueSource = 'circled';
+      revenue = circledRevenue;
+    } else if (calculatedRevenue !== null) {
+      revenueSource = 'calculated';
+      revenue = calculatedRevenue;
+    } else {
+      revenueSource = 'circled';
+      revenue = 0;
+    }
+
+    const comparison = isOff
+      ? { status: 'off', diff: null }
+      : getRevenueComparison(circledRevenue, calculatedRevenue);
+
+    return {
+      checked: true,
+      employeeId: matchedEmp ? matchedEmp.id : '',
+      rawNameInImage: String(it.rawNameInImage || '').trim(),
+      isOffDay: isOff,
+      circledAmounts: circledAmounts,
+      circledRevenue: circledRevenue,
+      circledBreakdown: circledBreakdown,
+      cashItems: cashItems,
+      cardItems: cardItems,
+      serviceItems: serviceItems,
+      calculatedRevenue: calculatedRevenue,
+      calculatedBreakdown: calculatedBreakdown,
+      revenueSource: revenueSource,
+      revenue: revenue,
+      comparison: comparison,
+      tipAmounts: tipAmounts,
+      tip: tip,
+      tipBreakdown: tipBreakdown,
+      advance: Math.max(0, parseOptionalInt(it.advance) || 0),
+      note: String(it.note || '').trim()
+    };
+  }
+
   async function scanLedgerImage(file, employees, defaultDate, aiConfig) {
     const apiKey = (aiConfig && aiConfig.apiKey ? aiConfig.apiKey : '').trim();
     const model = (aiConfig && aiConfig.model) || 'gemini-2.5-flash';
@@ -196,40 +384,60 @@
       .join('\n');
 
     const prompt =
-      'Bạn là trợ lý kế toán đọc ảnh chụp sổ tay ghi doanh thu hàng ngày bằng tiếng Việt (đơn vị tiền tệ PLN).\n' +
+      'Bạn là trợ lý kế toán chuyên đọc ảnh chụp sổ tay viết tay ghi doanh thu hàng ngày của tiệm (đơn vị tiền tệ PLN).\n' +
       'Danh sách nhân viên hiện có:\n' +
       empListText +
       '\n\nNgày mặc định đang chọn trên sổ: ' +
       defaultDate +
-      '\n\nQUY ƯỚC KÝ HIỆU RẤT QUAN TRỌNG TRÊN SỔ TAY:\n' +
-      '- Số tiền được KHOANH TRÒN (vòng tròn bao quanh số) = Tiền làm / Doanh thu của nhân viên (trường "revenue").\n' +
-      '- Số tiền được ĐÁNH DẤU Ô VUÔNG (khung vuông / chữ nhật bao quanh số) = Tiền TIP của khách cho riêng nhân viên (trường "tip").\n' +
-      '- Nếu cùng một nhân viên có nhiều số khoanh tròn trong ngày, hãy cộng vào revenue; nếu có nhiều ô vuông, hãy cộng vào tip (và ghi chú lại chi tiết trong "note").\n' +
-      '- Nếu số không có khung nhưng nằm ở cột Doanh thu thì đưa vào "revenue"; nằm ở cột Tip thì đưa vào "tip".\n\n' +
-      'Quy tắc khác:\n' +
+      '\n\nNHIỆM VỤ CHÍNH — ĐỌC THẬT KỸ CHỮ VIẾT TAY VÀ TÁCH BẠCH 2 NGUỒN DOANH THU CHO TỪNG NHÂN VIÊN:\n' +
+      '1. Đọc chính xác tên từng nhân viên trên sổ (cả dạng cột đứng hoặc dạng dòng/khối riêng, ví dụ: Linh, Anna, Sara, Dawid...).\n' +
+      '2. Với MỖI nhân viên, tách riêng TUYỆT ĐỐI 3 loại con số sau, KHÔNG BAO GIỜ CỘNG TRÙNG:\n' +
+      '   (A) SỐ KHOANH TRÒN (vòng tròn / elip bao quanh số) -> đưa vào "circledAmounts" và "circledRevenue":\n' +
+      '       - Đây là con số tổng tiền làm cuối ngày nhân viên tự cộng và khoanh tròn lại (ví dụ: Linh 300, Anna 200, Sara 200, Dawid 200).\n' +
+      '       - CHỈ lấy đúng con số nằm trong vòng tròn. KHÔNG cộng thêm các dòng khách lẻ vào "circledRevenue".\n' +
+      '       - Nếu nhân viên đó không có số nào khoanh tròn, đặt "circledAmounts": [] và "circledRevenue": null.\n' +
+      '   (B) CÁC KHOẢN TIỀN LÀM KHÔNG KHOANH TRÒN -> tách vào "cashItems", "cardItems", "serviceItems" để đối chiếu xem cộng thủ công có đúng với số khoanh tròn không:\n' +
+      '       - Nếu nhân viên có tách cột Tiền mặt ("tm", "TM", "tiền mặt", "cash", "gotówka") và cột Thẻ ("thẻ", "the", "card", "karta", "ck"):\n' +
+      '         * Đưa từng khoản tiền mặt (KHÔNG khoanh tròn, KHÔNG phải ô vuông tip) vào "cashItems".\n' +
+      '         * Đưa từng khoản thẻ (KHÔNG khoanh tròn, KHÔNG phải ô vuông tip) vào "cardItems".\n' +
+      '         * LƯU Ý CHỐNG CỘNG TRÙNG: Nếu cột tm hoặc cột thẻ có dòng gạch ngang cộng tổng phụ của cột (subtotal), CHỈ ghi các dòng khách thành phần vào mảng, TUYỆT ĐỐI KHÔNG đưa cả dòng thành phần lẫn tổng phụ vào cùng mảng. Nếu cột chỉ ghi đúng 1 con số tổng cột (không liệt kê từng khách), thì đưa con số đó vào mảng (vd: Dawid có tm + thẻ cộng lại ra 200).\n' +
+      '       - Nếu nhân viên chỉ liệt kê các dòng khách lẻ không chia cột tm/thẻ (ví dụ: Anna có 100 và 100; Sara tương tự):\n' +
+      '         * Đưa từng khoản khách lẻ không khoanh tròn vào "serviceItems" (ví dụ: [100, 100]).\n' +
+      '         * "serviceItems" CHỈ dùng cho các khoản KHÔNG nằm trong "cashItems" và "cardItems" (tránh trùng lặp).\n' +
+      '       - TUYỆT ĐỐI KHÔNG đưa số trong vòng tròn ("circledAmounts") hoặc dòng tổng cuối ngày (= tổng) vào "cashItems", "cardItems" hay "serviceItems".\n' +
+      '       - TUYỆT ĐỐI KHÔNG đưa tiền tip trong ô vuông vào các mảng doanh thu.\n' +
+      '       - "calculatedRevenue" = tổng của cashItems + cardItems + serviceItems. Nếu nhân viên CHỈ ghi 1 con số khoanh tròn mà không có bất kỳ dòng khách lẻ hay cột tm/thẻ nào khác, đặt cashItems=[], cardItems=[], serviceItems=[] và calculatedRevenue=null.\n' +
+      '   (C) TIỀN TIP TRONG Ô VUÔNG (khung vuông / chữ nhật bao quanh số, hoặc ghi rõ "tip") -> đưa vào "tipAmounts" và "tip":\n' +
+      '       - Tiền tip ô vuông được cộng thẳng 100% cho nhân viên, KHÔNG đưa vào doanh thu.\n' +
+      '       - Nếu có nhiều ô vuông cho cùng 1 nhân viên, liệt kê tất cả vào "tipAmounts" và cộng tổng vào "tip".\n\n' +
+      'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
       '1. Đối chiếu tên nhân viên trong ảnh (kể cả viết tắt, không dấu hoặc hơi lệch chữ) với đúng employeeId trong danh sách trên. Nếu không khớp chắc chắn, đặt employeeId = null và giữ nguyên rawNameInImage.\n' +
-      '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 50 -> 50). Không dùng số thập phân.\n' +
-      '3. Nếu ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true và revenue = null.\n' +
-      '4. Nếu có ghi thưởng, phạt, tạm ứng thì tách vào bonus/bonusReason, penalty/penaltyReason, advance.\n' +
-      '5. Nếu thấy ngày tháng rõ ràng trên trang sổ, điền detectedDate theo định dạng YYYY-MM-DD (năm mặc định ' +
+      '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 100 -> 100). Không dùng số thập phân.\n' +
+      '3. Bỏ qua hoàn toàn các số bị gạch xóa, số giờ hẹn (vd 10:30, 14h), số thứ tự hoặc ngày tháng — không nhầm với tiền.\n' +
+      '4. Nếu ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true, circledRevenue = null, calculatedRevenue = null.\n' +
+      '5. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") thì điền vào "advance" (không đưa vào doanh thu). KHÔNG đọc hay xuất mục thưởng/phạt.\n' +
+      '6. Nếu thấy ngày tháng rõ ràng trên trang sổ, điền detectedDate theo định dạng YYYY-MM-DD (năm mặc định ' +
       defaultDate.slice(0, 4) +
       '), nếu không thấy thì để null.\n' +
-      '6. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
+      '7. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
       '{\n' +
       '  "detectedDate": "YYYY-MM-DD hoặc null",\n' +
-      '  "summaryNote": "ghi chú tổng quan ngắn gọn về ảnh (nêu rõ số khoanh tròn / ô vuông đã thấy)",\n' +
+      '  "summaryNote": "ghi chú tổng quan ngắn gọn về trang sổ (nhân viên, số khoanh tròn, cột tm/thẻ, ô vuông tip)",\n' +
       '  "items": [\n' +
       '    {\n' +
       '      "employeeId": "emp_1 hoặc null",\n' +
       '      "rawNameInImage": "tên đọc được trong ảnh",\n' +
-      '      "revenue": 0,\n' +
-      '      "tip": 0,\n' +
       '      "isOffDay": false,\n' +
-      '      "bonus": 0,\n' +
-      '      "bonusReason": "",\n' +
-      '      "penalty": 0,\n' +
-      '      "penaltyReason": "",\n' +
+      '      "circledAmounts": [200],\n' +
+      '      "circledRevenue": 200,\n' +
+      '      "cashItems": [100],\n' +
+      '      "cardItems": [100],\n' +
+      '      "serviceItems": [],\n' +
+      '      "calculatedRevenue": 200,\n' +
+      '      "tipAmounts": [20],\n' +
+      '      "tip": 20,\n' +
       '      "advance": 0,\n' +
+      '      "breakdownNote": "TM: 100 + Thẻ: 100 = 200",\n' +
       '      "note": ""\n' +
       '    }\n' +
       '  ]\n' +
@@ -259,7 +467,7 @@
           }
         ],
         generationConfig: {
-          temperature: 0.1,
+          temperature: 0.0,
           responseMimeType: 'application/json'
         }
       })
@@ -290,28 +498,7 @@
 
     const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
     const normalizedItems = rawItems.map(function (it) {
-      const matchedEmp = fuzzyMatchEmployee(it.rawNameInImage, it.employeeId, activeEmps);
-      const isOff = Boolean(it.isOffDay);
-      const rev = isOff
-        ? null
-        : it.revenue !== null && it.revenue !== undefined
-        ? Math.max(0, Math.trunc(Number(it.revenue) || 0))
-        : 0;
-      const tip = Math.max(0, Math.trunc(Number(it.tip) || 0));
-      return {
-        checked: true,
-        employeeId: matchedEmp ? matchedEmp.id : '',
-        rawNameInImage: it.rawNameInImage || '',
-        isOffDay: isOff,
-        revenue: rev,
-        tip: tip,
-        bonus: Math.max(0, Math.trunc(Number(it.bonus) || 0)),
-        bonusReason: it.bonusReason || '',
-        penalty: Math.max(0, Math.trunc(Number(it.penalty) || 0)),
-        penaltyReason: it.penaltyReason || '',
-        advance: Math.max(0, Math.trunc(Number(it.advance) || 0)),
-        note: it.note || ''
-      };
+      return normalizeScannedItem(it, activeEmps);
     });
 
     return {
@@ -352,6 +539,8 @@
     DEFAULT_JPEG_QUALITY: DEFAULT_JPEG_QUALITY,
     fileToResizedBase64: fileToResizedBase64,
     fuzzyMatchEmployee: fuzzyMatchEmployee,
+    getRevenueComparison: getRevenueComparison,
+    normalizeScannedItem: normalizeScannedItem,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey
   };
