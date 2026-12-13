@@ -51,45 +51,111 @@
     return null;
   }
 
-  function fileToResizedBase64(file, maxDim) {
-    const limit = maxDim || 1600;
+  const DEFAULT_MAX_IMAGE_DIM = 1280;
+  const DEFAULT_JPEG_QUALITY = 0.75;
+
+  function fileToResizedBase64(file, maxDim, quality) {
+    const limit = typeof maxDim === 'number' && maxDim > 0 ? maxDim : DEFAULT_MAX_IMAGE_DIM;
+    const jpegQuality =
+      typeof quality === 'number' && quality > 0 && quality <= 1 ? quality : DEFAULT_JPEG_QUALITY;
+
     return new Promise(function (resolve, reject) {
+      if (!file) {
+        reject(new Error('Không tìm thấy tệp ảnh đầu vào.'));
+        return;
+      }
+
+      const canUseObjectUrl =
+        typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+      let objectUrl = null;
+
+      function cleanup() {
+        if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+          try {
+            URL.revokeObjectURL(objectUrl);
+          } catch (e) {
+            // ignore revoke errors
+          }
+          objectUrl = null;
+        }
+      }
+
+      function processImageSource(src) {
+        const img = new Image();
+        img.onerror = function () {
+          cleanup();
+          reject(new Error('Tệp không phải hình ảnh hợp lệ.'));
+        };
+        img.onload = function () {
+          try {
+            const origW = img.naturalWidth || img.width;
+            const origH = img.naturalHeight || img.height;
+            let w = origW;
+            let h = origH;
+
+            // Keep aspect ratio; shrink longest edge to at most limit (1280px), keep original if smaller.
+            if (w > limit || h > limit) {
+              if (w >= h) {
+                h = Math.max(1, Math.round((h * limit) / w));
+                w = limit;
+              } else {
+                w = Math.max(1, Math.round((w * limit) / h));
+                h = limit;
+              }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              throw new Error('Trình duyệt không hỗ trợ HTML5 Canvas 2D.');
+            }
+            // White backdrop ensures transparent PNG/WebP areas stay legible in JPEG output.
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const outDataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+            const base64 = outDataUrl.split(',')[1] || '';
+            const compressedBytes = Math.round((base64.length * 3) / 4);
+            cleanup();
+            resolve({
+              base64: base64,
+              mimeType: 'image/jpeg',
+              previewUrl: outDataUrl,
+              width: w,
+              height: h,
+              originalWidth: origW,
+              originalHeight: origH,
+              quality: jpegQuality,
+              originalSize: file.size || 0,
+              compressedSize: compressedBytes
+            });
+          } catch (err) {
+            cleanup();
+            reject(err);
+          }
+        };
+        img.src = src;
+      }
+
+      if (canUseObjectUrl) {
+        try {
+          objectUrl = URL.createObjectURL(file);
+          processImageSource(objectUrl);
+          return;
+        } catch (e) {
+          cleanup();
+        }
+      }
+
       const reader = new FileReader();
       reader.onerror = function () {
         reject(new Error('Không thể đọc tệp ảnh đã chọn.'));
       };
       reader.onload = function () {
-        const dataUrl = reader.result;
-        const img = new Image();
-        img.onerror = function () {
-          reject(new Error('Tệp không phải hình ảnh hợp lệ.'));
-        };
-        img.onload = function () {
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (w > limit || h > limit) {
-            if (w >= h) {
-              h = Math.round((h * limit) / w);
-              w = limit;
-            } else {
-              w = Math.round((w * limit) / h);
-              h = limit;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          const outDataUrl = canvas.toDataURL('image/jpeg', 0.86);
-          const base64 = outDataUrl.split(',')[1];
-          resolve({
-            base64: base64,
-            mimeType: 'image/jpeg',
-            previewUrl: outDataUrl
-          });
-        };
-        img.src = dataUrl;
+        processImageSource(reader.result);
       };
       reader.readAsDataURL(file);
     });
@@ -121,7 +187,7 @@
       throw new Error('Chưa cài đặt Gemini API Key. Vui lòng nhập API Key trước khi quét ảnh.');
     }
 
-    const imgData = await fileToResizedBase64(file, 1600);
+    const imgData = await fileToResizedBase64(file, DEFAULT_MAX_IMAGE_DIM, DEFAULT_JPEG_QUALITY);
     const activeEmps = employees.filter(function (e) { return !e.isHidden; });
     const empListText = activeEmps
       .map(function (e, idx) {
@@ -282,6 +348,9 @@
   }
 
   App.ai = {
+    DEFAULT_MAX_IMAGE_DIM: DEFAULT_MAX_IMAGE_DIM,
+    DEFAULT_JPEG_QUALITY: DEFAULT_JPEG_QUALITY,
+    fileToResizedBase64: fileToResizedBase64,
     fuzzyMatchEmployee: fuzzyMatchEmployee,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey

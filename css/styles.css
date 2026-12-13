@@ -1158,6 +1158,95 @@ table.data-table {
   border-left-color: #fecaca;
 }
 
+.payroll-period-select {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  max-width: 195px;
+  font-size: 11px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.payroll-period-select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.data-table tbody tr.payroll-row-past {
+  background: #fffbeb;
+}
+
+.data-table tbody tr.payroll-row-past:hover {
+  background: #fef3c7;
+}
+
+.payroll-past-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  font-size: 13px;
+  color: #92400e;
+}
+
+.past-period-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.past-period-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.past-period-kpi {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+.past-period-kpi.is-highlight {
+  background: #f0fdfa;
+  border-color: #99f6e4;
+}
+
+.past-period-kpi.is-owner {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.past-period-kpi-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.past-period-kpi-value {
+  font-size: 15px;
+  font-weight: 800;
+}
+
 /* Daily Ledger Employee Cards */
 .daily-toolbar {
   display: flex;

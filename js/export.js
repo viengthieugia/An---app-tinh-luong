@@ -373,8 +373,6 @@
       false,
       (s.reviewBonus || 0) > 0 ? '#15803d' : '#b91c1c'
     );
-    drawLineRow('Tổng thưởng khác (+)', '+' + utils.formatPLN(s.totalBonus, true), false, '#15803d');
-    drawLineRow('Tổng phạt (-)', '-' + utils.formatPLN(s.totalPenalty, true), false, '#b91c1c');
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';
