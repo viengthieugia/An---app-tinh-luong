@@ -5277,7 +5277,12 @@
 
   function openAIPreviewModal(scanResult) {
     const activeEmps = getActiveEmployees();
-    const draftRows = (scanResult.items || []).map(function (it) {
+    const activeEmpIdSet = new Set(activeEmps.map(function (e) { return e.id; }));
+    const draftRows = (scanResult.items || [])
+      .filter(function (it) {
+        return Boolean(it && it.employeeId && activeEmpIdSet.has(it.employeeId));
+      })
+      .map(function (it) {
       const circledVal =
         it.circledRevenue !== undefined && it.circledRevenue !== null
           ? Math.max(0, Math.trunc(Number(it.circledRevenue) || 0))
@@ -5685,10 +5690,13 @@
   }
 
   async function commitAIImportedRows(targetDate, rows, salonFinance) {
+    const activeEmpIdSet = new Set(getActiveEmployees().map(function (e) { return e.id; }));
     let savedCount = 0;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
+      if (!row || !row.employeeId || !activeEmpIdSet.has(row.employeeId)) continue;
       const emp = getEmployee(row.employeeId);
+      if (!emp || emp.isHidden) continue;
       const unlocked = await ensureDateUnlocked(row.employeeId, targetDate);
       if (!unlocked) continue;
 

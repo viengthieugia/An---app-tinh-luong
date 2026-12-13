@@ -8,42 +8,93 @@
     return String(str || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd')
-      .replace(/Đ/g, 'D')
+      .replace(/[đĐ]/g, 'd')
+      .replace(/[łŁ]/g, 'l')
       .toLowerCase()
       .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
+  function isHintPlausibleForName(normRaw, empName) {
+    if (!normRaw) return true;
+    const normEmp = normalizeForMatch(empName);
+    if (!normEmp) return false;
+    if (normEmp === normRaw) return true;
+    const rawCompact = normRaw.replace(/\s/g, '');
+    const empCompact = normEmp.replace(/\s/g, '');
+    if (empCompact === rawCompact) return true;
+    const empTokens = normEmp.split(' ');
+    if (empTokens.indexOf(normRaw) !== -1) return true;
+    const rawTokens = normRaw.split(' ');
+    if (normEmp.length >= 2 && rawTokens.indexOf(normEmp) !== -1) return true;
+    if (empTokens.length >= 2) {
+      const initials = empTokens.map(function (t) { return t.charAt(0); }).join('');
+      if (initials === rawCompact) return true;
+    }
+    if (rawCompact.length <= 1) return false;
+    if (normEmp.indexOf(normRaw) === 0 || normRaw.indexOf(normEmp) === 0) return true;
+    if (
+      empTokens.some(function (t) {
+        return t.length >= 2 && (t.indexOf(normRaw) === 0 || normRaw.indexOf(t) === 0);
+      })
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   /**
-   * Match raw handwritten name against active employees (handles exact, accentless, abbreviations, initials)
+   * Match raw handwritten name against active employees (handles exact, accentless, token, initials)
    */
   function fuzzyMatchEmployee(rawName, employeeIdHint, employees) {
+    const normRaw = normalizeForMatch(rawName);
+    if (normRaw === 'salon') return null;
+
+    // 1. Exact accentless & case-insensitive match
+    if (normRaw) {
+      const rawCompactExact = normRaw.replace(/\s/g, '');
+      for (let i = 0; i < employees.length; i++) {
+        const normEmp = normalizeForMatch(employees[i].name);
+        if (normEmp === normRaw || normEmp.replace(/\s/g, '') === rawCompactExact) {
+          return employees[i];
+        }
+      }
+    }
+
+    // 2. Validate AI employeeIdHint against active employees and rawName
     if (employeeIdHint) {
       const byId = employees.find(function (e) { return e.id === employeeIdHint; });
-      if (byId) return byId;
+      if (byId && isHintPlausibleForName(normRaw, byId.name)) {
+        return byId;
+      }
     }
-    const normRaw = normalizeForMatch(rawName);
-    if (!normRaw) return null;
 
-    // 1. Exact accentless match
-    for (let i = 0; i < employees.length; i++) {
-      if (normalizeForMatch(employees[i].name) === normRaw) return employees[i];
-    }
-    // 2. Substring or token overlap (e.g. "An" vs "Nguyễn An", "NV1" vs "Nhân viên 1")
+    if (!normRaw) return null;
+    const rawCompact = normRaw.replace(/\s/g, '');
+    const rawTokens = normRaw.split(' ');
+
+    // 3. Token, multi-word initials, or prefix overlap
     for (let i = 0; i < employees.length; i++) {
       const normEmp = normalizeForMatch(employees[i].name);
-      if (normEmp.indexOf(normRaw) !== -1 || normRaw.indexOf(normEmp) !== -1) {
+      const empTokens = normEmp.split(' ');
+      if (empTokens.indexOf(normRaw) !== -1) return employees[i];
+      if (normEmp.length >= 2 && rawTokens.indexOf(normEmp) !== -1) return employees[i];
+      if (empTokens.length >= 2) {
+        const initials = empTokens.map(function (t) { return t.charAt(0); }).join('');
+        if (initials && initials === rawCompact) return employees[i];
+      }
+      if (
+        rawCompact.length >= 3 &&
+        normEmp.length >= 3 &&
+        (normEmp.indexOf(normRaw) === 0 || normRaw.indexOf(normEmp) === 0)
+      ) {
         return employees[i];
       }
-      const tokens = normEmp.split(' ');
-      const initials = tokens.map(function (t) { return t.charAt(0); }).join('');
-      if (initials && initials === normRaw.replace(/\s/g, '')) return employees[i];
-      if (tokens[tokens.length - 1] === normRaw) return employees[i];
     }
-    // 3. Number shortcut ("nv 1", "1", "so 2")
-    const numMatch = normRaw.match(/(?:nv|nhan vien|so)?\s*(\d+)/);
+
+    // 4. Number shortcut ("nv 1", "nhan vien 2", "so 2")
+    const numMatch = normRaw.match(/^(?:nv|nhan vien|so)\s*(\d+)$/);
     if (numMatch) {
       const idx = parseInt(numMatch[1], 10) - 1;
       if (idx >= 0 && idx < employees.length) return employees[idx];
@@ -282,11 +333,14 @@
 
   function normalizeScannedItems(rawItems, activeEmps) {
     if (!Array.isArray(rawItems)) return [];
+    const validEmpIds = new Set(
+      (activeEmps || []).map(function (e) { return e.id; })
+    );
     const out = [];
     for (let i = 0; i < rawItems.length; i++) {
       const normalized = normalizeScannedItem(rawItems[i], activeEmps);
-      // Skip accidental "Salon" column entries that do not match any real employee
-      if (!normalized.employeeId && normalizeForMatch(normalized.rawNameInImage) === 'salon') {
+      // Only keep employees present in the app's active employee list; discard unknown names & "Salon"
+      if (!normalized.employeeId || !validEmpIds.has(normalized.employeeId)) {
         continue;
       }
       out.push(normalized);
@@ -402,7 +456,7 @@
       '   - Nếu ngày đó KHÔNG có số Thẻ nào được khoanh ở cột Salon -> đặt "salonCardCircledAmounts": [] và "salonCard": 0.\n' +
       '   - KHÔNG đưa cột "Salon" vào mảng "items" và KHÔNG trộn TM / Thẻ vào doanh thu từng nhân viên.\n\n' +
       'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
-      '1. Đối chiếu tên nhân viên trong ảnh (kể cả viết tắt, không dấu hoặc hơi lệch chữ) với đúng employeeId trong danh sách trên. Nếu không khớp chắc chắn, đặt employeeId = null và giữ nguyên rawNameInImage.\n' +
+      '1. CHỈ trích xuất vào "items" những nhân viên CÓ TRONG "Danh sách nhân viên hiện có" ở trên (đối chiếu không phân biệt hoa/thường hoặc dấu cơ bản, kể cả viết tắt rõ ràng của người đó). Nếu trên ảnh có người KHÔNG nằm trong danh sách nhân viên hiện có (người lạ), HÃY BỎ QUA HOÀN TOÀN người đó — không ghép nhầm sang nhân viên khác và không đưa vào "items" (hoặc đặt employeeId = null).\n' +
       '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 200 -> 200). Không dùng số thập phân.\n' +
       '3. Bỏ qua hoàn toàn các số bị gạch xóa, số giờ hẹn (vd 10:30, 14h), số thứ tự hoặc ngày tháng — không nhầm với tiền.\n' +
       '4. Nếu nhân viên ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true, circledAmounts = [] và circledRevenue = null.\n' +
