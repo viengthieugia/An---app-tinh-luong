@@ -1222,7 +1222,25 @@
       '  </div>' +
       '</div>' +
 
-      // Top 7-Column Salon Monthly Calendar
+      // AI Scan Banner Box (API Key setting only lives in Settings tab)
+      '<div class="ai-scan-box mb-3">' +
+      '  <div class="ai-scan-info">' +
+      '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
+      '  </div>' +
+      '  <div class="btn-group ai-scan-actions">' +
+      '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
+      '      📷 Chụp ảnh sổ' +
+      '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
+      '    </label>' +
+      '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
+      '      🖼️ Tải ảnh sổ' +
+      '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
+      '    </label>' +
+      '  </div>' +
+      '</div>' +
+
+      // 7-Column Salon Monthly Calendar
       renderSalonMonthlyCalendar(d) +
 
       // 3-Column Grid for ALL Active Employees
@@ -1253,24 +1271,6 @@
           );
         })
         .join('') +
-      '  </div>' +
-      '</div>' +
-
-      // AI Scan Banner Box (API Key setting only lives in Settings tab)
-      '<div class="ai-scan-box mb-3">' +
-      '  <div>' +
-      '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
-      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
-      '  </div>' +
-      '  <div class="btn-group">' +
-      '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
-      '      📷 Chụp ảnh sổ' +
-      '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
-      '    </label>' +
-      '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
-      '      🖼️ Tải ảnh sổ' +
-      '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
-      '    </label>' +
       '  </div>' +
       '</div>' +
 
