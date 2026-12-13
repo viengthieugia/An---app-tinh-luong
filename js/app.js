@@ -18,6 +18,7 @@
     return list.length ? list : state.employees.slice(0, 1);
   }
 
+  const _todayParts = utils.todayISO().split('-');
   const uiState = {
     activeTab: 'overview',
     dailyDate: utils.todayISO(),
@@ -31,7 +32,9 @@
     searchMonth: '',
     searchYear: '',
     payslipEmployeeFilter: 'all',
-    payslipSnapshotId: 'active'
+    payslipSnapshotId: 'active',
+    salonYear: parseInt(_todayParts[0], 10),
+    salonMonth: parseInt(_todayParts[1], 10)
   };
 
   /* =========================================================
@@ -1853,6 +1856,370 @@
             .join('')) +
       '</div>'
     );
+  }
+
+  /* =========================================================
+     TAB 4B: SALON (MONTHLY REVENUE, EMPLOYEE PAYOUTS, EXPENSES & NET PROFIT)
+     ========================================================= */
+  function getSalonMonthKey() {
+    const y = Math.trunc(Number(uiState.salonYear) || new Date().getFullYear());
+    const m = Math.max(1, Math.min(12, Math.trunc(Number(uiState.salonMonth) || (new Date().getMonth() + 1))));
+    return y + '-' + (m < 10 ? '0' + m : String(m));
+  }
+
+  function shiftSalonMonth(delta) {
+    const dt = new Date(uiState.salonYear, uiState.salonMonth - 1 + delta, 1);
+    uiState.salonYear = dt.getFullYear();
+    uiState.salonMonth = dt.getMonth() + 1;
+    renderSalon();
+  }
+
+  function ensureSalonMonthExpenses(monthKey) {
+    state.salonExpenses =
+      state.salonExpenses && typeof state.salonExpenses === 'object' && !Array.isArray(state.salonExpenses)
+        ? state.salonExpenses
+        : {};
+    if (!Array.isArray(state.salonExpenses[monthKey])) {
+      state.salonExpenses[monthKey] = calc.getDefaultSalonExpenses(monthKey);
+    }
+    return state.salonExpenses[monthKey];
+  }
+
+  function handleSalonExpenseInput(expId, field, rawValue) {
+    const ym = getSalonMonthKey();
+    const list = ensureSalonMonthExpenses(ym);
+    const target = list.find(function (it) { return it.id === expId; });
+    if (!target) return;
+
+    if (field === 'name') {
+      target.name = rawValue;
+    } else if (field === 'amount') {
+      const cleaned = String(rawValue || '').trim();
+      const parsed = cleaned === '' ? 0 : utils.parsePLN(cleaned, false);
+      if (isNaN(parsed)) return;
+      target.amount = Math.max(0, parsed);
+    }
+    storage.saveStateRaw(state);
+    updateSalonSummaryDOM();
+  }
+
+  function handleAddSalonExpense() {
+    const ym = getSalonMonthKey();
+    const newId = utils.genId('exp');
+    storage.commitMutation(state, {
+      action: 'ADD',
+      entityType: 'salonExpense',
+      entityId: newId,
+      employeeId: '',
+      employeeName: 'Salon',
+      date: ym,
+      oldValue: null,
+      newValue: { id: newId, name: '', amount: 0 },
+      reason: 'Thêm khoản chi phí vận hành salon',
+      description: 'Thêm khoản chi phí salon tháng ' + ym,
+      mutate: function (st) {
+        st.salonExpenses =
+          st.salonExpenses && typeof st.salonExpenses === 'object' && !Array.isArray(st.salonExpenses)
+            ? st.salonExpenses
+            : {};
+        if (!Array.isArray(st.salonExpenses[ym])) {
+          st.salonExpenses[ym] = calc.getDefaultSalonExpenses(ym);
+        }
+        st.salonExpenses[ym].push({
+          id: newId,
+          name: '',
+          amount: 0
+        });
+      }
+    });
+    renderAll();
+    const newInp = document.querySelector('[data-salon-exp-name="' + newId + '"]');
+    if (newInp) setTimeout(function () { newInp.focus(); }, 20);
+  }
+
+  function handleDeleteSalonExpense(expId) {
+    const ym = getSalonMonthKey();
+    const currentList = calc.getSalonExpensesForMonth(state, ym);
+    const target = currentList.find(function (it) { return it.id === expId; });
+    if (!target) return;
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: 'salonExpense',
+      entityId: expId,
+      employeeId: '',
+      employeeName: 'Salon',
+      date: ym,
+      oldValue: target,
+      newValue: null,
+      reason: 'Xóa khoản chi phí vận hành salon',
+      description: 'Xóa khoản chi "' + (target.name || 'Chưa đặt tên') + '" tháng ' + ym,
+      mutate: function (st) {
+        st.salonExpenses =
+          st.salonExpenses && typeof st.salonExpenses === 'object' && !Array.isArray(st.salonExpenses)
+            ? st.salonExpenses
+            : {};
+        if (!Array.isArray(st.salonExpenses[ym])) {
+          st.salonExpenses[ym] = calc.getDefaultSalonExpenses(ym);
+        }
+        st.salonExpenses[ym] = st.salonExpenses[ym].filter(function (it) {
+          return it.id !== expId;
+        });
+      }
+    });
+    utils.showToast('Đã xóa khoản chi "' + (target.name || 'Chi phí') + '".', 'info');
+    renderAll();
+  }
+
+  function updateSalonSummaryDOM() {
+    const s = calc.calculateSalonMonthlySummary(uiState.salonYear, uiState.salonMonth, state);
+    const isProfit = s.salonNetIncome >= 0;
+
+    const kpiExpEl = document.getElementById('salon-kpi-expenses');
+    if (kpiExpEl) kpiExpEl.textContent = '-' + utils.formatPLN(s.totalOperatingExpenses, true);
+
+    const kpiNetCard = document.getElementById('salon-kpi-net-card');
+    const kpiNetVal = document.getElementById('salon-kpi-net-val');
+    const kpiNetSub = document.getElementById('salon-kpi-net-sub');
+    if (kpiNetCard) {
+      kpiNetCard.classList.toggle('profit-card', isProfit);
+      kpiNetCard.classList.toggle('loss-card', !isProfit);
+    }
+    if (kpiNetVal) kpiNetVal.textContent = utils.formatSignedPLN(s.salonNetIncome, true);
+    if (kpiNetSub) kpiNetSub.textContent = isProfit ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)';
+
+    const expTotalBadge = document.getElementById('salon-exp-total-badge');
+    if (expTotalBadge) expTotalBadge.textContent = 'Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true);
+
+    const bdExpEl = document.getElementById('salon-bd-expenses');
+    if (bdExpEl) bdExpEl.textContent = '-' + utils.formatPLN(s.totalOperatingExpenses, true);
+
+    const heroEl = document.getElementById('salon-net-hero');
+    const heroAmtEl = document.getElementById('salon-net-amount');
+    const heroStatusEl = document.getElementById('salon-net-status-badge');
+    if (heroEl) {
+      heroEl.classList.toggle('is-profit', isProfit);
+      heroEl.classList.toggle('is-loss', !isProfit);
+    }
+    if (heroAmtEl) heroAmtEl.textContent = utils.formatSignedPLN(s.salonNetIncome, true);
+    if (heroStatusEl) {
+      heroStatusEl.className = 'badge ' + (isProfit ? 'badge-paid' : 'badge-danger');
+      heroStatusEl.textContent = isProfit ? '📈 Dương / Lãi' : '📉 Âm / Lỗ';
+    }
+  }
+
+  function renderSalon() {
+    const rootEl = document.getElementById('view-salon');
+    if (!rootEl) return;
+
+    const s = calc.calculateSalonMonthlySummary(uiState.salonYear, uiState.salonMonth, state);
+    const isProfit = s.salonNetIncome >= 0;
+    const monthLabel = s.month + '/' + s.year;
+
+    const monthOptionsHTML = Array.from({ length: 12 }, function (_, idx) {
+      const m = idx + 1;
+      return (
+        '<option value="' +
+        m +
+        '"' +
+        (m === s.month ? ' selected' : '') +
+        '>Tháng ' +
+        m +
+        '</option>'
+      );
+    }).join('');
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">🏪 Tài chính Salon — Tháng ' + monthLabel + '</h2>' +
+      '    <p class="page-desc">Tổng doanh thu làm được, chi trả nhân viên (tách biệt tip &amp; ứng), chi phí vận hành và lợi nhuận ròng</p>' +
+      '  </div>' +
+      '  <div class="salon-filter-bar">' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-prev-month" title="Tháng trước">◀</button>' +
+      '    <select id="salon-month-select" class="select" aria-label="Chọn tháng">' +
+      monthOptionsHTML +
+      '    </select>' +
+      '    <input id="salon-year-input" class="input num" type="number" min="2020" max="2099" style="width:92px" value="' + s.year + '" aria-label="Chọn năm" />' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-next-month" title="Tháng tiếp theo">▶</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-this-month">Tháng này</button>' +
+      '  </div>' +
+      '</div>' +
+
+      // Top KPI summary cards
+      '<div class="grid kpi-grid mb-3">' +
+      '  <div class="kpi-card highlight">' +
+      '    <div class="kpi-label">Tổng thu nhập làm được</div>' +
+      '    <div class="kpi-value">' + utils.formatPLN(s.totalSalonRevenue, true) + '</div>' +
+      '    <div class="kpi-sub">Doanh thu gốc (không tip, ứng, thưởng)</div>' +
+      '  </div>' +
+      '  <div class="kpi-card owner-card">' +
+      '    <div class="kpi-label">Tổng chi trả nhân viên</div>' +
+      '    <div class="kpi-value">-' + utils.formatPLN(s.totalEmployeeCost, true) + '</div>' +
+      '    <div class="kpi-sub">Lương DT ' + utils.formatPLN(s.totalEmployeeRevenueSalary) + ' + Thưởng ' + utils.formatPLN(s.totalEmployeeBonus) + '</div>' +
+      '  </div>' +
+      '  <div class="kpi-card">' +
+      '    <div class="kpi-label">Chi phí vận hành salon</div>' +
+      '    <div class="kpi-value text-warning" id="salon-kpi-expenses">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</div>' +
+      '    <div class="kpi-sub">' + s.expenses.length + ' khoản chi trong tháng ' + monthLabel + '</div>' +
+      '  </div>' +
+      '  <div id="salon-kpi-net-card" class="kpi-card ' + (isProfit ? 'profit-card' : 'loss-card') + '">' +
+      '    <div class="kpi-label">Thu nhập tháng của salon</div>' +
+      '    <div class="kpi-value" id="salon-kpi-net-val">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
+      '    <div class="kpi-sub" id="salon-kpi-net-sub">' + (isProfit ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)') + '</div>' +
+      '  </div>' +
+      '</div>' +
+
+      // Section 1: Raw Revenue by Employee
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">1. Tổng doanh thu làm được của salon (Tháng ' + monthLabel + ')</h3>' +
+      '      <div class="small text-muted">Chỉ tính tổng doanh thu gốc làm được của các nhân viên — không cộng tiền tip, không trừ/cộng tạm ứng, không cộng thưởng 4–5 sao</div>' +
+      '    </div>' +
+      '    <span class="badge badge-primary money">' + utils.formatPLN(s.totalSalonRevenue, true) + '</span>' +
+      '  </div>' +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table">' +
+      '      <thead><tr>' +
+      '        <th>Nhân viên</th>' +
+      '        <th class="text-right">Ngày làm trong tháng</th>' +
+      '        <th class="text-right">Doanh thu làm được (PLN)</th>' +
+      '      </tr></thead>' +
+      '      <tbody>' +
+      s.employeeRows
+        .map(function (r) {
+          return (
+            '<tr>' +
+            '  <td class="fw-600">' + utils.escapeHTML(r.employeeName) + '</td>' +
+            '  <td class="text-right num">' + r.workingDays + ' ngày</td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(r.revenue, true) + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '      <tfoot><tr>' +
+      '        <td colspan="2">Tổng thu nhập làm được của salon</td>' +
+      '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalSalonRevenue, true) + '</td>' +
+      '      </tr></tfoot>' +
+      '    </table>' +
+      '  </div>' +
+      '</div>' +
+
+      // Section 2: Employee Payouts (Revenue Salary + Bonuses, excluding Tips & Advances)
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">2. Các khoản chi trả cho nhân viên (Tách biệt tip &amp; tạm ứng)</h3>' +
+      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm thưởng đánh giá 4–5 sao và thưởng khác</div>' +
+      '    </div>' +
+      '    <span class="badge badge-locked money">Tổng chi trả: ' + utils.formatPLN(s.totalEmployeeCost, true) + '</span>' +
+      '  </div>' +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table">' +
+      '      <thead><tr>' +
+      '        <th>Nhân viên</th>' +
+      '        <th>Chế độ tính</th>' +
+      '        <th class="text-right">Lương theo DT</th>' +
+      '        <th class="text-right">Thưởng 4–5★</th>' +
+      '        <th class="text-right">Thưởng khác</th>' +
+      '        <th class="text-right">Tổng thưởng</th>' +
+      '        <th class="text-right">Tổng chi trả NV</th>' +
+      '      </tr></thead>' +
+      '      <tbody>' +
+      s.employeeRows
+        .map(function (r) {
+          const modeBadge =
+            r.formulaMode === 'split'
+              ? '<span class="badge badge-primary">Ăn chia 50/50</span>'
+              : '<span class="badge badge-neutral">Lương cứng (' + utils.formatPLN(r.baseSalary) + ')</span>';
+          const reviewBadge =
+            r.reviewBonus > 0
+              ? '<span class="text-success fw-600">+' + utils.formatPLN(r.reviewBonus, true) + '</span>'
+              : r.badRatingCount > 0
+              ? '<span class="text-danger">0 PLN</span><br><span class="small text-danger">' + r.badRatingCount + ' ngày 1–3★</span>'
+              : '<span class="text-muted">0 PLN</span>';
+          return (
+            '<tr>' +
+            '  <td class="fw-600">' + utils.escapeHTML(r.employeeName) + '</td>' +
+            '  <td>' + modeBadge + '</td>' +
+            '  <td class="text-right money fw-600 text-primary">' + utils.formatPLN(r.revenueSalary, true) + '</td>' +
+            '  <td class="text-right money">' + reviewBadge + '</td>' +
+            '  <td class="text-right money ' + (r.otherBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.otherBonus > 0 ? '+' + utils.formatPLN(r.otherBonus, true) : '0 PLN') + '</td>' +
+            '  <td class="text-right money fw-600 ' + (r.totalBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.totalBonus > 0 ? '+' + utils.formatPLN(r.totalBonus, true) : '0 PLN') + '</td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(r.totalPayout, true) + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '      <tfoot><tr>' +
+      '        <td colspan="2">Tổng chi trả nhân viên (Lương theo DT + Tiền thưởng)</td>' +
+      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</td>' +
+      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeReviewBonus, true) + '</td>' +
+      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeOtherBonus, true) + '</td>' +
+      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeBonus, true) + '</td>' +
+      '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalEmployeeCost, true) + '</td>' +
+      '      </tr></tfoot>' +
+      '    </table>' +
+      '  </div>' +
+      '</div>' +
+
+      // Section 3: Operating Expenses (Customizable & Auto-saved per month)
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">3. Chi phí vận hành của salon (Tháng ' + monthLabel + ')</h3>' +
+      '      <div class="small text-muted">Đổi tên tùy ý, nhập số nguyên PLN (tự động lưu theo tháng/năm và xuất kèm file JSON)</div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <span id="salon-exp-total-badge" class="badge badge-open money">Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true) + '</span>' +
+      '      <button type="button" class="btn btn-primary btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
+      '    </div>' +
+      '  </div>' +
+      (s.expenses.length === 0
+        ? '<p class="small text-muted mb-1">Chưa có khoản chi phí vận hành nào cho tháng ' + monthLabel + '. Bấm <strong>+ Thêm khoản chi</strong> để thêm mới.</p>'
+        : '<div class="salon-expense-list">' +
+          s.expenses
+            .map(function (item) {
+              return (
+                '<div class="salon-expense-row" data-salon-exp-row="' + utils.escapeHTML(item.id) + '">' +
+                '  <input class="input" type="text" data-salon-exp-name="' + utils.escapeHTML(item.id) + '" placeholder="Tên khoản chi (VD: Tiền điện nước, thuế...)" value="' + utils.escapeHTML(item.name) + '" />' +
+                '  <div class="salon-expense-amount-wrap">' +
+                '    <input class="input input-money" type="text" inputmode="numeric" data-salon-exp-amount="' + utils.escapeHTML(item.id) + '" placeholder="0" value="' + (item.amount > 0 ? utils.formatPLN(item.amount) : '') + '" />' +
+                '    <span class="salon-expense-unit">PLN</span>' +
+                '  </div>' +
+                '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này">✕</button>' +
+                '</div>'
+              );
+            })
+            .join('') +
+          '</div>') +
+      '</div>' +
+
+      // Section 4: Prominent Final Monthly Net Profit / Loss Card
+      '<div id="salon-net-hero" class="salon-net-hero ' + (isProfit ? 'is-profit' : 'is-loss') + '">' +
+      '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+      '    <h3 class="card-title" style="font-size:16px">4. Tổng kết Thu nhập tháng ' + monthLabel + ' của salon (Lợi nhuận ròng)</h3>' +
+      '    <span id="salon-net-status-badge" class="badge ' + (isProfit ? 'badge-paid' : 'badge-danger') + '">' + (isProfit ? '📈 Dương / Lãi' : '📉 Âm / Lỗ') + '</span>' +
+      '  </div>' +
+      '  <div class="salon-net-breakdown">' +
+      '    <div class="summary-line"><span>Tổng thu nhập làm được của salon</span><strong class="money text-primary">+' + utils.formatPLN(s.totalSalonRevenue, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Trừ: Tổng lương theo doanh thu của các nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Trừ: Tổng tiền thưởng nhân viên (4–5★ &amp; thưởng khác)</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeBonus, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Trừ: Tổng chi phí vận hành của salon</span><strong id="salon-bd-expenses" class="money text-danger">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</strong></div>' +
+      '  </div>' +
+      '  <div class="salon-net-final">' +
+      '    <div>' +
+      '      <div class="salon-net-title">THU NHẬP THÁNG ' + monthLabel + ' CỦA SALON</div>' +
+      '      <div class="small text-muted">Doanh thu làm được − Lương theo DT NV − Thưởng NV − Chi phí vận hành</div>' +
+      '    </div>' +
+      '    <div id="salon-net-amount" class="salon-net-amount">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
+      '  </div>' +
+      '</div>';
+
+    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
   }
 
   /* =========================================================
@@ -3994,6 +4361,12 @@
         advances: payload.advances,
         ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
         salonClosedDays: Array.isArray(payload.salonClosedDays) ? payload.salonClosedDays : [],
+        salonExpenses:
+          payload.salonExpenses &&
+          typeof payload.salonExpenses === 'object' &&
+          !Array.isArray(payload.salonExpenses)
+            ? payload.salonExpenses
+            : {},
         closedPeriods: payload.closedPeriods,
         auditLogs: payload.auditLogs || [],
         meta: {
@@ -4056,6 +4429,7 @@
     else if (uiState.activeTab === 'daily') renderDaily();
     else if (uiState.activeTab === 'payroll') renderPayroll();
     else if (uiState.activeTab === 'payslips') renderPayslips();
+    else if (uiState.activeTab === 'salon') renderSalon();
     else if (uiState.activeTab === 'settings') renderSettings();
   }
 
@@ -4186,6 +4560,29 @@
         if (action === 'cal-today') {
           uiState.dailyDate = utils.todayISO();
           renderDaily();
+          return;
+        }
+        if (action === 'salon-prev-month') {
+          shiftSalonMonth(-1);
+          return;
+        }
+        if (action === 'salon-next-month') {
+          shiftSalonMonth(1);
+          return;
+        }
+        if (action === 'salon-this-month') {
+          const parts = utils.todayISO().split('-');
+          uiState.salonYear = parseInt(parts[0], 10);
+          uiState.salonMonth = parseInt(parts[1], 10);
+          renderSalon();
+          return;
+        }
+        if (action === 'add-salon-expense') {
+          handleAddSalonExpense();
+          return;
+        }
+        if (action === 'delete-salon-expense') {
+          handleDeleteSalonExpense(actEl.getAttribute('data-exp-id'));
           return;
         }
         if (action === 'select-salon-calendar-day') {
@@ -4440,6 +4837,18 @@
       } else if (t.id === 'payslip-snap-select') {
         uiState.payslipSnapshotId = t.value;
         renderPayslips();
+      } else if (t.id === 'salon-month-select') {
+        const m = parseInt(t.value, 10);
+        if (m >= 1 && m <= 12) {
+          uiState.salonMonth = m;
+          renderSalon();
+        }
+      } else if (t.id === 'salon-year-input') {
+        const y = parseInt(t.value, 10);
+        if (y >= 2020 && y <= 2099) {
+          uiState.salonYear = y;
+          renderSalon();
+        }
       } else if (t.id === 'settings-rounding-mode') {
         state.settings = state.settings || {};
         state.settings.roundingMode = t.value;
@@ -4460,6 +4869,10 @@
           if (hdr) hdr.textContent = v;
           document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
         }
+      } else if (t.hasAttribute('data-salon-exp-name')) {
+        handleSalonExpenseInput(t.getAttribute('data-salon-exp-name'), 'name', t.value);
+      } else if (t.hasAttribute('data-salon-exp-amount')) {
+        handleSalonExpenseInput(t.getAttribute('data-salon-exp-amount'), 'amount', t.value);
       } else if (t.id === 'search-query' || t.id === 'search-year') {
         if (t.id === 'search-query') uiState.searchQuery = t.value;
         else uiState.searchYear = t.value;

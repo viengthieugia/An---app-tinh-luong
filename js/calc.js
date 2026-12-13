@@ -483,7 +483,159 @@
       }
     }
 
+    if (payload.salonExpenses !== undefined) {
+      if (
+        !payload.salonExpenses ||
+        typeof payload.salonExpenses !== 'object' ||
+        Array.isArray(payload.salonExpenses)
+      ) {
+        return { valid: false, error: 'Sai định dạng dữ liệu chi phí salon: salonExpenses' };
+      }
+      const ymKeys = Object.keys(payload.salonExpenses);
+      for (let k = 0; k < ymKeys.length; k++) {
+        const ym = ymKeys[k];
+        if (!/^\d{4}-\d{2}$/.test(ym) || !Array.isArray(payload.salonExpenses[ym])) {
+          return { valid: false, error: 'Dữ liệu chi phí salon tháng ' + ym + ' không hợp lệ.' };
+        }
+        const list = payload.salonExpenses[ym];
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
+          if (
+            !item ||
+            typeof item.id !== 'string' ||
+            typeof item.name !== 'string' ||
+            !Number.isInteger(item.amount) ||
+            item.amount < 0
+          ) {
+            return {
+              valid: false,
+              error: 'Khoản chi phí salon thứ ' + (i + 1) + ' của tháng ' + ym + ' không hợp lệ.'
+            };
+          }
+        }
+      }
+    }
+
     return { valid: true };
+  }
+
+  function getDefaultSalonExpenses(monthKey) {
+    return [
+      { id: 'exp_rent_' + monthKey, name: 'Tiền thuê lokal', amount: 0 },
+      { id: 'exp_supply_' + monthKey, name: 'Tiền mua đồ', amount: 0 }
+    ];
+  }
+
+  function getSalonExpensesForMonth(state, monthKey) {
+    const map = state && state.salonExpenses;
+    if (map && Array.isArray(map[monthKey])) {
+      return map[monthKey].map(function (item) {
+        return {
+          id: item.id,
+          name: typeof item.name === 'string' ? item.name : '',
+          amount: Math.max(0, Math.trunc(Number(item.amount) || 0))
+        };
+      });
+    }
+    return getDefaultSalonExpenses(monthKey);
+  }
+
+  /**
+   * Compute monthly Salon revenue, employee payout (excluding tips & advances),
+   * operating expenses, and net profit/loss.
+   * Formula:
+   *   salonNetIncome = totalSalonRevenue - totalEmployeeRevenueSalary - totalEmployeeBonus - totalOperatingExpenses
+   */
+  function calculateSalonMonthlySummary(year, month, state) {
+    const y = Math.trunc(Number(year));
+    const m = Math.max(1, Math.min(12, Math.trunc(Number(month))));
+    const ym = y + '-' + (m < 10 ? '0' + m : String(m));
+    const lastDay = new Date(y, m, 0).getDate();
+    const startDate = ym + '-01';
+    const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+
+    const allEmps = (state && state.employees) || [];
+    const activeEmps = allEmps.filter(function (e) { return !e.isHidden; });
+    const targetEmps = activeEmps.length ? activeEmps : allEmps.slice(0, 1);
+
+    let totalSalonRevenue = 0;
+    let totalEmployeeRevenueSalary = 0;
+    let totalEmployeeReviewBonus = 0;
+    let totalEmployeeOtherBonus = 0;
+
+    const employeeRows = targetEmps.map(function (emp) {
+      const snap = findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+      const summary = snap
+        ? Object.assign(
+            {
+              totalTip: 0,
+              reviewBonus: 0,
+              reviewBonusConfig: 0,
+              reviewBonusEligible: false,
+              badRatingCount: 0,
+              totalBonus: 0
+            },
+            snap
+          )
+        : calculateEmployeePayroll(emp, startDate, endDate, state);
+
+      const revenue = Math.max(0, Math.trunc(Number(summary.totalRevenue) || 0));
+      const revenueSalary = Math.max(0, Math.trunc(Number(summary.revenueSalary) || 0));
+      const reviewBonus = Math.max(0, Math.trunc(Number(summary.reviewBonus) || 0));
+      const otherBonus = Math.max(0, Math.trunc(Number(summary.totalBonus) || 0));
+      const totalBonus = reviewBonus + otherBonus;
+      const totalPayout = revenueSalary + totalBonus;
+
+      totalSalonRevenue += revenue;
+      totalEmployeeRevenueSalary += revenueSalary;
+      totalEmployeeReviewBonus += reviewBonus;
+      totalEmployeeOtherBonus += otherBonus;
+
+      return {
+        employeeId: emp.id,
+        employeeName: emp.name,
+        workingDays: summary.workingDays || 0,
+        baseSalary: summary.baseSalary,
+        splitThreshold: summary.splitThreshold,
+        formulaMode: summary.formulaMode || 'base',
+        revenue: revenue,
+        revenueSalary: revenueSalary,
+        reviewBonus: reviewBonus,
+        badRatingCount: summary.badRatingCount || 0,
+        otherBonus: otherBonus,
+        totalBonus: totalBonus,
+        totalPayout: totalPayout
+      };
+    });
+
+    const totalEmployeeBonus = totalEmployeeReviewBonus + totalEmployeeOtherBonus;
+    const totalEmployeeCost = totalEmployeeRevenueSalary + totalEmployeeBonus;
+
+    const expenses = getSalonExpensesForMonth(state, ym);
+    const totalOperatingExpenses = expenses.reduce(function (s, item) {
+      return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
+    }, 0);
+
+    const salonNetIncome =
+      totalSalonRevenue - totalEmployeeRevenueSalary - totalEmployeeBonus - totalOperatingExpenses;
+
+    return {
+      year: y,
+      month: m,
+      monthKey: ym,
+      startDate: startDate,
+      endDate: endDate,
+      employeeRows: employeeRows,
+      totalSalonRevenue: totalSalonRevenue,
+      totalEmployeeRevenueSalary: totalEmployeeRevenueSalary,
+      totalEmployeeReviewBonus: totalEmployeeReviewBonus,
+      totalEmployeeOtherBonus: totalEmployeeOtherBonus,
+      totalEmployeeBonus: totalEmployeeBonus,
+      totalEmployeeCost: totalEmployeeCost,
+      expenses: expenses,
+      totalOperatingExpenses: totalOperatingExpenses,
+      salonNetIncome: salonNetIncome
+    };
   }
 
   App.calc = {
@@ -496,6 +648,9 @@
     findOverlappingLockedPeriod: findOverlappingLockedPeriod,
     getActivePeriodSummary: getActivePeriodSummary,
     calculateMonthlyAggregates: calculateMonthlyAggregates,
+    getDefaultSalonExpenses: getDefaultSalonExpenses,
+    getSalonExpensesForMonth: getSalonExpensesForMonth,
+    calculateSalonMonthlySummary: calculateSalonMonthlySummary,
     validateBackupPayload: validateBackupPayload
   };
 

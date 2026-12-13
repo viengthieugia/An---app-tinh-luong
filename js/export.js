@@ -528,6 +528,7 @@
       advances: state.advances,
       ratings: state.ratings || [],
       salonClosedDays: state.salonClosedDays || [],
+      salonExpenses: state.salonExpenses || {},
       closedPeriods: state.closedPeriods,
       auditLogs: state.auditLogs
     };

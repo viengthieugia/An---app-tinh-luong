@@ -38,6 +38,7 @@
       advances: [],
       ratings: [],
       salonClosedDays: [],
+      salonExpenses: {},
       closedPeriods: [],
       auditLogs: [],
       meta: {
@@ -60,6 +61,7 @@
         advances: state.advances,
         ratings: state.ratings || [],
         salonClosedDays: state.salonClosedDays || [],
+        salonExpenses: state.salonExpenses || {},
         closedPeriods: state.closedPeriods
       })
     );
@@ -99,6 +101,12 @@
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
       parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
       parsed.salonClosedDays = Array.isArray(parsed.salonClosedDays) ? parsed.salonClosedDays : [];
+      parsed.salonExpenses =
+        parsed.salonExpenses &&
+        typeof parsed.salonExpenses === 'object' &&
+        !Array.isArray(parsed.salonExpenses)
+          ? parsed.salonExpenses
+          : {};
       parsed.closedPeriods = Array.isArray(parsed.closedPeriods) ? parsed.closedPeriods : [];
       parsed.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
       parsed.meta = parsed.meta || {
@@ -255,6 +263,7 @@
     state.advances = before.advances;
     state.ratings = before.ratings || [];
     state.salonClosedDays = before.salonClosedDays || [];
+    state.salonExpenses = before.salonExpenses || {};
     state.closedPeriods = before.closedPeriods;
 
     state.auditLogs.unshift({
@@ -316,6 +325,7 @@
       (state.advances && state.advances.length > 0) ||
       (state.ratings && state.ratings.length > 0) ||
       (state.salonClosedDays && state.salonClosedDays.length > 0) ||
+      (state.salonExpenses && Object.keys(state.salonExpenses).length > 0) ||
       (state.closedPeriods && state.closedPeriods.length > 0);
 
     if (!hasData) return { needed: false };
