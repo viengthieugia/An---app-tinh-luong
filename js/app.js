@@ -2128,49 +2128,30 @@
       renderPayslipAdjustmentsHTML(s) +
 
       '<div class="mt-2">' +
-      '  <div class="fw-bold small mb-1">Bảng kê ngày làm việc, doanh thu, Tip &amp; Đánh giá (' + activeDays.length + ' ngày có ghi nhận / ' + s.totalPeriodDays + ' ngày trong kỳ)</div>' +
+      '  <div class="payslip-days-head">' +
+      '    <span class="fw-bold small">CHI TIẾT CHẤM CÔNG, DOANH THU, TIP &amp; ĐÁNH GIÁ THEO NGÀY (' + activeDays.length + '/' + s.totalPeriodDays + ' ngày)</span>' +
+      '    <span class="payslip-off-legend"><span class="payslip-off-dot" aria-hidden="true"></span>Đỏ: Ngày nghỉ</span>' +
+      '  </div>' +
       (activeDays.length === 0
         ? '<p class="small text-muted">Chưa có ngày nào được ghi dữ liệu trong kỳ này.</p>'
-        : '<div class="table-wrap"><table class="data-table">' +
-          '<thead><tr>' +
-          '<th>Ngày</th>' +
-          '<th>Trạng thái</th>' +
-          '<th class="text-center">Đánh giá</th>' +
-          '<th class="text-right">Doanh thu (PLN)</th>' +
-          '<th class="text-right">Tip (100%)</th>' +
-          '<th class="text-right">Thưởng</th>' +
-          '<th class="text-right">Phạt</th>' +
-          '<th class="text-right">Tạm ứng</th>' +
-          '<th>Ghi chú</th>' +
-          '</tr></thead><tbody>' +
+        : '<div class="payslip-days-grid">' +
           activeDays
             .map(function (d) {
-              const stLabel =
-                d.status === 'worked'
-                  ? '<span class="badge badge-paid">Làm việc</span>'
-                  : d.status === 'off'
-                  ? '<span class="badge badge-open">Ngày nghỉ</span>'
-                  : '<span class="badge badge-neutral">Chưa có DT</span>';
-              const starBadge = d.rating
-                ? '<span class="badge ' + (d.rating <= 3 ? 'badge-star-bad' : 'badge-star-good') + '">⭐ ' + d.rating + '★</span>'
-                : '—';
-              const combinedNote = [d.note || '', d.ratingNote ? 'Đánh giá: ' + d.ratingNote : ''].filter(Boolean).join(' · ');
+              const isOff = d.status === 'off';
               return (
-                '<tr>' +
-                '<td class="num">' + utils.formatDateVN(d.date) + '</td>' +
-                '<td>' + stLabel + '</td>' +
-                '<td class="text-center">' + starBadge + '</td>' +
-                '<td class="text-right money fw-600">' + (d.status === 'worked' ? utils.formatPLN(d.revenue) : '—') + '</td>' +
-                '<td class="text-right money text-success">' + (d.tip ? '+' + utils.formatPLN(d.tip) : '—') + '</td>' +
-                '<td class="text-right money text-success">' + (d.bonusTotal ? '+' + utils.formatPLN(d.bonusTotal) : '—') + '</td>' +
-                '<td class="text-right money text-danger">' + (d.penaltyTotal ? '-' + utils.formatPLN(d.penaltyTotal) : '—') + '</td>' +
-                '<td class="text-right money text-warning">' + (d.advanceTotal ? '-' + utils.formatPLN(d.advanceTotal) : '—') + '</td>' +
-                '<td class="small">' + utils.escapeHTML(combinedNote) + '</td>' +
-                '</tr>'
+                '<div class="payslip-day-cell num' +
+                (isOff ? ' is-off' : '') +
+                '" data-day-status="' +
+                utils.escapeHTML(d.status) +
+                '" title="' +
+                utils.escapeHTML(utils.formatDateVN(d.date) + (isOff ? ' — Ngày nghỉ' : '')) +
+                '">' +
+                utils.formatDateVN(d.date) +
+                '</div>'
               );
             })
             .join('') +
-          '</tbody></table></div>') +
+          '</div>') +
       '</div>' +
       '</article>'
     );

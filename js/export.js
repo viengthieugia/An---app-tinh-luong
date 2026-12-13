@@ -271,14 +271,14 @@
     const activeDays = (s.dailyBreakdown || []).filter(function (d) {
       return d.status !== 'nodata' || d.tip || d.rating || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
     });
-    const extraLines =
-      activeDays.length +
-      (s.bonuses ? s.bonuses.length : 0) +
-      (s.penalties ? s.penalties.length : 0) +
-      (s.advances ? s.advances.length : 0);
+    const dayRows = activeDays.length ? Math.ceil(activeDays.length / 3) : 0;
+    const daysBlockH = dayRows ? 34 + dayRows * 36 + 16 : 0;
+    const bonusBlockH = s.bonuses && s.bonuses.length ? 30 + s.bonuses.length * 22 + 12 : 0;
+    const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
+    const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
     const W = 820;
-    const H = Math.max(730, 568 + extraLines * 24 + 120);
+    const H = Math.max(540, 390 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -388,38 +388,71 @@
     ctx.textAlign = 'left';
     y += 56;
 
-    function drawSectionHeader(title) {
+    function drawSectionHeader(title, rightLegend, rightColor) {
       ctx.fillStyle = '#e2e8f0';
       ctx.fillRect(34, y - 14, W - 68, 22);
       ctx.fillStyle = '#1e293b';
       ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillText(title, 42, y + 1);
+      if (rightLegend) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = rightColor || '#64748b';
+        ctx.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(rightLegend, W - 42, y + 1);
+        ctx.textAlign = 'left';
+      }
       y += 20;
     }
 
+    function drawRoundRect(x, ry, rw, rh, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, ry);
+      ctx.lineTo(x + rw - radius, ry);
+      ctx.quadraticCurveTo(x + rw, ry, x + rw, ry + radius);
+      ctx.lineTo(x + rw, ry + rh - radius);
+      ctx.quadraticCurveTo(x + rw, ry + rh, x + rw - radius, ry + rh);
+      ctx.lineTo(x + radius, ry + rh);
+      ctx.quadraticCurveTo(x, ry + rh, x, ry + rh - radius);
+      ctx.lineTo(x, ry + radius);
+      ctx.quadraticCurveTo(x, ry, x + radius, ry);
+      ctx.closePath();
+    }
+
     if (activeDays.length) {
-      drawSectionHeader('CHI TIẾT CHẤM CÔNG, DOANH THU, TIP & ĐÁNH GIÁ THEO NGÀY');
-      activeDays.forEach(function (d) {
-        const st = d.status === 'worked' ? 'Làm việc' : d.status === 'off' ? 'Ngày nghỉ' : 'Chưa có DL';
-        const left =
-          utils.formatDateVN(d.date) +
-          ' [' +
-          st +
-          ']' +
-          (d.rating ? ' [' + d.rating + '★]' : '') +
-          (d.note ? ' — ' + d.note.slice(0, 28) : '');
-        const right =
-          (d.status === 'worked' ? 'DT: ' + utils.formatPLN(d.revenue, true) : '-') +
-          (d.tip ? ' | Tip: +' + utils.formatPLN(d.tip, true) : '');
-        ctx.fillStyle = d.rating && d.rating <= 3 ? '#b91c1c' : d.status === 'off' ? '#b45309' : '#334155';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(left, 42, y);
-        ctx.textAlign = 'right';
-        ctx.fillText(right, W - 42, y);
+      drawSectionHeader(
+        'CHI TIẾT CHẤM CÔNG, DOANH THU, TIP & ĐÁNH GIÁ THEO NGÀY',
+        '● Đỏ: Ngày nghỉ',
+        '#dc2626'
+      );
+      const gridCols = 3;
+      const gridGapX = 10;
+      const gridGapY = 8;
+      const cellH = 28;
+      const cellW = (W - 68 - gridGapX * (gridCols - 1)) / gridCols;
+      const gridStartY = y - 6;
+
+      activeDays.forEach(function (d, idx) {
+        const col = idx % gridCols;
+        const row = Math.floor(idx / gridCols);
+        const cx = 34 + col * (cellW + gridGapX);
+        const cy = gridStartY + row * (cellH + gridGapY);
+        const isOff = d.status === 'off';
+
+        drawRoundRect(cx, cy, cellW, cellH, 6);
+        ctx.fillStyle = isOff ? '#fef2f2' : '#f8fafc';
+        ctx.fill();
+        ctx.strokeStyle = isOff ? '#fca5a5' : '#e2e8f0';
+        ctx.lineWidth = isOff ? 1.2 : 1;
+        ctx.stroke();
+
+        ctx.fillStyle = isOff ? '#dc2626' : '#0f172a';
+        ctx.font = (isOff ? '800 ' : '600 ') + '13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(utils.formatDateVN(d.date), cx + cellW / 2, cy + cellH / 2 + 4.5);
         ctx.textAlign = 'left';
-        y += 22;
       });
-      y += 8;
+
+      y = gridStartY + dayRows * (cellH + gridGapY) + 16;
     }
 
     if (s.bonuses && s.bonuses.length) {

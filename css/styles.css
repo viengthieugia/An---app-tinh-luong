@@ -1641,6 +1641,82 @@ table.data-table {
   font-weight: 800;
 }
 
+.payslip-days-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.payslip-off-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #dc2626;
+  white-space: nowrap;
+}
+
+.payslip-off-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #dc2626;
+  display: inline-block;
+}
+
+.payslip-days-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.payslip-day-cell {
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.payslip-day-cell.is-off {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+  font-weight: 800;
+}
+
+@media (max-width: 480px) {
+  .payslip-days-grid {
+    gap: 5px;
+  }
+  .payslip-day-cell {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .payslip-days-grid {
+    gap: 4px;
+  }
+  .payslip-day-cell {
+    padding: 5px 2px;
+    font-size: 11px;
+  }
+}
+
 /* Modal */
 .modal-overlay {
   position: fixed;
@@ -2048,5 +2124,35 @@ table.data-table {
 
   .badge {
     border: 1px solid #64748b;
+  }
+
+  .payslip-days-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+
+  .payslip-day-cell {
+    border: 1px solid #cbd5e1 !important;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    font-size: 9.5pt !important;
+    padding: 4px 6px !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .payslip-day-cell.is-off {
+    background: #fef2f2 !important;
+    border-color: #dc2626 !important;
+    color: #dc2626 !important;
+    font-weight: 800 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .payslip-off-legend {
+    color: #dc2626 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
