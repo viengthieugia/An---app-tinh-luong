@@ -427,9 +427,6 @@
       '      <thead>' +
       '        <tr>' +
       '          <th>Nhân viên</th>' +
-      '          <th>Kỳ tính lương</th>' +
-      '          <th>Trạng thái</th>' +
-      '          <th class="text-right">Ngày làm / Nghỉ</th>' +
       '          <th class="text-right">Lương cứng</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
@@ -437,6 +434,9 @@
       '          <th class="text-right">Thưởng ĐG</th>' +
       '          <th class="text-right">Thực lãnh</th>' +
       '          <th class="text-right">Còn lại của chủ</th>' +
+      '          <th>Kỳ tính lương</th>' +
+      '          <th>Trạng thái</th>' +
+      '          <th class="text-right">Ngày làm / Nghỉ</th>' +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
@@ -452,9 +452,6 @@
           return (
             '<tr>' +
             '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
-            '  <td class="small">' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</td>' +
-            '  <td>' + statusBadgeHTML(s.status) + '</td>' +
-            '  <td class="text-right num">' + s.workingDays + ' / ' + s.offDays + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
@@ -462,6 +459,9 @@
             '  <td class="text-right money">' + rbHTML + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
+            '  <td class="small">' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</td>' +
+            '  <td>' + statusBadgeHTML(s.status) + '</td>' +
+            '  <td class="text-right num">' + s.workingDays + ' / ' + s.offDays + '</td>' +
             '</tr>'
           );
         })
