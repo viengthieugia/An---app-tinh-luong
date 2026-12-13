@@ -18,9 +18,33 @@
     return list.length ? list : state.employees.slice(0, 1);
   }
 
+  const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
+  const VALID_TABS = ['overview', 'daily', 'payroll', 'payslips', 'salon', 'settings'];
+
+  function loadSavedActiveTab() {
+    try {
+      const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+      if (saved && VALID_TABS.indexOf(saved) !== -1) {
+        return saved;
+      }
+    } catch (e) {
+      // ignore storage access errors
+    }
+    return 'overview';
+  }
+
+  function saveActiveTab(tabName) {
+    if (VALID_TABS.indexOf(tabName) === -1) return;
+    try {
+      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tabName);
+    } catch (e) {
+      // ignore storage write errors
+    }
+  }
+
   const _todayParts = utils.todayISO().split('-');
   const uiState = {
-    activeTab: 'overview',
+    activeTab: loadSavedActiveTab(),
     dailyDate: utils.todayISO(),
     dailySelectedEmpId: getActiveEmployees()[0].id,
     collapsedCards: {},
@@ -1235,13 +1259,13 @@
       '      </div>' +
       '    </div>' +
 
-      renderEmployeeMonthlyCalendar(emp, dateISO, monthAccum) +
+      renderEmployeeMonthlyCalendar(emp, dateISO) +
       '  </div>' +
       '</div>'
     );
   }
 
-  function renderEmployeeMonthlyCalendar(emp, selectedDateISO, precomputedAccum) {
+  function renderEmployeeMonthlyCalendar(emp, selectedDateISO) {
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
     const month = dt.getMonth(); // 0-based
@@ -1250,9 +1274,6 @@
     const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
     const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
     const todayISO = utils.todayISO();
-    const monthAccum =
-      precomputedAccum ||
-      calc.calculateEmployeeMonthAccumulated(emp.id, selectedDateISO, todayISO, state);
 
     const entryMap = {};
     (state.dailyEntries || []).forEach(function (e) {
@@ -1354,10 +1375,6 @@
       '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
       '      <span class="small fw-bold">📅 Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
-      '    </div>' +
-      '    <div class="emp-cal-summary-pills">' +
-      '      <span class="emp-cal-pill is-total" title="Tổng doanh thu lũy kế (' + utils.escapeHTML(monthAccum.rangeShortLabel) + ')">Tổng: ' + utils.formatPLN(monthAccum.totalRevenue, true) + '</span>' +
-      '      <span class="emp-cal-pill is-half" title="Một nửa tổng doanh thu (50%)">½ DT: ' + utils.formatPLN(monthAccum.halfRevenue, true) + '</span>' +
       '    </div>' +
       '  </div>' +
       '  <div class="emp-cal-grid">' +
@@ -5094,12 +5111,14 @@
      NAVIGATION & GLOBAL EVENT DELEGATION
      ========================================================= */
   function switchTab(tabName) {
-    uiState.activeTab = tabName;
+    const target = VALID_TABS.indexOf(tabName) !== -1 ? tabName : 'overview';
+    uiState.activeTab = target;
+    saveActiveTab(target);
     document.querySelectorAll('.nav-btn').forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+      b.classList.toggle('active', b.getAttribute('data-tab') === target);
     });
     document.querySelectorAll('.tab-view').forEach(function (v) {
-      v.classList.toggle('active', v.id === 'view-' + tabName);
+      v.classList.toggle('active', v.id === 'view-' + target);
     });
     renderActiveTab();
   }
@@ -5656,6 +5675,7 @@
      ========================================================= */
   document.addEventListener('DOMContentLoaded', function () {
     bindGlobalEvents();
-    renderAll();
+    renderSystemChrome();
+    switchTab(uiState.activeTab);
   });
 })(typeof window !== 'undefined' ? window : globalThis);
