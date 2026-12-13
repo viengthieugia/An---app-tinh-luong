@@ -1677,52 +1677,76 @@ table.data-table {
   display: inline-block;
 }
 
-.payslip-days-grid {
+.payslip-days-columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow: hidden;
 }
 
-.payslip-day-cell {
-  padding: 6px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  color: var(--text);
+.payslip-day-col {
+  min-width: 0;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.payslip-day-col + .payslip-day-col {
+  border-left: 1px solid var(--border);
+}
+
+.payslip-day-row {
+  padding: 3px 5px;
+  border-bottom: 1px dashed #eef2f6;
   font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: center;
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
 }
 
-.payslip-day-cell.is-off {
-  background: #fef2f2;
-  border-color: #fca5a5;
+.payslip-day-row:last-child {
+  border-bottom: none;
+}
+
+.payslip-day-row.is-worked {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.payslip-day-row.is-off {
   color: #dc2626;
-  font-weight: 800;
+  font-weight: 700;
+  background: #fef2f2;
+  border-radius: 4px;
+}
+
+.payslip-day-row.is-nodata {
+  color: #94a3b8;
+  font-weight: 500;
 }
 
 @media (max-width: 480px) {
-  .payslip-days-grid {
-    gap: 5px;
+  .payslip-day-col {
+    padding: 4px 3px;
   }
-  .payslip-day-cell {
-    padding: 6px 4px;
-    font-size: 12px;
+  .payslip-day-row {
+    padding: 3px 3px;
+    font-size: 11.5px;
+    letter-spacing: -0.2px;
   }
 }
 
 @media (max-width: 360px) {
-  .payslip-days-grid {
-    gap: 4px;
+  .payslip-day-col {
+    padding: 4px 2px;
   }
-  .payslip-day-cell {
-    padding: 5px 2px;
-    font-size: 11px;
+  .payslip-day-row {
+    padding: 2.5px 2px;
+    font-size: 10.5px;
+    letter-spacing: -0.3px;
   }
 }
 
@@ -2135,28 +2159,36 @@ table.data-table {
     border: 1px solid #64748b;
   }
 
-  .payslip-days-grid {
+  .payslip-days-columns {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 5px !important;
+    border: 1px solid #94a3b8 !important;
   }
 
-  .payslip-day-cell {
-    border: 1px solid #cbd5e1 !important;
-    background: #f8fafc !important;
-    color: #0f172a !important;
-    font-size: 9.5pt !important;
-    padding: 4px 6px !important;
+  .payslip-day-col + .payslip-day-col {
+    border-left: 1px solid #cbd5e1 !important;
+  }
+
+  .payslip-day-row {
+    font-size: 9pt !important;
+    padding: 2px 4px !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  .payslip-day-cell.is-off {
+  .payslip-day-row.is-worked {
+    color: #000000 !important;
+  }
+
+  .payslip-day-row.is-off {
     background: #fef2f2 !important;
-    border-color: #dc2626 !important;
     color: #dc2626 !important;
-    font-weight: 800 !important;
+    font-weight: 700 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  .payslip-day-row.is-nodata {
+    color: #94a3b8 !important;
   }
 
   .payslip-off-legend {

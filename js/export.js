@@ -268,11 +268,14 @@
    * 3. High-DPI Canvas PNG Payslip Generator (PLN)
    */
   function exportPayslipPNG(s, appName) {
-    const activeDays = (s.dailyBreakdown || []).filter(function (d) {
-      return d.status !== 'nodata' || d.tip || d.rating || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
-    });
-    const dayRows = activeDays.length ? Math.ceil(activeDays.length / 3) : 0;
-    const daysBlockH = dayRows ? 34 + dayRows * 36 + 16 : 0;
+    const allDays = s.dailyBreakdown || [];
+    const formatCompactDM = function (iso) {
+      if (!iso || typeof iso !== 'string') return '';
+      const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? parseInt(m[3], 10) + '/' + parseInt(m[2], 10) : iso;
+    };
+    const dayRows = allDays.length ? Math.ceil(allDays.length / 3) : 0;
+    const daysBlockH = dayRows ? 34 + dayRows * 24 + 22 : 0;
     const bonusBlockH = s.bonuses && s.bonuses.length ? 30 + s.bonuses.length * 22 + 12 : 0;
     const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
@@ -418,41 +421,71 @@
       ctx.closePath();
     }
 
-    if (activeDays.length) {
+    if (allDays.length) {
       drawSectionHeader(
-        'CHI TIẾT CHẤM CÔNG, DOANH THU, TIP & ĐÁNH GIÁ THEO NGÀY',
-        '● Đỏ: Ngày nghỉ',
+        'CHI TIẾT CHẤM CÔNG & DOANH THU THEO NGÀY',
+        '● Đỏ: Ngày nghỉ (0)',
         '#dc2626'
       );
       const gridCols = 3;
-      const gridGapX = 10;
-      const gridGapY = 8;
-      const cellH = 28;
-      const cellW = (W - 68 - gridGapX * (gridCols - 1)) / gridCols;
-      const gridStartY = y - 6;
+      const boxX = 34;
+      const boxW = W - 68;
+      const colW = boxW / gridCols;
+      const rowH = 24;
+      const padV = 6;
+      const boxY = y - 6;
+      const boxH = dayRows * rowH + padV * 2;
 
-      activeDays.forEach(function (d, idx) {
-        const col = idx % gridCols;
-        const row = Math.floor(idx / gridCols);
-        const cx = 34 + col * (cellW + gridGapX);
-        const cy = gridStartY + row * (cellH + gridGapY);
-        const isOff = d.status === 'off';
+      drawRoundRect(boxX, boxY, boxW, boxH, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-        drawRoundRect(cx, cy, cellW, cellH, 6);
-        ctx.fillStyle = isOff ? '#fef2f2' : '#f8fafc';
-        ctx.fill();
-        ctx.strokeStyle = isOff ? '#fca5a5' : '#e2e8f0';
-        ctx.lineWidth = isOff ? 1.2 : 1;
+      // Subtle vertical column dividers
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let c = 1; c < gridCols; c++) {
+        const divX = boxX + c * colW;
+        ctx.beginPath();
+        ctx.moveTo(divX, boxY + 4);
+        ctx.lineTo(divX, boxY + boxH - 4);
         ctx.stroke();
+      }
 
-        ctx.fillStyle = isOff ? '#dc2626' : '#0f172a';
-        ctx.font = (isOff ? '800 ' : '600 ') + '13px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(utils.formatDateVN(d.date), cx + cellW / 2, cy + cellH / 2 + 4.5);
-        ctx.textAlign = 'left';
-      });
+      for (let c = 0; c < gridCols; c++) {
+        const colSlice = allDays.slice(c * dayRows, (c + 1) * dayRows);
+        const colX = boxX + c * colW;
+        colSlice.forEach(function (d, r) {
+          const ry = boxY + padV + r * rowH;
+          const isOff = d.status === 'off';
+          const isWorked = d.status === 'worked';
+          const dm = formatCompactDM(d.date);
+          const valText = isOff ? '0' : isWorked ? utils.formatPLN(d.revenue, false) : '—';
 
-      y = gridStartY + dayRows * (cellH + gridGapY) + 16;
+          if (isOff) {
+            drawRoundRect(colX + 6, ry + 2, colW - 12, rowH - 4, 4);
+            ctx.fillStyle = '#fef2f2';
+            ctx.fill();
+          }
+
+          if (r < colSlice.length - 1) {
+            ctx.strokeStyle = '#f1f5f9';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(colX + 10, ry + rowH);
+            ctx.lineTo(colX + colW - 10, ry + rowH);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = isOff ? '#dc2626' : isWorked ? '#0f172a' : '#94a3b8';
+          ctx.font = (isOff ? '700 ' : isWorked ? '600 ' : '500 ') + '12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillText(dm + ' - ' + valText, colX + 14, ry + 16);
+        });
+      }
+
+      y = boxY + boxH + 18;
     }
 
     if (s.bonuses && s.bonuses.length) {

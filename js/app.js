@@ -2078,9 +2078,20 @@
   }
 
   function buildPayslipCardHTML(s, withActions) {
-    const activeDays = (s.dailyBreakdown || []).filter(function (d) {
-      return d.status !== 'nodata' || d.tip || d.rating || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
-    });
+    const allDays = s.dailyBreakdown || [];
+    const formatCompactDM = function (iso) {
+      if (!iso || typeof iso !== 'string') return '';
+      const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? parseInt(m[3], 10) + '/' + parseInt(m[2], 10) : iso;
+    };
+    const rowsPerCol = allDays.length ? Math.ceil(allDays.length / 3) : 0;
+    const dayColumns = rowsPerCol
+      ? [
+          allDays.slice(0, rowsPerCol),
+          allDays.slice(rowsPerCol, rowsPerCol * 2),
+          allDays.slice(rowsPerCol * 2)
+        ]
+      : [];
 
     const key = s.snapshotId || s.employeeId;
     const rbVal = s.reviewBonus || 0;
@@ -2150,24 +2161,47 @@
 
       '<div class="mt-2">' +
       '  <div class="payslip-days-head">' +
-      '    <span class="fw-bold small">CHI TIẾT CHẤM CÔNG, DOANH THU, TIP &amp; ĐÁNH GIÁ THEO NGÀY (' + activeDays.length + '/' + s.totalPeriodDays + ' ngày)</span>' +
-      '    <span class="payslip-off-legend"><span class="payslip-off-dot" aria-hidden="true"></span>Đỏ: Ngày nghỉ</span>' +
+      '    <span class="fw-bold small">CHI TIẾT CHẤM CÔNG &amp; DOANH THU THEO NGÀY (' + s.workingDays + ' làm · ' + s.offDays + ' nghỉ / ' + s.totalPeriodDays + ' ngày)</span>' +
+      '    <span class="payslip-off-legend"><span class="payslip-off-dot" aria-hidden="true"></span>Đỏ: Ngày nghỉ (0)</span>' +
       '  </div>' +
-      (activeDays.length === 0
-        ? '<p class="small text-muted">Chưa có ngày nào được ghi dữ liệu trong kỳ này.</p>'
-        : '<div class="payslip-days-grid">' +
-          activeDays
-            .map(function (d) {
-              const isOff = d.status === 'off';
+      (allDays.length === 0
+        ? '<p class="small text-muted">Chưa có dữ liệu ngày trong kỳ này.</p>'
+        : '<div class="payslip-days-columns">' +
+          dayColumns
+            .map(function (colDays) {
               return (
-                '<div class="payslip-day-cell num' +
-                (isOff ? ' is-off' : '') +
-                '" data-day-status="' +
-                utils.escapeHTML(d.status) +
-                '" title="' +
-                utils.escapeHTML(utils.formatDateVN(d.date) + (isOff ? ' — Ngày nghỉ' : '')) +
-                '">' +
-                utils.formatDateVN(d.date) +
+                '<div class="payslip-day-col">' +
+                colDays
+                  .map(function (d) {
+                    const dm = formatCompactDM(d.date);
+                    const isOff = d.status === 'off';
+                    const isWorked = d.status === 'worked';
+                    const cls = isOff ? 'is-off' : isWorked ? 'is-worked' : 'is-nodata';
+                    const valText = isOff
+                      ? '0'
+                      : isWorked
+                      ? utils.formatPLN(d.revenue, false)
+                      : '—';
+                    const titleText =
+                      utils.formatDateVN(d.date) +
+                      (isOff
+                        ? ' — Ngày nghỉ (0 PLN)'
+                        : isWorked
+                        ? ' — Doanh thu: ' + utils.formatPLN(d.revenue, true)
+                        : ' — Chưa có dữ liệu');
+                    return (
+                      '<div class="payslip-day-row num ' +
+                      cls +
+                      '" data-day-status="' +
+                      utils.escapeHTML(d.status) +
+                      '" title="' +
+                      utils.escapeHTML(titleText) +
+                      '">' +
+                      utils.escapeHTML(dm + ' - ' + valText) +
+                      '</div>'
+                    );
+                  })
+                  .join('') +
                 '</div>'
               );
             })
