@@ -1391,13 +1391,13 @@ table.data-table {
 
 .emp-month-stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
   margin-top: 10px;
 }
 
 .emp-stat-box {
-  padding: 7px 5px;
+  padding: 7px 4px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
@@ -1416,6 +1416,11 @@ table.data-table {
   border-color: #c7d2fe;
 }
 
+.emp-stat-box.is-salary {
+  background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%);
+  border-color: #fda4af;
+}
+
 .emp-stat-box.is-tip {
   background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
   border-color: #bbf7d0;
@@ -1427,7 +1432,7 @@ table.data-table {
 }
 
 .emp-stat-label {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--text-muted);
   line-height: 1.2;
@@ -1437,7 +1442,7 @@ table.data-table {
 }
 
 .emp-stat-value {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   margin-top: 2px;
   line-height: 1.2;
@@ -1454,6 +1459,10 @@ table.data-table {
   color: var(--indigo);
 }
 
+.emp-stat-box.is-salary .emp-stat-value {
+  color: #be123c;
+}
+
 .emp-stat-box.is-tip .emp-stat-value {
   color: var(--success);
 }
@@ -1463,7 +1472,7 @@ table.data-table {
 }
 
 .emp-stat-sub {
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--text-light);
   margin-top: 2px;
   line-height: 1.2;
@@ -1479,19 +1488,19 @@ table.data-table {
   .emp-card-head-right .badge { font-size: 10px; padding: 2px 6px; }
   .emp-meta-line { font-size: 11px; }
   .emp-meta-period { white-space: normal; }
-  .emp-month-stats-grid { gap: 4px; }
-  .emp-stat-box { padding: 6px 3px; border-radius: 8px; }
-  .emp-stat-label { font-size: 10px; }
-  .emp-stat-value { font-size: 13.5px; }
-  .emp-stat-sub { font-size: 9px; letter-spacing: -0.2px; }
+  .emp-month-stats-grid { gap: 3px; }
+  .emp-stat-box { padding: 6px 2px; border-radius: 7px; }
+  .emp-stat-label { font-size: 9.5px; letter-spacing: -0.2px; }
+  .emp-stat-value { font-size: 12.5px; letter-spacing: -0.3px; }
+  .emp-stat-sub { font-size: 8.5px; letter-spacing: -0.25px; }
 }
 
 @media (max-width: 360px) {
-  .emp-month-stats-grid { gap: 3px; }
-  .emp-stat-box { padding: 5px 2px; }
-  .emp-stat-label { font-size: 9.5px; }
-  .emp-stat-value { font-size: 12.5px; }
-  .emp-stat-sub { font-size: 8.5px; }
+  .emp-month-stats-grid { gap: 2px; }
+  .emp-stat-box { padding: 5px 1px; }
+  .emp-stat-label { font-size: 9px; }
+  .emp-stat-value { font-size: 11.5px; }
+  .emp-stat-sub { font-size: 8px; }
 }
 
 .emp-cal-summary-pills {

@@ -1136,6 +1136,10 @@
     const periodSummary = calc.getActivePeriodSummary(emp, state);
     const periodTip = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
     const periodAdvance = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalAdvance) || 0));
+    const empBaseSalary = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
+    const splitOrBaseSalary = Math.max(monthAccum.halfRevenue, empBaseSalary);
+    const isUsingSplitSalary = monthAccum.halfRevenue >= empBaseSalary;
+    const estimatedSalary = splitOrBaseSalary + periodTip - periodAdvance;
     const formatShortPeriod = function (startISO, endISO) {
       const ms = typeof startISO === 'string' && startISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       const me = typeof endISO === 'string' && endISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -1287,6 +1291,23 @@
       '        <div class="emp-stat-label">Ăn chia</div>' +
       '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.halfRevenue, false) + '</div>' +
       '        <div class="emp-stat-sub">= DT ÷ 2</div>' +
+      '      </div>' +
+      '      <div class="emp-stat-box is-salary" data-emp-stat="salary" title="' +
+      utils.escapeHTML(
+        'Lương = max(Ăn chia ' +
+          utils.formatPLN(monthAccum.halfRevenue, false) +
+          ', Lương cứng ' +
+          utils.formatPLN(empBaseSalary, false) +
+          ') + Tip ' +
+          utils.formatPLN(periodTip, false) +
+          ' - Ứng ' +
+          utils.formatPLN(periodAdvance, false) +
+          ' (PLN)'
+      ) +
+      '">' +
+      '        <div class="emp-stat-label">Lương</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(estimatedSalary, false) + '</div>' +
+      '        <div class="emp-stat-sub">' + (isUsingSplitSalary ? 'Theo 50%' : 'Mốc cứng') + '</div>' +
       '      </div>' +
       '      <div class="emp-stat-box is-tip" data-emp-stat="tip" title="' +
       utils.escapeHTML('Tổng tiền tip trong kỳ lương ' + periodFullRange + ' (PLN)') +
