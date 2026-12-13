@@ -675,11 +675,6 @@ html, body {
   .emp-daily-card { padding: 12px 10px; gap: 10px; }
   .emp-action-grid { gap: 5px; }
   .emp-action-grid .btn { font-size: 11px; padding: 6px 4px; min-height: 42px; }
-  .emp-month-stats-grid { gap: 6px; }
-  .emp-stat-box { padding: 7px 8px; }
-  .emp-stat-label { font-size: 10.5px; }
-  .emp-stat-value { font-size: 14.5px; }
-  .emp-stat-sub { font-size: 9.5px; }
   .emp-cal-pill { font-size: 10px; padding: 2px 6px; }
   .emp-cal-grid { gap: 3px; }
   .emp-cal-cell { min-height: 48px; padding: 3px 1px; border-radius: 6px; }
@@ -1307,6 +1302,8 @@ table.data-table {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .emp-daily-card.is-off {
@@ -1331,7 +1328,24 @@ table.data-table {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+.emp-meta-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1.35;
+}
+
+.emp-meta-period {
+  white-space: nowrap;
+}
+
+.emp-meta-base {
+  white-space: nowrap;
 }
 
 .emp-card-head-right {
@@ -1388,6 +1402,7 @@ table.data-table {
   border: 1px solid var(--border);
   background: var(--surface-alt);
   min-width: 0;
+  overflow: hidden;
 }
 
 .emp-stat-box.is-total {
@@ -1400,15 +1415,28 @@ table.data-table {
   border-color: #c7d2fe;
 }
 
+.emp-stat-box.is-tip {
+  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
+  border-color: #bbf7d0;
+}
+
+.emp-stat-box.is-advance {
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+  border-color: #fde68a;
+}
+
 .emp-stat-label {
   font-size: 11px;
   font-weight: 700;
   color: var(--text-muted);
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .emp-stat-value {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 800;
   margin-top: 2px;
   line-height: 1.2;
@@ -1425,11 +1453,41 @@ table.data-table {
   color: var(--indigo);
 }
 
+.emp-stat-box.is-tip .emp-stat-value {
+  color: var(--success);
+}
+
+.emp-stat-box.is-advance .emp-stat-value {
+  color: var(--warning);
+}
+
 .emp-stat-sub {
   font-size: 10.5px;
   color: var(--text-light);
   margin-top: 2px;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  .emp-card-head { gap: 6px; }
+  .emp-card-head-right { flex-shrink: 1; min-width: 0; }
+  .emp-card-head-right .badge { font-size: 10px; padding: 2px 6px; }
+  .emp-meta-line { font-size: 11px; }
+  .emp-meta-period { white-space: normal; }
+  .emp-month-stats-grid { gap: 6px; }
+  .emp-stat-box { padding: 7px 8px; }
+  .emp-stat-label { font-size: 10.5px; }
+  .emp-stat-value { font-size: 14px; }
+  .emp-stat-sub { font-size: 9.5px; }
+}
+
+@media (max-width: 360px) {
+  .emp-stat-box { padding: 6px 7px; }
+  .emp-stat-value { font-size: 13px; }
+  .emp-stat-sub { font-size: 9px; }
 }
 
 .emp-cal-summary-pills {
@@ -1926,7 +1984,7 @@ table.data-table {
   .mobile-nav .nav-btn { font-size: 9.5px; }
   .mobile-nav .nav-icon { font-size: 15px; }
   .app-main { padding: 10px 10px 92px; }
-  .emp-daily-grid { grid-template-columns: 1fr; }
+  .emp-daily-grid { grid-template-columns: minmax(0, 1fr); }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
