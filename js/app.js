@@ -896,6 +896,7 @@
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
     const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
+    const todayISO = utils.todayISO();
 
     const closedSet = new Set(Array.isArray(state.salonClosedDays) ? state.salonClosedDays : []);
     const salonRevByDate = {};
@@ -930,12 +931,13 @@
       const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
       const dow = new Date(year, month, day).getDay();
       const isSunday = dow === 0;
+      const isToday = iso === todayISO;
       const isSelected = iso === selectedDateISO;
       const isClosed = closedSet.has(iso);
       const dayTotal = salonRevByDate[iso] || 0;
 
       let revLabel = '';
-      let titleText = utils.formatDateVN(iso);
+      let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isClosed) {
         revLabel = dayTotal > 0 ? 'Đóng · ' + utils.formatPLN(dayTotal) : 'Đóng cửa';
         titleText += ' — Salon đóng cửa (nghỉ làm)';
@@ -950,6 +952,7 @@
       cellsHTML +=
         '<button type="button" class="emp-cal-cell' +
         (isSunday ? ' is-sunday' : '') +
+        (isToday ? ' is-today' : '') +
         (isClosed ? ' is-salon-closed' : '') +
         (isSelected ? ' is-selected' : '') +
         '" data-action="select-salon-calendar-day" data-date="' +
@@ -962,6 +965,7 @@
         day +
         '</span>' +
         '</div>' +
+        (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
         '<span class="emp-cal-rev">' +
         utils.escapeHTML(revLabel) +
         '</span>' +
@@ -1083,7 +1087,6 @@
       return r.employeeId === emp.id && r.date === dateISO;
     });
     const ratingStars = dayRating ? Math.trunc(Number(dayRating.stars) || 0) : 0;
-    const isSalonClosed = isSalonClosedDay(dateISO);
 
     const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
     const isOff = entry && entry.isOffDay === true;
@@ -1103,12 +1106,8 @@
       : emp.id !== uiState.dailySelectedEmpId;
 
     let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
-    if (isSalonClosed && !hasRev && !hasTip && !isOff) {
-      dayStatusBadge = '<span class="badge badge-salon-closed">🔴 Salon đóng cửa</span>';
-    } else if (isOff) {
-      dayStatusBadge =
-        '<span class="badge badge-open">🏖️ Ngày nghỉ</span>' +
-        (isSalonClosed ? '<span class="badge badge-salon-closed">🔴 Đóng cửa</span>' : '');
+    if (isOff) {
+      dayStatusBadge = '<span class="badge badge-open">🏖️ Ngày nghỉ</span>';
     } else if (hasRev || hasTip) {
       dayStatusBadge =
         '<span class="badge badge-paid">✓ ' +
@@ -1117,8 +1116,7 @@
         '</span>' +
         '<span class="badge badge-daily-earned" title="(Doanh thu chia 2) + Tip">' +
         utils.formatPLN(dailyEarned, false) +
-        '</span>' +
-        (isSalonClosed ? '<span class="badge badge-salon-closed">🔴 Đóng cửa</span>' : '');
+        '</span>';
     }
 
     if (ratingStars >= 1 && ratingStars <= 5) {
@@ -1228,8 +1226,8 @@
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
     const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
+    const todayISO = utils.todayISO();
 
-    const closedSet = new Set(Array.isArray(state.salonClosedDays) ? state.salonClosedDays : []);
     const entryMap = {};
     (state.dailyEntries || []).forEach(function (e) {
       if (e.employeeId === emp.id && e.date && e.date.startsWith(ymPrefix)) {
@@ -1259,8 +1257,8 @@
       const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
       const dow = new Date(year, month, day).getDay();
       const isSunday = dow === 0;
+      const isToday = iso === todayISO;
       const isSelected = iso === selectedDateISO;
-      const isClosed = closedSet.has(iso);
       const entry = entryMap[iso];
       const ratingObj = ratingMap[iso];
       const stars = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : 0;
@@ -1268,14 +1266,10 @@
       const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
 
       let revLabel = '';
-      let titleText = utils.formatDateVN(iso);
-      if (isClosed) {
-        revLabel = hasRev ? 'Đóng · ' + utils.formatPLN(entry.revenue) : 'Đóng cửa';
-        titleText += ' — Salon đóng cửa (nghỉ làm)';
-        if (hasRev) titleText += ' · Doanh thu: ' + utils.formatPLN(entry.revenue, true);
-      } else if (isOff) {
+      let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
+      if (isOff) {
         revLabel = 'Nghỉ';
-        titleText += ' — Ngày nghỉ';
+        titleText += ' — Ngày nghỉ của ' + emp.name;
       } else if (hasRev) {
         revLabel = utils.formatPLN(entry.revenue, true);
         titleText += ' — Doanh thu: ' + revLabel;
@@ -1299,8 +1293,8 @@
       cellsHTML +=
         '<button type="button" class="emp-cal-cell' +
         (isSunday ? ' is-sunday' : '') +
-        (isOff && !isClosed ? ' is-off' : '') +
-        (isClosed ? ' is-salon-closed' : '') +
+        (isToday ? ' is-today' : '') +
+        (isOff ? ' is-off' : '') +
         (isSelected ? ' is-selected' : '') +
         '" data-action="select-emp-calendar-day" data-date="' +
         iso +
@@ -1315,11 +1309,15 @@
         '</span>' +
         starHTML +
         '</div>' +
+        (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
         '<span class="emp-cal-rev">' +
         utils.escapeHTML(revLabel) +
         '</span>' +
         '</button>';
     }
+
+    const selectedEntry = entryMap[selectedDateISO];
+    const selectedIsOff = selectedEntry && selectedEntry.isOffDay === true;
 
     return (
       '<div class="emp-cal-wrap cal-swipeable" data-cal-type="emp" data-emp-id="' +
@@ -1336,7 +1334,12 @@
       '  <div class="emp-cal-grid">' +
       cellsHTML +
       '  </div>' +
-      renderSalonStatusBarHTML(selectedDateISO) +
+      '  <div class="salon-status-bar">' +
+      '    <span class="salon-status-label">Ngày <strong>' + utils.formatDateVN(selectedDateISO) + '</strong> (' + utils.escapeHTML(emp.name) + '): ' + (selectedIsOff ? '<strong class="text-warning">Đang đánh dấu nghỉ</strong>' : 'Làm việc') + '</span>' +
+      '    <button type="button" class="btn btn-xs ' + (selectedIsOff ? 'btn-warning' : 'btn-outline') + '" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (selectedIsOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '</button>' +
+      '  </div>' +
       '</div>'
     );
   }
