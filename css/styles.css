@@ -1981,6 +1981,17 @@ table.data-table {
   overflow: hidden;
 }
 
+.overview-monthly-mini-table td {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.overview-mini-total-row td {
+  background: rgba(15, 118, 110, 0.06);
+  border-top: 2px solid var(--border-strong);
+  font-size: 13.5px;
+}
+
 /* Payslip Card */
 .payslip-sheet {
   background: var(--surface);

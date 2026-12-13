@@ -226,12 +226,12 @@
     return { padL: padL, padR: padR, width: width };
   }
 
-  function renderMonthlyRevenueChart(canvas, tooltipEl, monthlyData) {
+  function renderMonthlyRevenueChart(canvas, tooltipEl, monthlyData, opts) {
     if (!canvas) return;
     const { ctx, width, height } = setupCanvas(canvas);
     ctx.clearRect(0, 0, width, height);
 
-    const data = (monthlyData || []).slice(-12);
+    const data = Array.isArray(monthlyData) ? monthlyData : [];
     if (!data.length) {
       ctx.fillStyle = '#64748b';
       ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
@@ -246,39 +246,58 @@
       return;
     }
 
-    const maxVal = Math.max(
-      100,
-      data.reduce(function (m, d) {
-        return Math.max(m, d.totalRevenue, d.totalSalary, Math.max(0, d.totalOwnerRemaining));
-      }, 0)
-    );
+    let maxVal = 100;
+    let minVal = 0;
+    data.forEach(function (d) {
+      maxVal = Math.max(
+        maxVal,
+        d.totalRevenue || 0,
+        d.totalOwnerRemaining || 0,
+        d.salonNetIncome || 0
+      );
+      minVal = Math.min(minVal, d.totalOwnerRemaining || 0, d.salonNetIncome || 0);
+    });
+    const span = Math.max(100, maxVal - minVal);
 
-    const padL = 56;
-    const padR = 16;
-    const padT = 32;
-    const padB = 42;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
+    const isNarrow = width < 460;
+    const padL = isNarrow ? 42 : 56;
+    const padR = isNarrow ? 8 : 14;
+    const padT = 34;
+    const padB = isNarrow ? 34 : 40;
+    const plotW = Math.max(120, width - padL - padR);
+    const plotH = Math.max(80, height - padT - padB);
+    const zeroY = padT + (maxVal / span) * plotH;
 
-    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillStyle = '#0f766e';
-    ctx.fillRect(padL, 8, 10, 10);
-    ctx.fillStyle = '#334155';
-    ctx.fillText('Tổng doanh thu (PLN)', padL + 14, 17);
+    // Compact 3-item legend
+    ctx.font = (isNarrow ? '600 10px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    let lx = padL;
+    const legendItems = [
+      { color: '#0f766e', label: isNarrow ? 'Doanh thu' : 'Tổng doanh thu' },
+      { color: '#4338ca', label: isNarrow ? 'Còn lại chủ' : 'Còn lại của chủ' },
+      { color: '#dc2626', label: isNarrow ? 'LN ròng' : 'Lợi nhuận ròng' }
+    ];
+    legendItems.forEach(function (item) {
+      const textW = ctx.measureText(item.label).width;
+      if (lx + 12 + textW <= width - padR + 2) {
+        ctx.fillStyle = item.color;
+        ctx.fillRect(lx, 9, 9, 9);
+        ctx.fillStyle = '#334155';
+        ctx.fillText(item.label, lx + 12, 13.5);
+        lx += 12 + textW + (isNarrow ? 8 : 14);
+      }
+    });
 
-    ctx.fillStyle = '#4338ca';
-    ctx.fillRect(padL + 136, 8, 10, 10);
-    ctx.fillStyle = '#334155';
-    ctx.fillText('Còn lại của chủ', padL + 150, 17);
-
+    // Horizontal gridlines + Y labels
     const steps = 4;
-    ctx.font = '500 11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = (isNarrow ? '500 10px' : '500 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (let i = 0; i <= steps; i++) {
-      const val = Math.round((maxVal * i) / steps);
+      const val = Math.round(minVal + (span * i) / steps);
       const y = padT + plotH - (plotH * i) / steps;
-      ctx.strokeStyle = i === 0 ? '#94a3b8' : '#e2e8f0';
+      ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(padL, y);
@@ -288,75 +307,117 @@
       ctx.fillText(formatCompactPLN(val), padL - 6, y);
     }
 
+    // Emphasize zero baseline
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, zeroY);
+    ctx.lineTo(width - padR, zeroY);
+    ctx.stroke();
+
+    const selectedMonthKey = opts && opts.selectedMonthKey ? opts.selectedMonthKey : '';
+    const onSelectMonth = opts && typeof opts.onSelectMonth === 'function' ? opts.onSelectMonth : null;
+
     const groupW = plotW / data.length;
-    const barW = Math.min(26, Math.max(10, groupW * 0.28));
+    const barGap = isNarrow ? 1.5 : 2;
+    // Narrow each of the 3 bars to roughly half of the previous 26px/0.28 sizing
+    const barW = Math.min(13, Math.max(4, Math.floor((groupW * 0.54) / 3)));
+    const clusterW = barW * 3 + barGap * 2;
     const hitTargets = [];
+
+    function drawBar(bx, val, color) {
+      const h = (Math.abs(val) / span) * plotH;
+      if (h < 0.5) return zeroY;
+      const by = val >= 0 ? zeroY - h : zeroY;
+      const radii = val >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3];
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx, by, barW, h, radii) : ctx.rect(bx, by, barW, h);
+      ctx.fill();
+      return val >= 0 ? by : zeroY;
+    }
 
     data.forEach(function (d, idx) {
       const cx = padL + groupW * idx + groupW / 2;
-      const revH = (Math.max(0, d.totalRevenue) / maxVal) * plotH;
-      const ownH = (Math.max(0, d.totalOwnerRemaining) / maxVal) * plotH;
+      const startX = cx - clusterW / 2;
+      const isSelected = Boolean(selectedMonthKey && d.monthKey === selectedMonthKey);
 
-      const x1 = cx - barW - 2;
-      const y1 = padT + plotH - revH;
-      ctx.fillStyle = '#0f766e';
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x1, y1, barW, revH, [4, 4, 0, 0]) : ctx.rect(x1, y1, barW, revH);
-      ctx.fill();
-
-      const x2 = cx + 2;
-      const y2 = padT + plotH - ownH;
-      ctx.fillStyle = '#4338ca';
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x2, y2, barW, ownH, [4, 4, 0, 0]) : ctx.rect(x2, y2, barW, ownH);
-      ctx.fill();
-
-      if (d.totalRevenue > 0) {
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(formatCompactPLN(d.totalRevenue), cx, Math.min(y1, y2) - 4);
+      if (isSelected) {
+        const hlW = Math.max(clusterW + 8, Math.min(groupW - 2, clusterW + 14));
+        ctx.fillStyle = 'rgba(15, 118, 110, 0.09)';
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(cx - hlW / 2, padT - 4, hlW, plotH + 26, 6);
+        } else {
+          ctx.rect(cx - hlW / 2, padT - 4, hlW, plotH + 26);
+        }
+        ctx.fill();
       }
 
-      ctx.fillStyle = '#334155';
-      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      const revVal = Math.max(0, Number(d.totalRevenue) || 0);
+      const ownVal = Number(d.totalOwnerRemaining) || 0;
+      const netVal = Number(d.salonNetIncome) || 0;
+
+      const y1 = drawBar(startX, revVal, '#0f766e');
+      const y2 = drawBar(startX + barW + barGap, ownVal, '#4338ca');
+      const y3 = drawBar(startX + (barW + barGap) * 2, netVal, '#dc2626');
+
+      if (revVal > 0 && (groupW >= 34 || isSelected)) {
+        const topY = Math.min(y1, y2, y3);
+        ctx.fillStyle = isSelected ? '#0f766e' : '#0f172a';
+        ctx.font = (isSelected ? '800 ' : '700 ') + (isNarrow ? '9px' : '9.5px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(formatCompactPLN(revVal), cx, Math.max(padT + 10, topY - 4));
+      }
+
+      const shortLbl =
+        data.length > 8 || isNarrow
+          ? d.label.slice(0, 2) + '/' + d.label.slice(5, 7)
+          : d.label;
+      ctx.fillStyle = isSelected ? '#0f766e' : '#334155';
+      ctx.font = (isSelected ? '800 ' : '600 ') + (isNarrow ? '9.5px' : '10.5px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillText(d.label, cx, padT + plotH + 8);
+      ctx.fillText(shortLbl, cx, padT + plotH + 7);
 
       hitTargets.push({
+        monthKey: d.monthKey,
         x: padL + groupW * idx,
-        y: padT,
+        y: padT - 4,
         w: groupW,
-        h: plotH,
+        h: plotH + 28,
         html:
           '<strong>Tháng ' +
           utils.escapeHTML(d.label) +
           '</strong><br/>' +
           'Tổng doanh thu: <b>' +
-          utils.formatPLN(d.totalRevenue, true) +
+          utils.formatPLN(revVal, true) +
           '</b><br/>' +
-          'Tổng tip: ' +
-          utils.formatPLN(d.totalTip || 0, true) +
-          '<br/>' +
-          'Lương theo DT: ' +
-          utils.formatPLN(d.totalSalary, true) +
-          '<br/>' +
-          'Thưởng ĐG: ' +
-          utils.formatPLN(d.totalReviewBonus || 0, true) +
-          ' · Thưởng khác: ' +
-          utils.formatPLN(d.totalBonus, true) +
-          ' · Phạt: ' +
-          utils.formatPLN(d.totalPenalty, true) +
-          '<br/>' +
-          'Chủ còn lại: <b>' +
-          utils.formatPLN(d.totalOwnerRemaining, true) +
+          'Còn lại của chủ: <b>' +
+          utils.formatPLN(ownVal, true) +
+          '</b><br/>' +
+          'Lợi nhuận ròng: <b>' +
+          utils.formatSignedPLN(netVal, true) +
           '</b>'
       });
     });
 
     bindTooltip(canvas, tooltipEl, hitTargets);
+    canvas.style.cursor = onSelectMonth ? 'pointer' : 'default';
+    canvas.onclick = function (ev) {
+      if (!onSelectMonth) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      for (let i = 0; i < hitTargets.length; i++) {
+        const t = hitTargets[i];
+        if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
+          onSelectMonth(t.monthKey);
+          break;
+        }
+      }
+    };
   }
 
   function renderTwelveMonthBarTrendChart(cfg) {

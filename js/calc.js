@@ -364,6 +364,14 @@
         totalOwnerRemaining += summary.ownerRemaining;
       });
 
+      const expenses = getSalonExpensesForMonth(state, ym);
+      const totalOperatingExpenses = expenses.reduce(function (s, item) {
+        return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
+      }, 0);
+      const totalAllBonus = totalBonus + totalReviewBonus;
+      const salonNetIncome =
+        totalRevenue - totalSalary - totalAllBonus - totalOperatingExpenses;
+
       return {
         monthKey: ym,
         label: parts[1] + '/' + parts[0],
@@ -372,10 +380,13 @@
         totalSalary: totalSalary,
         totalBonus: totalBonus,
         totalReviewBonus: totalReviewBonus,
+        totalAllBonus: totalAllBonus,
         totalPenalty: totalPenalty,
         totalAdvance: totalAdvance,
         totalNetPay: totalNetPay,
-        totalOwnerRemaining: totalOwnerRemaining
+        totalOwnerRemaining: totalOwnerRemaining,
+        totalOperatingExpenses: totalOperatingExpenses,
+        salonNetIncome: salonNetIncome
       };
     });
   }

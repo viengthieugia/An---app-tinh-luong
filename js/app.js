@@ -63,6 +63,8 @@
     overviewChartMonth: parseInt(_todayParts[1], 10),
     overviewDetailEmpId: '',
     overviewDetailMetric: 'netIncome',
+    monthlyChartOffset: 0,
+    overviewMonthlyDetailKey: '',
     salonYear: parseInt(_todayParts[0], 10),
     salonMonth: parseInt(_todayParts[1], 10),
     salonCashCollectMode: false,
@@ -536,6 +538,163 @@
     refreshOverviewEmployeeChartSection();
   }
 
+  function getMonthlyChartPageInfo(allMonths) {
+    const sec = document.getElementById('overview-monthly-chart-section');
+    const measuredW = sec ? sec.getBoundingClientRect().width : 0;
+    const width = measuredW > 0 ? measuredW : window.innerWidth;
+    const pageSize = width < 480 ? 6 : 12;
+    const total = allMonths.length;
+    const maxOffset = Math.max(0, total - pageSize);
+    const offsetFromEnd = Math.max(0, Math.min(maxOffset, Math.trunc(Number(uiState.monthlyChartOffset) || 0)));
+    uiState.monthlyChartOffset = offsetFromEnd;
+
+    let endIdx = total - offsetFromEnd;
+    let startIdx = Math.max(0, endIdx - pageSize);
+    if (total >= pageSize && endIdx - startIdx < pageSize) {
+      endIdx = Math.min(total, startIdx + pageSize);
+    }
+    return {
+      pageSize: pageSize,
+      total: total,
+      startIdx: startIdx,
+      endIdx: endIdx,
+      hasPrev: startIdx > 0,
+      hasNext: endIdx < total,
+      visible: allMonths.slice(startIdx, endIdx)
+    };
+  }
+
+  function buildOverviewMonthlyChartInnerHTML(allMonths) {
+    const pageInfo = getMonthlyChartPageInfo(allMonths);
+    const visible = pageInfo.visible;
+    const rangeLabel = visible.length
+      ? visible[0].label + (visible.length > 1 ? ' – ' + visible[visible.length - 1].label : '')
+      : 'Chưa có dữ liệu';
+
+    if (
+      uiState.overviewMonthlyDetailKey &&
+      !allMonths.some(function (m) { return m.monthKey === uiState.overviewMonthlyDetailKey; })
+    ) {
+      uiState.overviewMonthlyDetailKey = '';
+    }
+    const detailMonth = uiState.overviewMonthlyDetailKey
+      ? allMonths.find(function (m) { return m.monthKey === uiState.overviewMonthlyDetailKey; })
+      : null;
+
+    let detailBoxHTML = '';
+    if (detailMonth) {
+      const netVal = Number(detailMonth.salonNetIncome) || 0;
+      const netCls = netVal >= 0 ? 'text-success' : 'text-danger';
+      detailBoxHTML =
+        '<div id="overview-monthly-detail-box" class="emp-yearly-detail-box">' +
+        '  <div class="emp-yearly-detail-head">' +
+        '    <div>' +
+        '      <h4 class="emp-yearly-detail-title">📋 Chi tiết tháng ' + utils.escapeHTML(detailMonth.label) + '</h4>' +
+        '      <div class="small text-muted">Số liệu tổng hợp &amp; lợi nhuận ròng của tháng</div>' +
+        '    </div>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="close-overview-monthly-detail">✕ Đóng</button>' +
+        '  </div>' +
+        '  <div class="table-wrap">' +
+        '    <table class="data-table overview-monthly-mini-table">' +
+        '      <tbody>' +
+        '        <tr><td>Tổng doanh thu</td><td class="text-right money fw-bold text-primary">' + utils.formatPLN(detailMonth.totalRevenue, true) + '</td></tr>' +
+        '        <tr><td>Tổng tip (100% NV)</td><td class="text-right money text-success">+' + utils.formatPLN(detailMonth.totalTip || 0, true) + '</td></tr>' +
+        '        <tr><td>Lương theo doanh thu</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalSalary || 0, true) + '</td></tr>' +
+        '        <tr><td>Thưởng</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalAllBonus || 0, true) + '</td></tr>' +
+        '        <tr><td>Còn lại của chủ</td><td class="text-right money fw-600" style="color:var(--indigo)">' + utils.formatPLN(detailMonth.totalOwnerRemaining || 0, true) + '</td></tr>' +
+        '        <tr><td>Chi phí vận hành salon</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOperatingExpenses || 0, true) + '</td></tr>' +
+        '        <tr class="overview-mini-total-row"><td class="fw-800">Lợi nhuận ròng tháng</td><td class="text-right money fw-800 ' + netCls + '">' + utils.formatSignedPLN(netVal, true) + '</td></tr>' +
+        '      </tbody>' +
+        '    </table>' +
+        '  </div>' +
+        '</div>';
+    }
+
+    const navHTML =
+      allMonths.length > pageInfo.pageSize
+        ? '<div class="emp-cal-head overview-chart-nav">' +
+          '  <div class="cal-head-left">' +
+          '    <button type="button" class="cal-nav-btn" data-action="overview-monthly-chart-prev" title="Các tháng trước"' + (!pageInfo.hasPrev ? ' disabled' : '') + '>◀</button>' +
+          '    <span class="fw-bold small">📅 ' + utils.escapeHTML(rangeLabel) + '</span>' +
+          '    <button type="button" class="cal-nav-btn" data-action="overview-monthly-chart-next" title="Các tháng sau"' + (!pageInfo.hasNext ? ' disabled' : '') + '>▶</button>' +
+          '  </div>' +
+          '  <span class="small text-light">↔ Vuốt trái/phải</span>' +
+          '</div>'
+        : '';
+
+    return (
+      '<div class="card-header">' +
+      '  <h3 class="card-title">Biểu đồ so sánh doanh thu giữa các tháng</h3>' +
+      (visible.length ? '<span class="badge badge-neutral">' + utils.escapeHTML(rangeLabel) + '</span>' : '') +
+      '</div>' +
+      navHTML +
+      '<div class="chart-container">' +
+      '  <canvas id="chart-monthly-rev"></canvas>' +
+      '  <div id="tooltip-monthly-rev" class="chart-tooltip hidden"></div>' +
+      '</div>' +
+      (visible.length
+        ? '<div class="small text-muted mt-1">Bấm vào cụm 3 cột của một tháng để xem bảng chi tiết tháng đó</div>'
+        : '') +
+      detailBoxHTML
+    );
+  }
+
+  function drawOverviewMonthlyChart() {
+    const canvas = document.getElementById('chart-monthly-rev');
+    if (!canvas) return;
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const pageInfo = getMonthlyChartPageInfo(allMonths);
+
+    // Keep nav header synchronized if real rendered width changed pageSize (e.g. 6 vs 12)
+    const sec = document.getElementById('overview-monthly-chart-section');
+    if (sec) {
+      const renderedPageSize = parseInt(sec.getAttribute('data-page-size') || '0', 10);
+      if (renderedPageSize !== pageInfo.pageSize) {
+        sec.setAttribute('data-page-size', String(pageInfo.pageSize));
+        sec.innerHTML = buildOverviewMonthlyChartInnerHTML(allMonths);
+      }
+    }
+
+    const liveCanvas = document.getElementById('chart-monthly-rev');
+    charts.renderMonthlyRevenueChart(
+      liveCanvas,
+      document.getElementById('tooltip-monthly-rev'),
+      pageInfo.visible,
+      {
+        selectedMonthKey: uiState.overviewMonthlyDetailKey,
+        onSelectMonth: function (monthKey) {
+          uiState.overviewMonthlyDetailKey = monthKey;
+          refreshOverviewMonthlyChartSection();
+        }
+      }
+    );
+  }
+
+  function refreshOverviewMonthlyChartSection() {
+    const sec = document.getElementById('overview-monthly-chart-section');
+    if (!sec) {
+      renderOverview();
+      return;
+    }
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const pageInfo = getMonthlyChartPageInfo(allMonths);
+    sec.setAttribute('data-page-size', String(pageInfo.pageSize));
+    sec.innerHTML = buildOverviewMonthlyChartInnerHTML(allMonths);
+    requestAnimationFrame(drawOverviewMonthlyChart);
+  }
+
+  function shiftOverviewMonthlyChartWindow(deltaPages) {
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const pageInfo = getMonthlyChartPageInfo(allMonths);
+    const maxOffset = Math.max(0, allMonths.length - pageInfo.pageSize);
+    if (deltaPages < 0) {
+      uiState.monthlyChartOffset = Math.min(maxOffset, uiState.monthlyChartOffset + pageInfo.pageSize);
+    } else if (deltaPages > 0) {
+      uiState.monthlyChartOffset = Math.max(0, uiState.monthlyChartOffset - pageInfo.pageSize);
+    }
+    refreshOverviewMonthlyChartSection();
+  }
+
   /* =========================================================
      TAB 1: TỔNG QUAN (DASHBOARD, CHARTS, COMPARISON, SEARCH)
      ========================================================= */
@@ -570,11 +729,7 @@
       }
     );
 
-    const allRecords = buildUnifiedRecordList();
-    const filteredRecords = filterUnifiedRecords(allRecords);
-
-    const compEmp = getEmployee(uiState.compareEmployeeId) || activeEmps[0];
-    const compPeriods = buildEmployeeComparisonPeriods(compEmp);
+    const allMonthlyData = calc.calculateMonthlyAggregates(state);
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
 
     rootEl.innerHTML =
@@ -656,107 +811,14 @@
       '  <div id="overview-emp-chart-section" class="card cal-swipeable" data-cal-type="overview-emp-chart">' +
       buildOverviewEmployeeChartInnerHTML(activeEmps) +
       '  </div>' +
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Biểu đồ so sánh doanh thu giữa các tháng</h3></div>' +
-      '    <div class="chart-container">' +
-      '      <canvas id="chart-monthly-rev"></canvas>' +
-      '      <div id="tooltip-monthly-rev" class="chart-tooltip hidden"></div>' +
-      '    </div>' +
+      '  <div id="overview-monthly-chart-section" class="card cal-swipeable" data-cal-type="overview-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
+      buildOverviewMonthlyChartInnerHTML(allMonthlyData) +
       '  </div>' +
-      '</div>' +
-
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <h3 class="card-title">So sánh thu nhập &amp; doanh thu giữa các kỳ theo nhân viên</h3>' +
-      '    <div class="form-group" style="min-width:200px">' +
-      '      <select id="overview-compare-emp" class="select">' +
-      state.employees
-        .map(function (e) {
-          return (
-            '<option value="' +
-            utils.escapeHTML(e.id) +
-            '"' +
-            (e.id === compEmp.id ? ' selected' : '') +
-            '>' +
-            utils.escapeHTML(e.name) +
-            (e.isHidden ? ' (Đã ẩn)' : '') +
-            '</option>'
-          );
-        })
-        .join('') +
-      '      </select>' +
-      '    </div>' +
-      '  </div>' +
-      renderComparisonHTML(compPeriods) +
-      '</div>' +
-
-      '<div class="card">' +
-      '  <div class="card-header">' +
-      '    <h3 class="card-title">Tìm kiếm &amp; Lọc lịch sử chi tiết</h3>' +
-      '    <span id="overview-search-count" class="small text-muted">Tìm thấy ' + filteredRecords.length + ' bản ghi</span>' +
-      '  </div>' +
-      '  <div class="form-row mb-2">' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Từ khóa / Tên / Lý do</label>' +
-      '      <input id="search-query" class="input" type="text" placeholder="Tên nhân viên, lý do, ghi chú..." value="' + utils.escapeHTML(uiState.searchQuery) + '" />' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Nhân viên</label>' +
-      '      <select id="search-emp" class="select">' +
-      '        <option value="all">Tất cả nhân viên</option>' +
-      state.employees
-        .map(function (e) {
-          return (
-            '<option value="' +
-            utils.escapeHTML(e.id) +
-            '"' +
-            (uiState.searchEmployeeId === e.id ? ' selected' : '') +
-            '>' +
-            utils.escapeHTML(e.name) +
-            '</option>'
-          );
-        })
-        .join('') +
-      '      </select>' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Loại bản ghi</label>' +
-      '      <select id="search-type" class="select">' +
-      '        <option value="all"' + (uiState.searchType === 'all' ? ' selected' : '') + '>Tất cả loại</option>' +
-      '        <option value="revenue"' + (uiState.searchType === 'revenue' ? ' selected' : '') + '>Doanh thu</option>' +
-      '        <option value="tip"' + (uiState.searchType === 'tip' ? ' selected' : '') + '>Tip của khách</option>' +
-      '        <option value="offday"' + (uiState.searchType === 'offday' ? ' selected' : '') + '>Ngày nghỉ</option>' +
-      '        <option value="bonus"' + (uiState.searchType === 'bonus' ? ' selected' : '') + '>Thưởng</option>' +
-      '        <option value="penalty"' + (uiState.searchType === 'penalty' ? ' selected' : '') + '>Phạt</option>' +
-      '        <option value="advance"' + (uiState.searchType === 'advance' ? ' selected' : '') + '>Tạm ứng</option>' +
-      '      </select>' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Ngày cụ thể</label>' +
-      '      <input id="search-date" class="input" type="date" value="' + utils.escapeHTML(uiState.searchDate) + '" />' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Tháng (YYYY-MM)</label>' +
-      '      <input id="search-month" class="input" type="month" value="' + utils.escapeHTML(uiState.searchMonth) + '" />' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Năm</label>' +
-      '      <input id="search-year" class="input" type="number" min="2020" max="2099" placeholder="VD: 2026" value="' + utils.escapeHTML(uiState.searchYear) + '" />' +
-      '    </div>' +
-      '    <div class="form-group" style="flex:0 0 auto">' +
-      '      <button id="btn-clear-search" class="btn btn-outline">Xóa lọc</button>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div id="overview-search-results">' + renderSearchTableHTML(filteredRecords) + '</div>' +
       '</div>';
 
     requestAnimationFrame(function () {
       drawOverviewEmployeeCharts();
-      charts.renderMonthlyRevenueChart(
-        document.getElementById('chart-monthly-rev'),
-        document.getElementById('tooltip-monthly-rev'),
-        calc.calculateMonthlyAggregates(state)
-      );
+      drawOverviewMonthlyChart();
     });
   }
 
@@ -6877,6 +6939,10 @@
           shiftOverviewChartMonth(dx < 0 ? 1 : -1);
           return;
         }
+        if (kind === 'overview-monthly-chart') {
+          shiftOverviewMonthlyChartWindow(dx < 0 ? 1 : -1);
+          return;
+        }
         // Swipe left (dx < 0) => next month; swipe right (dx > 0) => previous month
         uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, dx < 0 ? 1 : -1);
         uiState.salonCashCollectMode = false;
@@ -7035,6 +7101,19 @@
             uiState.overviewDetailMetric = metric;
             refreshOverviewEmployeeChartSection();
           }
+          return;
+        }
+        if (action === 'overview-monthly-chart-prev') {
+          shiftOverviewMonthlyChartWindow(-1);
+          return;
+        }
+        if (action === 'overview-monthly-chart-next') {
+          shiftOverviewMonthlyChartWindow(1);
+          return;
+        }
+        if (action === 'close-overview-monthly-detail') {
+          uiState.overviewMonthlyDetailKey = '';
+          refreshOverviewMonthlyChartSection();
           return;
         }
         if (action === 'cal-prev-month') {
@@ -7477,11 +7556,7 @@
           return;
         }
         drawOverviewEmployeeCharts();
-        charts.renderMonthlyRevenueChart(
-          document.getElementById('chart-monthly-rev'),
-          document.getElementById('tooltip-monthly-rev'),
-          calc.calculateMonthlyAggregates(state)
-        );
+        drawOverviewMonthlyChart();
       }, 140);
     });
   }
