@@ -349,8 +349,258 @@
     bindTooltip(canvas, tooltipEl, hitTargets);
   }
 
+  function renderSalonMonthlyTrendChart(canvas, tooltipEl, yearMonthsData, selectedMonth, onSelectMonth) {
+    if (!canvas) return;
+    const { ctx, width, height } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, width, height);
+
+    const data = Array.isArray(yearMonthsData) ? yearMonthsData : [];
+    if (!data.length) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Chưa có dữ liệu doanh thu theo tháng.', width / 2, height / 2);
+      if (tooltipEl) tooltipEl.classList.add('hidden');
+      return;
+    }
+
+    let maxVal = 100;
+    let peakMonth = -1;
+    let peakVal = 0;
+    let firstActiveIdx = -1;
+    let lastActiveIdx = -1;
+
+    data.forEach(function (d, idx) {
+      const rev = Math.max(0, Number(d.totalSalonRevenue) || 0);
+      if (rev > maxVal) maxVal = rev;
+      if (rev > peakVal) {
+        peakVal = rev;
+        peakMonth = d.month;
+      }
+      if (rev > 0) {
+        if (firstActiveIdx === -1) firstActiveIdx = idx;
+        lastActiveIdx = idx;
+      }
+    });
+
+    const hasAnyRevenue = peakVal > 0;
+    const isNarrow = width < 460;
+    const padL = isNarrow ? 42 : 56;
+    const padR = isNarrow ? 8 : 14;
+    const padT = 36;
+    const padB = isNarrow ? 34 : 38;
+    const plotW = Math.max(120, width - padL - padR);
+    const plotH = Math.max(80, height - padT - padB);
+
+    // Compact responsive legend
+    ctx.font = (isNarrow ? '600 10px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    let lx = padL;
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(lx, 9, 9, 9);
+    ctx.fillStyle = '#0f172a';
+    const selLbl = 'Đang chọn (T' + selectedMonth + ')';
+    ctx.fillText(selLbl, lx + 13, 14);
+    lx += 13 + ctx.measureText(selLbl).width + (isNarrow ? 10 : 16);
+
+    ctx.fillStyle = '#5eead4';
+    ctx.fillRect(lx, 9, 9, 9);
+    ctx.strokeStyle = '#14b8a6';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx, 9, 9, 9);
+    ctx.fillStyle = '#334155';
+    const otherLbl = 'Tháng khác';
+    ctx.fillText(otherLbl, lx + 13, 14);
+    lx += 13 + ctx.measureText(otherLbl).width + (isNarrow ? 10 : 16);
+
+    if (lx + 65 <= width - padR) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, 13.5);
+      ctx.lineTo(lx + 12, 13.5);
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.fillText('Xu hướng', lx + 16, 14);
+    }
+
+    // Horizontal gridlines + Y labels
+    const steps = 4;
+    ctx.font = (isNarrow ? '500 10px' : '500 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i <= steps; i++) {
+      const val = Math.round((maxVal * i) / steps);
+      const y = padT + plotH - (plotH * i) / steps;
+      ctx.strokeStyle = i === 0 ? '#94a3b8' : '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(width - padR, y);
+      ctx.stroke();
+      ctx.fillStyle = '#64748b';
+      ctx.fillText(formatCompactPLN(val), padL - 6, y);
+    }
+
+    const groupW = plotW / data.length;
+    const barW = Math.min(28, Math.max(9, Math.floor(groupW * 0.6)));
+    const hitTargets = [];
+    const points = [];
+
+    data.forEach(function (d, idx) {
+      const cx = padL + groupW * idx + groupW / 2;
+      const rev = Math.max(0, Number(d.totalSalonRevenue) || 0);
+      const barH = (rev / maxVal) * plotH;
+      const x = cx - barW / 2;
+      const y = padT + plotH - barH;
+      const isSelected = d.month === selectedMonth;
+
+      if (isSelected) {
+        ctx.fillStyle = 'rgba(15, 118, 110, 0.09)';
+        const hlW = Math.max(barW + 8, groupW - 2);
+        const hlX = cx - hlW / 2;
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(hlX, padT - 4, hlW, plotH + 26, 6);
+        } else {
+          ctx.rect(hlX, padT - 4, hlW, plotH + 26);
+        }
+        ctx.fill();
+      }
+
+      if (rev > 0) {
+        ctx.fillStyle = isSelected ? '#0f766e' : '#99f6e4';
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(x, y, barW, barH, [4, 4, 0, 0]);
+        } else {
+          ctx.rect(x, y, barW, barH);
+        }
+        ctx.fill();
+
+        if (!isSelected) {
+          ctx.strokeStyle = '#14b8a6';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      } else if (isSelected) {
+        ctx.fillStyle = '#0f766e';
+        ctx.fillRect(x, padT + plotH - 3, barW, 3);
+      }
+
+      points.push({ cx: cx, y: y, rev: rev, isSelected: isSelected, idx: idx });
+
+      // X-axis label (T1..T12)
+      ctx.fillStyle = isSelected ? '#0f766e' : '#475569';
+      ctx.font = (isSelected ? '800 ' : '600 ') + (isNarrow ? '9.5px' : '11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(d.label, cx, padT + plotH + 7);
+
+      hitTargets.push({
+        month: d.month,
+        x: padL + groupW * idx,
+        y: padT - 4,
+        w: groupW,
+        h: plotH + 28,
+        html:
+          '<strong>Tháng ' +
+          utils.escapeHTML(d.fullLabel) +
+          (isSelected ? ' (Đang chọn)' : '') +
+          '</strong><br/>' +
+          'Doanh thu salon: <b>' +
+          utils.formatPLN(rev, true) +
+          '</b><br/>' +
+          'TM đã thu: <b>' +
+          utils.formatPLN(d.totalCashCollected || 0, true) +
+          '</b><br/>' +
+          'Tiền thẻ: <b>' +
+          utils.formatPLN(d.totalSalonCard || 0, true) +
+          '</b><br/>' +
+          'Lợi nhuận ròng: <b>' +
+          utils.formatSignedPLN(d.salonNetIncome || 0, true) +
+          '</b>'
+      });
+    });
+
+    // Trend line across active span
+    if (hasAnyRevenue && lastActiveIdx > firstActiveIdx) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = firstActiveIdx; i <= lastActiveIdx; i++) {
+        const pt = points[i];
+        if (i === firstActiveIdx) ctx.moveTo(pt.cx, pt.y);
+        else ctx.lineTo(pt.cx, pt.y);
+      }
+      ctx.stroke();
+
+      for (let i = firstActiveIdx; i <= lastActiveIdx; i++) {
+        const pt = points[i];
+        ctx.beginPath();
+        ctx.arc(pt.cx, pt.y, pt.isSelected ? 4.5 : 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = pt.isSelected ? '#0f766e' : '#f59e0b';
+        ctx.fill();
+        if (pt.isSelected) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Value labels above bars (avoid overlap on narrow phones)
+    data.forEach(function (d, idx) {
+      const rev = Math.max(0, Number(d.totalSalonRevenue) || 0);
+      if (rev <= 0) return;
+      const isSelected = d.month === selectedMonth;
+      const isPeak = d.month === peakMonth;
+      if (isNarrow && !isSelected && !isPeak) return;
+
+      const pt = points[idx];
+      ctx.fillStyle = isSelected ? '#0f766e' : '#0f172a';
+      ctx.font = (isSelected ? '800 ' : '700 ') + (isNarrow ? '9.5px' : '10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(formatCompactPLN(rev), pt.cx, Math.max(padT + 10, pt.y - 5));
+    });
+
+    if (!hasAnyRevenue) {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+      ctx.fillRect(padL + 10, padT + plotH / 2 - 20, plotW - 20, 40);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        'Chưa có doanh thu salon trong năm ' + data[0].year,
+        padL + plotW / 2,
+        padT + plotH / 2
+      );
+    }
+
+    bindTooltip(canvas, tooltipEl, hitTargets);
+    canvas.style.cursor = typeof onSelectMonth === 'function' ? 'pointer' : 'default';
+    canvas.onclick = function (ev) {
+      if (typeof onSelectMonth !== 'function') return;
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      for (let i = 0; i < hitTargets.length; i++) {
+        const t = hitTargets[i];
+        if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
+          onSelectMonth(t.month);
+          break;
+        }
+      }
+    };
+  }
+
   App.charts = {
     renderEmployeeRevenueChart: renderEmployeeRevenueChart,
-    renderMonthlyRevenueChart: renderMonthlyRevenueChart
+    renderMonthlyRevenueChart: renderMonthlyRevenueChart,
+    renderSalonMonthlyTrendChart: renderSalonMonthlyTrendChart
   };
 })(typeof window !== 'undefined' ? window : globalThis);

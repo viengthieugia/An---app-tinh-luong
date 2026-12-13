@@ -682,6 +682,111 @@
   }
 
   /**
+   * Compute monthly Salon daily finance totals (Cash recorded, Cash collected + history, Card total)
+   * directly from salonDailyFinance and salonCashCollections for a given year/month.
+   */
+  function calculateSalonMonthlyFinanceStats(year, month, state) {
+    const y = Math.trunc(Number(year));
+    const m = Math.max(1, Math.min(12, Math.trunc(Number(month))));
+    const ym = y + '-' + (m < 10 ? '0' + m : String(m));
+    const prefix = ym + '-';
+
+    const financeMap =
+      state && state.salonDailyFinance && typeof state.salonDailyFinance === 'object'
+        ? state.salonDailyFinance
+        : {};
+
+    let totalSalonCash = 0;
+    let uncollectedSalonCash = 0;
+    let cashDaysCount = 0;
+    let totalSalonCard = 0;
+    let cardDaysCount = 0;
+
+    Object.keys(financeMap).forEach(function (iso) {
+      if (!iso || !iso.startsWith(prefix)) return;
+      const rec = financeMap[iso];
+      if (!rec || typeof rec !== 'object') return;
+
+      const cashVal =
+        rec.cash !== null &&
+        rec.cash !== undefined &&
+        Number.isFinite(Number(rec.cash))
+          ? Math.max(0, Math.trunc(Number(rec.cash)))
+          : 0;
+      const cardVal =
+        rec.card !== null &&
+        rec.card !== undefined &&
+        Number.isFinite(Number(rec.card))
+          ? Math.max(0, Math.trunc(Number(rec.card)))
+          : 0;
+
+      if (cashVal > 0) {
+        totalSalonCash += cashVal;
+        cashDaysCount++;
+        if (!rec.cashCollected) {
+          uncollectedSalonCash += cashVal;
+        }
+      }
+      if (cardVal > 0) {
+        totalSalonCard += cardVal;
+        cardDaysCount++;
+      }
+    });
+
+    const collectionsMap =
+      state && state.salonCashCollections && typeof state.salonCashCollections === 'object'
+        ? state.salonCashCollections
+        : {};
+    const cashCollections = Array.isArray(collectionsMap[ym])
+      ? collectionsMap[ym].slice()
+      : [];
+    const totalCashCollected = cashCollections.reduce(function (sum, rec) {
+      return sum + Math.max(0, Math.trunc(Number(rec && rec.totalAmount) || 0));
+    }, 0);
+
+    return {
+      year: y,
+      month: m,
+      monthKey: ym,
+      totalSalonCash: totalSalonCash,
+      uncollectedSalonCash: uncollectedSalonCash,
+      cashDaysCount: cashDaysCount,
+      cashCollections: cashCollections,
+      cashCollectionCount: cashCollections.length,
+      totalCashCollected: totalCashCollected,
+      totalSalonCard: totalSalonCard,
+      cardDaysCount: cardDaysCount
+    };
+  }
+
+  /**
+   * Build 12-month Salon revenue & finance series for a given year (for trend chart).
+   */
+  function calculateSalonYearlyMonthlyStats(year, state) {
+    const y = Math.trunc(Number(year));
+    const list = [];
+    for (let m = 1; m <= 12; m++) {
+      const summary = calculateSalonMonthlySummary(y, m, state);
+      const fin = calculateSalonMonthlyFinanceStats(y, m, state);
+      list.push({
+        year: y,
+        month: m,
+        monthKey: summary.monthKey,
+        label: 'T' + m,
+        fullLabel: m + '/' + y,
+        totalSalonRevenue: summary.totalSalonRevenue,
+        totalEmployeeCost: summary.totalEmployeeCost,
+        totalOperatingExpenses: summary.totalOperatingExpenses,
+        salonNetIncome: summary.salonNetIncome,
+        totalSalonCash: fin.totalSalonCash,
+        totalCashCollected: fin.totalCashCollected,
+        totalSalonCard: fin.totalSalonCard
+      });
+    }
+    return list;
+  }
+
+  /**
    * Compute cumulative working revenue (excluding tip, advance, and off days) for an employee
    * in the viewed calendar month:
    * - Current month: day 1 through todayISO
@@ -753,6 +858,8 @@
     getDefaultSalonExpenses: getDefaultSalonExpenses,
     getSalonExpensesForMonth: getSalonExpensesForMonth,
     calculateSalonMonthlySummary: calculateSalonMonthlySummary,
+    calculateSalonMonthlyFinanceStats: calculateSalonMonthlyFinanceStats,
+    calculateSalonYearlyMonthlyStats: calculateSalonYearlyMonthlyStats,
     validateBackupPayload: validateBackupPayload
   };
 

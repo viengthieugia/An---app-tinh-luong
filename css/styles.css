@@ -762,17 +762,21 @@ html, body {
   gap: 6px;
   font-size: 13px;
   color: var(--text);
+  min-width: 0;
+  flex: 1;
 }
 
 .cash-history-idx {
   font-weight: 800;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .cash-history-text {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  word-break: break-word;
 }
 
 .cash-history-del-btn {
@@ -2284,12 +2288,51 @@ table.data-table {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .salon-filter-bar .select,
 .salon-filter-bar .input {
   width: auto;
-  min-width: 96px;
+  min-width: 84px;
+}
+
+#salon-year-input {
+  width: 84px;
+  min-width: 72px;
+}
+
+.salon-finance-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.salon-cash-card {
+  border-color: #99f6e4;
+  background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
+}
+
+.salon-card-card {
+  border-color: #c7d2fe;
+  background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%);
+}
+
+.salon-chart-container {
+  height: 250px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.salon-cash-history-list {
+  max-height: 280px;
+}
+
+.salon-cash-item-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .salon-expense-list {
@@ -2449,6 +2492,11 @@ table.data-table {
   .toast-container { left: 10px; right: 10px; max-width: none; }
   .payslip-sheet { padding: 14px 12px; }
   .salon-expense-row { grid-template-columns: minmax(0, 1fr) 128px auto; gap: 6px; padding: 8px; }
+  .salon-filter-bar { width: 100%; gap: 6px; }
+  .salon-filter-bar .select { flex: 1 1 92px; min-width: 0; }
+  #salon-year-input { width: 76px; min-width: 68px; }
+  .salon-finance-kpis { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .salon-chart-container { height: 220px; }
   .salon-net-hero { padding: 14px; }
   .salon-net-amount { font-size: 22px; }
 }

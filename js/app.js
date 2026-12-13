@@ -1280,6 +1280,7 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    requestAnimationFrame(drawSalonMonthlyChart);
   }
 
   function renderEmployeeDailyCard(emp, dateISO) {
@@ -2583,13 +2584,54 @@
     }
   }
 
+  function drawSalonMonthlyChart() {
+    const canvas = document.getElementById('chart-salon-monthly');
+    if (!canvas) return;
+    const yearlySeries = calc.calculateSalonYearlyMonthlyStats(uiState.salonYear, state);
+    charts.renderSalonMonthlyTrendChart(
+      canvas,
+      document.getElementById('tooltip-salon-monthly'),
+      yearlySeries,
+      uiState.salonMonth,
+      function (clickedMonth) {
+        if (clickedMonth >= 1 && clickedMonth <= 12 && clickedMonth !== uiState.salonMonth) {
+          uiState.salonMonth = clickedMonth;
+          renderSalon();
+        }
+      }
+    );
+  }
+
   function renderSalon() {
     const rootEl = document.getElementById('view-salon');
     if (!rootEl) return;
 
     const s = calc.calculateSalonMonthlySummary(uiState.salonYear, uiState.salonMonth, state);
+    const fin = calc.calculateSalonMonthlyFinanceStats(s.year, s.month, state);
+    const yearlySeries = calc.calculateSalonYearlyMonthlyStats(s.year, state);
     const isProfit = s.salonNetIncome >= 0;
     const monthLabel = s.month + '/' + s.year;
+
+    const prevMonthSummary =
+      s.month > 1
+        ? yearlySeries[s.month - 2]
+        : calc.calculateSalonMonthlySummary(s.year - 1, 12, state);
+    const prevRev = prevMonthSummary ? Math.max(0, Number(prevMonthSummary.totalSalonRevenue) || 0) : 0;
+    const prevMonthLabel = s.month > 1 ? 'T' + (s.month - 1) : 'T12/' + (s.year - 1);
+    let trendBadgeHTML = '';
+    if (prevRev > 0) {
+      const diffPct = Math.round(((s.totalSalonRevenue - prevRev) / prevRev) * 100);
+      const isUp = diffPct >= 0;
+      trendBadgeHTML =
+        '<span class="badge ' +
+        (isUp ? 'badge-paid' : 'badge-danger') +
+        '">' +
+        (isUp ? '▲ +' : '▼ ') +
+        diffPct +
+        '% so với ' +
+        prevMonthLabel +
+        '</span>';
+    }
 
     const monthOptionsHTML = Array.from({ length: 12 }, function (_, idx) {
       const m = idx + 1;
@@ -2604,18 +2646,69 @@
       );
     }).join('');
 
+    const cashSubText =
+      fin.cashCollectionCount > 0
+        ? fin.cashCollectionCount +
+          ' lần thu' +
+          (fin.uncollectedSalonCash > 0
+            ? ' · Chưa thu: ' + utils.formatPLN(fin.uncollectedSalonCash, true)
+            : '')
+        : fin.totalSalonCash > 0
+        ? 'TM trên lịch: ' + utils.formatPLN(fin.totalSalonCash, true) + ' (chưa bấm thu)'
+        : 'Chưa có lần thu tiền mặt nào';
+
+    const cardSubText =
+      fin.cardDaysCount > 0
+        ? 'Tổng doanh thu thẻ từ ' + fin.cardDaysCount + ' ngày trên lịch salon'
+        : 'Chưa có dữ liệu Thẻ trong tháng ' + monthLabel;
+
+    const cashHistoryHTML = fin.cashCollections.length
+      ? '<div class="cash-history-list salon-cash-history-list">' +
+        fin.cashCollections
+          .map(function (rec, idx) {
+            const entryText = formatCashCollectionEntryText(rec, s.monthKey);
+            const amt = Math.max(0, Math.trunc(Number(rec && rec.totalAmount) || 0));
+            return (
+              '<div class="cash-history-item">' +
+              '  <div class="cash-history-main">' +
+              '    <span class="cash-history-idx">' +
+              (idx + 1) +
+              '.</span>' +
+              '    <span class="cash-history-text">' +
+              utils.escapeHTML(entryText) +
+              '</span>' +
+              '  </div>' +
+              '  <div class="salon-cash-item-right">' +
+              '    <span class="badge badge-paid money">' +
+              utils.formatPLN(amt, true) +
+              '</span>' +
+              '    <button type="button" class="btn btn-xs btn-outline cash-history-del-btn" data-action="delete-salon-cash-collection" data-month-key="' +
+              utils.escapeHTML(s.monthKey) +
+              '" data-cc-id="' +
+              utils.escapeHTML(rec.id) +
+              '" title="Xóa lần thu này &amp; bỏ gạch ngang TM">✕</button>' +
+              '  </div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<div class="empty-state" style="padding:16px 12px">Chưa có lần thu tiền mặt nào trong tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '.</div>';
+
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">🏪 Tài chính Salon — Tháng ' + monthLabel + '</h2>' +
-      '    <p class="page-desc">Tổng doanh thu làm được, chi trả nhân viên (tách biệt tip &amp; ứng), chi phí vận hành và lợi nhuận ròng</p>' +
+      '    <p class="page-desc">Tổng doanh thu làm được, tiền mặt đã thu, tiền thẻ, chi trả nhân viên, chi phí vận hành và lợi nhuận ròng</p>' +
       '  </div>' +
       '  <div class="salon-filter-bar">' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-prev-month" title="Tháng trước">◀</button>' +
       '    <select id="salon-month-select" class="select" aria-label="Chọn tháng">' +
       monthOptionsHTML +
       '    </select>' +
-      '    <input id="salon-year-input" class="input num" type="number" min="2020" max="2099" style="width:92px" value="' + s.year + '" aria-label="Chọn năm" />' +
+      '    <input id="salon-year-input" class="input num" type="number" min="2020" max="2099" value="' + s.year + '" aria-label="Chọn năm" />' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-next-month" title="Tháng tiếp theo">▶</button>' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-this-month">Tháng này</button>' +
       '  </div>' +
@@ -2642,6 +2735,54 @@
       '    <div class="kpi-label">Thu nhập tháng của salon</div>' +
       '    <div class="kpi-value" id="salon-kpi-net-val">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
       '    <div class="kpi-sub" id="salon-kpi-net-sub">' + (isProfit ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)') + '</div>' +
+      '  </div>' +
+      '</div>' +
+
+      // Cash Collected & Card Revenue KPIs for the selected month
+      '<div class="salon-finance-kpis mb-3">' +
+      '  <div class="kpi-card salon-cash-card">' +
+      '    <div class="kpi-label">💵 Tổng tiền mặt đã thu (T' + monthLabel + ')</div>' +
+      '    <div class="kpi-value text-primary">' + utils.formatPLN(fin.totalCashCollected, true) + '</div>' +
+      '    <div class="kpi-sub">' + utils.escapeHTML(cashSubText) + '</div>' +
+      '  </div>' +
+      '  <div class="kpi-card salon-card-card">' +
+      '    <div class="kpi-label">💳 Tổng tiền thẻ (T' + monthLabel + ')</div>' +
+      '    <div class="kpi-value" style="color:var(--indigo)">' + utils.formatPLN(fin.totalSalonCard, true) + '</div>' +
+      '    <div class="kpi-sub">' + utils.escapeHTML(cardSubText) + '</div>' +
+      '  </div>' +
+      '</div>' +
+
+      // Monthly Revenue Trend Chart for the selected year
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">📊 Biểu đồ doanh thu salon theo tháng (Năm ' + s.year + ')</h3>' +
+      '      <div class="small text-muted">So sánh 12 tháng trong năm ' + s.year + ' · Nổi bật <strong>Tháng ' + monthLabel + '</strong> (chạm cột để đổi tháng)</div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <span class="badge badge-primary money">T' + monthLabel + ': ' + utils.formatPLN(s.totalSalonRevenue, true) + '</span>' +
+      trendBadgeHTML +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="chart-container salon-chart-container">' +
+      '    <canvas id="chart-salon-monthly"></canvas>' +
+      '    <div id="tooltip-salon-monthly" class="chart-tooltip hidden"></div>' +
+      '  </div>' +
+      '</div>' +
+
+      // Cash Collection History for the selected month
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel + '</h3>' +
+      '      <div class="small text-muted">Đồng bộ với các lần thu tiền mặt đã ghi nhận ở lịch salon trong tháng ' + monthLabel + '</div>' +
+      '    </div>' +
+      '    <span class="badge badge-paid money">Đã thu: ' + utils.formatPLN(fin.totalCashCollected, true) + '</span>' +
+      '  </div>' +
+      cashHistoryHTML +
+      '  <div class="payslip-summary-box" style="margin-top:10px">' +
+      '    <div class="summary-line"><span>Số lần thu trong tháng ' + monthLabel + '</span><strong>' + fin.cashCollectionCount + ' lần</strong></div>' +
+      '    <div class="summary-line"><span>Tổng tiền mặt đã thu tháng ' + monthLabel + '</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(fin.totalCashCollected, true) + '</strong></div>' +
       '  </div>' +
       '</div>' +
 
@@ -2795,6 +2936,7 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    requestAnimationFrame(drawSalonMonthlyChart);
   }
 
   /* =========================================================
@@ -2971,6 +3113,7 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    requestAnimationFrame(drawSalonMonthlyChart);
   }
 
   function renderAuditLogTableHTML(logs) {
@@ -4014,6 +4157,63 @@
     renderAll();
   }
 
+  async function deleteCashCollectionRecord(ym, recId, reopenModalAfter) {
+    const records =
+      state.salonCashCollections && Array.isArray(state.salonCashCollections[ym])
+        ? state.salonCashCollections[ym]
+        : [];
+    const targetRec = records.find(function (r) { return r.id === recId; });
+    if (!targetRec) return;
+
+    const conf = await askConfirm({
+      title: 'Xóa lần thu tiền mặt',
+      message:
+        'Xóa lịch sử "' +
+        formatCashCollectionEntryText(targetRec, ym) +
+        '" và bỏ gạch ngang dòng TM của các ngày tương ứng?',
+      confirmLabel: '🗑️ Xóa lần thu',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf.confirmed) {
+      if (reopenModalAfter) openCashCollectionHistoryModal(ym);
+      return;
+    }
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: 'salonCashCollection',
+      entityId: targetRec.id,
+      employeeId: '',
+      employeeName: 'Salon',
+      date: targetRec.collectedDate || '',
+      oldValue: targetRec,
+      newValue: null,
+      reason: 'Xóa lịch sử thu tiền mặt',
+      description: 'Xóa lần thu tiền mặt: ' + formatCashCollectionEntryText(targetRec, ym),
+      mutate: function (st) {
+        if (st.salonCashCollections && Array.isArray(st.salonCashCollections[ym])) {
+          st.salonCashCollections[ym] = st.salonCashCollections[ym].filter(function (r) {
+            return r.id !== targetRec.id;
+          });
+          if (!st.salonCashCollections[ym].length) {
+            delete st.salonCashCollections[ym];
+          }
+        }
+        if (st.salonDailyFinance && typeof st.salonDailyFinance === 'object') {
+          (targetRec.dates || []).forEach(function (iso) {
+            if (st.salonDailyFinance[iso]) {
+              st.salonDailyFinance[iso].cashCollected = false;
+              st.salonDailyFinance[iso].cashCollectionId = null;
+            }
+          });
+        }
+      }
+    });
+    utils.showToast('Đã xóa lần thu tiền mặt và bỏ gạch ngang TM.', 'info');
+    renderAll();
+    if (reopenModalAfter) openCashCollectionHistoryModal(ym);
+  }
+
   function openCashCollectionHistoryModal(monthKey) {
     const ym =
       typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey)
@@ -4082,57 +4282,8 @@
           const delBtn = ev.target.closest('[data-del-cc-id]');
           if (!delBtn) return;
           const recId = delBtn.getAttribute('data-del-cc-id');
-          const targetRec = records.find(function (r) { return r.id === recId; });
-          if (!targetRec) return;
-
           close();
-          const conf = await askConfirm({
-            title: 'Xóa lần thu tiền mặt',
-            message:
-              'Xóa lịch sử "' +
-              formatCashCollectionEntryText(targetRec, ym) +
-              '" và bỏ gạch ngang dòng TM của các ngày tương ứng?',
-            confirmLabel: '🗑️ Xóa lần thu',
-            confirmClass: 'btn-danger'
-          });
-          if (!conf.confirmed) {
-            openCashCollectionHistoryModal(ym);
-            return;
-          }
-
-          storage.commitMutation(state, {
-            action: 'DELETE',
-            entityType: 'salonCashCollection',
-            entityId: targetRec.id,
-            employeeId: '',
-            employeeName: 'Salon',
-            date: targetRec.collectedDate || '',
-            oldValue: targetRec,
-            newValue: null,
-            reason: 'Xóa lịch sử thu tiền mặt',
-            description: 'Xóa lần thu tiền mặt: ' + formatCashCollectionEntryText(targetRec, ym),
-            mutate: function (st) {
-              if (st.salonCashCollections && Array.isArray(st.salonCashCollections[ym])) {
-                st.salonCashCollections[ym] = st.salonCashCollections[ym].filter(function (r) {
-                  return r.id !== targetRec.id;
-                });
-                if (!st.salonCashCollections[ym].length) {
-                  delete st.salonCashCollections[ym];
-                }
-              }
-              if (st.salonDailyFinance && typeof st.salonDailyFinance === 'object') {
-                (targetRec.dates || []).forEach(function (iso) {
-                  if (st.salonDailyFinance[iso]) {
-                    st.salonDailyFinance[iso].cashCollected = false;
-                    st.salonDailyFinance[iso].cashCollectionId = null;
-                  }
-                });
-              }
-            }
-          });
-          utils.showToast('Đã xóa lần thu tiền mặt và bỏ gạch ngang TM.', 'info');
-          renderAll();
-          openCashCollectionHistoryModal(ym);
+          await deleteCashCollectionRecord(ym, recId, true);
         });
       }
     });
@@ -6731,6 +6882,14 @@
           handleDeleteSalonExpense(actEl.getAttribute('data-exp-id'));
           return;
         }
+        if (action === 'delete-salon-cash-collection') {
+          deleteCashCollectionRecord(
+            actEl.getAttribute('data-month-key'),
+            actEl.getAttribute('data-cc-id'),
+            false
+          );
+          return;
+        }
         if (action === 'select-salon-calendar-day') {
           if (Date.now() - calLastSwipeTs < 350) return;
           if (Date.now() - lastLongPressTs < 500) return;
@@ -7098,9 +7257,13 @@
 
     let resizeTimer = null;
     window.addEventListener('resize', function () {
-      if (uiState.activeTab !== 'overview') return;
+      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon') return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
+        if (uiState.activeTab === 'salon') {
+          drawSalonMonthlyChart();
+          return;
+        }
         const activeEmps = getActiveEmployees();
         const summaries = activeEmps.map(function (emp) {
           return calc.getActivePeriodSummary(emp, state);
