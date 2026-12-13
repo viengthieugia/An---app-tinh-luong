@@ -279,9 +279,7 @@ html, body {
 }
 
 .emp-cal-wrap {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--border);
+  margin-top: 0;
 }
 
 .emp-cal-head {
@@ -1679,6 +1677,12 @@ table.data-table {
   font-weight: 800;
 }
 
+.emp-entry-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
 .emp-action-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1703,7 +1707,7 @@ table.data-table {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .emp-stat-box {

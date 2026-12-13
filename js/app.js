@@ -1403,49 +1403,7 @@
       '  </div>' +
 
       '  <div class="emp-card-body ' + (isCollapsed ? 'collapsed' : '') + '">' +
-      '    <div class="daily-three-inputs">' +
-      '      <div class="form-group">' +
-      '        <label class="form-label">Doanh thu</label>' +
-      '        <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (hasRev ? utils.formatPLN(entry.revenue) : '') +
-      '" />' +
-      '      </div>' +
-      '      <div class="form-group">' +
-      '        <label class="form-label">Tip</label>' +
-      '        <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (hasTip ? utils.formatPLN(entry.tip) : '') +
-      '" />' +
-      '      </div>' +
-      '      <div class="form-group">' +
-      '        <label class="form-label">Ứng</label>' +
-      '        <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (dayAdvanceTotal > 0 ? utils.formatPLN(dayAdvanceTotal) : '') +
-      '" />' +
-      '      </div>' +
-      '    </div>' +
-
-      '    <div class="form-group mt-1">' +
-      '      <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
-      '      <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú..." value="' +
-      utils.escapeHTML(entry ? entry.note || '' : '') +
-      '" />' +
-      '    </div>' +
-
-      '    <div class="emp-action-grid">' +
-      '      <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (hasRev || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
-      '</button>' +
-      '      <button type="button" class="btn ' +
-      (isOff ? 'btn-warning' : 'btn-outline') +
-      ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (isOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
-      '</button>' +
-      '      <button type="button" class="btn ' +
-      rateBtnCls +
-      ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      rateBtnLabel +
-      '</button>' +
-      '    </div>' +
+      renderEmployeeMonthlyCalendar(emp, dateISO) +
 
       '    <div class="emp-month-stats-grid">' +
       '      <div class="emp-stat-box is-total" data-emp-stat="total" title="' +
@@ -1503,7 +1461,51 @@
       '      </div>' +
       '    </div>' +
 
-      renderEmployeeMonthlyCalendar(emp, dateISO) +
+      '    <div class="emp-entry-section">' +
+      '      <div class="daily-three-inputs">' +
+      '        <div class="form-group">' +
+      '          <label class="form-label">Doanh thu</label>' +
+      '          <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      (hasRev ? utils.formatPLN(entry.revenue) : '') +
+      '" />' +
+      '        </div>' +
+      '        <div class="form-group">' +
+      '          <label class="form-label">Tip</label>' +
+      '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      (hasTip ? utils.formatPLN(entry.tip) : '') +
+      '" />' +
+      '        </div>' +
+      '        <div class="form-group">' +
+      '          <label class="form-label">Ứng</label>' +
+      '          <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      (dayAdvanceTotal > 0 ? utils.formatPLN(dayAdvanceTotal) : '') +
+      '" />' +
+      '        </div>' +
+      '      </div>' +
+
+      '      <div class="form-group mt-1">' +
+      '        <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
+      '        <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú..." value="' +
+      utils.escapeHTML(entry ? entry.note || '' : '') +
+      '" />' +
+      '      </div>' +
+
+      '      <div class="emp-action-grid">' +
+      '        <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (hasRev || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
+      '</button>' +
+      '        <button type="button" class="btn ' +
+      (isOff ? 'btn-warning' : 'btn-outline') +
+      ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (isOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '</button>' +
+      '        <button type="button" class="btn ' +
+      rateBtnCls +
+      ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      rateBtnLabel +
+      '</button>' +
+      '      </div>' +
+      '    </div>' +
       '  </div>' +
       '</div>'
     );
