@@ -397,7 +397,7 @@
       kpiCard('Tổng phạt', '-' + utils.formatPLN(totals.penalty, true), 'Trừ vào lương', '') +
       kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
       kpiCard('Tổng thực lãnh', utils.formatPLN(totals.netPay, true), 'Lương DT + Tip + Thưởng ĐG + Thưởng − Phạt − Ứng', 'highlight') +
-      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng ĐG − Thưởng + Phạt (tách Tip)', 'owner-card') +
+      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng ĐG (tách Tip)', 'owner-card') +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -1485,44 +1485,81 @@
       '  </div>' +
       '</div>' +
 
-      '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">Phân biệt Doanh thu còn lại của chủ &amp; Tiền mặt thực tế sau thanh toán</h3></div>' +
-      '  <div class="table-wrap">' +
-      '    <table class="data-table">' +
-      '      <thead><tr>' +
-      '        <th>Nhân viên</th>' +
-      '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
-      '        <th class="text-right">Thưởng đánh giá (Chi phí chủ)</th>' +
-      '        <th class="text-right">Chi phí lương quán trả (Lương DT + Thưởng ĐG + Thưởng − Phạt)</th>' +
-      '        <th class="text-right">Đã tạm ứng trước</th>' +
-      '        <th class="text-right">Tiền mặt giữ trước tất toán (DT − Ứng)</th>' +
-      '        <th class="text-right">Tiền quán trả thêm khi tất toán (chưa Tip)</th>' +
-      '        <th class="text-right">Tip khách trả thẳng (100%)</th>' +
-      '        <th class="text-right">Doanh thu còn lại của chủ / Sau tất toán</th>' +
-      '      </tr></thead>' +
-      '      <tbody>' +
-      summaries
-        .map(function (s) {
-          const rbVal = s.reviewBonus || 0;
-          return (
-            '<tr>' +
-            '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + '</td>' +
-            '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
-            '<td class="text-right money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</td>' +
-            '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
-            '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
-            '<td class="text-right money">' + utils.formatPLN(s.cashBeforeSettlement, true) + '</td>' +
-            '<td class="text-right money fw-600">' + utils.formatPLN(s.shopPayBeforeTip, true) + '</td>' +
-            '<td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
-            '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
-            '</tr>'
-          );
-        })
-        .join('') +
-      '      </tbody>' +
-      '    </table>' +
-      '  </div>' +
-      '</div>' +
+      (function () {
+        const ownerTotals = summaries.reduce(
+          function (acc, s) {
+            acc.revenue += s.totalRevenue || 0;
+            acc.reviewBonus += s.reviewBonus || 0;
+            acc.shopSalaryCost += s.shopSalaryCost || 0;
+            acc.advance += s.totalAdvance || 0;
+            acc.shopPayBeforeTip += s.shopPayBeforeTip || 0;
+            acc.tip += s.totalTip || 0;
+            acc.ownerRemaining += s.ownerRemaining || 0;
+            return acc;
+          },
+          {
+            revenue: 0,
+            reviewBonus: 0,
+            shopSalaryCost: 0,
+            advance: 0,
+            shopPayBeforeTip: 0,
+            tip: 0,
+            ownerRemaining: 0
+          }
+        );
+        const ownerLoss = ownerTotals.ownerRemaining < 0;
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <h3 class="card-title">Doanh thu còn lại của chủ</h3>' +
+          '    <span class="badge ' + (ownerLoss ? 'badge-danger' : 'badge-locked') + ' money">Tổng chủ còn lại: ' + utils.formatPLN(ownerTotals.ownerRemaining, true) + '</span>' +
+          '  </div>' +
+          '  <div class="table-wrap">' +
+          '    <table class="data-table">' +
+          '      <thead><tr>' +
+          '        <th>Nhân viên</th>' +
+          '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
+          '        <th class="text-right">Thưởng đánh giá (Chi phí chủ)</th>' +
+          '        <th class="text-right">Chi phí lương quán trả (Lương DT + Thưởng ĐG)</th>' +
+          '        <th class="text-right">Đã tạm ứng trước</th>' +
+          '        <th class="text-right">Tiền quán trả thêm khi tất toán (chưa Tip)</th>' +
+          '        <th class="text-right">Tip khách trả thẳng (100%)</th>' +
+          '        <th class="text-right">Doanh thu còn lại của chủ / Sau tất toán</th>' +
+          '      </tr></thead>' +
+          '      <tbody>' +
+          summaries
+            .map(function (s) {
+              const rbVal = s.reviewBonus || 0;
+              return (
+                '<tr>' +
+                '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + '</td>' +
+                '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+                '<td class="text-right money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</td>' +
+                '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
+                '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
+                '<td class="text-right money fw-600">' + utils.formatPLN(s.shopPayBeforeTip, true) + '</td>' +
+                '<td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+                '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
+                '</tr>'
+              );
+            })
+            .join('') +
+          '      </tbody>' +
+          '      <tfoot><tr>' +
+          '        <td>Tổng cộng (' + summaries.length + ' NV)</td>' +
+          '        <td class="text-right money">' + utils.formatPLN(ownerTotals.revenue, true) + '</td>' +
+          '        <td class="text-right money ' + (ownerTotals.reviewBonus > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.reviewBonus > 0 ? '-' + utils.formatPLN(ownerTotals.reviewBonus, true) : '0 PLN') + '</td>' +
+          '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopSalaryCost, true) + '</td>' +
+          '        <td class="text-right money text-warning">' + utils.formatPLN(ownerTotals.advance, true) + '</td>' +
+          '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopPayBeforeTip, true) + '</td>' +
+          '        <td class="text-right money text-success">+' + utils.formatPLN(ownerTotals.tip, true) + '</td>' +
+          '        <td class="text-right money owner-total-cell' + (ownerLoss ? ' is-loss' : '') + '">' + utils.formatPLN(ownerTotals.ownerRemaining, true) + '</td>' +
+          '      </tr></tfoot>' +
+          '    </table>' +
+          '  </div>' +
+          '</div>'
+        );
+      })() +
 
       '<div class="card">' +
       '  <div class="card-header">' +
@@ -1600,7 +1637,7 @@
               reviewBonusEligible: false,
               badRatingCount: 0,
               ratings: [],
-              shopSalaryCost: snap.revenueSalary + snap.totalBonus + rbSnap - snap.totalPenalty,
+              shopSalaryCost: snap.revenueSalary + rbSnap,
               shopPayBeforeTip: snap.netPay - (snap.totalTip || 0)
             },
             snap,
@@ -1714,7 +1751,7 @@
     const shopCostVal =
       s.shopSalaryCost !== undefined
         ? s.shopSalaryCost
-        : s.revenueSalary + s.totalBonus + rbVal - s.totalPenalty;
+        : s.revenueSalary + rbVal;
 
     return (
       '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
@@ -1761,8 +1798,8 @@
       '      <div class="fw-bold mb-1">Phần của chủ &amp; Dòng tiền (PLN)</div>' +
       '      <div class="summary-line"><span>Tổng doanh thu của ' + utils.escapeHTML(s.employeeName) + ' (không gồm Tip)</span><span class="money fw-600">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (Chi phí chủ)</span><span class="money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
-      '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng ĐG + Thưởng − Phạt)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng ĐG − Thưởng + Phạt)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng ĐG)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng ĐG)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
       '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Thưởng đánh giá tốt được tính vào chi phí lương của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
       '    </div>' +

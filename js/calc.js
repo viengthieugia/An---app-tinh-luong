@@ -182,9 +182,9 @@
     }
 
     // Tip belongs 100% to employee, never split, never included in owner revenue share.
-    // Review bonus is added to employee netPay and counted as a shop salary cost (deducted from ownerRemaining).
+    // Shop salary cost counts Revenue Salary + Review Bonus (excluding legacy manual bonus/penalty).
     const netPay = revenueSalary + totalTip + totalBonus + reviewBonus - totalPenalty - totalAdvance;
-    const shopSalaryCost = revenueSalary + totalBonus + reviewBonus - totalPenalty;
+    const shopSalaryCost = revenueSalary + reviewBonus;
     const ownerRemaining = totalRevenue - shopSalaryCost;
 
     // Cashflow distinction (Tạm ứng không trừ 2 lần; tách biệt Tip với doanh thu của chủ)

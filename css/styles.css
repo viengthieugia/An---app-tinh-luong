@@ -1144,6 +1144,20 @@ table.data-table {
   border-top: 2px solid var(--border-strong);
 }
 
+.data-table tfoot td.owner-total-cell {
+  background: #eef2ff;
+  color: var(--indigo);
+  font-size: 15px;
+  font-weight: 900;
+  border-left: 2px solid #c7d2fe;
+}
+
+.data-table tfoot td.owner-total-cell.is-loss {
+  background: #fef2f2;
+  color: var(--danger);
+  border-left-color: #fecaca;
+}
+
 /* Daily Ledger Employee Cards */
 .daily-toolbar {
   display: flex;
