@@ -529,6 +529,36 @@
       }
     }
 
+    if (payload.salonClosedOverrides !== undefined) {
+      if (
+        !payload.salonClosedOverrides ||
+        typeof payload.salonClosedOverrides !== 'object' ||
+        Array.isArray(payload.salonClosedOverrides)
+      ) {
+        return { valid: false, error: 'Sai định dạng dữ liệu: salonClosedOverrides' };
+      }
+    }
+
+    if (payload.salonDailyFinance !== undefined) {
+      if (
+        !payload.salonDailyFinance ||
+        typeof payload.salonDailyFinance !== 'object' ||
+        Array.isArray(payload.salonDailyFinance)
+      ) {
+        return { valid: false, error: 'Sai định dạng dữ liệu TM/Thẻ salon: salonDailyFinance' };
+      }
+    }
+
+    if (payload.salonCashCollections !== undefined) {
+      if (
+        !payload.salonCashCollections ||
+        typeof payload.salonCashCollections !== 'object' ||
+        Array.isArray(payload.salonCashCollections)
+      ) {
+        return { valid: false, error: 'Sai định dạng lịch sử thu tiền mặt: salonCashCollections' };
+      }
+    }
+
     return { valid: true };
   }
 

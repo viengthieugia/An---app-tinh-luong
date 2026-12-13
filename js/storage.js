@@ -39,6 +39,9 @@
       advances: [],
       ratings: [],
       salonClosedDays: [],
+      salonClosedOverrides: {},
+      salonDailyFinance: {},
+      salonCashCollections: {},
       salonExpenses: {},
       closedPeriods: [],
       auditLogs: [],
@@ -63,10 +66,61 @@
         advances: state.advances,
         ratings: state.ratings || [],
         salonClosedDays: state.salonClosedDays || [],
+        salonClosedOverrides: state.salonClosedOverrides || {},
+        salonDailyFinance: state.salonDailyFinance || {},
+        salonCashCollections: state.salonCashCollections || {},
         salonExpenses: state.salonExpenses || {},
         closedPeriods: state.closedPeriods
       })
     );
+  }
+
+  function syncClosedDaysToEmployees(st) {
+    if (!st || !Array.isArray(st.salonClosedDays) || !st.salonClosedDays.length) return false;
+    const employees = Array.isArray(st.employees) ? st.employees : [];
+    const overrides =
+      st.salonClosedOverrides && typeof st.salonClosedOverrides === 'object'
+        ? st.salonClosedOverrides
+        : {};
+    const closedPeriods = Array.isArray(st.closedPeriods) ? st.closedPeriods : [];
+    let changed = false;
+
+    st.salonClosedDays.forEach(function (dateISO) {
+      if (!utils.parseISODate(dateISO)) return;
+      const dateOverrides = Array.isArray(overrides[dateISO]) ? overrides[dateISO] : [];
+      employees.forEach(function (emp) {
+        if (!emp || !emp.id) return;
+        if (dateOverrides.indexOf(emp.id) !== -1) return;
+        const isLocked = closedPeriods.some(function (p) {
+          return (
+            p &&
+            p.employeeId === emp.id &&
+            (p.status === 'locked' || p.status === 'paid') &&
+            utils.isDateInRange(dateISO, p.startDate, p.endDate)
+          );
+        });
+        if (isLocked) return;
+
+        const existing = st.dailyEntries.find(function (e) {
+          return e.employeeId === emp.id && e.date === dateISO;
+        });
+        if (!existing) {
+          st.dailyEntries.push({
+            id: utils.genId('off'),
+            employeeId: emp.id,
+            date: dateISO,
+            revenue: null,
+            tip: 0,
+            isOffDay: true,
+            note: '',
+            salonClosedAuto: true
+          });
+          changed = true;
+        }
+      });
+    });
+
+    return changed;
   }
 
   function loadState() {
@@ -120,6 +174,24 @@
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
       parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
       parsed.salonClosedDays = Array.isArray(parsed.salonClosedDays) ? parsed.salonClosedDays : [];
+      parsed.salonClosedOverrides =
+        parsed.salonClosedOverrides &&
+        typeof parsed.salonClosedOverrides === 'object' &&
+        !Array.isArray(parsed.salonClosedOverrides)
+          ? parsed.salonClosedOverrides
+          : {};
+      parsed.salonDailyFinance =
+        parsed.salonDailyFinance &&
+        typeof parsed.salonDailyFinance === 'object' &&
+        !Array.isArray(parsed.salonDailyFinance)
+          ? parsed.salonDailyFinance
+          : {};
+      parsed.salonCashCollections =
+        parsed.salonCashCollections &&
+        typeof parsed.salonCashCollections === 'object' &&
+        !Array.isArray(parsed.salonCashCollections)
+          ? parsed.salonCashCollections
+          : {};
       parsed.salonExpenses =
         parsed.salonExpenses &&
         typeof parsed.salonExpenses === 'object' &&
@@ -135,7 +207,8 @@
         backupSnoozedUntil: null
       };
       const pruned = pruneOrphanEmployeeRecords(parsed);
-      if (pruned.removedCount > 0 || needsSave) {
+      const syncedClosed = syncClosedDaysToEmployees(parsed);
+      if (pruned.removedCount > 0 || syncedClosed || needsSave) {
         saveStateRaw(parsed);
       }
       return parsed;
@@ -175,6 +248,22 @@
       counts[key] = diff;
       removedCount += diff;
     });
+    if (st && st.salonClosedOverrides && typeof st.salonClosedOverrides === 'object') {
+      Object.keys(st.salonClosedOverrides).forEach(function (dateKey) {
+        if (!Array.isArray(st.salonClosedOverrides[dateKey])) {
+          delete st.salonClosedOverrides[dateKey];
+          return;
+        }
+        const filtered = st.salonClosedOverrides[dateKey].filter(function (id) {
+          return validIds.has(id);
+        });
+        if (filtered.length !== st.salonClosedOverrides[dateKey].length) {
+          removedCount += st.salonClosedOverrides[dateKey].length - filtered.length;
+          if (filtered.length) st.salonClosedOverrides[dateKey] = filtered;
+          else delete st.salonClosedOverrides[dateKey];
+        }
+      });
+    }
     return { removedCount: removedCount, counts: counts };
   }
 
@@ -319,6 +408,9 @@
     state.advances = before.advances;
     state.ratings = before.ratings || [];
     state.salonClosedDays = before.salonClosedDays || [];
+    state.salonClosedOverrides = before.salonClosedOverrides || {};
+    state.salonDailyFinance = before.salonDailyFinance || {};
+    state.salonCashCollections = before.salonCashCollections || {};
     state.salonExpenses = before.salonExpenses || {};
     state.closedPeriods = before.closedPeriods;
 
@@ -381,6 +473,8 @@
       (state.advances && state.advances.length > 0) ||
       (state.ratings && state.ratings.length > 0) ||
       (state.salonClosedDays && state.salonClosedDays.length > 0) ||
+      (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||
+      (state.salonCashCollections && Object.keys(state.salonCashCollections).length > 0) ||
       (state.salonExpenses && Object.keys(state.salonExpenses).length > 0) ||
       (state.closedPeriods && state.closedPeriods.length > 0);
 
@@ -435,6 +529,7 @@
     createDefaultState: createDefaultState,
     loadState: loadState,
     pruneOrphanEmployeeRecords: pruneOrphanEmployeeRecords,
+    syncClosedDaysToEmployees: syncClosedDaysToEmployees,
     saveStateRaw: saveStateRaw,
     loadAIConfig: loadAIConfig,
     saveAIConfig: saveAIConfig,

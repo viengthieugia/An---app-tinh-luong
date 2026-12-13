@@ -301,7 +301,11 @@
       '       - Nếu nhân viên đó không có số nào khoanh tròn, đặt "circledAmounts": [] và "circledRevenue": null.\n' +
       '   (B) Ô VUÔNG (khung vuông / chữ nhật bao quanh số, hoặc ghi rõ "tip") -> đưa vào "tipAmounts" và "tip":\n' +
       '       - Đây là tiền tip của khách, cộng thẳng 100% cho nhân viên, KHÔNG đưa vào doanh thu.\n' +
-      '       - Nếu có nhiều ô vuông cho cùng 1 nhân viên, liệt kê tất cả vào "tipAmounts" và cộng tổng vào "tip".\n\n' +
+      '       - Nếu có nhiều ô vuông cho cùng 1 nhân viên, liệt kê tất cả vào "tipAmounts" và cộng tổng vào "tip".\n' +
+      '3. ĐỌC THÊM PHẦN TIỀN MẶT (TM) VÀ TIỀN THẺ (THẺ) CỦA CẢ NGÀY TRÊN SỔ (NẾU CÓ):\n' +
+      '   - Nếu trang sổ có ghi tổng Tiền mặt (TM / tiền mặt / cash / gotówka) của ngày đó -> điền số nguyên PLN vào "salonCash". Nếu không có trên ảnh -> đặt null.\n' +
+      '   - Nếu trang sổ có ghi tổng Tiền thẻ (Thẻ / tiền thẻ / card / karta) của ngày đó -> điền số nguyên PLN vào "salonCard". Nếu không có trên ảnh -> đặt null.\n' +
+      '   - Tuyệt đối KHÔNG trộn TM / Thẻ này vào doanh thu khoanh tròn của từng nhân viên.\n\n' +
       'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
       '1. Đối chiếu tên nhân viên trong ảnh (kể cả viết tắt, không dấu hoặc hơi lệch chữ) với đúng employeeId trong danh sách trên. Nếu không khớp chắc chắn, đặt employeeId = null và giữ nguyên rawNameInImage.\n' +
       '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 100 -> 100). Không dùng số thập phân.\n' +
@@ -314,7 +318,9 @@
       '7. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
       '{\n' +
       '  "detectedDate": "YYYY-MM-DD hoặc null",\n' +
-      '  "summaryNote": "ghi chú tổng quan ngắn gọn về trang sổ (nhân viên, số khoanh tròn, ô vuông tip)",\n' +
+      '  "salonCash": 1500,\n' +
+      '  "salonCard": 2300,\n' +
+      '  "summaryNote": "ghi chú tổng quan ngắn gọn về trang sổ (nhân viên, số khoanh tròn, ô vuông tip, TM, Thẻ)",\n' +
       '  "items": [\n' +
       '    {\n' +
       '      "employeeId": "emp_1 hoặc null",\n' +
@@ -383,6 +389,23 @@
         ? parsed.detectedDate
         : defaultDate;
 
+    const rawCash = parseOptionalInt(
+      parsed.salonCash !== undefined
+        ? parsed.salonCash
+        : parsed.tm !== undefined
+        ? parsed.tm
+        : parsed.cash
+    );
+    const rawCard = parseOptionalInt(
+      parsed.salonCard !== undefined
+        ? parsed.salonCard
+        : parsed.card !== undefined
+        ? parsed.card
+        : parsed.the
+    );
+    const salonCash = rawCash !== null && rawCash > 0 ? rawCash : null;
+    const salonCard = rawCard !== null && rawCard > 0 ? rawCard : null;
+
     const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
     const normalizedItems = rawItems.map(function (it) {
       return normalizeScannedItem(it, activeEmps);
@@ -391,6 +414,8 @@
     return {
       previewUrl: imgData.previewUrl,
       detectedDate: detectedDate,
+      salonCash: salonCash,
+      salonCard: salonCard,
       summaryNote: parsed.summaryNote || '',
       items: normalizedItems
     };

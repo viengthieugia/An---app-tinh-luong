@@ -61,6 +61,8 @@
     payrollViewPeriod: {},
     salonYear: parseInt(_todayParts[0], 10),
     salonMonth: parseInt(_todayParts[1], 10),
+    salonCashCollectMode: false,
+    salonCashCollectSelectedDates: [],
     auditLogExpanded: false
   };
 
@@ -911,6 +913,84 @@
     );
   }
 
+  function getSalonDayFinance(dateISO) {
+    const map = state && state.salonDailyFinance;
+    const rec = map && typeof map === 'object' ? map[dateISO] : null;
+    if (!rec || typeof rec !== 'object') {
+      return { cash: null, card: null, cashCollected: false };
+    }
+    const cash =
+      rec.cash !== null &&
+      rec.cash !== undefined &&
+      Number.isFinite(Number(rec.cash)) &&
+      Math.trunc(Number(rec.cash)) > 0
+        ? Math.trunc(Number(rec.cash))
+        : null;
+    const card =
+      rec.card !== null &&
+      rec.card !== undefined &&
+      Number.isFinite(Number(rec.card)) &&
+      Math.trunc(Number(rec.card)) > 0
+        ? Math.trunc(Number(rec.card))
+        : null;
+    return {
+      cash: cash,
+      card: card,
+      cashCollected: Boolean(rec.cashCollected && cash !== null)
+    };
+  }
+
+  function formatCashCollectRangeLabel(dates) {
+    const dayNums = [];
+    (dates || []).forEach(function (iso) {
+      if (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        const d = parseInt(iso.slice(8, 10), 10);
+        if (dayNums.indexOf(d) === -1) dayNums.push(d);
+      }
+    });
+    dayNums.sort(function (a, b) { return a - b; });
+    if (!dayNums.length) return '';
+    if (dayNums.length === 1) return 'ngày ' + dayNums[0];
+
+    const runs = [];
+    let start = dayNums[0];
+    let prev = dayNums[0];
+    for (let i = 1; i < dayNums.length; i++) {
+      if (dayNums[i] === prev + 1) {
+        prev = dayNums[i];
+      } else {
+        runs.push({ start: start, end: prev });
+        start = dayNums[i];
+        prev = dayNums[i];
+      }
+    }
+    runs.push({ start: start, end: prev });
+
+    return (
+      'ngày ' +
+      runs
+        .map(function (r) {
+          return r.start === r.end ? String(r.start) : r.start + ' đến ' + r.end;
+        })
+        .join(', ')
+    );
+  }
+
+  function formatCashCollectionEntryText(rec, monthKey) {
+    const collectedDate = rec && rec.collectedDate ? rec.collectedDate : '';
+    let dayPart = '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(collectedDate)) {
+      const d = parseInt(collectedDate.slice(8, 10), 10);
+      const m = parseInt(collectedDate.slice(5, 7), 10);
+      dayPart = collectedDate.slice(0, 7) === monthKey ? String(d) : d + '/' + m;
+    } else {
+      dayPart = '—';
+    }
+    const rangeLabel = formatCashCollectRangeLabel(rec && rec.dates ? rec.dates : []);
+    const amountStr = utils.formatPLN(rec ? rec.totalAmount || 0 : 0, false);
+    return 'Ngày ' + dayPart + ' thu ' + amountStr + (rangeLabel ? ' (' + rangeLabel + ')' : '');
+  }
+
   function renderSalonMonthlyCalendar(selectedDateISO) {
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
@@ -944,6 +1024,25 @@
       }
     });
 
+    const isCollectMode = Boolean(uiState.salonCashCollectMode);
+    if (isCollectMode) {
+      uiState.salonCashCollectSelectedDates = (uiState.salonCashCollectSelectedDates || []).filter(
+        function (iso) {
+          if (!iso || !iso.startsWith(ymPrefix)) return false;
+          const fin = getSalonDayFinance(iso);
+          return fin.cash !== null && !fin.cashCollected;
+        }
+      );
+    }
+    const collectSelectedSet = new Set(
+      isCollectMode ? uiState.salonCashCollectSelectedDates || [] : []
+    );
+    let collectSelectedTotal = 0;
+    collectSelectedSet.forEach(function (iso) {
+      const fin = getSalonDayFinance(iso);
+      if (fin.cash !== null) collectSelectedTotal += fin.cash;
+    });
+
     const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     let cellsHTML = dows
       .map(function (label, idx) {
@@ -960,29 +1059,69 @@
       const dow = new Date(year, month, day).getDay();
       const isSunday = dow === 0;
       const isToday = iso === todayISO;
-      const isSelected = iso === selectedDateISO;
+      const isSelected = !isCollectMode && iso === selectedDateISO;
       const isClosed = closedSet.has(iso);
       const dayTotal = salonRevByDate[iso] || 0;
+      const fin = getSalonDayFinance(iso);
+      const hasCash = fin.cash !== null;
+      const hasCard = fin.card !== null;
+      const isCashCollected = fin.cashCollected;
+      const isCollectSelected = collectSelectedSet.has(iso);
+      const isCollectUnavailable = isCollectMode && (!hasCash || isCashCollected);
 
-      let revLabel = '';
       let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isClosed) {
-        revLabel = dayTotal > 0 ? 'Đóng · ' + utils.formatPLN(dayTotal) : 'Đóng cửa';
         titleText += ' — Salon đóng cửa (nghỉ làm)';
-        if (dayTotal > 0) titleText += ' · Tổng thu: ' + utils.formatPLN(dayTotal, true);
-      } else if (dayTotal > 0) {
-        revLabel = utils.formatPLN(dayTotal, true);
-        titleText += ' — Tổng thu salon: ' + revLabel;
-      } else {
-        titleText += ' — Chưa có doanh thu';
+      }
+      if (hasCash) {
+        titleText +=
+          ' · TM: ' +
+          utils.formatPLN(fin.cash, true) +
+          (isCashCollected ? ' (Đã thu)' : '');
+      }
+      if (hasCard) {
+        titleText += ' · Thẻ: ' + utils.formatPLN(fin.card, true);
+      }
+      if (dayTotal > 0) {
+        titleText += ' · Tổng NV: ' + utils.formatPLN(dayTotal, true);
+      } else if (!isClosed && !hasCash && !hasCard) {
+        titleText += ' — Chưa có dữ liệu';
+      }
+      if (!isCollectMode) {
+        titleText += ' (Nhấn giữ 2 giây để sửa TM/Thẻ)';
+      }
+
+      let linesHTML = '';
+      if (isClosed && !hasCash && !hasCard && dayTotal === 0) {
+        linesHTML = '<span class="salon-cal-closed-lbl">Đóng cửa</span>';
+      } else if (hasCash || hasCard || dayTotal > 0) {
+        const line1 = hasCash
+          ? '<span class="salon-cal-line is-cash' +
+            (isCashCollected ? ' is-collected' : '') +
+            '">' +
+            utils.formatPLN(fin.cash, false) +
+            '</span>'
+          : hasCard
+          ? '<span class="salon-cal-line is-cash is-placeholder">&nbsp;</span>'
+          : '';
+        const line2 = hasCard
+          ? '<span class="salon-cal-line is-card">' + utils.formatPLN(fin.card, false) + '</span>'
+          : '';
+        const line3 =
+          dayTotal > 0
+            ? '<span class="salon-cal-line is-rev">' + utils.formatPLN(dayTotal, false) + '</span>'
+            : '';
+        linesHTML = '<div class="salon-cal-lines">' + line1 + line2 + line3 + '</div>';
       }
 
       cellsHTML +=
-        '<button type="button" class="emp-cal-cell' +
+        '<button type="button" class="emp-cal-cell salon-cal-cell' +
         (isSunday ? ' is-sunday' : '') +
         (isToday ? ' is-today' : '') +
         (isClosed ? ' is-salon-closed' : '') +
         (isSelected ? ' is-selected' : '') +
+        (isCollectSelected ? ' is-collect-selected' : '') +
+        (isCollectUnavailable ? ' is-collect-unavailable' : '') +
         '" data-action="select-salon-calendar-day" data-date="' +
         iso +
         '" title="' +
@@ -992,16 +1131,46 @@
         '<span class="emp-cal-day">' +
         day +
         '</span>' +
+        (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +
         (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
-        '<span class="emp-cal-rev">' +
-        utils.escapeHTML(revLabel) +
-        '</span>' +
+        linesHTML +
         '</button>';
     }
 
+    const collectBarHTML = isCollectMode
+      ? '<div class="salon-cash-collect-bar">' +
+        '  <div class="salon-cash-collect-info">' +
+        '    <span class="fw-bold">💵 Chọn ngày thu tiền mặt:</span> ' +
+        '    <span>Đã chọn <strong>' +
+        collectSelectedSet.size +
+        '</strong> ngày · Tổng TM: <strong class="money">' +
+        utils.formatPLN(collectSelectedTotal, false) +
+        '</strong></span>' +
+        '  </div>' +
+        '  <div class="salon-cash-collect-actions">' +
+        '    <button type="button" class="btn btn-xs btn-primary" data-action="confirm-cash-collect"' +
+        (collectSelectedSet.size === 0 ? ' disabled' : '') +
+        '>✅ Xác nhận</button>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="cancel-cash-collect">Hủy</button>' +
+        '  </div>' +
+        '</div>'
+      : '';
+
     return (
       '<div class="salon-cal-card cal-swipeable" data-cal-type="salon">' +
+      '  <div class="salon-cal-top-bar">' +
+      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
+      '    <button type="button" class="btn btn-xs btn-cash-collect' +
+      (isCollectMode ? ' active' : '') +
+      '" data-action="toggle-cash-collect-mode" data-month="' +
+      ymPrefix +
+      '" title="Bấm để chọn các ngày thu tiền mặt · Nhấn giữ 2 giây để xem lịch sử thu tháng ' +
+      (month + 1) +
+      '/' +
+      year +
+      '">💵 Thu tiền mặt</button>' +
+      '  </div>' +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
@@ -1011,11 +1180,22 @@
       '    </div>' +
       '    <div class="cal-head-right">' +
       '      <span class="badge badge-primary money">Tổng tháng: ' + utils.formatPLN(monthlySalonTotal, true) + '</span>' +
-      '      <span class="small text-light">Vuốt trái/phải đổi tháng</span>' +
       '    </div>' +
       '  </div>' +
-      '  <div class="emp-cal-grid">' +
+      collectBarHTML +
+      '  <div class="emp-cal-grid' +
+      (isCollectMode ? ' is-collect-mode' : '') +
+      '">' +
       cellsHTML +
+      '  </div>' +
+      '  <div class="salon-cal-legend">' +
+      '    <span><strong>D1:</strong> TM</span>' +
+      '    <span>·</span>' +
+      '    <span><strong>D2:</strong> Thẻ</span>' +
+      '    <span>·</span>' +
+      '    <span class="text-danger"><strong>D3:</strong> Tổng NV</span>' +
+      '    <span>·</span>' +
+      '    <span class="text-light">Giữ 2s ngày để sửa TM/Thẻ · Giữ 2s "Thu tiền mặt" xem lịch sử</span>' +
       '  </div>' +
       renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
@@ -1082,7 +1262,7 @@
       '<div class="ai-scan-box mb-3">' +
       '  <div>' +
       '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
-      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn</strong> = Doanh thu nhân viên · <strong>⬜ Ô vuông</strong> = Tiền Tip của khách (cộng thẳng 100%).</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn</strong> = Doanh thu nhân viên · <strong>⬜ Ô vuông</strong> = Tiền Tip của khách (cộng thẳng 100%) · <strong>TM / Thẻ</strong> = Tự điền vào lịch salon.</div>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
@@ -2951,6 +3131,7 @@
       if (!conf.confirmed) return;
 
       const nextEntryRev = revRaw === '' ? null : revAmount;
+      const wasSalonClosed = isSalonClosedDay(dateISO);
       storage.commitMutation(state, {
         action: 'EDIT',
         entityType: 'dailyEntry',
@@ -2958,20 +3139,30 @@
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
-        oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, advance: oldAdvTotal, note: existing.note },
-        newValue: { isOffDay: false, revenue: revAmount, tip: tipAmount, advance: advAmount, note: note },
+        oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, advance: oldAdvTotal, note: existing.note, salonClosed: wasSalonClosed },
+        newValue: { isOffDay: false, revenue: revAmount, tip: tipAmount, advance: advAmount, note: note, salonClosed: false },
         reason: conf.reason,
         description: 'Chuyển ngày nghỉ thành làm việc (' + utils.formatPLN(revAmount, true) + ', Tip ' + utils.formatPLN(tipAmount, true) + ')',
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.isOffDay = false;
+          delete target.salonClosedAuto;
           target.revenue = nextEntryRev;
           target.tip = tipAmount;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
+          addSalonClosedOverride(st, dateISO, emp.id);
+          if (wasSalonClosed) {
+            autoOpenSalonIfClosed(st, dateISO);
+          }
         }
       });
-      utils.showToast('Đã lưu dữ liệu ngày cho ' + emp.name, 'success');
+      utils.showToast(
+        wasSalonClosed
+          ? 'Đã lưu dữ liệu ngày cho ' + emp.name + ' và tự mở cửa salon ngày ' + utils.formatDateVN(dateISO) + ' (các nhân viên khác vẫn giữ trạng thái nghỉ).'
+          : 'Đã lưu dữ liệu ngày cho ' + emp.name,
+        'success'
+      );
       renderAll();
       return;
     }
@@ -3256,6 +3447,46 @@
     });
   }
 
+  function addSalonClosedOverride(st, dateISO, empId) {
+    if (!dateISO || !empId) return;
+    st.salonClosedOverrides =
+      st.salonClosedOverrides && typeof st.salonClosedOverrides === 'object'
+        ? st.salonClosedOverrides
+        : {};
+    const list = Array.isArray(st.salonClosedOverrides[dateISO])
+      ? st.salonClosedOverrides[dateISO].slice()
+      : [];
+    if (list.indexOf(empId) === -1) {
+      list.push(empId);
+      st.salonClosedOverrides[dateISO] = list;
+    }
+  }
+
+  function removeSalonClosedOverride(st, dateISO, empId) {
+    if (!st || !st.salonClosedOverrides || !Array.isArray(st.salonClosedOverrides[dateISO])) return;
+    const filtered = st.salonClosedOverrides[dateISO].filter(function (id) {
+      return id !== empId;
+    });
+    if (filtered.length) st.salonClosedOverrides[dateISO] = filtered;
+    else delete st.salonClosedOverrides[dateISO];
+  }
+
+  function autoOpenSalonIfClosed(st, dateISO) {
+    if (!st || !Array.isArray(st.salonClosedDays)) return false;
+    const idx = st.salonClosedDays.indexOf(dateISO);
+    if (idx === -1) return false;
+    const next = st.salonClosedDays.slice();
+    next.splice(idx, 1);
+    st.salonClosedDays = next;
+    // Keep other employees' off-day entries intact as explicit off days
+    (st.dailyEntries || []).forEach(function (e) {
+      if (e && e.date === dateISO && e.isOffDay && e.salonClosedAuto) {
+        delete e.salonClosedAuto;
+      }
+    });
+    return true;
+  }
+
   async function handleToggleOffDay(empId) {
     const dateISO = uiState.dailyDate;
     const emp = getEmployee(empId);
@@ -3271,9 +3502,18 @@
     });
 
     if (existing && existing.isOffDay) {
+      const wasSalonClosed = isSalonClosedDay(dateISO);
       const conf = await askConfirm({
         title: 'Bỏ đánh dấu Ngày nghỉ',
-        message: 'Xóa trạng thái Ngày nghỉ của ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO) + '?',
+        message:
+          'Xóa trạng thái Ngày nghỉ của ' +
+          emp.name +
+          ' ngày ' +
+          utils.formatDateVN(dateISO) +
+          '?' +
+          (wasSalonClosed
+            ? ' Lịch tổng salon ngày này sẽ tự chuyển sang "Salon làm việc" (mở cửa), các nhân viên khác vẫn giữ nguyên trạng thái Nghỉ.'
+            : ''),
         confirmLabel: 'Bỏ ngày nghỉ',
         confirmClass: 'btn-primary'
       });
@@ -3286,15 +3526,35 @@
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
-        oldValue: existing,
-        newValue: null,
-        reason: 'Bỏ đánh dấu ngày nghỉ',
-        description: 'Bỏ ngày nghỉ ' + emp.name + ' ' + utils.formatDateVN(dateISO),
+        oldValue: Object.assign({}, existing, { salonClosed: wasSalonClosed }),
+        newValue: { isOffDay: false, salonClosed: false },
+        reason: wasSalonClosed
+          ? 'Bỏ ngày nghỉ nhân viên & tự mở cửa salon'
+          : 'Bỏ đánh dấu ngày nghỉ',
+        description:
+          'Bỏ ngày nghỉ ' +
+          emp.name +
+          ' ' +
+          utils.formatDateVN(dateISO) +
+          (wasSalonClosed ? ' (Salon tự mở cửa)' : ''),
         mutate: function (st) {
           st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
+          addSalonClosedOverride(st, dateISO, emp.id);
+          if (wasSalonClosed) {
+            autoOpenSalonIfClosed(st, dateISO);
+          }
         }
       });
-      utils.showToast('Đã bỏ đánh dấu ngày nghỉ.', 'info');
+      utils.showToast(
+        wasSalonClosed
+          ? 'Đã bỏ nghỉ cho ' +
+              emp.name +
+              ' và tự đổi lịch salon ngày ' +
+              utils.formatDateVN(dateISO) +
+              ' sang "Salon làm việc" (các nhân viên khác vẫn báo nghỉ).'
+          : 'Đã bỏ đánh dấu ngày nghỉ cho ' + emp.name + '.',
+        wasSalonClosed ? 'success' : 'info'
+      );
       renderAll();
       return;
     }
@@ -3329,9 +3589,11 @@
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.isOffDay = true;
+          delete target.salonClosedAuto;
           target.revenue = null;
           target.tip = 0;
           target.note = note || target.note;
+          removeSalonClosedOverride(st, dateISO, emp.id);
         }
       });
       utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'warning');
@@ -3355,6 +3617,7 @@
         if (existing) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.isOffDay = true;
+          delete target.salonClosedAuto;
           target.revenue = null;
           target.tip = 0;
           target.note = note;
@@ -3369,6 +3632,7 @@
             note: note
           });
         }
+        removeSalonClosedOverride(st, dateISO, emp.id);
       }
     });
     utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'success');
@@ -3379,6 +3643,9 @@
     if (!utils.parseISODate(dateISO)) return;
     const currentlyClosed = isSalonClosedDay(dateISO);
     if (currentlyClosed === makeClosed) return;
+
+    let affectedCount = 0;
+    let skippedCount = 0;
 
     storage.commitMutation(state, {
       action: makeClosed ? 'ADD' : 'DELETE',
@@ -3396,23 +3663,479 @@
       mutate: function (st) {
         const list = Array.isArray(st.salonClosedDays) ? st.salonClosedDays.slice() : [];
         const idx = list.indexOf(dateISO);
+        st.salonClosedOverrides =
+          st.salonClosedOverrides && typeof st.salonClosedOverrides === 'object'
+            ? st.salonClosedOverrides
+            : {};
+
         if (makeClosed) {
           if (idx === -1) list.push(dateISO);
+          const dateOverrides = Array.isArray(st.salonClosedOverrides[dateISO])
+            ? st.salonClosedOverrides[dateISO]
+            : [];
+          (st.employees || []).forEach(function (emp) {
+            if (!emp || !emp.id) return;
+            if (dateOverrides.indexOf(emp.id) !== -1) {
+              skippedCount++;
+              return;
+            }
+            if (calc.getLockedPeriodForDate(emp.id, dateISO, st.closedPeriods)) {
+              skippedCount++;
+              return;
+            }
+            const existing = st.dailyEntries.find(function (e) {
+              return e.employeeId === emp.id && e.date === dateISO;
+            });
+            if (existing) {
+              if (existing.isOffDay) return;
+              const hasWorkData =
+                (existing.revenue !== null && existing.revenue !== undefined) ||
+                (existing.tip || 0) > 0;
+              if (hasWorkData) {
+                skippedCount++;
+                return;
+              }
+              existing.isOffDay = true;
+              existing.revenue = null;
+              existing.tip = 0;
+              existing.salonClosedAuto = true;
+              affectedCount++;
+            } else {
+              st.dailyEntries.push({
+                id: utils.genId('off'),
+                employeeId: emp.id,
+                date: dateISO,
+                revenue: null,
+                tip: 0,
+                isOffDay: true,
+                note: '',
+                salonClosedAuto: true
+              });
+              affectedCount++;
+            }
+          });
         } else {
           if (idx !== -1) list.splice(idx, 1);
+          st.dailyEntries = (st.dailyEntries || []).filter(function (e) {
+            if (e && e.date === dateISO && e.isOffDay && e.salonClosedAuto) {
+              if (calc.getLockedPeriodForDate(e.employeeId, dateISO, st.closedPeriods)) {
+                return true;
+              }
+              affectedCount++;
+              return false;
+            }
+            return true;
+          });
+          delete st.salonClosedOverrides[dateISO];
         }
         list.sort();
         st.salonClosedDays = list;
       }
     });
 
-    utils.showToast(
-      makeClosed
-        ? 'Đã đánh dấu ngày ' + utils.formatDateVN(dateISO) + ' là Đóng cửa (nghỉ làm).'
-        : 'Đã chuyển ngày ' + utils.formatDateVN(dateISO) + ' sang Salon làm việc.',
-      makeClosed ? 'warning' : 'success'
-    );
+    if (makeClosed) {
+      utils.showToast(
+        'Đã đánh dấu ngày ' +
+          utils.formatDateVN(dateISO) +
+          ' là Đóng cửa (nghỉ làm) và tự động đánh dấu nghỉ cho ' +
+          (affectedCount > 0 ? affectedCount + ' nhân viên' : 'tất cả nhân viên') +
+          (skippedCount > 0 ? ' (' + skippedCount + ' người giữ nguyên làm việc/đã chốt).' : '.'),
+        'warning'
+      );
+    } else {
+      utils.showToast(
+        'Đã chuyển ngày ' + utils.formatDateVN(dateISO) + ' sang Salon làm việc.',
+        'success'
+      );
+    }
     renderAll();
+  }
+
+  function openEditSalonDayFinanceModal(dateISO) {
+    if (!utils.parseISODate(dateISO)) return;
+    const fin = getSalonDayFinance(dateISO);
+    const validEmpIds = new Set(
+      (state.employees || []).map(function (emp) { return emp.id; })
+    );
+    let empDayTotal = 0;
+    (state.dailyEntries || []).forEach(function (e) {
+      if (
+        e.employeeId &&
+        validEmpIds.has(e.employeeId) &&
+        e.date === dateISO &&
+        !e.isOffDay &&
+        e.revenue !== null &&
+        e.revenue !== undefined
+      ) {
+        empDayTotal += Math.max(0, Math.trunc(Number(e.revenue) || 0));
+      }
+    });
+
+    openModal({
+      title: '✏️ Sửa TM & Thẻ — Ngày ' + utils.formatDateVN(dateISO),
+      bodyHTML:
+        '<div class="small text-muted" style="margin-bottom:6px">Nhập trực tiếp số tiền nguyên (PLN) cho Dòng 1 (Tiền mặt) và Dòng 2 (Tiền thẻ) của ngày <strong>' +
+        utils.formatDateVN(dateISO) +
+        '</strong>. Để trống nếu không có.</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="salon-fin-cash">Dòng 1 — Tiền mặt (TM)</label>' +
+        '  <input id="salon-fin-cash" class="input input-money" type="text" inputmode="numeric" placeholder="Để trống nếu không có" value="' +
+        (fin.cash !== null ? utils.formatPLN(fin.cash) : '') +
+        '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="salon-fin-card">Dòng 2 — Tiền thẻ (Thẻ)</label>' +
+        '  <input id="salon-fin-card" class="input input-money" type="text" inputmode="numeric" placeholder="Để trống nếu không có" value="' +
+        (fin.card !== null ? utils.formatPLN(fin.card) : '') +
+        '" />' +
+        '</div>' +
+        (fin.cashCollected
+          ? '<label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:2px">' +
+            '  <input id="salon-fin-collected" type="checkbox" checked />' +
+            '  <span>Giữ đánh dấu gạch ngang <strong>Đã thu tiền mặt</strong> cho ngày này</span>' +
+            '</label>'
+          : '') +
+        '<div class="payslip-summary-box" style="margin-top:4px">' +
+        '  <div class="summary-line"><span>Dòng 3 — Tổng doanh thu nhân viên làm ngày này</span><strong class="money text-danger">' +
+        (empDayTotal > 0 ? utils.formatPLN(empDayTotal, false) : 'Chưa có') +
+        '</strong></div>' +
+        '</div>' +
+        '<div id="salon-fin-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu TM & Thẻ',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const cashEl = bodyEl.querySelector('#salon-fin-cash');
+            const cardEl = bodyEl.querySelector('#salon-fin-card');
+            const collEl = bodyEl.querySelector('#salon-fin-collected');
+            const errEl = bodyEl.querySelector('#salon-fin-err');
+
+            const cashRaw = cashEl ? cashEl.value.trim() : '';
+            const cardRaw = cardEl ? cardEl.value.trim() : '';
+
+            let nextCash = null;
+            if (cashRaw !== '') {
+              const parsed = utils.parsePLN(cashRaw, false);
+              if (isNaN(parsed)) {
+                if (errEl) {
+                  errEl.textContent = 'Tiền mặt (TM) phải là số nguyên không âm.';
+                  errEl.classList.remove('hidden');
+                }
+                if (cashEl) cashEl.focus();
+                return;
+              }
+              nextCash = parsed > 0 ? parsed : null;
+            }
+
+            let nextCard = null;
+            if (cardRaw !== '') {
+              const parsed = utils.parsePLN(cardRaw, false);
+              if (isNaN(parsed)) {
+                if (errEl) {
+                  errEl.textContent = 'Tiền thẻ (Thẻ) phải là số nguyên không âm.';
+                  errEl.classList.remove('hidden');
+                }
+                if (cardEl) cardEl.focus();
+                return;
+              }
+              nextCard = parsed > 0 ? parsed : null;
+            }
+
+            const keepCollected =
+              nextCash !== null && (collEl ? Boolean(collEl.checked) : fin.cashCollected);
+
+            storage.commitMutation(state, {
+              action: fin.cash !== null || fin.card !== null ? 'EDIT' : 'ADD',
+              entityType: 'salonFinance',
+              entityId: 'sal_fin_' + dateISO,
+              employeeId: '',
+              employeeName: 'Salon',
+              date: dateISO,
+              oldValue: { cash: fin.cash, card: fin.card, cashCollected: fin.cashCollected },
+              newValue: { cash: nextCash, card: nextCard, cashCollected: keepCollected },
+              reason: 'Cập nhật TM & Thẻ ngày salon',
+              description:
+                'Cập nhật TM/Thẻ ngày ' +
+                utils.formatDateVN(dateISO) +
+                ' (TM: ' +
+                (nextCash !== null ? utils.formatPLN(nextCash) : 'trống') +
+                ', Thẻ: ' +
+                (nextCard !== null ? utils.formatPLN(nextCard) : 'trống') +
+                ')',
+              mutate: function (st) {
+                st.salonDailyFinance =
+                  st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
+                    ? st.salonDailyFinance
+                    : {};
+                if (nextCash === null && nextCard === null) {
+                  delete st.salonDailyFinance[dateISO];
+                } else {
+                  const prevRec = st.salonDailyFinance[dateISO] || {};
+                  st.salonDailyFinance[dateISO] = {
+                    cash: nextCash,
+                    card: nextCard,
+                    cashCollected: keepCollected,
+                    cashCollectionId: keepCollected ? prevRec.cashCollectionId || null : null
+                  };
+                }
+              }
+            });
+
+            close();
+            utils.showToast('Đã lưu TM & Thẻ cho ngày ' + utils.formatDateVN(dateISO) + '.', 'success');
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const cashEl = bodyEl.querySelector('#salon-fin-cash');
+        if (cashEl) {
+          setTimeout(function () { cashEl.focus(); }, 40);
+        }
+      }
+    });
+  }
+
+  function handleToggleCashCollectMode() {
+    if (uiState.salonCashCollectMode) {
+      uiState.salonCashCollectMode = false;
+      uiState.salonCashCollectSelectedDates = [];
+    } else {
+      uiState.salonCashCollectMode = true;
+      uiState.salonCashCollectSelectedDates = [];
+    }
+    renderDaily();
+  }
+
+  function handleCancelCashCollection() {
+    uiState.salonCashCollectMode = false;
+    uiState.salonCashCollectSelectedDates = [];
+    renderDaily();
+  }
+
+  function handleToggleCashCollectDate(dateISO) {
+    if (!utils.parseISODate(dateISO)) return;
+    const fin = getSalonDayFinance(dateISO);
+    if (fin.cash === null) {
+      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' chưa có tiền mặt (TM) để thu.', 'warning');
+      return;
+    }
+    if (fin.cashCollected) {
+      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' đã thu tiền mặt rồi.', 'info');
+      return;
+    }
+    const list = Array.isArray(uiState.salonCashCollectSelectedDates)
+      ? uiState.salonCashCollectSelectedDates.slice()
+      : [];
+    const idx = list.indexOf(dateISO);
+    if (idx === -1) list.push(dateISO);
+    else list.splice(idx, 1);
+    list.sort();
+    uiState.salonCashCollectSelectedDates = list;
+    renderDaily();
+  }
+
+  function handleConfirmCashCollection() {
+    const dt = utils.parseISODate(uiState.dailyDate) || new Date();
+    const ymPrefix =
+      dt.getFullYear() + '-' + (dt.getMonth() + 1 < 10 ? '0' + (dt.getMonth() + 1) : String(dt.getMonth() + 1));
+
+    const validDates = (uiState.salonCashCollectSelectedDates || [])
+      .filter(function (iso) {
+        if (!iso || !iso.startsWith(ymPrefix)) return false;
+        const fin = getSalonDayFinance(iso);
+        return fin.cash !== null && !fin.cashCollected;
+      })
+      .sort();
+
+    if (!validDates.length) {
+      utils.showToast('Vui lòng chọn ít nhất 1 ngày có tiền mặt (TM) chưa thu.', 'warning');
+      return;
+    }
+
+    let totalAmount = 0;
+    validDates.forEach(function (iso) {
+      const fin = getSalonDayFinance(iso);
+      if (fin.cash !== null) totalAmount += fin.cash;
+    });
+
+    const recId = utils.genId('cc');
+    const collectedDate = utils.todayISO();
+    const record = {
+      id: recId,
+      monthKey: ymPrefix,
+      collectedDate: collectedDate,
+      collectedAt: new Date().toISOString(),
+      dates: validDates,
+      totalAmount: totalAmount
+    };
+    const labelText = formatCashCollectionEntryText(record, ymPrefix);
+
+    storage.commitMutation(state, {
+      action: 'ADD',
+      entityType: 'salonCashCollection',
+      entityId: recId,
+      employeeId: '',
+      employeeName: 'Salon',
+      date: collectedDate,
+      oldValue: null,
+      newValue: record,
+      reason: 'Thu tiền mặt salon',
+      description: 'Thu tiền mặt: ' + labelText,
+      mutate: function (st) {
+        st.salonDailyFinance =
+          st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
+            ? st.salonDailyFinance
+            : {};
+        validDates.forEach(function (iso) {
+          const prev = st.salonDailyFinance[iso] || {};
+          st.salonDailyFinance[iso] = Object.assign({}, prev, {
+            cashCollected: true,
+            cashCollectionId: recId
+          });
+        });
+        st.salonCashCollections =
+          st.salonCashCollections && typeof st.salonCashCollections === 'object'
+            ? st.salonCashCollections
+            : {};
+        if (!Array.isArray(st.salonCashCollections[ymPrefix])) {
+          st.salonCashCollections[ymPrefix] = [];
+        }
+        st.salonCashCollections[ymPrefix].push(record);
+      }
+    });
+
+    uiState.salonCashCollectMode = false;
+    uiState.salonCashCollectSelectedDates = [];
+    utils.showToast('Đã thu tiền mặt: ' + labelText, 'success', 4500);
+    renderAll();
+  }
+
+  function openCashCollectionHistoryModal(monthKey) {
+    const ym =
+      typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey)
+        ? monthKey
+        : (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+    const parts = ym.split('-');
+    const monthLabel = parseInt(parts[1], 10) + '/' + parts[0];
+
+    const records =
+      state.salonCashCollections && Array.isArray(state.salonCashCollections[ym])
+        ? state.salonCashCollections[ym]
+        : [];
+    const monthTotal = records.reduce(function (sum, rec) {
+      return sum + Math.max(0, Math.trunc(Number(rec && rec.totalAmount) || 0));
+    }, 0);
+
+    const listHTML = records.length
+      ? '<div class="cash-history-list">' +
+        records
+          .map(function (rec, idx) {
+            const entryText = formatCashCollectionEntryText(rec, ym);
+            return (
+              '<div class="cash-history-item">' +
+              '  <div class="cash-history-main">' +
+              '    <span class="cash-history-idx">' +
+              (idx + 1) +
+              '.</span>' +
+              '    <span class="cash-history-text">' +
+              utils.escapeHTML(entryText) +
+              '</span>' +
+              '  </div>' +
+              '  <button type="button" class="btn btn-xs btn-outline cash-history-del-btn" data-del-cc-id="' +
+              utils.escapeHTML(rec.id) +
+              '" title="Xóa lần thu này & bỏ gạch ngang TM">✕</button>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<div class="empty-state" style="padding:18px 12px">Chưa có lần thu tiền mặt nào trong tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '.</div>';
+
+    openModal({
+      title: '💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel,
+      bodyHTML:
+        '<div class="small text-muted" style="margin-bottom:6px">Chỉ hiển thị các lần thu tiền mặt trong <strong>tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '</strong>.</div>' +
+        listHTML +
+        '<div class="payslip-summary-box" style="margin-top:8px">' +
+        '  <div class="summary-line"><span>Số lần thu trong tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '</span><strong>' +
+        records.length +
+        ' lần</strong></div>' +
+        '  <div class="summary-line"><span>Tổng tiền mặt đã thu tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '</span><strong class="money text-primary" style="font-size:15px">' +
+        utils.formatPLN(monthTotal, true) +
+        '</strong></div>' +
+        '</div>',
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }],
+      onMount: function (bodyEl, close) {
+        bodyEl.addEventListener('click', async function (ev) {
+          const delBtn = ev.target.closest('[data-del-cc-id]');
+          if (!delBtn) return;
+          const recId = delBtn.getAttribute('data-del-cc-id');
+          const targetRec = records.find(function (r) { return r.id === recId; });
+          if (!targetRec) return;
+
+          close();
+          const conf = await askConfirm({
+            title: 'Xóa lần thu tiền mặt',
+            message:
+              'Xóa lịch sử "' +
+              formatCashCollectionEntryText(targetRec, ym) +
+              '" và bỏ gạch ngang dòng TM của các ngày tương ứng?',
+            confirmLabel: '🗑️ Xóa lần thu',
+            confirmClass: 'btn-danger'
+          });
+          if (!conf.confirmed) {
+            openCashCollectionHistoryModal(ym);
+            return;
+          }
+
+          storage.commitMutation(state, {
+            action: 'DELETE',
+            entityType: 'salonCashCollection',
+            entityId: targetRec.id,
+            employeeId: '',
+            employeeName: 'Salon',
+            date: targetRec.collectedDate || '',
+            oldValue: targetRec,
+            newValue: null,
+            reason: 'Xóa lịch sử thu tiền mặt',
+            description: 'Xóa lần thu tiền mặt: ' + formatCashCollectionEntryText(targetRec, ym),
+            mutate: function (st) {
+              if (st.salonCashCollections && Array.isArray(st.salonCashCollections[ym])) {
+                st.salonCashCollections[ym] = st.salonCashCollections[ym].filter(function (r) {
+                  return r.id !== targetRec.id;
+                });
+                if (!st.salonCashCollections[ym].length) {
+                  delete st.salonCashCollections[ym];
+                }
+              }
+              if (st.salonDailyFinance && typeof st.salonDailyFinance === 'object') {
+                (targetRec.dates || []).forEach(function (iso) {
+                  if (st.salonDailyFinance[iso]) {
+                    st.salonDailyFinance[iso].cashCollected = false;
+                    st.salonDailyFinance[iso].cashCollectionId = null;
+                  }
+                });
+              }
+            }
+          });
+          utils.showToast('Đã xóa lần thu tiền mặt và bỏ gạch ngang TM.', 'info');
+          renderAll();
+          openCashCollectionHistoryModal(ym);
+        });
+      }
+    });
   }
 
   async function handleRateEmployeeDayModal(empId) {
@@ -4777,8 +5500,22 @@
         '      <label class="form-label">Ngày áp dụng khi lưu *</label>' +
         '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(scanResult.detectedDate) + '" />' +
         '    </div>' +
+        '    <div class="grid grid-2 mb-2" style="gap:8px">' +
+        '      <div class="form-group">' +
+        '        <label class="form-label" for="ai-preview-cash">💵 Tiền mặt — TM (Dòng 1 lịch)</label>' +
+        '        <input id="ai-preview-cash" class="input input-money" type="text" inputmode="numeric" placeholder="Để trống nếu không có" value="' +
+        (scanResult.salonCash ? utils.formatPLN(scanResult.salonCash) : '') +
+        '" />' +
+        '      </div>' +
+        '      <div class="form-group">' +
+        '        <label class="form-label" for="ai-preview-card">💳 Tiền thẻ — Thẻ (Dòng 2 lịch)</label>' +
+        '        <input id="ai-preview-card" class="input input-money" type="text" inputmode="numeric" placeholder="Để trống nếu không có" value="' +
+        (scanResult.salonCard ? utils.formatPLN(scanResult.salonCard) : '') +
+        '" />' +
+        '      </div>' +
+        '    </div>' +
         '    <div class="banner banner-info" style="border-radius:8px">' +
-        '      <span><strong>Quy ước đọc ảnh:</strong> Chỉ lấy <strong>⭕ Ô khoanh tròn</strong> (Doanh thu/tiền làm của nhân viên) và <strong>⬜ Ô vuông</strong> (Tiền Tip của khách, cộng thẳng 100%, không chia đôi). Kiểm tra và chỉnh sửa lại nếu cần trước khi lưu.</span>' +
+        '      <span><strong>Quy ước đọc ảnh:</strong> Chỉ lấy <strong>⭕ Ô khoanh tròn</strong> (Doanh thu nhân viên), <strong>⬜ Ô vuông</strong> (Tiền Tip 100%) và <strong>TM / Thẻ</strong> (nếu có trên sổ) để cập nhật lịch salon. Kiểm tra lại trước khi lưu.</span>' +
         '    </div>' +
         '  </div>' +
         '</div>' +
@@ -4809,6 +5546,33 @@
               utils.showToast('Ngày áp dụng không hợp lệ.', 'warning');
               return;
             }
+            const cashInp = bodyEl.querySelector('#ai-preview-cash');
+            const cardInp = bodyEl.querySelector('#ai-preview-card');
+            const cashRaw = cashInp ? cashInp.value.trim() : '';
+            const cardRaw = cardInp ? cardInp.value.trim() : '';
+
+            let salonCash = null;
+            if (cashRaw !== '') {
+              const pCash = utils.parsePLN(cashRaw, false);
+              if (isNaN(pCash)) {
+                utils.showToast('Tiền mặt (TM) không hợp lệ.', 'warning');
+                if (cashInp) cashInp.focus();
+                return;
+              }
+              salonCash = pCash > 0 ? pCash : null;
+            }
+
+            let salonCard = null;
+            if (cardRaw !== '') {
+              const pCard = utils.parsePLN(cardRaw, false);
+              if (isNaN(pCard)) {
+                utils.showToast('Tiền thẻ (Thẻ) không hợp lệ.', 'warning');
+                if (cardInp) cardInp.focus();
+                return;
+              }
+              salonCard = pCard > 0 ? pCard : null;
+            }
+
             const rows = Array.from(bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]'));
             const selected = [];
             for (let i = 0; i < rows.length; i++) {
@@ -4848,18 +5612,22 @@
               });
             }
 
-            if (!selected.length) {
-              utils.showToast('Chưa chọn dòng nào để lưu.', 'warning');
+            if (!selected.length && salonCash === null && salonCard === null) {
+              utils.showToast('Chưa chọn dòng nào hoặc nhập TM/Thẻ để lưu.', 'warning');
               return;
             }
 
             close();
-            await commitAIImportedRows(targetDate, selected);
+            await commitAIImportedRows(targetDate, selected, { cash: salonCash, card: salonCard });
           }
         }
       ],
       onMount: function (bodyEl) {
         bindTableEvents(bodyEl);
+        const cashInp = bodyEl.querySelector('#ai-preview-cash');
+        const cardInp = bodyEl.querySelector('#ai-preview-card');
+        if (cashInp) utils.attachMoneyInputBehavior(cashInp);
+        if (cardInp) utils.attachMoneyInputBehavior(cardInp);
 
         const thumbEl = bodyEl.querySelector('.ai-thumb-zoomable');
         if (thumbEl) {
@@ -4882,7 +5650,7 @@
     });
   }
 
-  async function commitAIImportedRows(targetDate, rows) {
+  async function commitAIImportedRows(targetDate, rows, salonFinance) {
     let savedCount = 0;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -4932,6 +5700,7 @@
             if (existing) {
               const t = st.dailyEntries.find(function (x) { return x.id === existing.id; });
               t.isOffDay = true;
+              delete t.salonClosedAuto;
               t.revenue = null;
               t.tip = 0;
               t.note = row.note || t.note;
@@ -4946,10 +5715,12 @@
                 note: row.note
               });
             }
+            removeSalonClosedOverride(st, targetDate, emp.id);
           } else {
             if (existing) {
               const t = st.dailyEntries.find(function (x) { return x.id === existing.id; });
               t.isOffDay = false;
+              delete t.salonClosedAuto;
               t.revenue = dupMode === 'add' ? (t.revenue || 0) + (row.revenue || 0) : row.revenue;
               t.tip = dupMode === 'add' ? (t.tip || 0) + (row.tip || 0) : row.tip || 0;
               if (row.note) t.note = row.note;
@@ -4963,6 +5734,10 @@
                 isOffDay: false,
                 note: row.note
               });
+            }
+            if (Array.isArray(st.salonClosedDays) && st.salonClosedDays.indexOf(targetDate) !== -1) {
+              addSalonClosedOverride(st, targetDate, emp.id);
+              autoOpenSalonIfClosed(st, targetDate);
             }
           }
 
@@ -4981,9 +5756,56 @@
       savedCount++;
     }
 
+    let financeSaved = false;
+    if (salonFinance && (salonFinance.cash !== null || salonFinance.card !== null)) {
+      const prevFin = getSalonDayFinance(targetDate);
+      const nextCash = salonFinance.cash !== null ? salonFinance.cash : prevFin.cash;
+      const nextCard = salonFinance.card !== null ? salonFinance.card : prevFin.card;
+      storage.commitMutation(state, {
+        action: prevFin.cash !== null || prevFin.card !== null ? 'EDIT' : 'ADD',
+        entityType: 'salonFinance',
+        entityId: 'sal_fin_' + targetDate,
+        employeeId: '',
+        employeeName: 'Salon',
+        date: targetDate,
+        oldValue: prevFin,
+        newValue: { cash: nextCash, card: nextCard, cashCollected: prevFin.cashCollected },
+        reason: 'Cập nhật TM & Thẻ từ quét ảnh sổ AI',
+        description:
+          'Cập nhật TM/Thẻ ngày ' +
+          utils.formatDateVN(targetDate) +
+          ' từ ảnh sổ (TM: ' +
+          (nextCash !== null ? utils.formatPLN(nextCash) : 'trống') +
+          ', Thẻ: ' +
+          (nextCard !== null ? utils.formatPLN(nextCard) : 'trống') +
+          ')',
+        mutate: function (st) {
+          st.salonDailyFinance =
+            st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
+              ? st.salonDailyFinance
+              : {};
+          const prevRec = st.salonDailyFinance[targetDate] || {};
+          st.salonDailyFinance[targetDate] = {
+            cash: nextCash,
+            card: nextCard,
+            cashCollected: Boolean(prevRec.cashCollected && nextCash !== null),
+            cashCollectionId: prevRec.cashCollected && nextCash !== null ? prevRec.cashCollectionId || null : null
+          };
+        }
+      });
+      financeSaved = true;
+    }
+
     uiState.dailyDate = targetDate;
-    if (savedCount > 0) {
+    if (savedCount > 0 && financeSaved) {
+      utils.showToast(
+        'Đã lưu ' + savedCount + ' dòng nhân viên & cập nhật TM/Thẻ ngày ' + utils.formatDateVN(targetDate),
+        'success'
+      );
+    } else if (savedCount > 0) {
       utils.showToast('Đã lưu ' + savedCount + ' dòng từ ảnh sổ vào ngày ' + utils.formatDateVN(targetDate), 'success');
+    } else if (financeSaved) {
+      utils.showToast('Đã cập nhật TM/Thẻ ngày ' + utils.formatDateVN(targetDate) + ' từ ảnh sổ.', 'success');
     }
     renderAll();
   }
@@ -5437,6 +6259,24 @@
         advances: payload.advances,
         ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
         salonClosedDays: Array.isArray(payload.salonClosedDays) ? payload.salonClosedDays : [],
+        salonClosedOverrides:
+          payload.salonClosedOverrides &&
+          typeof payload.salonClosedOverrides === 'object' &&
+          !Array.isArray(payload.salonClosedOverrides)
+            ? payload.salonClosedOverrides
+            : {},
+        salonDailyFinance:
+          payload.salonDailyFinance &&
+          typeof payload.salonDailyFinance === 'object' &&
+          !Array.isArray(payload.salonDailyFinance)
+            ? payload.salonDailyFinance
+            : {},
+        salonCashCollections:
+          payload.salonCashCollections &&
+          typeof payload.salonCashCollections === 'object' &&
+          !Array.isArray(payload.salonCashCollections)
+            ? payload.salonCashCollections
+            : {},
         salonExpenses:
           payload.salonExpenses &&
           typeof payload.salonExpenses === 'object' &&
@@ -5456,6 +6296,9 @@
       if (typeof storage.pruneOrphanEmployeeRecords === 'function') {
         storage.pruneOrphanEmployeeRecords(restored);
       }
+      if (typeof storage.syncClosedDaysToEmployees === 'function') {
+        storage.syncClosedDaysToEmployees(restored);
+      }
 
       const saved = storage.saveStateRaw(restored);
       if (saved.ok) {
@@ -5463,6 +6306,8 @@
         uiState.payrollViewPeriod = {};
         uiState.payslipCustomPeriod = null;
         uiState.payslipSnapshotId = 'active';
+        uiState.salonCashCollectMode = false;
+        uiState.salonCashCollectSelectedDates = [];
         storage.clearUndoStack();
         utils.showToast('Đã khôi phục toàn bộ dữ liệu từ tệp JSON!', 'success');
         renderAll();
@@ -5540,8 +6385,78 @@
     });
 
     // Horizontal swipe left/right to change months on both Salon & Employee calendars
+    // + 2-second long-press on Salon calendar day cells (edit TM/Card) & 'Thu tiền mặt' button (view monthly history)
     let calSwipeStart = null;
     let calLastSwipeTs = 0;
+    let longPressState = null;
+    let lastLongPressTs = 0;
+    const LONG_PRESS_MS = 2000;
+
+    function cancelLongPress() {
+      if (!longPressState) return;
+      if (longPressState.timer) clearTimeout(longPressState.timer);
+      if (longPressState.visualTimer) clearTimeout(longPressState.visualTimer);
+      if (longPressState.el) longPressState.el.classList.remove('is-long-pressing');
+      longPressState = null;
+    }
+
+    function startLongPress(x, y, target) {
+      cancelLongPress();
+      if (!target || !target.closest) return;
+
+      const cashBtn = target.closest('[data-action="toggle-cash-collect-mode"]');
+      if (cashBtn) {
+        const monthKey = cashBtn.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+        const visualTimer = setTimeout(function () {
+          if (longPressState && longPressState.el === cashBtn) {
+            cashBtn.classList.add('is-long-pressing');
+          }
+        }, 180);
+        const timer = setTimeout(function () {
+          const capturedMonth = monthKey;
+          cancelLongPress();
+          calSwipeStart = null;
+          lastLongPressTs = Date.now();
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+          }
+          openCashCollectionHistoryModal(capturedMonth);
+        }, LONG_PRESS_MS);
+        longPressState = { kind: 'cash-history', el: cashBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
+        return;
+      }
+
+      const dayBtn = target.closest('[data-action="select-salon-calendar-day"]');
+      if (dayBtn && !uiState.salonCashCollectMode) {
+        const dateISO = dayBtn.getAttribute('data-date');
+        if (!dateISO) return;
+        const visualTimer = setTimeout(function () {
+          if (longPressState && longPressState.el === dayBtn) {
+            dayBtn.classList.add('is-long-pressing');
+          }
+        }, 180);
+        const timer = setTimeout(function () {
+          const capturedDate = dateISO;
+          cancelLongPress();
+          calSwipeStart = null;
+          lastLongPressTs = Date.now();
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+          }
+          openEditSalonDayFinanceModal(capturedDate);
+        }, LONG_PRESS_MS);
+        longPressState = { kind: 'salon-day', el: dayBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
+      }
+    }
+
+    function moveLongPress(x, y) {
+      if (!longPressState) return;
+      const dx = x - longPressState.x;
+      const dy = y - longPressState.y;
+      if (Math.hypot(dx, dy) > 14) {
+        cancelLongPress();
+      }
+    }
 
     function startCalSwipe(x, y, target) {
       const calEl = target && target.closest ? target.closest('.cal-swipeable') : null;
@@ -5563,15 +6478,35 @@
         calLastSwipeTs = Date.now();
         // Swipe left (dx < 0) => next month; swipe right (dx > 0) => previous month
         uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, dx < 0 ? 1 : -1);
+        uiState.salonCashCollectMode = false;
+        uiState.salonCashCollectSelectedDates = [];
         renderDaily();
       }
     }
 
+    let lastTouchTs = 0;
+
     document.addEventListener(
       'touchstart',
       function (e) {
+        lastTouchTs = Date.now();
         if (e.touches && e.touches.length === 1) {
           startCalSwipe(e.touches[0].clientX, e.touches[0].clientY, e.target);
+          startLongPress(e.touches[0].clientX, e.touches[0].clientY, e.target);
+        } else {
+          cancelLongPress();
+        }
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      'touchmove',
+      function (e) {
+        if (e.touches && e.touches.length === 1) {
+          moveLongPress(e.touches[0].clientX, e.touches[0].clientY);
+        } else {
+          cancelLongPress();
         }
       },
       { passive: true }
@@ -5580,6 +6515,8 @@
     document.addEventListener(
       'touchend',
       function (e) {
+        lastTouchTs = Date.now();
+        cancelLongPress();
         if (e.changedTouches && e.changedTouches.length === 1) {
           endCalSwipe(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
         }
@@ -5587,15 +6524,53 @@
       { passive: true }
     );
 
+    document.addEventListener(
+      'touchcancel',
+      function () {
+        lastTouchTs = Date.now();
+        cancelLongPress();
+        calSwipeStart = null;
+      },
+      { passive: true }
+    );
+
     document.addEventListener('mousedown', function (e) {
+      if (Date.now() - lastTouchTs < 650) return;
       if (e.button === 0) {
         startCalSwipe(e.clientX, e.clientY, e.target);
+        startLongPress(e.clientX, e.clientY, e.target);
+      }
+    });
+
+    document.addEventListener('mousemove', function (e) {
+      if (longPressState) {
+        moveLongPress(e.clientX, e.clientY);
       }
     });
 
     document.addEventListener('mouseup', function (e) {
+      if (Date.now() - lastTouchTs < 650) return;
+      cancelLongPress();
       if (e.button === 0) {
         endCalSwipe(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener(
+      'scroll',
+      function () {
+        if (longPressState) cancelLongPress();
+      },
+      { passive: true }
+    );
+
+    document.addEventListener('contextmenu', function (e) {
+      if (
+        e.target &&
+        e.target.closest &&
+        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"]')
+      ) {
+        e.preventDefault();
       }
     });
 
@@ -5634,17 +6609,36 @@
         }
         if (action === 'cal-prev-month') {
           uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, -1);
+          uiState.salonCashCollectMode = false;
+          uiState.salonCashCollectSelectedDates = [];
           renderDaily();
           return;
         }
         if (action === 'cal-next-month') {
           uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, 1);
+          uiState.salonCashCollectMode = false;
+          uiState.salonCashCollectSelectedDates = [];
           renderDaily();
           return;
         }
         if (action === 'cal-today') {
           uiState.dailyDate = utils.todayISO();
+          uiState.salonCashCollectMode = false;
+          uiState.salonCashCollectSelectedDates = [];
           renderDaily();
+          return;
+        }
+        if (action === 'toggle-cash-collect-mode') {
+          if (Date.now() - lastLongPressTs < 500) return;
+          handleToggleCashCollectMode();
+          return;
+        }
+        if (action === 'confirm-cash-collect') {
+          handleConfirmCashCollection();
+          return;
+        }
+        if (action === 'cancel-cash-collect') {
+          handleCancelCashCollection();
           return;
         }
         if (action === 'salon-prev-month') {
@@ -5672,9 +6666,14 @@
         }
         if (action === 'select-salon-calendar-day') {
           if (Date.now() - calLastSwipeTs < 350) return;
+          if (Date.now() - lastLongPressTs < 500) return;
           const clickedDate = actEl.getAttribute('data-date');
-          uiState.dailyDate = clickedDate;
-          renderDaily();
+          if (uiState.salonCashCollectMode) {
+            handleToggleCashCollectDate(clickedDate);
+          } else {
+            uiState.dailyDate = clickedDate;
+            renderDaily();
+          }
           return;
         }
         if (action === 'select-emp-calendar-day') {
