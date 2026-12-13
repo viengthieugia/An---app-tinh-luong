@@ -59,8 +59,8 @@
     };
   }
 
-  function renderEmployeeRevenueChart(canvas, tooltipEl, summaries) {
-    if (!canvas) return;
+  function renderEmployeeRevenueChart(canvas, tooltipEl, summaries, opts) {
+    if (!canvas) return null;
     const { ctx, width, height } = setupCanvas(canvas);
     ctx.clearRect(0, 0, width, height);
 
@@ -75,35 +75,45 @@
       return (s.totalRevenue || 0) > 0;
     });
 
-    const padL = 56;
-    const padR = 16;
+    const isNarrow = width < 460;
+    const padL = isNarrow ? 42 : 56;
+    const padR = isNarrow ? 8 : 16;
     const padT = 32;
-    const padB = 48;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
+    const padB = 46;
+    const plotW = Math.max(120, width - padL - padR);
+    const plotH = Math.max(80, height - padT - padB);
 
-    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = (isNarrow ? '600 10px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    let lx = padL;
     ctx.fillStyle = '#0f766e';
-    ctx.fillRect(padL, 8, 10, 10);
+    ctx.fillRect(lx, 8, 9, 9);
     ctx.fillStyle = '#334155';
-    ctx.fillText('Doanh thu (PLN)', padL + 14, 17);
+    const revLbl = 'Doanh thu';
+    ctx.fillText(revLbl, lx + 13, 13);
+    lx += 13 + ctx.measureText(revLbl).width + (isNarrow ? 10 : 16);
 
     ctx.fillStyle = '#4338ca';
-    ctx.fillRect(padL + 114, 8, 10, 10);
+    ctx.fillRect(lx, 8, 9, 9);
     ctx.fillStyle = '#334155';
-    ctx.fillText('Lương theo DT', padL + 128, 17);
+    const salLbl = 'Lương DT';
+    ctx.fillText(salLbl, lx + 13, 13);
+    lx += 13 + ctx.measureText(salLbl).width + (isNarrow ? 10 : 16);
 
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(padL + 220, 13);
-    ctx.lineTo(padL + 234, 13);
-    ctx.stroke();
-    ctx.fillStyle = '#334155';
-    ctx.fillText('Mốc chia 50/50', padL + 238, 17);
+    if (lx + 65 <= width - padR) {
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, 12.5);
+      ctx.lineTo(lx + 12, 12.5);
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.fillText('Mốc 50/50', lx + 16, 13);
+    }
 
     const steps = 4;
-    ctx.font = '500 11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = (isNarrow ? '500 10px' : '500 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (let i = 0; i <= steps; i++) {
@@ -120,7 +130,7 @@
     }
 
     const groupW = plotW / Math.max(1, items.length);
-    const barW = Math.min(28, Math.max(9, groupW * 0.28));
+    const barW = Math.min(28, Math.max(8, groupW * 0.28));
     const hitTargets = [];
 
     items.forEach(function (s, idx) {
@@ -152,22 +162,22 @@
 
       if (s.totalRevenue > 0) {
         ctx.fillStyle = '#0f172a';
-        ctx.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.font = (isNarrow ? '700 9.5px' : '700 10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillText(formatCompactPLN(s.totalRevenue), cx, Math.min(y1, y2) - 4);
       }
 
       ctx.fillStyle = '#334155';
-      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.font = (isNarrow ? '600 10.5px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      const maxChars = items.length > 6 ? 9 : 13;
+      const maxChars = isNarrow && items.length > 4 ? 7 : items.length > 6 ? 9 : 13;
       const shortName =
         s.employeeName.length > maxChars ? s.employeeName.slice(0, maxChars - 1) + '…' : s.employeeName;
       ctx.fillText(shortName, cx, padT + plotH + 8);
       ctx.fillStyle = '#64748b';
-      ctx.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.font = (isNarrow ? '500 9.5px' : '500 10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillText(s.workingDays + ' ngày', cx, padT + plotH + 23);
 
       hitTargets.push({
@@ -200,20 +210,20 @@
     });
 
     if (!hasAnyRevenue) {
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
-      ctx.fillRect(padL + 10, padT + plotH / 2 - 20, plotW - 20, 40);
+      const emptyMsg =
+        (opts && opts.emptyText) ||
+        'Chưa có doanh thu trong tháng này — hãy nhập ở mục Ghi sổ hàng ngày';
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+      ctx.fillRect(padL + 8, padT + plotH / 2 - 20, plotW - 16, 40);
       ctx.fillStyle = '#64748b';
-      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.font = (isNarrow ? '600 11px' : '600 12px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(
-        'Chưa có doanh thu trong kỳ hiện tại — hãy nhập ở mục Ghi sổ hàng ngày',
-        padL + plotW / 2,
-        padT + plotH / 2
-      );
+      ctx.fillText(emptyMsg, padL + plotW / 2, padT + plotH / 2, plotW - 24);
     }
 
     bindTooltip(canvas, tooltipEl, hitTargets);
+    return { padL: padL, padR: padR, width: width };
   }
 
   function renderMonthlyRevenueChart(canvas, tooltipEl, monthlyData) {
@@ -349,21 +359,29 @@
     bindTooltip(canvas, tooltipEl, hitTargets);
   }
 
-  function renderSalonMonthlyTrendChart(canvas, tooltipEl, yearMonthsData, selectedMonth, onSelectMonth) {
+  function renderTwelveMonthBarTrendChart(cfg) {
+    const canvas = cfg.canvas;
+    const tooltipEl = cfg.tooltipEl;
     if (!canvas) return;
     const { ctx, width, height } = setupCanvas(canvas);
     ctx.clearRect(0, 0, width, height);
 
-    const data = Array.isArray(yearMonthsData) ? yearMonthsData : [];
+    const data = Array.isArray(cfg.data) ? cfg.data : [];
     if (!data.length) {
       ctx.fillStyle = '#64748b';
       ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Chưa có dữ liệu doanh thu theo tháng.', width / 2, height / 2);
+      ctx.fillText(cfg.noDataText || 'Chưa có dữ liệu theo tháng.', width / 2, height / 2);
       if (tooltipEl) tooltipEl.classList.add('hidden');
       return;
     }
+
+    const selectedMonth = cfg.selectedMonth;
+    const primaryColor = cfg.primaryColor || '#0f766e';
+    const secondaryColor = cfg.secondaryColor || '#99f6e4';
+    const secondaryBorder = cfg.secondaryBorder || '#14b8a6';
+    const highlightBg = cfg.highlightBg || 'rgba(15, 118, 110, 0.09)';
 
     let maxVal = 100;
     let peakMonth = -1;
@@ -372,19 +390,19 @@
     let lastActiveIdx = -1;
 
     data.forEach(function (d, idx) {
-      const rev = Math.max(0, Number(d.totalSalonRevenue) || 0);
-      if (rev > maxVal) maxVal = rev;
-      if (rev > peakVal) {
-        peakVal = rev;
+      const val = Math.max(0, Number(cfg.getValue(d)) || 0);
+      if (val > maxVal) maxVal = val;
+      if (val > peakVal) {
+        peakVal = val;
         peakMonth = d.month;
       }
-      if (rev > 0) {
+      if (val > 0) {
         if (firstActiveIdx === -1) firstActiveIdx = idx;
         lastActiveIdx = idx;
       }
     });
 
-    const hasAnyRevenue = peakVal > 0;
+    const hasAnyValue = peakVal > 0;
     const isNarrow = width < 460;
     const padL = isNarrow ? 42 : 56;
     const padR = isNarrow ? 8 : 14;
@@ -398,16 +416,16 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     let lx = padL;
-    ctx.fillStyle = '#0f766e';
+    ctx.fillStyle = primaryColor;
     ctx.fillRect(lx, 9, 9, 9);
     ctx.fillStyle = '#0f172a';
     const selLbl = 'Đang chọn (T' + selectedMonth + ')';
     ctx.fillText(selLbl, lx + 13, 14);
     lx += 13 + ctx.measureText(selLbl).width + (isNarrow ? 10 : 16);
 
-    ctx.fillStyle = '#5eead4';
+    ctx.fillStyle = secondaryColor;
     ctx.fillRect(lx, 9, 9, 9);
-    ctx.strokeStyle = '#14b8a6';
+    ctx.strokeStyle = secondaryBorder;
     ctx.lineWidth = 1;
     ctx.strokeRect(lx, 9, 9, 9);
     ctx.fillStyle = '#334155';
@@ -451,14 +469,14 @@
 
     data.forEach(function (d, idx) {
       const cx = padL + groupW * idx + groupW / 2;
-      const rev = Math.max(0, Number(d.totalSalonRevenue) || 0);
-      const barH = (rev / maxVal) * plotH;
+      const val = Math.max(0, Number(cfg.getValue(d)) || 0);
+      const barH = (val / maxVal) * plotH;
       const x = cx - barW / 2;
       const y = padT + plotH - barH;
       const isSelected = d.month === selectedMonth;
 
       if (isSelected) {
-        ctx.fillStyle = 'rgba(15, 118, 110, 0.09)';
+        ctx.fillStyle = highlightBg;
         const hlW = Math.max(barW + 8, groupW - 2);
         const hlX = cx - hlW / 2;
         ctx.beginPath();
@@ -470,8 +488,8 @@
         ctx.fill();
       }
 
-      if (rev > 0) {
-        ctx.fillStyle = isSelected ? '#0f766e' : '#99f6e4';
+      if (val > 0) {
+        ctx.fillStyle = isSelected ? primaryColor : secondaryColor;
         ctx.beginPath();
         if (ctx.roundRect) {
           ctx.roundRect(x, y, barW, barH, [4, 4, 0, 0]);
@@ -481,19 +499,18 @@
         ctx.fill();
 
         if (!isSelected) {
-          ctx.strokeStyle = '#14b8a6';
+          ctx.strokeStyle = secondaryBorder;
           ctx.lineWidth = 1;
           ctx.stroke();
         }
       } else if (isSelected) {
-        ctx.fillStyle = '#0f766e';
+        ctx.fillStyle = primaryColor;
         ctx.fillRect(x, padT + plotH - 3, barW, 3);
       }
 
-      points.push({ cx: cx, y: y, rev: rev, isSelected: isSelected, idx: idx });
+      points.push({ cx: cx, y: y, val: val, isSelected: isSelected, idx: idx });
 
-      // X-axis label (T1..T12)
-      ctx.fillStyle = isSelected ? '#0f766e' : '#475569';
+      ctx.fillStyle = isSelected ? primaryColor : '#475569';
       ctx.font = (isSelected ? '800 ' : '600 ') + (isNarrow ? '9.5px' : '11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
@@ -505,28 +522,11 @@
         y: padT - 4,
         w: groupW,
         h: plotH + 28,
-        html:
-          '<strong>Tháng ' +
-          utils.escapeHTML(d.fullLabel) +
-          (isSelected ? ' (Đang chọn)' : '') +
-          '</strong><br/>' +
-          'Doanh thu salon: <b>' +
-          utils.formatPLN(rev, true) +
-          '</b><br/>' +
-          'TM đã thu: <b>' +
-          utils.formatPLN(d.totalCashCollected || 0, true) +
-          '</b><br/>' +
-          'Tiền thẻ: <b>' +
-          utils.formatPLN(d.totalSalonCard || 0, true) +
-          '</b><br/>' +
-          'Lợi nhuận ròng: <b>' +
-          utils.formatSignedPLN(d.salonNetIncome || 0, true) +
-          '</b>'
+        html: cfg.formatTooltip(d, isSelected)
       });
     });
 
-    // Trend line across active span
-    if (hasAnyRevenue && lastActiveIdx > firstActiveIdx) {
+    if (hasAnyValue && lastActiveIdx > firstActiveIdx) {
       ctx.strokeStyle = '#f59e0b';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -541,7 +541,7 @@
         const pt = points[i];
         ctx.beginPath();
         ctx.arc(pt.cx, pt.y, pt.isSelected ? 4.5 : 2.8, 0, Math.PI * 2);
-        ctx.fillStyle = pt.isSelected ? '#0f766e' : '#f59e0b';
+        ctx.fillStyle = pt.isSelected ? primaryColor : '#f59e0b';
         ctx.fill();
         if (pt.isSelected) {
           ctx.strokeStyle = '#ffffff';
@@ -551,23 +551,22 @@
       }
     }
 
-    // Value labels above bars (avoid overlap on narrow phones)
     data.forEach(function (d, idx) {
-      const rev = Math.max(0, Number(d.totalSalonRevenue) || 0);
-      if (rev <= 0) return;
+      const val = Math.max(0, Number(cfg.getValue(d)) || 0);
+      if (val <= 0) return;
       const isSelected = d.month === selectedMonth;
       const isPeak = d.month === peakMonth;
       if (isNarrow && !isSelected && !isPeak) return;
 
       const pt = points[idx];
-      ctx.fillStyle = isSelected ? '#0f766e' : '#0f172a';
+      ctx.fillStyle = isSelected ? primaryColor : '#0f172a';
       ctx.font = (isSelected ? '800 ' : '700 ') + (isNarrow ? '9.5px' : '10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(formatCompactPLN(rev), pt.cx, Math.max(padT + 10, pt.y - 5));
+      ctx.fillText(formatCompactPLN(val), pt.cx, Math.max(padT + 10, pt.y - 5));
     });
 
-    if (!hasAnyRevenue) {
+    if (!hasAnyValue) {
       ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
       ctx.fillRect(padL + 10, padT + plotH / 2 - 20, plotW - 20, 40);
       ctx.fillStyle = '#64748b';
@@ -575,32 +574,120 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(
-        'Chưa có doanh thu salon trong năm ' + data[0].year,
+        cfg.emptyText || 'Chưa có dữ liệu trong năm ' + data[0].year,
         padL + plotW / 2,
-        padT + plotH / 2
+        padT + plotH / 2,
+        plotW - 24
       );
     }
 
     bindTooltip(canvas, tooltipEl, hitTargets);
-    canvas.style.cursor = typeof onSelectMonth === 'function' ? 'pointer' : 'default';
+    canvas.style.cursor = typeof cfg.onSelectMonth === 'function' ? 'pointer' : 'default';
     canvas.onclick = function (ev) {
-      if (typeof onSelectMonth !== 'function') return;
+      if (typeof cfg.onSelectMonth !== 'function') return;
       const rect = canvas.getBoundingClientRect();
       const x = ev.clientX - rect.left;
       const y = ev.clientY - rect.top;
       for (let i = 0; i < hitTargets.length; i++) {
         const t = hitTargets[i];
         if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
-          onSelectMonth(t.month);
+          cfg.onSelectMonth(t.month);
           break;
         }
       }
     };
   }
 
+  function renderSalonMonthlyTrendChart(canvas, tooltipEl, yearMonthsData, selectedMonth, onSelectMonth) {
+    renderTwelveMonthBarTrendChart({
+      canvas: canvas,
+      tooltipEl: tooltipEl,
+      data: yearMonthsData,
+      selectedMonth: selectedMonth,
+      onSelectMonth: onSelectMonth,
+      noDataText: 'Chưa có dữ liệu doanh thu theo tháng.',
+      emptyText:
+        yearMonthsData && yearMonthsData[0]
+          ? 'Chưa có doanh thu salon trong năm ' + yearMonthsData[0].year
+          : 'Chưa có doanh thu salon.',
+      getValue: function (d) {
+        return d.totalSalonRevenue || 0;
+      },
+      formatTooltip: function (d, isSelected) {
+        return (
+          '<strong>Tháng ' +
+          utils.escapeHTML(d.fullLabel) +
+          (isSelected ? ' (Đang chọn)' : '') +
+          '</strong><br/>' +
+          'Doanh thu salon: <b>' +
+          utils.formatPLN(d.totalSalonRevenue || 0, true) +
+          '</b><br/>' +
+          'TM đã thu: <b>' +
+          utils.formatPLN(d.totalCashCollected || 0, true) +
+          '</b><br/>' +
+          'Tiền thẻ: <b>' +
+          utils.formatPLN(d.totalSalonCard || 0, true) +
+          '</b><br/>' +
+          'Lợi nhuận ròng: <b>' +
+          utils.formatSignedPLN(d.salonNetIncome || 0, true) +
+          '</b>'
+        );
+      }
+    });
+  }
+
+  function renderEmployeeYearlyChart(canvas, tooltipEl, empName, yearlyData, metric, selectedMonth, onSelectMonth) {
+    const isRevenueMetric = metric === 'revenue';
+    renderTwelveMonthBarTrendChart({
+      canvas: canvas,
+      tooltipEl: tooltipEl,
+      data: yearlyData,
+      selectedMonth: selectedMonth,
+      onSelectMonth: onSelectMonth,
+      primaryColor: isRevenueMetric ? '#0f766e' : '#4338ca',
+      secondaryColor: isRevenueMetric ? '#99f6e4' : '#c7d2fe',
+      secondaryBorder: isRevenueMetric ? '#14b8a6' : '#6366f1',
+      highlightBg: isRevenueMetric ? 'rgba(15, 118, 110, 0.09)' : 'rgba(67, 56, 202, 0.09)',
+      noDataText: 'Chưa có dữ liệu 12 tháng cho nhân viên.',
+      emptyText:
+        yearlyData && yearlyData[0]
+          ? utils.escapeHTML(empName) + ': chưa có dữ liệu năm ' + yearlyData[0].year
+          : 'Chưa có dữ liệu trong năm.',
+      getValue: function (d) {
+        return isRevenueMetric ? d.revenue || 0 : d.netIncome || 0;
+      },
+      formatTooltip: function (d, isSelected) {
+        return (
+          '<strong>' +
+          utils.escapeHTML(empName) +
+          ' — Tháng ' +
+          utils.escapeHTML(d.fullLabel) +
+          (isSelected ? ' (Đang chọn)' : '') +
+          '</strong><br/>' +
+          'Thu nhập (Thực lãnh): <b>' +
+          utils.formatPLN(d.netIncome || 0, true) +
+          '</b><br/>' +
+          'Doanh thu làm được: <b>' +
+          utils.formatPLN(d.revenue || 0, true) +
+          '</b><br/>' +
+          'Lương DT: ' +
+          utils.formatPLN(d.revenueSalary || 0, true) +
+          ' · Tip: ' +
+          utils.formatPLN(d.tip || 0, true) +
+          '<br/>' +
+          'Ngày làm: ' +
+          (d.workingDays || 0) +
+          ' · Nghỉ: ' +
+          (d.offDays || 0)
+        );
+      }
+    });
+  }
+
   App.charts = {
     renderEmployeeRevenueChart: renderEmployeeRevenueChart,
     renderMonthlyRevenueChart: renderMonthlyRevenueChart,
-    renderSalonMonthlyTrendChart: renderSalonMonthlyTrendChart
+    renderSalonMonthlyTrendChart: renderSalonMonthlyTrendChart,
+    renderEmployeeYearlyChart: renderEmployeeYearlyChart
   };
 })(typeof window !== 'undefined' ? window : globalThis);

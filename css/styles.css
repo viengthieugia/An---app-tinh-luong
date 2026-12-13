@@ -1918,6 +1918,69 @@ table.data-table {
   white-space: nowrap;
 }
 
+.overview-chart-nav {
+  margin-bottom: 6px;
+}
+
+.emp-chart-detail-row {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.emp-chart-detail-cell {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.emp-chart-detail-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  min-height: 26px;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.emp-yearly-detail-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.emp-yearly-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.emp-yearly-detail-title {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.emp-yearly-metric-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.overview-detail-chart-container {
+  height: 230px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 /* Payslip Card */
 .payslip-sheet {
   background: var(--surface);
@@ -2497,6 +2560,10 @@ table.data-table {
   #salon-year-input { width: 76px; min-width: 68px; }
   .salon-finance-kpis { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .salon-chart-container { height: 220px; }
+  .overview-detail-chart-container { height: 205px; }
+  .emp-chart-detail-row { gap: 2px; }
+  .emp-chart-detail-btn { padding: 3px 4px; font-size: 10px; min-height: 26px; }
+  .emp-yearly-detail-box { padding: 10px 8px; }
   .salon-net-hero { padding: 14px; }
   .salon-net-amount { font-size: 22px; }
 }

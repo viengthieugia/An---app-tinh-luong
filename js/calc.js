@@ -787,6 +787,71 @@
   }
 
   /**
+   * Build 12-month revenue & income series for a single employee in a given year.
+   */
+  function calculateEmployeeYearlyMonthlyStats(employee, year, state) {
+    const y = Math.trunc(Number(year));
+    const list = [];
+    if (!employee) return list;
+
+    for (let m = 1; m <= 12; m++) {
+      const ym = y + '-' + (m < 10 ? '0' + m : String(m));
+      const lastDay = new Date(y, m, 0).getDate();
+      const startDate = ym + '-01';
+      const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+
+      const snap = findClosedPeriodExact(employee.id, startDate, endDate, state.closedPeriods);
+      const summary = snap
+        ? Object.assign(
+            {
+              totalTip: 0,
+              reviewBonus: 0,
+              totalBonus: 0,
+              totalPenalty: 0,
+              totalAdvance: 0
+            },
+            snap
+          )
+        : calculateEmployeePayroll(employee, startDate, endDate, state);
+
+      const hasData =
+        Boolean(snap) ||
+        (summary.workingDays || 0) > 0 ||
+        (summary.totalRevenue || 0) > 0 ||
+        (summary.totalTip || 0) > 0 ||
+        (summary.totalBonus || 0) > 0 ||
+        (summary.totalPenalty || 0) > 0 ||
+        (summary.totalAdvance || 0) > 0;
+
+      const netIncome = hasData ? Math.max(0, Math.trunc(Number(summary.netPay) || 0)) : 0;
+      const revenue = Math.max(0, Math.trunc(Number(summary.totalRevenue) || 0));
+      const tip = Math.max(0, Math.trunc(Number(summary.totalTip) || 0));
+      const revenueSalary = hasData ? Math.max(0, Math.trunc(Number(summary.revenueSalary) || 0)) : 0;
+      const totalBonus = hasData
+        ? Math.max(0, Math.trunc(Number(summary.reviewBonus) || 0)) +
+          Math.max(0, Math.trunc(Number(summary.totalBonus) || 0))
+        : 0;
+
+      list.push({
+        year: y,
+        month: m,
+        monthKey: ym,
+        label: 'T' + m,
+        fullLabel: m + '/' + y,
+        hasData: hasData,
+        workingDays: summary.workingDays || 0,
+        offDays: summary.offDays || 0,
+        revenue: revenue,
+        revenueSalary: revenueSalary,
+        tip: tip,
+        totalBonus: totalBonus,
+        netIncome: netIncome
+      });
+    }
+    return list;
+  }
+
+  /**
    * Compute cumulative working revenue (excluding tip, advance, and off days) for an employee
    * in the viewed calendar month:
    * - Current month: day 1 through todayISO
@@ -860,6 +925,7 @@
     calculateSalonMonthlySummary: calculateSalonMonthlySummary,
     calculateSalonMonthlyFinanceStats: calculateSalonMonthlyFinanceStats,
     calculateSalonYearlyMonthlyStats: calculateSalonYearlyMonthlyStats,
+    calculateEmployeeYearlyMonthlyStats: calculateEmployeeYearlyMonthlyStats,
     validateBackupPayload: validateBackupPayload
   };
 

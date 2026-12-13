@@ -59,6 +59,10 @@
     payslipSnapshotId: 'active',
     payslipCustomPeriod: null,
     payrollViewPeriod: {},
+    overviewChartYear: parseInt(_todayParts[0], 10),
+    overviewChartMonth: parseInt(_todayParts[1], 10),
+    overviewDetailEmpId: '',
+    overviewDetailMetric: 'netIncome',
     salonYear: parseInt(_todayParts[0], 10),
     salonMonth: parseInt(_todayParts[1], 10),
     salonCashCollectMode: false,
@@ -355,6 +359,183 @@
     });
   }
 
+  function getOverviewChartEmployeeSummaries(activeEmps, year, month) {
+    const y = Math.trunc(Number(year) || new Date().getFullYear());
+    const m = Math.max(1, Math.min(12, Math.trunc(Number(month) || 1)));
+    const ym = y + '-' + (m < 10 ? '0' + m : String(m));
+    const lastDay = new Date(y, m, 0).getDate();
+    const startDate = ym + '-01';
+    const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+    return activeEmps.map(function (emp) {
+      const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+      return snap
+        ? Object.assign({ totalTip: 0, reviewBonus: 0, badRatingCount: 0, totalBonus: 0 }, snap)
+        : calc.calculateEmployeePayroll(emp, startDate, endDate, state);
+    });
+  }
+
+  function buildOverviewEmployeeChartInnerHTML(activeEmps) {
+    const y = Math.trunc(Number(uiState.overviewChartYear) || new Date().getFullYear());
+    const m = Math.max(1, Math.min(12, Math.trunc(Number(uiState.overviewChartMonth) || 1)));
+    const monthLabel = m + '/' + y;
+
+    if (
+      uiState.overviewDetailEmpId &&
+      !activeEmps.some(function (e) { return e.id === uiState.overviewDetailEmpId; })
+    ) {
+      uiState.overviewDetailEmpId = '';
+    }
+    const detailEmp = uiState.overviewDetailEmpId
+      ? activeEmps.find(function (e) { return e.id === uiState.overviewDetailEmpId; })
+      : null;
+
+    let detailBoxHTML = '';
+    if (detailEmp) {
+      const yearlyRows = calc.calculateEmployeeYearlyMonthlyStats(detailEmp, y, state);
+      const yearTotals = yearlyRows.reduce(
+        function (acc, r) {
+          acc.netIncome += r.netIncome || 0;
+          acc.revenue += r.revenue || 0;
+          acc.tip += r.tip || 0;
+          return acc;
+        },
+        { netIncome: 0, revenue: 0, tip: 0 }
+      );
+      const isRevMetric = uiState.overviewDetailMetric === 'revenue';
+
+      detailBoxHTML =
+        '<div id="emp-yearly-detail-box" class="emp-yearly-detail-box">' +
+        '  <div class="emp-yearly-detail-head">' +
+        '    <div>' +
+        '      <h4 class="emp-yearly-detail-title">📈 Thu nhập 12 tháng năm ' + y + ' — ' + utils.escapeHTML(detailEmp.name) + '</h4>' +
+        '      <div class="small text-muted">' +
+        '        Tổng thực lãnh: <strong class="money text-primary">' + utils.formatPLN(yearTotals.netIncome, true) + '</strong>' +
+        '        · Doanh thu: <strong class="money">' + utils.formatPLN(yearTotals.revenue, true) + '</strong>' +
+        '        · Tip: <strong class="money text-success">+' + utils.formatPLN(yearTotals.tip, true) + '</strong>' +
+        '      </div>' +
+        '    </div>' +
+        '    <div class="emp-yearly-metric-toggle">' +
+        '      <button type="button" class="btn btn-xs ' + (!isRevMetric ? 'btn-primary' : 'btn-outline') + '" data-action="set-overview-detail-metric" data-metric="netIncome">Thực lãnh</button>' +
+        '      <button type="button" class="btn btn-xs ' + (isRevMetric ? 'btn-primary' : 'btn-outline') + '" data-action="set-overview-detail-metric" data-metric="revenue">Doanh thu</button>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="chart-container overview-detail-chart-container">' +
+        '    <canvas id="chart-emp-yearly-detail"></canvas>' +
+        '    <div id="tooltip-emp-yearly-detail" class="chart-tooltip hidden"></div>' +
+        '  </div>' +
+        '</div>';
+    }
+
+    return (
+      '<div class="card-header">' +
+      '  <h3 class="card-title">Biểu đồ so sánh doanh thu giữa các nhân viên</h3>' +
+      '  <span class="badge badge-primary">Tháng ' + monthLabel + '</span>' +
+      '</div>' +
+      '<div class="emp-cal-head overview-chart-nav">' +
+      '  <div class="cal-head-left">' +
+      '    <button type="button" class="cal-nav-btn" data-action="overview-emp-chart-prev" title="Tháng trước">◀</button>' +
+      '    <span class="fw-bold">📅 Tháng ' + monthLabel + '</span>' +
+      '    <button type="button" class="cal-nav-btn" data-action="overview-emp-chart-next" title="Tháng tiếp theo">▶</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline" data-action="overview-emp-chart-today">Tháng này</button>' +
+      '  </div>' +
+      '  <span class="small text-light">↔ Vuốt trái/phải đổi tháng</span>' +
+      '</div>' +
+      '<div class="chart-container">' +
+      '  <canvas id="chart-emp-rev"></canvas>' +
+      '  <div id="tooltip-emp-rev" class="chart-tooltip hidden"></div>' +
+      '</div>' +
+      '<div id="emp-chart-detail-row" class="emp-chart-detail-row" style="grid-template-columns:repeat(' + Math.max(1, activeEmps.length) + ', minmax(0, 1fr))">' +
+      activeEmps
+        .map(function (emp) {
+          const isOpen = uiState.overviewDetailEmpId === emp.id;
+          return (
+            '<div class="emp-chart-detail-cell">' +
+            '  <button type="button" class="btn btn-xs ' +
+            (isOpen ? 'btn-primary' : 'btn-outline') +
+            ' emp-chart-detail-btn" data-action="toggle-overview-emp-detail" data-emp-id="' +
+            utils.escapeHTML(emp.id) +
+            '">' +
+            (isOpen ? 'Thu lại' : 'Chi tiết') +
+            '</button>' +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>' +
+      detailBoxHTML
+    );
+  }
+
+  function drawOverviewEmployeeCharts() {
+    const activeEmps = getActiveEmployees();
+    const chartSummaries = getOverviewChartEmployeeSummaries(
+      activeEmps,
+      uiState.overviewChartYear,
+      uiState.overviewChartMonth
+    );
+    const metrics = charts.renderEmployeeRevenueChart(
+      document.getElementById('chart-emp-rev'),
+      document.getElementById('tooltip-emp-rev'),
+      chartSummaries,
+      {
+        emptyText:
+          'Chưa có doanh thu trong tháng ' +
+          uiState.overviewChartMonth +
+          '/' +
+          uiState.overviewChartYear
+      }
+    );
+    const detailRow = document.getElementById('emp-chart-detail-row');
+    if (detailRow && metrics) {
+      detailRow.style.paddingLeft = metrics.padL + 'px';
+      detailRow.style.paddingRight = metrics.padR + 'px';
+    }
+
+    const detailCanvas = document.getElementById('chart-emp-yearly-detail');
+    if (detailCanvas && uiState.overviewDetailEmpId) {
+      const detailEmp = activeEmps.find(function (e) { return e.id === uiState.overviewDetailEmpId; });
+      if (detailEmp) {
+        const yearlyRows = calc.calculateEmployeeYearlyMonthlyStats(
+          detailEmp,
+          uiState.overviewChartYear,
+          state
+        );
+        charts.renderEmployeeYearlyChart(
+          detailCanvas,
+          document.getElementById('tooltip-emp-yearly-detail'),
+          detailEmp.name,
+          yearlyRows,
+          uiState.overviewDetailMetric,
+          uiState.overviewChartMonth,
+          function (clickedMonth) {
+            if (clickedMonth >= 1 && clickedMonth <= 12 && clickedMonth !== uiState.overviewChartMonth) {
+              uiState.overviewChartMonth = clickedMonth;
+              refreshOverviewEmployeeChartSection();
+            }
+          }
+        );
+      }
+    }
+  }
+
+  function refreshOverviewEmployeeChartSection() {
+    const sec = document.getElementById('overview-emp-chart-section');
+    if (!sec) {
+      renderOverview();
+      return;
+    }
+    const activeEmps = getActiveEmployees();
+    sec.innerHTML = buildOverviewEmployeeChartInnerHTML(activeEmps);
+    requestAnimationFrame(drawOverviewEmployeeCharts);
+  }
+
+  function shiftOverviewChartMonth(delta) {
+    const dt = new Date(uiState.overviewChartYear, uiState.overviewChartMonth - 1 + delta, 1);
+    uiState.overviewChartYear = dt.getFullYear();
+    uiState.overviewChartMonth = dt.getMonth() + 1;
+    refreshOverviewEmployeeChartSection();
+  }
+
   /* =========================================================
      TAB 1: TỔNG QUAN (DASHBOARD, CHARTS, COMPARISON, SEARCH)
      ========================================================= */
@@ -435,8 +616,8 @@
       '          <th class="text-right">Thực lãnh</th>' +
       '          <th class="text-right">Còn lại của chủ</th>' +
       '          <th>Kỳ tính lương</th>' +
+      '          <th class="text-right">Ngày nghỉ</th>' +
       '          <th>Trạng thái</th>' +
-      '          <th class="text-right">Ngày làm / Nghỉ</th>' +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
@@ -460,8 +641,8 @@
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
             '  <td class="small">' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</td>' +
+            '  <td class="text-right num">' + s.offDays + '</td>' +
             '  <td>' + statusBadgeHTML(s.status) + '</td>' +
-            '  <td class="text-right num">' + s.workingDays + ' / ' + s.offDays + '</td>' +
             '</tr>'
           );
         })
@@ -472,12 +653,8 @@
       '</div>' +
 
       '<div class="grid grid-2 mb-3">' +
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Biểu đồ so sánh doanh thu giữa các nhân viên</h3></div>' +
-      '    <div class="chart-container">' +
-      '      <canvas id="chart-emp-rev"></canvas>' +
-      '      <div id="tooltip-emp-rev" class="chart-tooltip hidden"></div>' +
-      '    </div>' +
+      '  <div id="overview-emp-chart-section" class="card cal-swipeable" data-cal-type="overview-emp-chart">' +
+      buildOverviewEmployeeChartInnerHTML(activeEmps) +
       '  </div>' +
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">Biểu đồ so sánh doanh thu giữa các tháng</h3></div>' +
@@ -574,11 +751,7 @@
       '</div>';
 
     requestAnimationFrame(function () {
-      charts.renderEmployeeRevenueChart(
-        document.getElementById('chart-emp-rev'),
-        document.getElementById('tooltip-emp-rev'),
-        summaries
-      );
+      drawOverviewEmployeeCharts();
       charts.renderMonthlyRevenueChart(
         document.getElementById('chart-monthly-rev'),
         document.getElementById('tooltip-monthly-rev'),
@@ -6682,7 +6855,12 @@
         calSwipeStart = null;
         return;
       }
-      calSwipeStart = { x: x, y: y, time: Date.now() };
+      calSwipeStart = {
+        x: x,
+        y: y,
+        time: Date.now(),
+        kind: calEl.getAttribute('data-cal-type') || 'cal'
+      };
     }
 
     function endCalSwipe(x, y) {
@@ -6690,10 +6868,15 @@
       const dx = x - calSwipeStart.x;
       const dy = y - calSwipeStart.y;
       const elapsed = Date.now() - calSwipeStart.time;
+      const kind = calSwipeStart.kind;
       calSwipeStart = null;
       if (elapsed > 1000) return;
       if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {
         calLastSwipeTs = Date.now();
+        if (kind === 'overview-emp-chart') {
+          shiftOverviewChartMonth(dx < 0 ? 1 : -1);
+          return;
+        }
         // Swipe left (dx < 0) => next month; swipe right (dx > 0) => previous month
         uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, dx < 0 ? 1 : -1);
         uiState.salonCashCollectMode = false;
@@ -6823,6 +7006,35 @@
             : empId !== uiState.dailySelectedEmpId;
           uiState.collapsedCards[empId] = !curCollapsed;
           renderDaily();
+          return;
+        }
+        if (action === 'overview-emp-chart-prev') {
+          shiftOverviewChartMonth(-1);
+          return;
+        }
+        if (action === 'overview-emp-chart-next') {
+          shiftOverviewChartMonth(1);
+          return;
+        }
+        if (action === 'overview-emp-chart-today') {
+          const parts = utils.todayISO().split('-');
+          uiState.overviewChartYear = parseInt(parts[0], 10);
+          uiState.overviewChartMonth = parseInt(parts[1], 10);
+          refreshOverviewEmployeeChartSection();
+          return;
+        }
+        if (action === 'toggle-overview-emp-detail') {
+          const empId = actEl.getAttribute('data-emp-id');
+          uiState.overviewDetailEmpId = uiState.overviewDetailEmpId === empId ? '' : empId;
+          refreshOverviewEmployeeChartSection();
+          return;
+        }
+        if (action === 'set-overview-detail-metric') {
+          const metric = actEl.getAttribute('data-metric');
+          if (metric === 'netIncome' || metric === 'revenue') {
+            uiState.overviewDetailMetric = metric;
+            refreshOverviewEmployeeChartSection();
+          }
           return;
         }
         if (action === 'cal-prev-month') {
@@ -7264,15 +7476,7 @@
           drawSalonMonthlyChart();
           return;
         }
-        const activeEmps = getActiveEmployees();
-        const summaries = activeEmps.map(function (emp) {
-          return calc.getActivePeriodSummary(emp, state);
-        });
-        charts.renderEmployeeRevenueChart(
-          document.getElementById('chart-emp-rev'),
-          document.getElementById('tooltip-emp-rev'),
-          summaries
-        );
+        drawOverviewEmployeeCharts();
         charts.renderMonthlyRevenueChart(
           document.getElementById('chart-monthly-rev'),
           document.getElementById('tooltip-monthly-rev'),
