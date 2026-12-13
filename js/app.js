@@ -3034,8 +3034,8 @@
       '    <table class="data-table">' +
       '      <thead><tr>' +
       '        <th>Nhân viên</th>' +
-      '        <th class="text-right">Ngày làm trong tháng</th>' +
       '        <th class="text-right">Doanh thu làm được (PLN)</th>' +
+      '        <th class="text-right">Ngày nghỉ</th>' +
       '      </tr></thead>' +
       '      <tbody>' +
       s.employeeRows
@@ -3043,16 +3043,17 @@
           return (
             '<tr>' +
             '  <td class="fw-600">' + utils.escapeHTML(r.employeeName) + '</td>' +
-            '  <td class="text-right num">' + r.workingDays + ' ngày</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(r.revenue, true) + '</td>' +
+            '  <td class="text-right num">' + (r.offDays || 0) + '</td>' +
             '</tr>'
           );
         })
         .join('') +
       '      </tbody>' +
       '      <tfoot><tr>' +
-      '        <td colspan="2">Tổng thu nhập làm được của salon</td>' +
+      '        <td>Tổng thu nhập làm được của salon</td>' +
       '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalSalonRevenue, true) + '</td>' +
+      '        <td></td>' +
       '      </tr></tfoot>' +
       '    </table>' +
       '  </div>' +

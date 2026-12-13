@@ -649,6 +649,7 @@
         employeeId: emp.id,
         employeeName: emp.name,
         workingDays: summary.workingDays || 0,
+        offDays: summary.offDays || 0,
         baseSalary: summary.baseSalary,
         splitThreshold: summary.splitThreshold,
         formulaMode: summary.formulaMode || 'base',
