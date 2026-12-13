@@ -340,6 +340,7 @@
         acc.revenue += s.totalRevenue;
         acc.tip += s.totalTip || 0;
         acc.revenueSalary += s.revenueSalary;
+        acc.reviewBonus += s.reviewBonus || 0;
         acc.bonus += s.totalBonus;
         acc.penalty += s.totalPenalty;
         acc.advance += s.totalAdvance;
@@ -353,6 +354,7 @@
         revenue: 0,
         tip: 0,
         revenueSalary: 0,
+        reviewBonus: 0,
         bonus: 0,
         penalty: 0,
         advance: 0,
@@ -386,11 +388,12 @@
       kpiCard('Tổng doanh thu (' + activeEmps.length + ' NV)', utils.formatPLN(totals.revenue, true), totals.workingDays + ' ngày làm thực tế', 'highlight') +
       kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
       kpiCard('Tổng lương theo DT', utils.formatPLN(totals.revenueSalary, true), 'Theo mốc chia 50/50', '') +
-      kpiCard('Tổng thưởng', '+' + utils.formatPLN(totals.bonus, true), 'Cộng vào thực lãnh', '') +
+      kpiCard('Thưởng đánh giá tốt', '+' + utils.formatPLN(totals.reviewBonus, true), 'Không có ngày 1–3★ trong kỳ', '') +
+      kpiCard('Tổng thưởng khác', '+' + utils.formatPLN(totals.bonus, true), 'Cộng vào thực lãnh', '') +
       kpiCard('Tổng phạt', '-' + utils.formatPLN(totals.penalty, true), 'Trừ vào lương', '') +
       kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
-      kpiCard('Tổng thực lãnh', utils.formatPLN(totals.netPay, true), 'Gồm lương DT + Tip + Thưởng − Phạt − Ứng', 'highlight') +
-      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng + Phạt (tách Tip)', 'owner-card') +
+      kpiCard('Tổng thực lãnh', utils.formatPLN(totals.netPay, true), 'Lương DT + Tip + Thưởng ĐG + Thưởng − Phạt − Ứng', 'highlight') +
+      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng ĐG − Thưởng + Phạt (tách Tip)', 'owner-card') +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -410,6 +413,7 @@
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
       '          <th class="text-right">Lương DT</th>' +
+      '          <th class="text-right">Thưởng ĐG</th>' +
       '          <th class="text-right">Thực lãnh</th>' +
       '          <th class="text-right">Còn lại của chủ</th>' +
       '        </tr>' +
@@ -417,6 +421,13 @@
       '      <tbody>' +
       summaries
         .map(function (s) {
+          const rbVal = s.reviewBonus || 0;
+          const rbHTML =
+            rbVal > 0
+              ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span>'
+              : (s.badRatingCount || 0) > 0
+              ? '<span class="text-danger">0 PLN</span>'
+              : '<span class="text-muted">0 PLN</span>';
           return (
             '<tr>' +
             '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
@@ -427,6 +438,7 @@
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
+            '  <td class="text-right money">' + rbHTML + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
             '</tr>'
@@ -657,7 +669,12 @@
             '</td>' +
             '<td class="text-right money text-success">+' + utils.formatPLN(p.totalTip || 0, true) + '</td>' +
             '<td class="text-right money">' + utils.formatPLN(p.revenueSalary, true) + '</td>' +
-            '<td class="text-right money small">+' + utils.formatPLN(p.totalBonus) + ' / -' + utils.formatPLN(p.totalPenalty) + '</td>' +
+            '<td class="text-right money small">+' +
+            utils.formatPLN((p.totalBonus || 0) + (p.reviewBonus || 0)) +
+            ' / -' +
+            utils.formatPLN(p.totalPenalty) +
+            ((p.reviewBonus || 0) > 0 ? '<br><span class="text-success">ĐG +' + utils.formatPLN(p.reviewBonus) + '</span>' : '') +
+            '</td>' +
             '<td class="text-right money fw-bold text-primary">' + utils.formatPLN(p.netPay, true) + '</td>' +
             '<td class="text-right money ' +
             (payDiff === null ? 'text-muted' : payDiff >= 0 ? 'text-success' : 'text-danger') +
@@ -840,8 +857,139 @@
   }
 
   /* =========================================================
-     TAB 2: GHI SỔ HÀNG NGÀY (3-COL EMPLOYEE GRID, TIP, AI SCAN)
+     TAB 2: THU NHẬP HÀNG NGÀY (SALON CAL, 3-COL EMP GRID, RATINGS, AI SCAN)
      ========================================================= */
+  function isSalonClosedDay(dateISO) {
+    return Array.isArray(state.salonClosedDays) && state.salonClosedDays.indexOf(dateISO) !== -1;
+  }
+
+  function renderSalonStatusBarHTML(selectedDateISO) {
+    const isClosed = isSalonClosedDay(selectedDateISO);
+    return (
+      '<div class="salon-status-bar' +
+      (isClosed ? ' is-closed' : '') +
+      '">' +
+      '  <span class="salon-status-label">Trạng thái salon ngày <strong>' +
+      utils.formatDateVN(selectedDateISO) +
+      '</strong>:</span>' +
+      '  <div class="salon-status-btns">' +
+      '    <button type="button" class="btn btn-xs btn-salon-open' +
+      (!isClosed ? ' active' : '') +
+      '" data-action="set-salon-day-status" data-date="' +
+      utils.escapeHTML(selectedDateISO) +
+      '" data-closed="0">✅ Salon làm việc</button>' +
+      '    <button type="button" class="btn btn-xs btn-salon-closed' +
+      (isClosed ? ' active' : '') +
+      '" data-action="set-salon-day-status" data-date="' +
+      utils.escapeHTML(selectedDateISO) +
+      '" data-closed="1">🔴 Đóng cửa (nghỉ làm)</button>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function renderSalonMonthlyCalendar(selectedDateISO) {
+    const dt = utils.parseISODate(selectedDateISO) || new Date();
+    const year = dt.getFullYear();
+    const month = dt.getMonth(); // 0-based
+    const ymPrefix = year + '-' + (month + 1 < 10 ? '0' + (month + 1) : String(month + 1));
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
+
+    const closedSet = new Set(Array.isArray(state.salonClosedDays) ? state.salonClosedDays : []);
+    const salonRevByDate = {};
+    let monthlySalonTotal = 0;
+
+    (state.dailyEntries || []).forEach(function (e) {
+      if (
+        e.date &&
+        e.date.startsWith(ymPrefix) &&
+        !e.isOffDay &&
+        e.revenue !== null &&
+        e.revenue !== undefined
+      ) {
+        const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
+        salonRevByDate[e.date] = (salonRevByDate[e.date] || 0) + rev;
+        monthlySalonTotal += rev;
+      }
+    });
+
+    const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    let cellsHTML = dows
+      .map(function (label, idx) {
+        return '<div class="emp-cal-dow' + (idx === 6 ? ' is-sunday' : '') + '">' + label + '</div>';
+      })
+      .join('');
+
+    for (let b = 0; b < leadingBlanks; b++) {
+      cellsHTML += '<div class="emp-cal-empty"></div>';
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
+      const dow = new Date(year, month, day).getDay();
+      const isSunday = dow === 0;
+      const isSelected = iso === selectedDateISO;
+      const isClosed = closedSet.has(iso);
+      const dayTotal = salonRevByDate[iso] || 0;
+
+      let revLabel = '';
+      let titleText = utils.formatDateVN(iso);
+      if (isClosed) {
+        revLabel = dayTotal > 0 ? 'Đóng · ' + utils.formatPLN(dayTotal) : 'Đóng cửa';
+        titleText += ' — Salon đóng cửa (nghỉ làm)';
+        if (dayTotal > 0) titleText += ' · Tổng thu: ' + utils.formatPLN(dayTotal, true);
+      } else if (dayTotal > 0) {
+        revLabel = utils.formatPLN(dayTotal, true);
+        titleText += ' — Tổng thu salon: ' + revLabel;
+      } else {
+        titleText += ' — Chưa có doanh thu';
+      }
+
+      cellsHTML +=
+        '<button type="button" class="emp-cal-cell' +
+        (isSunday ? ' is-sunday' : '') +
+        (isClosed ? ' is-salon-closed' : '') +
+        (isSelected ? ' is-selected' : '') +
+        '" data-action="select-salon-calendar-day" data-date="' +
+        iso +
+        '" title="' +
+        utils.escapeHTML(titleText) +
+        '">' +
+        '<div class="emp-cal-top">' +
+        '<span class="emp-cal-day">' +
+        day +
+        '</span>' +
+        '</div>' +
+        '<span class="emp-cal-rev">' +
+        utils.escapeHTML(revLabel) +
+        '</span>' +
+        '</button>';
+    }
+
+    return (
+      '<div class="salon-cal-card cal-swipeable" data-cal-type="salon">' +
+      '  <div class="emp-cal-head">' +
+      '    <div class="cal-head-left">' +
+      '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
+      '      <span class="fw-bold">📅 Tổng thu salon — Tháng ' + (month + 1) + '/' + year + '</span>' +
+      '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
+      '      <button type="button" class="btn btn-xs btn-outline" data-action="cal-today">Hôm nay</button>' +
+      '    </div>' +
+      '    <div class="cal-head-right">' +
+      '      <span class="badge badge-primary money">Tổng tháng: ' + utils.formatPLN(monthlySalonTotal, true) + '</span>' +
+      '      <span class="small text-light">Vuốt trái/phải đổi tháng</span>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="emp-cal-grid">' +
+      cellsHTML +
+      '  </div>' +
+      renderSalonStatusBarHTML(selectedDateISO) +
+      '</div>'
+    );
+  }
+
   function renderDaily() {
     const rootEl = document.getElementById('view-daily');
     if (!rootEl) return;
@@ -860,16 +1008,12 @@
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
-      '    <h2 class="page-title">Ghi sổ hàng ngày (' + activeEmps.length + ' nhân viên)</h2>' +
-      '    <p class="page-desc">Nhập doanh thu (PLN), tiền tip (100% NV), ngày nghỉ, thưởng/phạt/tạm ứng hoặc quét ảnh sổ AI</p>' +
-      '  </div>' +
-      '  <div class="date-nav">' +
-      '    <button class="btn btn-outline btn-sm" id="btn-prev-day">◀ Hôm trước</button>' +
-      '    <input id="daily-date-picker" class="input" type="date" style="width:auto" value="' + utils.escapeHTML(d) + '" />' +
-      '    <button class="btn btn-outline btn-sm" id="btn-today">Hôm nay</button>' +
-      '    <button class="btn btn-outline btn-sm" id="btn-next-day">Hôm sau ▶</button>' +
+      '    <h2 class="page-title">Thu nhập hàng ngày</h2>' +
       '  </div>' +
       '</div>' +
+
+      // Top 7-Column Salon Monthly Calendar
+      renderSalonMonthlyCalendar(d) +
 
       // 3-Column Grid for ALL Active Employees
       '<div class="quick-emp-bar">' +
@@ -902,14 +1046,13 @@
       '  </div>' +
       '</div>' +
 
-      // AI Scan Banner Box
+      // AI Scan Banner Box (API Key setting only lives in Settings tab)
       '<div class="ai-scan-box mb-3">' +
       '  <div>' +
       '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
       '    <div class="small text-muted">Quy ước sổ tay: <strong>Khoanh tròn</strong> = Tiền làm / Doanh thu · <strong>Ô vuông</strong> = Tiền Tip của khách (cộng 100%). Luôn mở Bảng xem trước để duyệt trước khi lưu.</div>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button class="btn btn-outline btn-sm" id="btn-ai-key-modal">🔑 Cài đặt API Key' + (aiCfg.apiKey ? ' (Đã lưu)' : '') + '</button>' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
       '      📷 Chụp ảnh sổ' +
       '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
@@ -933,15 +1076,14 @@
     const entry = state.dailyEntries.find(function (e) {
       return e.employeeId === emp.id && e.date === dateISO;
     });
-    const dayBonuses = state.bonuses.filter(function (b) {
-      return b.employeeId === emp.id && b.date === dateISO;
-    });
-    const dayPenalties = state.penalties.filter(function (p) {
-      return p.employeeId === emp.id && p.date === dateISO;
-    });
     const dayAdvances = state.advances.filter(function (a) {
       return a.employeeId === emp.id && a.date === dateISO;
     });
+    const dayRating = (state.ratings || []).find(function (r) {
+      return r.employeeId === emp.id && r.date === dateISO;
+    });
+    const ratingStars = dayRating ? Math.trunc(Number(dayRating.stars) || 0) : 0;
+    const isSalonClosed = isSalonClosedDay(dateISO);
 
     const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
     const isOff = entry && entry.isOffDay === true;
@@ -961,8 +1103,13 @@
       : emp.id !== uiState.dailySelectedEmpId;
 
     let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
-    if (isOff) dayStatusBadge = '<span class="badge badge-open">🏖️ Ngày nghỉ</span>';
-    else if (hasRev || hasTip) {
+    if (isSalonClosed && !hasRev && !hasTip && !isOff) {
+      dayStatusBadge = '<span class="badge badge-salon-closed">🔴 Salon đóng cửa</span>';
+    } else if (isOff) {
+      dayStatusBadge =
+        '<span class="badge badge-open">🏖️ Ngày nghỉ</span>' +
+        (isSalonClosed ? '<span class="badge badge-salon-closed">🔴 Đóng cửa</span>' : '');
+    } else if (hasRev || hasTip) {
       dayStatusBadge =
         '<span class="badge badge-paid">✓ ' +
         (hasRev ? utils.formatPLN(entry.revenue, true) : '0 PLN') +
@@ -970,8 +1117,32 @@
         '</span>' +
         '<span class="badge badge-daily-earned" title="(Doanh thu chia 2) + Tip">' +
         utils.formatPLN(dailyEarned, false) +
-        '</span>';
+        '</span>' +
+        (isSalonClosed ? '<span class="badge badge-salon-closed">🔴 Đóng cửa</span>' : '');
     }
+
+    if (ratingStars >= 1 && ratingStars <= 5) {
+      dayStatusBadge +=
+        '<span class="badge ' +
+        (ratingStars <= 3 ? 'badge-star-bad' : 'badge-star-good') +
+        '" title="Đánh giá ngày ' +
+        utils.formatDateVN(dateISO) +
+        (dayRating && dayRating.note ? ': ' + utils.escapeHTML(dayRating.note) : '') +
+        '">⭐ ' +
+        ratingStars +
+        '★</span>';
+    }
+
+    const rateBtnCls =
+      ratingStars >= 1 && ratingStars <= 3
+        ? 'btn-danger'
+        : ratingStars >= 4
+        ? 'btn-success'
+        : 'btn-outline';
+    const rateBtnLabel =
+      ratingStars >= 1 && ratingStars <= 5
+        ? '⭐ Đánh giá xấu (' + ratingStars + '★)'
+        : '⭐ Đánh giá xấu';
 
     return (
       '<div class="emp-daily-card ' +
@@ -1036,6 +1207,11 @@
       ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       (isOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
       '</button>' +
+      '      <button class="btn ' +
+      rateBtnCls +
+      ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      rateBtnLabel +
+      '</button>' +
       '    </div>' +
 
       renderEmployeeMonthlyCalendar(emp, dateISO) +
@@ -1053,10 +1229,18 @@
     const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
     const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
 
+    const closedSet = new Set(Array.isArray(state.salonClosedDays) ? state.salonClosedDays : []);
     const entryMap = {};
     (state.dailyEntries || []).forEach(function (e) {
       if (e.employeeId === emp.id && e.date && e.date.startsWith(ymPrefix)) {
         entryMap[e.date] = e;
+      }
+    });
+
+    const ratingMap = {};
+    (state.ratings || []).forEach(function (r) {
+      if (r.employeeId === emp.id && r.date && r.date.startsWith(ymPrefix)) {
+        ratingMap[r.date] = r;
       }
     });
 
@@ -1076,13 +1260,20 @@
       const dow = new Date(year, month, day).getDay();
       const isSunday = dow === 0;
       const isSelected = iso === selectedDateISO;
+      const isClosed = closedSet.has(iso);
       const entry = entryMap[iso];
+      const ratingObj = ratingMap[iso];
+      const stars = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : 0;
       const isOff = entry && entry.isOffDay === true;
       const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
 
       let revLabel = '';
       let titleText = utils.formatDateVN(iso);
-      if (isOff) {
+      if (isClosed) {
+        revLabel = hasRev ? 'Đóng · ' + utils.formatPLN(entry.revenue) : 'Đóng cửa';
+        titleText += ' — Salon đóng cửa (nghỉ làm)';
+        if (hasRev) titleText += ' · Doanh thu: ' + utils.formatPLN(entry.revenue, true);
+      } else if (isOff) {
         revLabel = 'Nghỉ';
         titleText += ' — Ngày nghỉ';
       } else if (hasRev) {
@@ -1092,10 +1283,24 @@
         titleText += ' — Chưa có doanh thu';
       }
 
+      if (stars >= 1 && stars <= 5) {
+        titleText += ' · Đánh giá: ' + stars + ' sao';
+      }
+
+      const starHTML =
+        stars >= 1 && stars <= 5
+          ? '<span class="emp-cal-star ' +
+            (stars <= 3 ? 'is-bad' : 'is-good') +
+            '">' +
+            stars +
+            '★</span>'
+          : '';
+
       cellsHTML +=
         '<button type="button" class="emp-cal-cell' +
         (isSunday ? ' is-sunday' : '') +
-        (isOff ? ' is-off' : '') +
+        (isOff && !isClosed ? ' is-off' : '') +
+        (isClosed ? ' is-salon-closed' : '') +
         (isSelected ? ' is-selected' : '') +
         '" data-action="select-emp-calendar-day" data-date="' +
         iso +
@@ -1104,9 +1309,12 @@
         '" title="' +
         utils.escapeHTML(titleText) +
         '">' +
+        '<div class="emp-cal-top">' +
         '<span class="emp-cal-day">' +
         day +
         '</span>' +
+        starHTML +
+        '</div>' +
         '<span class="emp-cal-rev">' +
         utils.escapeHTML(revLabel) +
         '</span>' +
@@ -1114,14 +1322,21 @@
     }
 
     return (
-      '<div class="emp-cal-wrap">' +
+      '<div class="emp-cal-wrap cal-swipeable" data-cal-type="emp" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '">' +
       '  <div class="emp-cal-head">' +
-      '    <span class="small fw-bold">📅 Lịch tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
+      '    <div class="cal-head-left">' +
+      '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
+      '      <span class="small fw-bold">📅 Lịch tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
+      '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
+      '    </div>' +
       '    <span class="small text-light">Doanh thu gốc (PLN)</span>' +
       '  </div>' +
       '  <div class="emp-cal-grid">' +
       cellsHTML +
       '  </div>' +
+      renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
     );
   }
@@ -1166,6 +1381,7 @@
       return calc.getActivePeriodSummary(emp, state);
     });
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+    const configuredReviewBonus = calc.getGoodReviewBonusSetting(state);
 
     const closedAll = (state.closedPeriods || []).slice().sort(function (a, b) {
       return (b.lockedAt || '').localeCompare(a.lockedAt || '');
@@ -1175,7 +1391,7 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (PLN)</h2>' +
-      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip của khách cộng thẳng 100%, không chia đôi</p>' +
+      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip của khách cộng thẳng 100% · Thưởng đánh giá tốt: ' + utils.formatPLN(configuredReviewBonus, true) + ' (nếu không có ngày 1–3★)</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <button class="btn btn-outline btn-sm" data-goto-tab="payslips">🧾 Mở Phiếu lương</button>' +
@@ -1199,6 +1415,7 @@
       '          <th class="text-right">Tổng doanh thu</th>' +
       '          <th class="text-right">Lương theo DT</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
+      '          <th class="text-right">Thưởng đánh giá</th>' +
       '          <th class="text-right">Thưởng / Phạt</th>' +
       '          <th class="text-right">Tạm ứng</th>' +
       '          <th class="text-right">Thực lãnh</th>' +
@@ -1210,6 +1427,15 @@
       summaries
         .map(function (s) {
           const modeLabel = s.formulaMode === 'split' ? '50/50' : 'Lương cứng';
+          const rbVal = s.reviewBonus || 0;
+          const badCnt = s.badRatingCount || 0;
+          const reviewBonusCell =
+            rbVal > 0
+              ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span><br><span class="small text-light">Đạt tốt</span>'
+              : badCnt > 0
+              ? '<span class="text-danger fw-600">0 PLN</span><br><span class="small text-danger">' + badCnt + ' ngày 1–3★</span>'
+              : '<span class="text-muted">0 PLN</span>';
+
           let actionBtns = '';
           if (s.status === 'open') {
             actionBtns =
@@ -1237,6 +1463,7 @@
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+            '  <td class="text-right money">' + reviewBonusCell + '</td>' +
             '  <td class="text-right money small"><span class="text-success">+' + utils.formatPLN(s.totalBonus) + '</span><br><span class="text-danger">-' + utils.formatPLN(s.totalPenalty) + '</span></td>' +
             '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
@@ -1258,7 +1485,8 @@
       '      <thead><tr>' +
       '        <th>Nhân viên</th>' +
       '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
-      '        <th class="text-right">Chi phí lương quán trả (Lương DT + Thưởng − Phạt)</th>' +
+      '        <th class="text-right">Thưởng đánh giá (Chi phí chủ)</th>' +
+      '        <th class="text-right">Chi phí lương quán trả (Lương DT + Thưởng ĐG + Thưởng − Phạt)</th>' +
       '        <th class="text-right">Đã tạm ứng trước</th>' +
       '        <th class="text-right">Tiền mặt giữ trước tất toán (DT − Ứng)</th>' +
       '        <th class="text-right">Tiền quán trả thêm khi tất toán (chưa Tip)</th>' +
@@ -1268,10 +1496,12 @@
       '      <tbody>' +
       summaries
         .map(function (s) {
+          const rbVal = s.reviewBonus || 0;
           return (
             '<tr>' +
             '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + '</td>' +
             '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+            '<td class="text-right money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</td>' +
             '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
             '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
             '<td class="text-right money">' + utils.formatPLN(s.cashBeforeSettlement, true) + '</td>' +
@@ -1303,12 +1533,14 @@
           '<th class="text-right">Lương cứng lúc chốt</th>' +
           '<th class="text-right">Doanh thu</th>' +
           '<th class="text-right">Tip</th>' +
+          '<th class="text-right">Thưởng ĐG</th>' +
           '<th class="text-right">Thực lãnh</th>' +
           '<th class="text-right">Chủ còn lại</th>' +
           '<th class="text-right">Thao tác</th>' +
           '</tr></thead><tbody>' +
           closedAll
             .map(function (c) {
+              const rbSnap = c.reviewBonus || 0;
               return (
                 '<tr>' +
                 '<td class="fw-bold">' + utils.escapeHTML(c.employeeName) + '</td>' +
@@ -1321,6 +1553,7 @@
                 '<td class="text-right money">' + utils.formatPLN(c.baseSalary, true) + '</td>' +
                 '<td class="text-right money fw-600">' + utils.formatPLN(c.totalRevenue, true) + '</td>' +
                 '<td class="text-right money text-success">+' + utils.formatPLN(c.totalTip || 0, true) + '</td>' +
+                '<td class="text-right money ' + (rbSnap > 0 ? 'text-success' : 'text-muted') + '">' + (rbSnap > 0 ? '+' + utils.formatPLN(rbSnap, true) : '0 PLN') + '</td>' +
                 '<td class="text-right money fw-bold text-primary">' + utils.formatPLN(c.netPay, true) + '</td>' +
                 '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(c.ownerRemaining, true) + '</td>' +
                 '<td class="text-right"><div class="btn-group" style="justify-content:flex-end">' +
@@ -1350,9 +1583,19 @@
         return p.id === snapFilter;
       });
       if (snap) {
+        const rbSnap = snap.reviewBonus || 0;
         return [
           Object.assign(
-            { totalTip: 0, shopSalaryCost: snap.revenueSalary + snap.totalBonus - snap.totalPenalty, shopPayBeforeTip: snap.netPay - (snap.totalTip || 0) },
+            {
+              totalTip: 0,
+              reviewBonus: 0,
+              reviewBonusConfig: 0,
+              reviewBonusEligible: false,
+              badRatingCount: 0,
+              ratings: [],
+              shopSalaryCost: snap.revenueSalary + snap.totalBonus + rbSnap - snap.totalPenalty,
+              shopPayBeforeTip: snap.netPay - (snap.totalTip || 0)
+            },
             snap,
             { isSnapshot: true, snapshotId: snap.id }
           )
@@ -1449,10 +1692,22 @@
 
   function buildPayslipCardHTML(s, withActions) {
     const activeDays = (s.dailyBreakdown || []).filter(function (d) {
-      return d.status !== 'nodata' || d.tip || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
+      return d.status !== 'nodata' || d.tip || d.rating || d.bonusTotal || d.penaltyTotal || d.advanceTotal;
     });
 
     const key = s.snapshotId || s.employeeId;
+    const rbVal = s.reviewBonus || 0;
+    const badCnt = s.badRatingCount || 0;
+    const rbNoteText =
+      rbVal > 0
+        ? 'Không có ngày bị 1–3★'
+        : badCnt > 0
+        ? 'Mất thưởng — Có ' + badCnt + ' ngày bị 1–3★'
+        : 'Mức thưởng cài đặt 0 PLN';
+    const shopCostVal =
+      s.shopSalaryCost !== undefined
+        ? s.shopSalaryCost
+        : s.revenueSalary + s.totalBonus + rbVal - s.totalPenalty;
 
     return (
       '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
@@ -1488,7 +1743,8 @@
       '      <div class="summary-line"><span>Tổng doanh thu trong kỳ</span><span class="money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền tip của khách (Cộng thẳng 100%)</span><span class="money text-success fw-600">+' + utils.formatPLN(s.totalTip || 0, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Tổng thưởng (+)</span><span class="money text-success">+' + utils.formatPLN(s.totalBonus, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (' + rbNoteText + ')</span><span class="money fw-600 ' + (rbVal > 0 ? 'text-success' : badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rbVal > 0 ? '+' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
+      '      <div class="summary-line"><span>Tổng thưởng khác (+)</span><span class="money text-success">+' + utils.formatPLN(s.totalBonus, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tổng phạt (-)</span><span class="money text-danger">-' + utils.formatPLN(s.totalPenalty, true) + '</span></div>' +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
@@ -1497,24 +1753,26 @@
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">Phần của chủ &amp; Dòng tiền (PLN)</div>' +
       '      <div class="summary-line"><span>Tổng doanh thu của ' + utils.escapeHTML(s.employeeName) + ' (không gồm Tip)</span><span class="money fw-600">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng − Phạt)</span><span class="money">' + utils.formatPLN(s.shopSalaryCost !== undefined ? s.shopSalaryCost : (s.revenueSalary + s.totalBonus - s.totalPenalty), true) + '</span></div>' +
-      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng + Phạt)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (Chi phí chủ)</span><span class="money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
+      '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng ĐG + Thưởng − Phạt)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng ĐG − Thưởng + Phạt)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt giữ trước tất toán (DT − Tạm ứng)</span><span class="money">' + utils.formatPLN(s.cashBeforeSettlement, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
-      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
+      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Thưởng đánh giá tốt được tính vào chi phí lương của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
       '    </div>' +
       '  </div>' +
 
       renderPayslipAdjustmentsHTML(s) +
 
       '<div class="mt-2">' +
-      '  <div class="fw-bold small mb-1">Bảng kê ngày làm việc, doanh thu &amp; Tip (' + activeDays.length + ' ngày có ghi nhận / ' + s.totalPeriodDays + ' ngày trong kỳ)</div>' +
+      '  <div class="fw-bold small mb-1">Bảng kê ngày làm việc, doanh thu, Tip &amp; Đánh giá (' + activeDays.length + ' ngày có ghi nhận / ' + s.totalPeriodDays + ' ngày trong kỳ)</div>' +
       (activeDays.length === 0
         ? '<p class="small text-muted">Chưa có ngày nào được ghi dữ liệu trong kỳ này.</p>'
         : '<div class="table-wrap"><table class="data-table">' +
           '<thead><tr>' +
           '<th>Ngày</th>' +
           '<th>Trạng thái</th>' +
+          '<th class="text-center">Đánh giá</th>' +
           '<th class="text-right">Doanh thu (PLN)</th>' +
           '<th class="text-right">Tip (100%)</th>' +
           '<th class="text-right">Thưởng</th>' +
@@ -1530,16 +1788,21 @@
                   : d.status === 'off'
                   ? '<span class="badge badge-open">Ngày nghỉ</span>'
                   : '<span class="badge badge-neutral">Chưa có DT</span>';
+              const starBadge = d.rating
+                ? '<span class="badge ' + (d.rating <= 3 ? 'badge-star-bad' : 'badge-star-good') + '">⭐ ' + d.rating + '★</span>'
+                : '—';
+              const combinedNote = [d.note || '', d.ratingNote ? 'Đánh giá: ' + d.ratingNote : ''].filter(Boolean).join(' · ');
               return (
                 '<tr>' +
                 '<td class="num">' + utils.formatDateVN(d.date) + '</td>' +
                 '<td>' + stLabel + '</td>' +
+                '<td class="text-center">' + starBadge + '</td>' +
                 '<td class="text-right money fw-600">' + (d.status === 'worked' ? utils.formatPLN(d.revenue) : '—') + '</td>' +
                 '<td class="text-right money text-success">' + (d.tip ? '+' + utils.formatPLN(d.tip) : '—') + '</td>' +
                 '<td class="text-right money text-success">' + (d.bonusTotal ? '+' + utils.formatPLN(d.bonusTotal) : '—') + '</td>' +
                 '<td class="text-right money text-danger">' + (d.penaltyTotal ? '-' + utils.formatPLN(d.penaltyTotal) : '—') + '</td>' +
                 '<td class="text-right money text-warning">' + (d.advanceTotal ? '-' + utils.formatPLN(d.advanceTotal) : '—') + '</td>' +
-                '<td class="small">' + utils.escapeHTML(d.note) + '</td>' +
+                '<td class="small">' + utils.escapeHTML(combinedNote) + '</td>' +
                 '</tr>'
               );
             })
@@ -1590,7 +1853,7 @@
   }
 
   /* =========================================================
-     TAB 5: CÀI ĐẶT (APP NAME, FLEXIBLE EMPLOYEES, ROUNDING, IME, API KEY, JSON)
+     TAB 5: CÀI ĐẶT (APP NAME, REVIEW BONUS, EMPLOYEES, ROUNDING, API KEY, JSON)
      ========================================================= */
   function renderSettings() {
     const rootEl = document.getElementById('view-settings');
@@ -1599,17 +1862,18 @@
     const aiCfg = storage.loadAIConfig();
     const usage = storage.getStorageUsageInfo();
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+    const goodReviewBonus = calc.getGoodReviewBonusSetting(state);
 
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Cài đặt hệ thống &amp; Dữ liệu</h2>' +
-      '    <p class="page-desc">Đổi tên ứng dụng, quản lý danh sách nhân viên linh hoạt, quy tắc làm tròn PLN &amp; sao lưu</p>' +
+      '    <p class="page-desc">Đổi tên ứng dụng, mức thưởng đánh giá cuối tháng, quản lý nhân viên, quy tắc làm tròn PLN &amp; sao lưu</p>' +
       '  </div>' +
       '</div>' +
 
-      // App Name + Rounding Rule Settings
-      '<div class="grid grid-2 mb-3">' +
+      // App Name + Rounding Rule + Good Review Bonus Settings
+      '<div class="grid grid-3 mb-3">' +
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
       '    <div class="form-group">' +
@@ -1630,6 +1894,18 @@
       '      </select>' +
       '    </div>' +
       '    <p class="small text-muted mt-1 mb-1">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3></div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label">Mức thưởng đánh giá tốt cuối tháng (PLN)</label>' +
+      '      <div style="display:flex;gap:8px;align-items:center">' +
+      '        <input id="settings-review-bonus" class="input input-money" type="text" inputmode="numeric" value="' + utils.formatPLN(goodReviewBonus) + '" placeholder="200" />' +
+      '        <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu</button>' +
+      '      </div>' +
+      '    </div>' +
+      '    <p class="small text-muted mt-1 mb-1">Mặc định 200 PLN. Nếu cả kỳ không có ngày nào bị 1–3 sao, nhân viên được cộng mức thưởng này vào thực lãnh (tính vào chi phí chủ). Có từ 1 ngày 1–3 sao → 0 PLN.</p>' +
       '  </div>' +
       '</div>' +
 
@@ -2206,6 +2482,252 @@
     renderAll();
   }
 
+  function handleSetSalonDayStatus(dateISO, makeClosed) {
+    if (!utils.parseISODate(dateISO)) return;
+    const currentlyClosed = isSalonClosedDay(dateISO);
+    if (currentlyClosed === makeClosed) return;
+
+    storage.commitMutation(state, {
+      action: makeClosed ? 'ADD' : 'DELETE',
+      entityType: 'salonStatus',
+      entityId: 'salon_' + dateISO,
+      employeeId: '',
+      employeeName: 'Salon',
+      date: dateISO,
+      oldValue: { isClosed: currentlyClosed },
+      newValue: { isClosed: makeClosed },
+      reason: makeClosed ? 'Salon đóng cửa (nghỉ làm)' : 'Salon làm việc bình thường',
+      description:
+        (makeClosed ? 'Đánh dấu Salon đóng cửa ngày ' : 'Chuyển Salon làm việc ngày ') +
+        utils.formatDateVN(dateISO),
+      mutate: function (st) {
+        const list = Array.isArray(st.salonClosedDays) ? st.salonClosedDays.slice() : [];
+        const idx = list.indexOf(dateISO);
+        if (makeClosed) {
+          if (idx === -1) list.push(dateISO);
+        } else {
+          if (idx !== -1) list.splice(idx, 1);
+        }
+        list.sort();
+        st.salonClosedDays = list;
+      }
+    });
+
+    utils.showToast(
+      makeClosed
+        ? 'Đã đánh dấu ngày ' + utils.formatDateVN(dateISO) + ' là Đóng cửa (nghỉ làm).'
+        : 'Đã chuyển ngày ' + utils.formatDateVN(dateISO) + ' sang Salon làm việc.',
+      makeClosed ? 'warning' : 'success'
+    );
+    renderAll();
+  }
+
+  async function handleRateEmployeeDayModal(empId) {
+    const dateISO = uiState.dailyDate;
+    const emp = getEmployee(empId);
+    if (!emp) return;
+
+    const unlocked = await ensureDateUnlocked(empId, dateISO);
+    if (!unlocked) return;
+
+    const existing = (state.ratings || []).find(function (r) {
+      return r.employeeId === empId && r.date === dateISO;
+    });
+    let selectedStars = existing ? Math.trunc(Number(existing.stars) || 0) : 0;
+    const configuredBonus = calc.getGoodReviewBonusSetting(state);
+
+    const starDefs = [
+      { n: 1, tag: 'Mất thưởng', tier: 'is-bad-tier' },
+      { n: 2, tag: 'Mất thưởng', tier: 'is-bad-tier' },
+      { n: 3, tag: 'Mất thưởng', tier: 'is-bad-tier' },
+      { n: 4, tag: 'Giữ thưởng', tier: 'is-good-tier' },
+      { n: 5, tag: 'Giữ thưởng', tier: 'is-good-tier' }
+    ];
+
+    const buttons = [
+      { label: 'Hủy', className: 'btn-outline' }
+    ];
+    if (existing) {
+      buttons.push({
+        label: '🗑️ Xóa đánh giá',
+        className: 'btn-danger',
+        onClick: function (close) {
+          storage.commitMutation(state, {
+            action: 'DELETE',
+            entityType: 'rating',
+            entityId: existing.id,
+            employeeId: emp.id,
+            employeeName: emp.name,
+            date: dateISO,
+            oldValue: existing,
+            newValue: null,
+            reason: 'Xóa đánh giá sao trong ngày',
+            description: 'Xóa đánh giá ' + existing.stars + '★ của ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO),
+            mutate: function (st) {
+              st.ratings = (st.ratings || []).filter(function (r) {
+                return !(r.employeeId === emp.id && r.date === dateISO);
+              });
+            }
+          });
+          close();
+          utils.showToast('Đã xóa đánh giá ngày ' + utils.formatDateVN(dateISO) + ' của ' + emp.name, 'info');
+          renderAll();
+        }
+      });
+    }
+    buttons.push({
+      label: '💾 Lưu đánh giá',
+      className: 'btn-primary',
+      onClick: function (close, bodyEl) {
+        const errEl = bodyEl.querySelector('#rating-err');
+        const noteInp = bodyEl.querySelector('#rating-note-input');
+        const note = noteInp ? noteInp.value.trim() : '';
+        if (selectedStars < 1 || selectedStars > 5) {
+          if (errEl) {
+            errEl.textContent = 'Vui lòng chọn số sao từ 1 đến 5.';
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+        const recId = existing ? existing.id : utils.genId('rat');
+        storage.commitMutation(state, {
+          action: existing ? 'EDIT' : 'ADD',
+          entityType: 'rating',
+          entityId: recId,
+          employeeId: emp.id,
+          employeeName: emp.name,
+          date: dateISO,
+          oldValue: existing ? Object.assign({}, existing) : null,
+          newValue: { stars: selectedStars, note: note },
+          reason: note || ('Đánh giá ' + selectedStars + ' sao'),
+          description: 'Đánh giá ' + selectedStars + '★ cho ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO),
+          mutate: function (st) {
+            st.ratings = (st.ratings || []).filter(function (r) {
+              return !(r.employeeId === emp.id && r.date === dateISO);
+            });
+            st.ratings.push({
+              id: recId,
+              employeeId: emp.id,
+              date: dateISO,
+              stars: selectedStars,
+              note: note
+            });
+          }
+        });
+        close();
+        utils.showToast(
+          'Đã lưu đánh giá ' +
+            selectedStars +
+            '★ cho ' +
+            emp.name +
+            ' (' +
+            utils.formatDateVN(dateISO) +
+            ')' +
+            (selectedStars <= 3 ? ' — Không được thưởng đánh giá kỳ này.' : ' — Vẫn đủ điều kiện thưởng đánh giá.'),
+          selectedStars <= 3 ? 'warning' : 'success'
+        );
+        renderAll();
+      }
+    });
+
+    openModal({
+      title: '⭐ Đánh giá ngày ' + utils.formatDateVN(dateISO) + ' — ' + emp.name,
+      bodyHTML:
+        '<div class="small text-muted">Chọn số sao (1–5 sao) cho <strong>' +
+        utils.escapeHTML(emp.name) +
+        '</strong> ngày <strong>' +
+        utils.formatDateVN(dateISO) +
+        '</strong>:</div>' +
+        '<div class="rating-picker-grid" id="rating-picker-grid">' +
+        starDefs
+          .map(function (sd) {
+            const starsStr = '★'.repeat(sd.n);
+            return (
+              '<button type="button" class="rating-star-btn ' +
+              sd.tier +
+              (selectedStars === sd.n ? ' selected' : '') +
+              '" data-pick-stars="' +
+              sd.n +
+              '">' +
+              '<span class="rating-star-num">' +
+              sd.n +
+              '★</span>' +
+              '<span class="rating-star-icons">' +
+              starsStr +
+              '</span>' +
+              '<span class="rating-star-tag">' +
+              sd.tag +
+              '</span>' +
+              '</button>'
+            );
+          })
+          .join('') +
+        '</div>' +
+        '<div class="banner banner-info" style="border-radius:8px;padding:8px 10px;font-size:12px">' +
+        '  <span><strong>Quy tắc thưởng cuối kỳ (' +
+        utils.formatPLN(configuredBonus, true) +
+        '):</strong> Nếu trong cả kỳ có bất kỳ 1 ngày bị <strong>1–3 sao</strong> → thưởng đánh giá = <strong>0 PLN</strong> (lương DT + tip − ứng giữ nguyên). Nếu không có ngày 1–3 sao (chỉ 4–5 sao hoặc không có đánh giá xấu) → cộng thêm <strong>+' +
+        utils.formatPLN(configuredBonus, true) +
+        '</strong>.</span>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Ghi chú đánh giá (không bắt buộc)</label>' +
+        '  <input id="rating-note-input" class="input" type="text" placeholder="Ví dụ: Khách phàn nàn làm chậm..." value="' +
+        utils.escapeHTML(existing ? existing.note || '' : '') +
+        '" />' +
+        '</div>' +
+        '<div id="rating-err" class="small text-danger hidden"></div>',
+      buttons: buttons,
+      onMount: function (bodyEl) {
+        const grid = bodyEl.querySelector('#rating-picker-grid');
+        const errEl = bodyEl.querySelector('#rating-err');
+        if (grid) {
+          grid.addEventListener('click', function (ev) {
+            const btn = ev.target.closest('[data-pick-stars]');
+            if (!btn) return;
+            selectedStars = parseInt(btn.getAttribute('data-pick-stars'), 10);
+            grid.querySelectorAll('[data-pick-stars]').forEach(function (b) {
+              b.classList.toggle('selected', parseInt(b.getAttribute('data-pick-stars'), 10) === selectedStars);
+            });
+            if (errEl) errEl.classList.add('hidden');
+          });
+        }
+      }
+    });
+  }
+
+  function handleSaveGoodReviewBonus() {
+    const inp = document.getElementById('settings-review-bonus');
+    if (!inp) return;
+    const raw = inp.value.trim();
+    const val = raw === '' ? 0 : utils.parsePLN(raw, false);
+    if (isNaN(val) || val < 0) {
+      utils.showToast('Mức thưởng đánh giá phải là số nguyên PLN không âm.', 'warning');
+      inp.focus();
+      return;
+    }
+    const oldVal = calc.getGoodReviewBonusSetting(state);
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'settings',
+      entityId: 'goodReviewBonus',
+      employeeId: '',
+      employeeName: 'Cài đặt hệ thống',
+      date: '',
+      oldValue: { goodReviewBonus: oldVal },
+      newValue: { goodReviewBonus: val },
+      reason: 'Cập nhật mức thưởng đánh giá tốt cuối tháng',
+      description: 'Đổi mức thưởng đánh giá tốt cuối tháng: ' + utils.formatPLN(val, true),
+      mutate: function (st) {
+        st.settings = st.settings || {};
+        st.settings.goodReviewBonus = val;
+      }
+    });
+    inp.value = utils.formatPLN(val);
+    utils.showToast('Đã lưu mức thưởng đánh giá tốt cuối tháng: ' + utils.formatPLN(val, true), 'success');
+    renderSystemChrome();
+  }
+
   async function handleAddSubItemModal(kind, empId) {
     const dateISO = uiState.dailyDate;
     const emp = getEmployee(empId);
@@ -2587,6 +3109,8 @@
         utils.formatPLN(summary.totalRevenue, true) +
         ' · Tip: ' +
         utils.formatPLN(summary.totalTip, true) +
+        ' · Thưởng đánh giá: ' +
+        utils.formatPLN(summary.reviewBonus || 0, true) +
         ' · Thực lãnh: ' +
         utils.formatPLN(summary.netPay, true) +
         '. Hệ thống sẽ lưu snapshot cố định không tự đổi khi sửa lương cứng về sau.',
@@ -3455,7 +3979,7 @@
       const restored = {
         version: payload.version || 2,
         settings: Object.assign(
-          { appName: 'Sổ lương 5N', roundingMode: 'floor' },
+          { appName: 'Sổ lương 5N', roundingMode: 'floor', goodReviewBonus: 200 },
           payload.settings || {}
         ),
         employees: payload.employees.map(function (e) {
@@ -3465,6 +3989,8 @@
         bonuses: payload.bonuses,
         penalties: payload.penalties,
         advances: payload.advances,
+        ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
+        salonClosedDays: Array.isArray(payload.salonClosedDays) ? payload.salonClosedDays : [],
         closedPeriods: payload.closedPeriods,
         auditLogs: payload.auditLogs || [],
         meta: {
@@ -3551,6 +4077,66 @@
       });
     });
 
+    // Horizontal swipe left/right to change months on both Salon & Employee calendars
+    let calSwipeStart = null;
+    let calLastSwipeTs = 0;
+
+    function startCalSwipe(x, y, target) {
+      const calEl = target && target.closest ? target.closest('.cal-swipeable') : null;
+      if (!calEl) {
+        calSwipeStart = null;
+        return;
+      }
+      calSwipeStart = { x: x, y: y, time: Date.now() };
+    }
+
+    function endCalSwipe(x, y) {
+      if (!calSwipeStart) return;
+      const dx = x - calSwipeStart.x;
+      const dy = y - calSwipeStart.y;
+      const elapsed = Date.now() - calSwipeStart.time;
+      calSwipeStart = null;
+      if (elapsed > 1000) return;
+      if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        calLastSwipeTs = Date.now();
+        // Swipe left (dx < 0) => next month; swipe right (dx > 0) => previous month
+        uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, dx < 0 ? 1 : -1);
+        renderDaily();
+      }
+    }
+
+    document.addEventListener(
+      'touchstart',
+      function (e) {
+        if (e.touches && e.touches.length === 1) {
+          startCalSwipe(e.touches[0].clientX, e.touches[0].clientY, e.target);
+        }
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      'touchend',
+      function (e) {
+        if (e.changedTouches && e.changedTouches.length === 1) {
+          endCalSwipe(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        }
+      },
+      { passive: true }
+    );
+
+    document.addEventListener('mousedown', function (e) {
+      if (e.button === 0) {
+        startCalSwipe(e.clientX, e.clientY, e.target);
+      }
+    });
+
+    document.addEventListener('mouseup', function (e) {
+      if (e.button === 0) {
+        endCalSwipe(e.clientX, e.clientY);
+      }
+    });
+
     document.addEventListener('click', async function (e) {
       const gotoBtn = e.target.closest('[data-goto-tab]');
       if (gotoBtn) {
@@ -3584,7 +4170,30 @@
           renderDaily();
           return;
         }
+        if (action === 'cal-prev-month') {
+          uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, -1);
+          renderDaily();
+          return;
+        }
+        if (action === 'cal-next-month') {
+          uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, 1);
+          renderDaily();
+          return;
+        }
+        if (action === 'cal-today') {
+          uiState.dailyDate = utils.todayISO();
+          renderDaily();
+          return;
+        }
+        if (action === 'select-salon-calendar-day') {
+          if (Date.now() - calLastSwipeTs < 350) return;
+          const clickedDate = actEl.getAttribute('data-date');
+          uiState.dailyDate = clickedDate;
+          renderDaily();
+          return;
+        }
         if (action === 'select-emp-calendar-day') {
+          if (Date.now() - calLastSwipeTs < 350) return;
           const clickedDate = actEl.getAttribute('data-date');
           const empId = actEl.getAttribute('data-emp-id');
           uiState.dailyDate = clickedDate;
@@ -3594,6 +4203,16 @@
             uiState.collapsedCards[empId] = false;
           }
           renderDaily();
+          return;
+        }
+        if (action === 'set-salon-day-status') {
+          const targetDate = actEl.getAttribute('data-date');
+          const makeClosed = actEl.getAttribute('data-closed') === '1';
+          handleSetSalonDayStatus(targetDate, makeClosed);
+          return;
+        }
+        if (action === 'rate-employee-day') {
+          await handleRateEmployeeDayModal(actEl.getAttribute('data-emp-id'));
           return;
         }
         if (action === 'quick-backup-json') {
@@ -3720,18 +4339,7 @@
       }
 
       const id = e.target.id;
-      if (id === 'btn-prev-day') {
-        uiState.dailyDate = utils.addDaysISO(uiState.dailyDate, -1);
-        renderDaily();
-      } else if (id === 'btn-next-day') {
-        uiState.dailyDate = utils.addDaysISO(uiState.dailyDate, 1);
-        renderDaily();
-      } else if (id === 'btn-today') {
-        uiState.dailyDate = utils.todayISO();
-        renderDaily();
-      } else if (id === 'btn-ai-key-modal') {
-        openApiKeyModal();
-      } else if (id === 'btn-clear-search') {
+      if (id === 'btn-clear-search') {
         uiState.searchQuery = '';
         uiState.searchEmployeeId = 'all';
         uiState.searchType = 'all';
@@ -3752,6 +4360,8 @@
         handleAddEmployeeModal();
       } else if (id === 'btn-save-employees') {
         handleSaveEmployees();
+      } else if (id === 'btn-save-review-bonus') {
+        handleSaveGoodReviewBonus();
       } else if (id === 'btn-save-ai-settings') {
         const key = document.getElementById('settings-api-key').value.trim();
         const model = document.getElementById('settings-ai-model').value;
@@ -3788,12 +4398,16 @@
       }
     });
 
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.id === 'settings-review-bonus') {
+        e.preventDefault();
+        handleSaveGoodReviewBonus();
+      }
+    });
+
     document.addEventListener('change', function (e) {
       const t = e.target;
-      if (t.id === 'daily-date-picker' && t.value) {
-        uiState.dailyDate = t.value;
-        renderDaily();
-      } else if (t.id === 'ai-camera-input' || t.id === 'ai-file-input') {
+      if (t.id === 'ai-camera-input' || t.id === 'ai-file-input') {
         const file = t.files && t.files[0];
         t.value = '';
         if (file) handleAIScanFile(file);

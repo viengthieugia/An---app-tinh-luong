@@ -18,10 +18,18 @@
     return 'Làm tròn xuống (Math.floor)';
   }
 
+  function getGoodReviewBonusSetting(state) {
+    const val = state && state.settings ? state.settings.goodReviewBonus : undefined;
+    if (val === undefined || val === null || val === '') return 200;
+    const n = Math.trunc(Number(val));
+    return Number.isFinite(n) && n >= 0 ? n : 200;
+  }
+
   /**
    * Compute live payroll summary for a single employee over [startDate, endDate].
    * Strictly integer PLN arithmetic per Mục 4.
    * TongTip is added 100% directly to ThucLanh, NOT split 50/50 and NOT mixed into Owner revenue.
+   * Review Bonus (Thưởng đánh giá tốt cuối kỳ): default 200 PLN if employee has NO 1-3 star rating in period; 0 PLN otherwise.
    */
   function calculateEmployeePayroll(employee, startDate, endDate, state, overrideBaseSalary) {
     const baseSalary = Math.trunc(
@@ -30,6 +38,9 @@
     const splitThreshold = baseSalary * 2;
     const roundingMode =
       (state && state.settings && state.settings.roundingMode) || 'floor';
+    const reviewBonusConfig = getGoodReviewBonusSetting(state);
+
+    const closedSet = new Set(Array.isArray(state && state.salonClosedDays) ? state.salonClosedDays : []);
 
     const entries = (state.dailyEntries || []).filter(function (e) {
       return e.employeeId === employee.id && utils.isDateInRange(e.date, startDate, endDate);
@@ -37,6 +48,18 @@
     const entryByDate = {};
     entries.forEach(function (e) {
       entryByDate[e.date] = e;
+    });
+
+    const ratings = (state.ratings || [])
+      .filter(function (r) {
+        return r.employeeId === employee.id && utils.isDateInRange(r.date, startDate, endDate);
+      })
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+    const ratingByDate = {};
+    ratings.forEach(function (r) {
+      ratingByDate[r.date] = r;
     });
 
     const bonuses = (state.bonuses || [])
@@ -72,6 +95,7 @@
     const allDates = utils.enumerateDatesISO(startDate, endDate);
     const dailyBreakdown = allDates.map(function (date) {
       const entry = entryByDate[date] || null;
+      const ratingObj = ratingByDate[date] || null;
       const dayBonuses = bonuses.filter(function (b) { return b.date === date; });
       const dayPenalties = penalties.filter(function (p) { return p.date === date; });
       const dayAdvances = advances.filter(function (a) { return a.date === date; });
@@ -104,11 +128,16 @@
         noDataDays++;
       }
 
+      const starsVal = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : null;
+
       return {
         date: date,
         status: status, // 'worked' | 'off' | 'nodata'
+        isSalonClosed: closedSet.has(date),
         revenue: rev,
         tip: tip,
+        rating: starsVal >= 1 && starsVal <= 5 ? starsVal : null,
+        ratingNote: ratingObj ? ratingObj.note || '' : '',
         hasEntry: !!entry,
         entryId: entry ? entry.id : null,
         note: note,
@@ -131,6 +160,16 @@
       return s + Math.trunc(Number(x.amount) || 0);
     }, 0);
 
+    // Review bonus rule: any 1-3 star rating in period disqualifies review bonus (0 PLN);
+    // otherwise (all 4-5 stars or no bad ratings) receives configured goodReviewBonus (default 200 PLN).
+    const badRatings = ratings.filter(function (r) {
+      const s = Math.trunc(Number(r.stars) || 0);
+      return s >= 1 && s <= 3;
+    });
+    const badRatingCount = badRatings.length;
+    const reviewBonusEligible = badRatingCount === 0;
+    const reviewBonus = reviewBonusEligible ? reviewBonusConfig : 0;
+
     // Mục 4 formula (exact, unified rounding rule)
     let revenueSalary = 0;
     let formulaMode = 'base'; // 'base' | 'split'
@@ -142,12 +181,13 @@
       formulaMode = 'split';
     }
 
-    // Tip belongs 100% to employee, never split, never included in owner revenue share
-    const netPay = revenueSalary + totalTip + totalBonus - totalPenalty - totalAdvance;
-    const ownerRemaining = totalRevenue - revenueSalary - totalBonus + totalPenalty;
+    // Tip belongs 100% to employee, never split, never included in owner revenue share.
+    // Review bonus is added to employee netPay and counted as a shop salary cost (deducted from ownerRemaining).
+    const netPay = revenueSalary + totalTip + totalBonus + reviewBonus - totalPenalty - totalAdvance;
+    const shopSalaryCost = revenueSalary + totalBonus + reviewBonus - totalPenalty;
+    const ownerRemaining = totalRevenue - shopSalaryCost;
 
     // Cashflow distinction (Tạm ứng không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
-    const shopSalaryCost = revenueSalary + totalBonus - totalPenalty;
     const shopPayBeforeTip = shopSalaryCost - totalAdvance;
     const cashBeforeSettlement = totalRevenue - totalAdvance;
     const cashAfterSettlement = cashBeforeSettlement - shopPayBeforeTip; // == ownerRemaining
@@ -168,6 +208,10 @@
       totalTip: totalTip,
       revenueSalary: revenueSalary,
       totalBonus: totalBonus,
+      reviewBonusConfig: reviewBonusConfig,
+      reviewBonus: reviewBonus,
+      reviewBonusEligible: reviewBonusEligible,
+      badRatingCount: badRatingCount,
       totalPenalty: totalPenalty,
       totalAdvance: totalAdvance,
       netPay: netPay,
@@ -183,6 +227,7 @@
       bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
       penalties: penalties.map(function (p) { return Object.assign({}, p); }),
       advances: advances.map(function (a) { return Object.assign({}, a); }),
+      ratings: ratings.map(function (r) { return Object.assign({}, r); }),
       dailyBreakdown: dailyBreakdown,
       lockedAt: null,
       paidAt: null
@@ -241,9 +286,17 @@
       state.closedPeriods
     );
     if (snap) {
-      // Ensure backward compatibility with any old snapshots missing totalTip
+      // Ensure backward compatibility with any old snapshots missing totalTip or reviewBonus
       return Object.assign(
-        { totalTip: 0, shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0) },
+        {
+          totalTip: 0,
+          reviewBonus: 0,
+          reviewBonusConfig: 0,
+          reviewBonusEligible: false,
+          badRatingCount: 0,
+          ratings: [],
+          shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0)
+        },
         snap,
         { isSnapshot: true, snapshotId: snap.id }
       );
@@ -279,6 +332,7 @@
       let totalTip = 0;
       let totalSalary = 0;
       let totalBonus = 0;
+      let totalReviewBonus = 0;
       let totalPenalty = 0;
       let totalAdvance = 0;
       let totalNetPay = 0;
@@ -290,6 +344,7 @@
         totalTip += summary.totalTip;
         totalSalary += summary.revenueSalary;
         totalBonus += summary.totalBonus;
+        totalReviewBonus += summary.reviewBonus || 0;
         totalPenalty += summary.totalPenalty;
         totalAdvance += summary.totalAdvance;
         totalNetPay += summary.netPay;
@@ -303,6 +358,7 @@
         totalTip: totalTip,
         totalSalary: totalSalary,
         totalBonus: totalBonus,
+        totalReviewBonus: totalReviewBonus,
         totalPenalty: totalPenalty,
         totalAdvance: totalAdvance,
         totalNetPay: totalNetPay,
@@ -396,12 +452,44 @@
       }
     }
 
+    if (payload.ratings !== undefined) {
+      if (!Array.isArray(payload.ratings)) {
+        return { valid: false, error: 'Sai định dạng mảng dữ liệu: ratings' };
+      }
+      for (let i = 0; i < payload.ratings.length; i++) {
+        const r = payload.ratings[i];
+        if (
+          !r ||
+          typeof r.id !== 'string' ||
+          !r.employeeId ||
+          !utils.parseISODate(r.date) ||
+          !Number.isInteger(r.stars) ||
+          r.stars < 1 ||
+          r.stars > 5
+        ) {
+          return { valid: false, error: 'Bản ghi đánh giá thứ ' + (i + 1) + ' không hợp lệ.' };
+        }
+      }
+    }
+
+    if (payload.salonClosedDays !== undefined) {
+      if (!Array.isArray(payload.salonClosedDays)) {
+        return { valid: false, error: 'Sai định dạng mảng dữ liệu: salonClosedDays' };
+      }
+      for (let i = 0; i < payload.salonClosedDays.length; i++) {
+        if (!utils.parseISODate(payload.salonClosedDays[i])) {
+          return { valid: false, error: 'Ngày salon đóng cửa thứ ' + (i + 1) + ' không hợp lệ.' };
+        }
+      }
+    }
+
     return { valid: true };
   }
 
   App.calc = {
     applySplitRounding: applySplitRounding,
     roundingModeLabel: roundingModeLabel,
+    getGoodReviewBonusSetting: getGoodReviewBonusSetting,
     calculateEmployeePayroll: calculateEmployeePayroll,
     getLockedPeriodForDate: getLockedPeriodForDate,
     findClosedPeriodExact: findClosedPeriodExact,

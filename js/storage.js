@@ -28,13 +28,16 @@
       version: 2,
       settings: {
         appName: 'Sổ lương 5N',
-        roundingMode: 'floor'
+        roundingMode: 'floor',
+        goodReviewBonus: 200
       },
       employees: employees,
       dailyEntries: [],
       bonuses: [],
       penalties: [],
       advances: [],
+      ratings: [],
+      salonClosedDays: [],
       closedPeriods: [],
       auditLogs: [],
       meta: {
@@ -55,6 +58,8 @@
         bonuses: state.bonuses,
         penalties: state.penalties,
         advances: state.advances,
+        ratings: state.ratings || [],
+        salonClosedDays: state.salonClosedDays || [],
         closedPeriods: state.closedPeriods
       })
     );
@@ -75,6 +80,16 @@
       parsed.settings = parsed.settings || {};
       if (!parsed.settings.appName) parsed.settings.appName = 'Sổ lương 5N';
       if (!parsed.settings.roundingMode) parsed.settings.roundingMode = 'floor';
+      if (
+        parsed.settings.goodReviewBonus === undefined ||
+        parsed.settings.goodReviewBonus === null ||
+        !Number.isFinite(Number(parsed.settings.goodReviewBonus)) ||
+        Number(parsed.settings.goodReviewBonus) < 0
+      ) {
+        parsed.settings.goodReviewBonus = 200;
+      } else {
+        parsed.settings.goodReviewBonus = Math.trunc(Number(parsed.settings.goodReviewBonus));
+      }
       parsed.employees = parsed.employees.map(function (e) {
         return Object.assign({ isHidden: false, cycleDay: 1 }, e);
       });
@@ -82,6 +97,8 @@
       parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
       parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
+      parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
+      parsed.salonClosedDays = Array.isArray(parsed.salonClosedDays) ? parsed.salonClosedDays : [];
       parsed.closedPeriods = Array.isArray(parsed.closedPeriods) ? parsed.closedPeriods : [];
       parsed.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
       parsed.meta = parsed.meta || {
@@ -236,6 +253,8 @@
     state.bonuses = before.bonuses;
     state.penalties = before.penalties;
     state.advances = before.advances;
+    state.ratings = before.ratings || [];
+    state.salonClosedDays = before.salonClosedDays || [];
     state.closedPeriods = before.closedPeriods;
 
     state.auditLogs.unshift({
@@ -295,6 +314,8 @@
       (state.bonuses && state.bonuses.length > 0) ||
       (state.penalties && state.penalties.length > 0) ||
       (state.advances && state.advances.length > 0) ||
+      (state.ratings && state.ratings.length > 0) ||
+      (state.salonClosedDays && state.salonClosedDays.length > 0) ||
       (state.closedPeriods && state.closedPeriods.length > 0);
 
     if (!hasData) return { needed: false };

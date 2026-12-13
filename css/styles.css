@@ -262,7 +262,22 @@ html, body {
   display: none;
 }
 
-/* Per-Employee 7-Column Monthly Calendar (CN on right, light red) */
+/* Per-Employee & Top Salon 7-Column Monthly Calendar (CN on right, light red) */
+.salon-cal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.cal-swipeable {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .emp-cal-wrap {
   margin-top: 12px;
   padding-top: 10px;
@@ -274,7 +289,45 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.cal-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cal-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cal-nav-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.12s ease;
+}
+
+.cal-nav-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
 }
 
 .emp-cal-grid {
@@ -299,14 +352,14 @@ html, body {
 }
 
 .emp-cal-empty {
-  min-height: 46px;
+  min-height: 48px;
 }
 
 .emp-cal-cell {
   appearance: none;
   width: 100%;
   min-width: 0;
-  min-height: 48px;
+  min-height: 50px;
   padding: 4px 2px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -340,14 +393,42 @@ html, body {
   border-color: #fde68a;
 }
 
+.emp-cal-cell.is-salon-closed {
+  background: #991b1b !important;
+  border-color: #7f1d1d !important;
+  color: #ffffff !important;
+}
+
+.emp-cal-cell.is-salon-closed .emp-cal-day {
+  color: #ffffff !important;
+}
+
+.emp-cal-cell.is-salon-closed .emp-cal-rev {
+  color: #fecaca !important;
+}
+
 .emp-cal-cell.is-selected {
   border: 2px solid var(--primary);
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.18);
 }
 
 .emp-cal-cell.is-sunday.is-selected {
   border: 2px solid #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.emp-cal-cell.is-salon-closed.is-selected {
+  border: 2px solid #450a0a !important;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #991b1b !important;
+}
+
+.emp-cal-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-wrap: nowrap;
 }
 
 .emp-cal-day {
@@ -355,6 +436,41 @@ html, body {
   font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+}
+
+.emp-cal-star {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.emp-cal-star.is-bad {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.emp-cal-star.is-good {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+.emp-cal-cell.is-salon-closed .emp-cal-star.is-bad {
+  background: #ffffff;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.emp-cal-cell.is-salon-closed .emp-cal-star.is-good {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
 }
 
 .emp-cal-rev {
@@ -373,12 +489,150 @@ html, body {
   color: var(--warning);
 }
 
+/* Salon Day Status Selector Bar (under calendars) */
+.salon-status-bar {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.salon-status-bar.is-closed {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.salon-status-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.salon-status-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-salon-open {
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
+}
+
+.btn-salon-open.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.btn-salon-closed {
+  background: var(--surface);
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.btn-salon-closed.active {
+  background: #991b1b;
+  color: #ffffff;
+  border-color: #7f1d1d;
+}
+
+.badge-salon-closed {
+  background: #991b1b;
+  color: #ffffff;
+}
+
+.badge-star-bad {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.badge-star-good {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+/* Star Rating Picker Modal */
+.rating-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rating-star-btn {
+  appearance: none;
+  border: 2px solid var(--border-strong);
+  background: var(--surface-alt);
+  border-radius: 10px;
+  padding: 10px 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: all 0.14s ease;
+  color: var(--text);
+}
+
+.rating-star-btn:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.rating-star-btn .rating-star-num {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.rating-star-btn .rating-star-icons {
+  font-size: 11px;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.rating-star-btn .rating-star-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rating-star-btn.is-bad-tier.selected {
+  background: #fee2e2;
+  border-color: #b91c1c;
+  color: #991b1b;
+  box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.18);
+}
+
+.rating-star-btn.is-good-tier.selected {
+  background: #dcfce7;
+  border-color: #15803d;
+  color: #14532d;
+  box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.18);
+}
+
 @media (max-width: 480px) {
   .emp-cal-grid { gap: 3px; }
-  .emp-cal-cell { min-height: 44px; padding: 3px 1px; border-radius: 6px; }
-  .emp-cal-empty { min-height: 44px; }
+  .emp-cal-cell { min-height: 46px; padding: 3px 1px; border-radius: 6px; }
+  .emp-cal-empty { min-height: 46px; }
   .emp-cal-day { font-size: 10.5px; }
+  .emp-cal-star { font-size: 8px; padding: 1px 2px; }
   .emp-cal-rev { font-size: 8.5px; }
+  .rating-picker-grid { gap: 5px; }
+  .rating-star-btn { padding: 8px 2px; }
+  .rating-star-btn .rating-star-num { font-size: 15px; }
+  .rating-star-btn .rating-star-icons { font-size: 9px; }
 }
 
 
@@ -860,6 +1114,7 @@ table.data-table {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 14px;
+  align-items: start;
 }
 
 .emp-daily-card {

@@ -191,6 +191,9 @@
           'Lương theo DT: <b>' +
           utils.formatPLN(s.revenueSalary, true) +
           '</b><br/>' +
+          'Thưởng đánh giá: <b>' +
+          ((s.reviewBonus || 0) > 0 ? '+' + utils.formatPLN(s.reviewBonus, true) : '0 PLN') +
+          '</b><br/>' +
           'Thực lãnh: ' +
           utils.formatPLN(s.netPay, true)
       });
@@ -330,7 +333,9 @@
           'Lương theo DT: ' +
           utils.formatPLN(d.totalSalary, true) +
           '<br/>' +
-          'Thưởng: ' +
+          'Thưởng ĐG: ' +
+          utils.formatPLN(d.totalReviewBonus || 0, true) +
+          ' · Thưởng khác: ' +
           utils.formatPLN(d.totalBonus, true) +
           ' · Phạt: ' +
           utils.formatPLN(d.totalPenalty, true) +
