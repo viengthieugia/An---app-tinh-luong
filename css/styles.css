@@ -1391,18 +1391,19 @@ table.data-table {
 
 .emp-month-stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
   margin-top: 10px;
 }
 
 .emp-stat-box {
-  padding: 8px 10px;
-  border-radius: 10px;
+  padding: 7px 5px;
+  border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
   min-width: 0;
   overflow: hidden;
+  text-align: center;
 }
 
 .emp-stat-box.is-total {
@@ -1426,17 +1427,17 @@ table.data-table {
 }
 
 .emp-stat-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--text-muted);
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .emp-stat-value {
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 800;
   margin-top: 2px;
   line-height: 1.2;
@@ -1462,13 +1463,14 @@ table.data-table {
 }
 
 .emp-stat-sub {
-  font-size: 10.5px;
+  font-size: 9.5px;
   color: var(--text-light);
   margin-top: 2px;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 480px) {
@@ -1477,17 +1479,19 @@ table.data-table {
   .emp-card-head-right .badge { font-size: 10px; padding: 2px 6px; }
   .emp-meta-line { font-size: 11px; }
   .emp-meta-period { white-space: normal; }
-  .emp-month-stats-grid { gap: 6px; }
-  .emp-stat-box { padding: 7px 8px; }
-  .emp-stat-label { font-size: 10.5px; }
-  .emp-stat-value { font-size: 14px; }
-  .emp-stat-sub { font-size: 9.5px; }
+  .emp-month-stats-grid { gap: 4px; }
+  .emp-stat-box { padding: 6px 3px; border-radius: 8px; }
+  .emp-stat-label { font-size: 10px; }
+  .emp-stat-value { font-size: 13.5px; }
+  .emp-stat-sub { font-size: 9px; letter-spacing: -0.2px; }
 }
 
 @media (max-width: 360px) {
-  .emp-stat-box { padding: 6px 7px; }
-  .emp-stat-value { font-size: 13px; }
-  .emp-stat-sub { font-size: 9px; }
+  .emp-month-stats-grid { gap: 3px; }
+  .emp-stat-box { padding: 5px 2px; }
+  .emp-stat-label { font-size: 9.5px; }
+  .emp-stat-value { font-size: 12.5px; }
+  .emp-stat-sub { font-size: 8.5px; }
 }
 
 .emp-cal-summary-pills {

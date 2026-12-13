@@ -1136,12 +1136,18 @@
     const periodSummary = calc.getActivePeriodSummary(emp, state);
     const periodTip = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
     const periodAdvance = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalAdvance) || 0));
-    const formatShortDM = function (iso) {
-      if (!iso || typeof iso !== 'string') return '';
-      const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      return m ? m[3] + '/' + m[2] : iso;
+    const formatShortPeriod = function (startISO, endISO) {
+      const ms = typeof startISO === 'string' && startISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const me = typeof endISO === 'string' && endISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (ms && me) {
+        if (ms[1] === me[1] && ms[2] === me[2]) {
+          return ms[3] + '–' + me[3] + '/' + ms[2];
+        }
+        return ms[3] + '/' + ms[2] + '–' + me[3] + '/' + me[2];
+      }
+      return (startISO || '') + '–' + (endISO || '');
     };
-    const periodShortRange = formatShortDM(emp.periodStart) + '–' + formatShortDM(emp.periodEnd);
+    const periodShortRange = formatShortPeriod(emp.periodStart, emp.periodEnd);
     const periodFullRange = utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd);
 
     const hasExplicitCollapse = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, emp.id);
@@ -1263,38 +1269,38 @@
       '      <div class="emp-stat-box is-total" data-emp-stat="total" title="' +
       utils.escapeHTML(
         monthAccum.isCurrentMonth
-          ? 'Tổng doanh thu lũy kế (' + monthAccum.rangeShortLabel + '), không chia đôi, không tip, không ứng'
-          : 'Tổng doanh thu trọn tháng ' + monthAccum.month + '/' + monthAccum.year + ', không chia đôi, không tip, không ứng'
+          ? 'Tổng doanh thu lũy kế (' + monthAccum.rangeShortLabel + '), không chia đôi, không tip, không ứng (PLN)'
+          : 'Tổng doanh thu trọn tháng ' + monthAccum.month + '/' + monthAccum.year + ', không chia đôi, không tip, không ứng (PLN)'
       ) +
       '">' +
-      '        <div class="emp-stat-label">Tổng doanh thu</div>' +
-      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.totalRevenue, true) + '</div>' +
+      '        <div class="emp-stat-label">Tổng DT</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.totalRevenue, false) + '</div>' +
       '        <div class="emp-stat-sub">' +
       (monthAccum.isCurrentMonth
-        ? utils.escapeHTML(monthAccum.rangeShortLabel) + ' · Đến nay'
-        : 'Trọn tháng ' + monthAccum.month + '/' + monthAccum.year) +
+        ? utils.escapeHTML(monthAccum.rangeShortLabel)
+        : 'T' + monthAccum.month + '/' + monthAccum.year) +
       '</div>' +
       '      </div>' +
       '      <div class="emp-stat-box is-half" data-emp-stat="half" title="' +
-      utils.escapeHTML('Ăn chia = Tổng doanh thu ÷ 2 (' + calc.roundingModeLabel(monthAccum.roundingMode) + ')') +
+      utils.escapeHTML('Ăn chia = Tổng doanh thu ÷ 2 (' + calc.roundingModeLabel(monthAccum.roundingMode) + ') (PLN)') +
       '">' +
       '        <div class="emp-stat-label">Ăn chia</div>' +
-      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.halfRevenue, true) + '</div>' +
-      '        <div class="emp-stat-sub">= Tổng DT ÷ 2</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.halfRevenue, false) + '</div>' +
+      '        <div class="emp-stat-sub">= DT ÷ 2</div>' +
       '      </div>' +
       '      <div class="emp-stat-box is-tip" data-emp-stat="tip" title="' +
-      utils.escapeHTML('Tổng tiền tip trong kỳ lương ' + periodFullRange) +
+      utils.escapeHTML('Tổng tiền tip trong kỳ lương ' + periodFullRange + ' (PLN)') +
       '">' +
       '        <div class="emp-stat-label">Tổng tip</div>' +
-      '        <div class="emp-stat-value money">' + utils.formatPLN(periodTip, true) + '</div>' +
-      '        <div class="emp-stat-sub">Kỳ lương ' + utils.escapeHTML(periodShortRange) + '</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(periodTip, false) + '</div>' +
+      '        <div class="emp-stat-sub">' + utils.escapeHTML(periodShortRange) + '</div>' +
       '      </div>' +
       '      <div class="emp-stat-box is-advance" data-emp-stat="advance" title="' +
-      utils.escapeHTML('Tổng tiền tạm ứng trong kỳ lương ' + periodFullRange) +
+      utils.escapeHTML('Tổng tiền tạm ứng trong kỳ lương ' + periodFullRange + ' (PLN)') +
       '">' +
       '        <div class="emp-stat-label">Tổng ứng</div>' +
-      '        <div class="emp-stat-value money">' + utils.formatPLN(periodAdvance, true) + '</div>' +
-      '        <div class="emp-stat-sub">Kỳ lương ' + utils.escapeHTML(periodShortRange) + '</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(periodAdvance, false) + '</div>' +
+      '        <div class="emp-stat-sub">' + utils.escapeHTML(periodShortRange) + '</div>' +
       '      </div>' +
       '    </div>' +
 
