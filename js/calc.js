@@ -305,18 +305,31 @@
   }
 
   function calculateMonthlyAggregates(state) {
+    const validEmpIds = new Set(
+      (state && Array.isArray(state.employees) ? state.employees : []).map(function (emp) {
+        return emp.id;
+      })
+    );
     const monthSet = new Set();
     (state.dailyEntries || []).forEach(function (e) {
-      if (e.date && e.date.length >= 7) monthSet.add(e.date.slice(0, 7));
+      if (e.employeeId && validEmpIds.has(e.employeeId) && e.date && e.date.length >= 7) {
+        monthSet.add(e.date.slice(0, 7));
+      }
     });
     (state.bonuses || []).forEach(function (b) {
-      if (b.date && b.date.length >= 7) monthSet.add(b.date.slice(0, 7));
+      if (b.employeeId && validEmpIds.has(b.employeeId) && b.date && b.date.length >= 7) {
+        monthSet.add(b.date.slice(0, 7));
+      }
     });
     (state.penalties || []).forEach(function (p) {
-      if (p.date && p.date.length >= 7) monthSet.add(p.date.slice(0, 7));
+      if (p.employeeId && validEmpIds.has(p.employeeId) && p.date && p.date.length >= 7) {
+        monthSet.add(p.date.slice(0, 7));
+      }
     });
     (state.advances || []).forEach(function (a) {
-      if (a.date && a.date.length >= 7) monthSet.add(a.date.slice(0, 7));
+      if (a.employeeId && validEmpIds.has(a.employeeId) && a.date && a.date.length >= 7) {
+        monthSet.add(a.date.slice(0, 7));
+      }
     });
 
     const months = Array.from(monthSet).sort();

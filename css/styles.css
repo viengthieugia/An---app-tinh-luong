@@ -886,6 +886,15 @@ html, body {
   color: var(--indigo);
 }
 
+.kpi-card.cost-card {
+  border-color: #fecaca;
+  background: linear-gradient(180deg, #fef2f2 0%, #ffffff 100%);
+}
+
+.kpi-card.cost-card .kpi-value {
+  color: var(--danger);
+}
+
 /* Badges */
 .badge {
   display: inline-flex;
@@ -1162,7 +1171,8 @@ table.data-table {
   display: block;
   margin-top: 5px;
   width: 100%;
-  max-width: 195px;
+  min-width: 148px;
+  max-width: 210px;
   font-size: 11px;
   padding: 3px 6px;
   border: 1px solid var(--border);
@@ -1170,6 +1180,14 @@ table.data-table {
   background: #ffffff;
   color: var(--text);
   cursor: pointer;
+}
+
+.payroll-actions-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 215px;
 }
 
 .payroll-period-select:focus {

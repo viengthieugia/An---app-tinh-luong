@@ -347,12 +347,8 @@
         acc.tip += s.totalTip || 0;
         acc.revenueSalary += s.revenueSalary;
         acc.reviewBonus += s.reviewBonus || 0;
-        acc.bonus += s.totalBonus;
-        acc.penalty += s.totalPenalty;
         acc.advance += s.totalAdvance;
-        acc.netPay += s.netPay;
         acc.ownerRemaining += s.ownerRemaining;
-        acc.cashBeforeSettlement += s.cashBeforeSettlement;
         acc.workingDays += s.workingDays;
         return acc;
       },
@@ -361,12 +357,8 @@
         tip: 0,
         revenueSalary: 0,
         reviewBonus: 0,
-        bonus: 0,
-        penalty: 0,
         advance: 0,
-        netPay: 0,
         ownerRemaining: 0,
-        cashBeforeSettlement: 0,
         workingDays: 0
       }
     );
@@ -393,12 +385,9 @@
       '<div class="grid kpi-grid mb-3">' +
       kpiCard('Tổng doanh thu (' + activeEmps.length + ' NV)', utils.formatPLN(totals.revenue, true), totals.workingDays + ' ngày làm thực tế', 'highlight') +
       kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
-      kpiCard('Tổng lương theo DT', utils.formatPLN(totals.revenueSalary, true), 'Theo mốc chia 50/50', '') +
-      kpiCard('Thưởng đánh giá tốt', '+' + utils.formatPLN(totals.reviewBonus, true), 'Không có ngày 1–3★ trong kỳ', '') +
-      kpiCard('Tổng thưởng khác', '+' + utils.formatPLN(totals.bonus, true), 'Cộng vào thực lãnh', '') +
-      kpiCard('Tổng phạt', '-' + utils.formatPLN(totals.penalty, true), 'Trừ vào lương', '') +
+      kpiCard('Tổng lương theo DT', '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true), 'Chi phí trả NV theo mốc 50/50', 'cost-card') +
+      kpiCard('Thưởng đánh giá tốt', '-' + utils.formatPLN(Math.max(0, totals.reviewBonus), true), 'Chi phí chủ · Không có ngày 1–3★', 'cost-card') +
       kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
-      kpiCard('Tổng thực lãnh', utils.formatPLN(totals.netPay, true), 'Lương DT + Tip + Thưởng ĐG + Thưởng − Phạt − Ứng', 'highlight') +
       kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng ĐG (tách Tip)', 'owner-card') +
       '</div>' +
 
@@ -699,7 +688,8 @@
     const rows = [];
     (state.dailyEntries || []).forEach(function (e) {
       const emp = getEmployee(e.employeeId);
-      const empName = emp ? emp.name : e.employeeId;
+      if (!emp) return;
+      const empName = emp.name;
       if (e.isOffDay) {
         rows.push({
           id: e.id,
@@ -741,13 +731,14 @@
     });
     (state.bonuses || []).forEach(function (b) {
       const emp = getEmployee(b.employeeId);
+      if (!emp) return;
       rows.push({
         id: b.id,
         kind: 'bonus',
         kindLabel: 'Thưởng',
         date: b.date,
         employeeId: b.employeeId,
-        employeeName: emp ? emp.name : b.employeeId,
+        employeeName: emp.name,
         amount: b.amount,
         reason: b.reason || '',
         note: b.note || ''
@@ -755,13 +746,14 @@
     });
     (state.penalties || []).forEach(function (p) {
       const emp = getEmployee(p.employeeId);
+      if (!emp) return;
       rows.push({
         id: p.id,
         kind: 'penalty',
         kindLabel: 'Phạt',
         date: p.date,
         employeeId: p.employeeId,
-        employeeName: emp ? emp.name : p.employeeId,
+        employeeName: emp.name,
         amount: p.amount,
         reason: p.reason || '',
         note: p.note || ''
@@ -769,13 +761,14 @@
     });
     (state.advances || []).forEach(function (a) {
       const emp = getEmployee(a.employeeId);
+      if (!emp) return;
       rows.push({
         id: a.id,
         kind: 'advance',
         kindLabel: 'Tạm ứng',
         date: a.date,
         employeeId: a.employeeId,
-        employeeName: emp ? emp.name : a.employeeId,
+        employeeName: emp.name,
         amount: a.amount,
         reason: a.reason || '',
         note: a.note || ''
@@ -905,11 +898,16 @@
     const todayISO = utils.todayISO();
 
     const closedSet = new Set(Array.isArray(state.salonClosedDays) ? state.salonClosedDays : []);
+    const validEmpIds = new Set(
+      (state.employees || []).map(function (emp) { return emp.id; })
+    );
     const salonRevByDate = {};
     let monthlySalonTotal = 0;
 
     (state.dailyEntries || []).forEach(function (e) {
       if (
+        e.employeeId &&
+        validEmpIds.has(e.employeeId) &&
         e.date &&
         e.date.startsWith(ymPrefix) &&
         !e.isOffDay &&
@@ -1549,9 +1547,14 @@
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
     const configuredReviewBonus = calc.getGoodReviewBonusSetting(state);
 
-    const closedAll = (state.closedPeriods || []).slice().sort(function (a, b) {
-      return (b.lockedAt || '').localeCompare(a.lockedAt || '');
-    });
+    const validEmpIds = new Set(
+      (state.employees || []).map(function (emp) { return emp.id; })
+    );
+    const closedAll = (state.closedPeriods || [])
+      .filter(function (p) { return validEmpIds.has(p.employeeId); })
+      .sort(function (a, b) {
+        return (b.lockedAt || '').localeCompare(a.lockedAt || '');
+      });
 
     rootEl.innerHTML =
       '<div class="page-header">' +
@@ -1685,7 +1688,7 @@
             '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
-            '  <td class="text-right"><div class="btn-group" style="justify-content:flex-end">' + actionBtns + '</div></td>' +
+            '  <td class="text-right"><div class="payroll-actions-group">' + actionBtns + '</div></td>' +
             '</tr>'
           );
         })
@@ -1881,9 +1884,14 @@
 
     const activeEmps = getActiveEmployees();
     const summaries = getPayslipSummariesToDisplay();
-    const closedList = (state.closedPeriods || []).slice().sort(function (a, b) {
-      return (b.lockedAt || '').localeCompare(a.lockedAt || '');
-    });
+    const validEmpIds = new Set(
+      (state.employees || []).map(function (emp) { return emp.id; })
+    );
+    const closedList = (state.closedPeriods || [])
+      .filter(function (p) { return validEmpIds.has(p.employeeId); })
+      .sort(function (a, b) {
+        return (b.lockedAt || '').localeCompare(a.lockedAt || '');
+      });
     const customPeriod = uiState.payslipCustomPeriod;
     const customEmp = customPeriod ? getEmployee(customPeriod.employeeId) : null;
 
@@ -4783,7 +4791,7 @@
     openModal({
       title: '🗑️ Chọn nhân viên cần xóa',
       bodyHTML:
-        '<p class="small text-muted" style="margin:0">Chọn nhân viên bạn muốn xóa khỏi danh sách. Dữ liệu và bảng tính của các nhân viên còn lại sẽ được giữ nguyên an toàn; các kỳ lương đã chốt trước đó vẫn được bảo toàn trong Lịch sử.</p>' +
+        '<p class="small text-muted" style="margin:0">Chọn nhân viên bạn muốn xóa khỏi danh sách. Toàn bộ dữ liệu doanh thu, tip, tạm ứng, ngày nghỉ, đánh giá và kỳ chốt của nhân viên bị xóa sẽ được gỡ khỏi lịch Thu nhập hàng ngày và tất cả các tab (có thể bấm "Hoàn tác" nếu xóa nhầm). Dữ liệu của các nhân viên còn lại được giữ nguyên an toàn.</p>' +
         '<div class="form-group">' +
         '  <label class="form-label">Nhân viên cần xóa *</label>' +
         '  <select id="delete-emp-select" class="select">' +
@@ -4830,18 +4838,56 @@
       utils.showToast('Không thể xóa nhân viên cuối cùng.', 'warning');
       return;
     }
+
+    const empDaily = (state.dailyEntries || []).filter(function (x) { return x.employeeId === empId; });
+    const empAdvances = (state.advances || []).filter(function (x) { return x.employeeId === empId; });
+    const empRatings = (state.ratings || []).filter(function (x) { return x.employeeId === empId; });
+    const empBonuses = (state.bonuses || []).filter(function (x) { return x.employeeId === empId; });
+    const empPenalties = (state.penalties || []).filter(function (x) { return x.employeeId === empId; });
+    const empClosed = (state.closedPeriods || []).filter(function (x) { return x.employeeId === empId; });
+
+    const empTotalRev = empDaily.reduce(function (sum, e) {
+      return sum + (!e.isOffDay && e.revenue !== null && e.revenue !== undefined ? Math.max(0, Math.trunc(Number(e.revenue) || 0)) : 0);
+    }, 0);
+    const totalLinkedRecords =
+      empDaily.length +
+      empAdvances.length +
+      empRatings.length +
+      empBonuses.length +
+      empPenalties.length +
+      empClosed.length;
+
+    const recordSummaryParts = [];
+    if (empDaily.length) recordSummaryParts.push(empDaily.length + ' bản ghi ngày/nghỉ (tổng DT ' + utils.formatPLN(empTotalRev, true) + ')');
+    if (empAdvances.length) recordSummaryParts.push(empAdvances.length + ' khoản tạm ứng');
+    if (empRatings.length) recordSummaryParts.push(empRatings.length + ' đánh giá sao');
+    if (empClosed.length) recordSummaryParts.push(empClosed.length + ' kỳ chốt');
+    if (empBonuses.length) recordSummaryParts.push(empBonuses.length + ' thưởng khác');
+    if (empPenalties.length) recordSummaryParts.push(empPenalties.length + ' khoản phạt');
+
+    const linkedText =
+      totalLinkedRecords > 0
+        ? ' Thao tác này sẽ đồng thời xóa ' +
+          recordSummaryParts.join(', ') +
+          ' của nhân viên này khỏi lịch Thu nhập hàng ngày, Tổng quan, Bảng lương, Phiếu lương và tab Salon.'
+        : ' Nhân viên này chưa có bản ghi doanh thu nào.';
+
     const conf = await askConfirm({
-      title: 'Xác nhận xóa nhân viên',
+      title: 'Xác nhận xóa nhân viên & toàn bộ dữ liệu liên quan',
       message:
         'Bạn có chắc muốn xóa "' +
         emp.name +
-        '" khỏi danh sách nhân viên? (Dữ liệu và bảng tính của các nhân viên còn lại không bị ảnh hưởng; các kỳ đã chốt trước đó vẫn được giữ trong Lịch sử; nếu chỉ muốn tạm ngưng theo dõi, hãy dùng nút "Ẩn").',
+        '" khỏi danh sách nhân viên?' +
+        linkedText +
+        ' (Dữ liệu của các nhân viên còn lại không bị ảnh hưởng; thao tác được lưu vào Lịch sử chỉnh sửa và có thể bấm "Hoàn tác" để khôi phục. Nếu chỉ muốn tạm ngưng theo dõi, hãy dùng nút "Ẩn").',
       requireReason: true,
       reasonLabel: 'Lý do xóa nhân viên (bắt buộc) *',
-      confirmLabel: '🗑️ Xóa nhân viên',
+      confirmLabel: '🗑️ Xóa nhân viên & dữ liệu',
       confirmClass: 'btn-danger'
     });
     if (!conf.confirmed) return;
+
+    const deletedSnapshotIds = new Set(empClosed.map(function (p) { return p.id; }));
 
     storage.commitMutation(state, {
       action: 'DELETE',
@@ -4850,12 +4896,32 @@
       employeeId: emp.id,
       employeeName: emp.name,
       date: '',
-      oldValue: emp,
+      oldValue: {
+        employee: emp,
+        removedCounts: {
+          dailyEntries: empDaily.length,
+          advances: empAdvances.length,
+          ratings: empRatings.length,
+          bonuses: empBonuses.length,
+          penalties: empPenalties.length,
+          closedPeriods: empClosed.length
+        },
+        removedRevenue: empTotalRev
+      },
       newValue: null,
       reason: conf.reason,
-      description: 'Xóa nhân viên ' + emp.name,
+      description:
+        'Xóa nhân viên ' +
+        emp.name +
+        (totalLinkedRecords > 0 ? ' và ' + totalLinkedRecords + ' bản ghi liên quan' : ''),
       mutate: function (st) {
         st.employees = st.employees.filter(function (x) { return x.id !== empId; });
+        st.dailyEntries = (st.dailyEntries || []).filter(function (x) { return x.employeeId !== empId; });
+        st.bonuses = (st.bonuses || []).filter(function (x) { return x.employeeId !== empId; });
+        st.penalties = (st.penalties || []).filter(function (x) { return x.employeeId !== empId; });
+        st.advances = (st.advances || []).filter(function (x) { return x.employeeId !== empId; });
+        st.ratings = (st.ratings || []).filter(function (x) { return x.employeeId !== empId; });
+        st.closedPeriods = (st.closedPeriods || []).filter(function (x) { return x.employeeId !== empId; });
         // Ensure at least one remaining employee stays visible so tabs and payroll remain valid
         const hasVisible = st.employees.some(function (x) { return !x.isHidden; });
         if (!hasVisible && st.employees.length > 0) {
@@ -4869,10 +4935,23 @@
     if (uiState.dailySelectedEmpId === empId) uiState.dailySelectedEmpId = fallbackId;
     if (uiState.compareEmployeeId === empId) uiState.compareEmployeeId = fallbackId;
     if (uiState.payslipEmployeeFilter === empId) uiState.payslipEmployeeFilter = 'all';
+    if (uiState.payslipCustomPeriod && uiState.payslipCustomPeriod.employeeId === empId) {
+      uiState.payslipCustomPeriod = null;
+    }
+    if (uiState.payslipSnapshotId && deletedSnapshotIds.has(uiState.payslipSnapshotId)) {
+      uiState.payslipSnapshotId = 'active';
+    }
     if (uiState.searchEmployeeId === empId) uiState.searchEmployeeId = 'all';
     delete uiState.collapsedCards[empId];
+    if (uiState.payrollViewPeriod) delete uiState.payrollViewPeriod[empId];
 
-    utils.showToast('Đã xóa nhân viên ' + emp.name, 'info');
+    utils.showToast(
+      'Đã xóa nhân viên ' +
+        emp.name +
+        (totalLinkedRecords > 0 ? ' cùng ' + totalLinkedRecords + ' bản ghi liên quan' : '') +
+        ' (có thể bấm Hoàn tác).',
+      'info'
+    );
     renderAll();
   }
 
@@ -4946,9 +5025,16 @@
         }
       };
 
+      if (typeof storage.pruneOrphanEmployeeRecords === 'function') {
+        storage.pruneOrphanEmployeeRecords(restored);
+      }
+
       const saved = storage.saveStateRaw(restored);
       if (saved.ok) {
         state = restored;
+        uiState.payrollViewPeriod = {};
+        uiState.payslipCustomPeriod = null;
+        uiState.payslipSnapshotId = 'active';
         storage.clearUndoStack();
         utils.showToast('Đã khôi phục toàn bộ dữ liệu từ tệp JSON!', 'success');
         renderAll();

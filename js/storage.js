@@ -115,11 +115,48 @@
         changesSinceBackup: 0,
         backupSnoozedUntil: null
       };
+      const pruned = pruneOrphanEmployeeRecords(parsed);
+      if (pruned.removedCount > 0) {
+        saveStateRaw(parsed);
+      }
       return parsed;
     } catch (e) {
       console.error('Lỗi đọc LocalStorage:', e);
       return createDefaultState();
     }
+  }
+
+  function pruneOrphanEmployeeRecords(st) {
+    const validIds = new Set(
+      (st && Array.isArray(st.employees) ? st.employees : []).map(function (e) {
+        return e.id;
+      })
+    );
+    const collections = [
+      'dailyEntries',
+      'bonuses',
+      'penalties',
+      'advances',
+      'ratings',
+      'closedPeriods'
+    ];
+    let removedCount = 0;
+    const counts = {};
+    collections.forEach(function (key) {
+      if (!Array.isArray(st[key])) {
+        st[key] = [];
+        counts[key] = 0;
+        return;
+      }
+      const before = st[key].length;
+      st[key] = st[key].filter(function (item) {
+        return item && validIds.has(item.employeeId);
+      });
+      const diff = before - st[key].length;
+      counts[key] = diff;
+      removedCount += diff;
+    });
+    return { removedCount: removedCount, counts: counts };
   }
 
   function saveStateRaw(state) {
@@ -378,6 +415,7 @@
     STORAGE_KEY: STORAGE_KEY,
     createDefaultState: createDefaultState,
     loadState: loadState,
+    pruneOrphanEmployeeRecords: pruneOrphanEmployeeRecords,
     saveStateRaw: saveStateRaw,
     loadAIConfig: loadAIConfig,
     saveAIConfig: saveAIConfig,
