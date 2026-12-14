@@ -10473,8 +10473,7 @@
 
     document.getElementById('btn-global-undo').addEventListener('click', handleUndoLast);
     document.getElementById('btn-header-apikey').addEventListener('click', openApiKeyModal);
-    const editAppNameBtn = document.getElementById('btn-edit-app-name');
-    if (editAppNameBtn) editAppNameBtn.addEventListener('click', openRenameAppModal);
+    document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
 
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
