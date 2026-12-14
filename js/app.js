@@ -5247,31 +5247,38 @@
       '  </div>' +
       '</div>' +
 
-      // App Name (collapsed by default)
+      // App Name (collapsed 1-line by default)
       (function () {
         const isEditingName = Boolean(uiState.appNameEditMode);
         const curName = getAppName();
+        if (!isEditingName) {
+          return (
+            '<div class="card mb-3">' +
+            '  <div class="icon-pack-accordion-btn" style="cursor:default">' +
+            '    <span class="icon-pack-acc-left">' +
+            '      <span class="fw-bold">🏷️ Tên ứng dụng</span>' +
+            '      <span class="badge badge-neutral">' + utils.escapeHTML(curName) + '</span>' +
+            '    </span>' +
+            '    <button type="button" class="btn btn-outline btn-xs" data-action="edit-app-name-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>' +
+            '  </div>' +
+            '</div>'
+          );
+        }
         return (
           '<div class="card mb-3">' +
           '  <div class="card-header">' +
           '    <div>' +
           '      <h3 class="card-title">🏷️ Tên ứng dụng</h3>' +
-          (!isEditingName
-            ? '<div class="small text-muted">Đang hiển thị: <strong>' + utils.escapeHTML(curName) + '</strong></div>'
-            : '<div class="small text-muted">Nhập tên ứng dụng mới rồi bấm Lưu</div>') +
+          '      <div class="small text-muted">Nhập tên ứng dụng mới rồi bấm Lưu</div>' +
           '    </div>' +
           '    <div class="btn-group">' +
-          (isEditingName
-            ? '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-app-name-mode">Hủy</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-action="save-app-name-setting">' + renderAppIcon('save') + ' Lưu</button>'
-            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-app-name-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+          '      <button type="button" class="btn btn-outline btn-sm" data-action="cancel-app-name-mode">Hủy</button>' +
+          '      <button type="button" class="btn btn-primary btn-sm" data-action="save-app-name-setting">' + renderAppIcon('save') + ' Lưu</button>' +
           '    </div>' +
           '  </div>' +
-          (isEditingName
-            ? '<div class="form-group" style="max-width:460px;margin-bottom:0">' +
-              '  <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(curName) + '" placeholder="Sổ Lương" />' +
-              '</div>'
-            : '') +
+          '  <div class="form-group" style="max-width:460px;margin-bottom:0">' +
+          '    <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(curName) + '" placeholder="Sổ Lương" />' +
+          '  </div>' +
           '</div>'
         );
       })() +
@@ -11151,6 +11158,7 @@
           if (hdr) hdr.textContent = v;
           document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
           uiState.appNameEditMode = false;
+          renderSystemChrome();
           renderSettings();
           utils.showToast('Đã lưu tên ứng dụng!', 'success');
           return;
