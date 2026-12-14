@@ -3779,6 +3779,29 @@
       '  </div>' +
       '</div>' +
 
+      (function () {
+        const safeSummaries = Array.isArray(summaries) ? summaries : [];
+        const hasPayrollRev = safeSummaries.some(function (s) {
+          return (Number(s && s.totalRevenue) || 0) > 0;
+        });
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">📊 Biểu đồ so sánh doanh thu giữa các nhân viên</h3>' +
+          '      <div class="small text-muted">Doanh thu kỳ hiện tại của từng nhân viên (PLN)</div>' +
+          '    </div>' +
+          '  </div>' +
+          (safeSummaries.length > 0 && hasPayrollRev
+            ? '  <div class="chart-container">' +
+              '    <canvas id="chart-payroll-emp-rev"></canvas>' +
+              '    <div id="tooltip-payroll-emp-rev" class="chart-tooltip hidden"></div>' +
+              '  </div>'
+            : '  <div class="empty-state" style="padding:18px 12px">Chưa có doanh thu nhân viên trong kỳ hiện tại.</div>') +
+          '</div>'
+        );
+      })() +
+
       '<div id="payroll-payslips-section" class="mb-3"></div>' +
 
       '<div class="card">' +
@@ -3842,6 +3865,17 @@
       '</div>';
 
     renderPayslips();
+    requestAnimationFrame(function () {
+      const c = document.getElementById('chart-payroll-emp-rev');
+      const tt = document.getElementById('tooltip-payroll-emp-rev');
+      if (c && Array.isArray(summaries) && summaries.length > 0) {
+        try {
+          charts.renderEmployeeRevenueChart(c, tt, summaries, {
+            emptyText: 'Chưa có doanh thu trong kỳ hiện tại'
+          });
+        } catch (err) { /* ignore */ }
+      }
+    });
   }
 
   /* =========================================================
@@ -11872,7 +11906,7 @@
 
     let resizeTimer = null;
     window.addEventListener('resize', function () {
-      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon' && uiState.activeTab !== 'employees') return;
+      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon' && uiState.activeTab !== 'employees' && uiState.activeTab !== 'payroll') return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
         if (uiState.activeTab === 'salon') {
@@ -11881,6 +11915,22 @@
         }
         if (uiState.activeTab === 'employees') {
           drawOverviewEmployeeCharts();
+          return;
+        }
+        if (uiState.activeTab === 'payroll') {
+          const c = document.getElementById('chart-payroll-emp-rev');
+          const tt = document.getElementById('tooltip-payroll-emp-rev');
+          if (c) {
+            try {
+              const emps = getActiveEmployees();
+              const sums = emps.map(function (emp) { return calc.getActivePeriodSummary(emp, state); });
+              if (sums.length > 0) {
+                charts.renderEmployeeRevenueChart(c, tt, sums, {
+                  emptyText: 'Chưa có doanh thu trong kỳ hiện tại'
+                });
+              }
+            } catch (err) { /* ignore */ }
+          }
           return;
         }
         drawOverviewMonthlyChart();
