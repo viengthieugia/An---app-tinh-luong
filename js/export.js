@@ -68,7 +68,13 @@
         '): ' +
         utils.formatPLN(s.revenueSalary, true)
     );
-    lines.push('• Tiền tip của khách (100%): +' + utils.formatPLN(s.totalTip || 0, true));
+    const totalTipShare = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
+    const unpaidTipShare =
+      s.unpaidTip !== undefined
+        ? Math.max(0, Math.trunc(Number(s.unpaidTip) || 0))
+        : Math.max(0, totalTipShare - (s.paidTip || 0));
+    lines.push('• Tổng tip (tham chiếu): ' + utils.formatPLN(totalTipShare, true));
+    lines.push('• Tip chưa trả (cộng vào lương): +' + utils.formatPLN(unpaidTipShare, true));
     (function () {
       const rNet =
         s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
@@ -285,7 +291,7 @@
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
     const W = 820;
-    const H = Math.max(564, 414 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const H = Math.max(588, 438 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -372,7 +378,13 @@
 
     drawLineRow('Tổng doanh thu trong kỳ', utils.formatPLN(s.totalRevenue, true), true, '#0f172a');
     drawLineRow('Lương theo doanh thu', utils.formatPLN(s.revenueSalary, true), false, '#4338ca');
-    drawLineRow('Tiền tip của khách (100% cho NV)', '+' + utils.formatPLN(s.totalTip || 0, true), false, '#0f766e');
+    const totalTipPng = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
+    const unpaidTipPng =
+      s.unpaidTip !== undefined
+        ? Math.max(0, Math.trunc(Number(s.unpaidTip) || 0))
+        : Math.max(0, totalTipPng - (s.paidTip || 0));
+    drawLineRow('Tổng tip (tham chiếu)', utils.formatPLN(totalTipPng, true), false, '#64748b');
+    drawLineRow('Tip chưa trả (cộng vào lương)', '+' + utils.formatPLN(unpaidTipPng, true), false, '#0f766e');
     drawLineRow(
       'Tiền thưởng (+)',
       (s.totalBonus || 0) > 0 ? '+' + utils.formatPLN(s.totalBonus, true) : '0 PLN',

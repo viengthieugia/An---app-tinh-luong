@@ -2862,6 +2862,8 @@
       return Object.assign(
         {
           totalTip: 0,
+          paidTip: snap.paidTip !== undefined ? snap.paidTip : 0,
+          unpaidTip: snap.unpaidTip !== undefined ? snap.unpaidTip : (snap.totalTip || 0),
           totalBonus: 0,
           reviewEnabled: calc.isReviewFeatureEnabled(state),
           reviewBonus: rbSnap,
@@ -3826,7 +3828,22 @@
       '      <div class="summary-line"><span>Mốc chia 50/50 (2 × Lương cứng)</span><span class="money">' + utils.formatPLN(s.splitThreshold, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tổng doanh thu trong kỳ</span><span class="money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Tiền tip của khách (Cộng thẳng 100%)</span><span class="money text-success fw-600">+' + utils.formatPLN(s.totalTip || 0, true) + '</span></div>' +
+      (function () {
+        const totalTipVal = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
+        const paidTipVal = Math.max(0, Math.trunc(Number(s.paidTip) || 0));
+        const unpaidTipVal =
+          s.unpaidTip !== undefined
+            ? Math.max(0, Math.trunc(Number(s.unpaidTip) || 0))
+            : Math.max(0, totalTipVal - paidTipVal);
+        return (
+          '      <div class="summary-line"><span>Tổng tip <span class="small text-light">(tham chiếu)</span></span><span class="money text-muted">' +
+          utils.formatPLN(totalTipVal, true) +
+          '</span></div>' +
+          '      <div class="summary-line"><span>Tip chưa trả <span class="small text-light">(cộng vào lương)</span></span><span class="money text-success fw-600">+' +
+          utils.formatPLN(unpaidTipVal, true) +
+          '</span></div>'
+        );
+      })() +
       '      <div class="summary-line"><span>Tiền thưởng (+)</span><span class="money fw-600 ' + (bonusVal > 0 ? 'text-success' : 'text-muted') + '">' + (bonusVal > 0 ? '+' + utils.formatPLN(bonusVal, true) : '0 PLN') + '</span></div>' +
       (showReview
         ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (' + utils.escapeHTML(rbNoteText) + ')</span><span class="money fw-600 ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') + '</span></div>'
