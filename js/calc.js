@@ -488,6 +488,43 @@
     return calculateEmployeePayroll(employee, employee.periodStart, employee.periodEnd, state);
   }
 
+  function hasEmployeeDataInPeriod(empId, startDate, endDate, state) {
+    if (!empId || !startDate || !endDate || !state) return false;
+    const inRange = function (d) {
+      return d && utils.isDateInRange(d, startDate, endDate);
+    };
+    if (
+      (state.dailyEntries || []).some(function (x) {
+        if (x.employeeId !== empId || !inRange(x.date)) return false;
+        if (x.salonClosedAuto && (x.revenue === null || x.revenue === undefined) && !(x.tip > 0)) {
+          return false;
+        }
+        return true;
+      })
+    ) {
+      return true;
+    }
+    if ((state.bonuses || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
+    if ((state.penalties || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
+    if ((state.advances || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
+    if ((state.ratings || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
+    if (
+      (state.closedPeriods || []).some(function (p) {
+        return p.employeeId === empId && p.startDate && p.endDate && p.startDate <= endDate && p.endDate >= startDate;
+      })
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function getEmployeesForPeriod(startDate, endDate, state) {
+    const allEmps = (state && Array.isArray(state.employees) ? state.employees : []);
+    return allEmps.filter(function (e) {
+      return !e.isHidden || hasEmployeeDataInPeriod(e.id, startDate, endDate, state);
+    });
+  }
+
   function calculateMonthlyAggregates(state) {
     const allEmps = (state && Array.isArray(state.employees) ? state.employees : []);
     const activeEmps = allEmps.filter(function (e) { return !e.isHidden; });
@@ -570,7 +607,10 @@
       let totalNetPay = 0;
       let totalOwnerRemaining = 0;
 
-      targetEmps.forEach(function (emp) {
+      const monthEmps = getEmployeesForPeriod(startDate, endDate, state);
+      const empsForMonth = monthEmps.length ? monthEmps : targetEmps;
+
+      empsForMonth.forEach(function (emp) {
         const snap = findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
         const summary = snap
           ? Object.assign(
@@ -881,8 +921,8 @@
     const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
 
     const allEmps = (state && state.employees) || [];
-    const activeEmps = allEmps.filter(function (e) { return !e.isHidden; });
-    const targetEmps = activeEmps.length ? activeEmps : allEmps.slice(0, 1);
+    const periodEmps = getEmployeesForPeriod(startDate, endDate, state);
+    const targetEmps = periodEmps.length ? periodEmps : allEmps.slice(0, 1);
     const reviewEnabled = isReviewFeatureEnabled(state);
 
     let totalSalonRevenue = 0;
@@ -931,6 +971,7 @@
       return {
         employeeId: emp.id,
         employeeName: emp.name,
+        isResigned: Boolean(emp.isHidden),
         workingDays: summary.workingDays || 0,
         offDays: summary.offDays || 0,
         baseSalary: summary.baseSalary,
@@ -1230,6 +1271,8 @@
     findClosedPeriodExact: findClosedPeriodExact,
     findOverlappingLockedPeriod: findOverlappingLockedPeriod,
     getActivePeriodSummary: getActivePeriodSummary,
+    hasEmployeeDataInPeriod: hasEmployeeDataInPeriod,
+    getEmployeesForPeriod: getEmployeesForPeriod,
     calculateMonthlyAggregates: calculateMonthlyAggregates,
     getDefaultSalonExpenses: getDefaultSalonExpenses,
     getSalonExpensesForMonth: getSalonExpensesForMonth,

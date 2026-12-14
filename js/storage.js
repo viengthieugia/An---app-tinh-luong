@@ -104,7 +104,7 @@
       if (!utils.parseISODate(dateISO)) return;
       const dateOverrides = Array.isArray(overrides[dateISO]) ? overrides[dateISO] : [];
       employees.forEach(function (emp) {
-        if (!emp || !emp.id) return;
+        if (!emp || !emp.id || emp.isHidden) return;
         if (dateOverrides.indexOf(emp.id) !== -1) return;
         const isLocked = closedPeriods.some(function (p) {
           return (
