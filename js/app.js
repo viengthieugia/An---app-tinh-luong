@@ -2986,6 +2986,66 @@
     return labels.length > 3 ? preview + ' +' + (labels.length - 3) : preview;
   }
 
+  const PAYROLL_COL_ORDER_KEY = 'salon_payroll_current_col_order_v1';
+  const DEFAULT_PAYROLL_COL_ORDER = [
+    'employee',
+    'netPay',
+    'revenueSalary',
+    'totalRevenue',
+    'baseSalary',
+    'unpaidTip',
+    'review',
+    'advance',
+    'bonus',
+    'ownerRemaining',
+    'actions',
+    'period',
+    'status',
+    'offDays'
+  ];
+  let payrollColOrderCache = null;
+
+  function getPayrollColOrder() {
+    try {
+      const raw = localStorage.getItem(PAYROLL_COL_ORDER_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = [];
+          parsed.forEach(function (k) {
+            if (DEFAULT_PAYROLL_COL_ORDER.indexOf(k) !== -1 && valid.indexOf(k) === -1) {
+              valid.push(k);
+            }
+          });
+          DEFAULT_PAYROLL_COL_ORDER.forEach(function (k) {
+            if (valid.indexOf(k) === -1) valid.push(k);
+          });
+          payrollColOrderCache = valid.slice();
+          return valid;
+        }
+      }
+    } catch (err) { /* ignore */ }
+    if (Array.isArray(payrollColOrderCache)) {
+      return payrollColOrderCache.slice();
+    }
+    return DEFAULT_PAYROLL_COL_ORDER.slice();
+  }
+
+  function savePayrollColOrder(order) {
+    payrollColOrderCache = Array.isArray(order) ? order.slice() : null;
+    try {
+      localStorage.setItem(PAYROLL_COL_ORDER_KEY, JSON.stringify(order));
+    } catch (err) { /* ignore */ }
+  }
+
+  function isPayrollColOrderCustomized(order) {
+    if (!Array.isArray(order) || order.length !== DEFAULT_PAYROLL_COL_ORDER.length) return false;
+    for (let i = 0; i < DEFAULT_PAYROLL_COL_ORDER.length; i++) {
+      if (order[i] !== DEFAULT_PAYROLL_COL_ORDER[i]) return true;
+    }
+    return false;
+  }
+
   function renderPayroll() {
     const rootEl = document.getElementById('view-payroll');
     if (!rootEl) return;
@@ -3063,6 +3123,46 @@
         return rn !== 0;
       });
 
+    const colOrder = getPayrollColOrder();
+    const hasCustomColOrder = isPayrollColOrderCustomized(colOrder);
+    const visibleColKeys = colOrder.filter(function (key) {
+      return key !== 'review' || showReviewCol;
+    });
+
+    const payrollHeaderMap = {
+      employee: { cls: '', label: 'Nhân viên' },
+      netPay: { cls: 'text-right', label: 'Thực lãnh' },
+      revenueSalary: { cls: 'text-right', label: 'Lương theo DT' },
+      totalRevenue: { cls: 'text-right', label: 'Tổng doanh thu' },
+      baseSalary: { cls: 'text-right', label: 'Lương cứng (Mốc)' },
+      unpaidTip: { cls: 'text-right', label: 'Tip chưa trả' },
+      review: { cls: 'text-right', label: 'Thưởng/Phạt ĐG' },
+      advance: { cls: 'text-right', label: 'Tạm ứng' },
+      bonus: { cls: 'text-right', label: 'Tiền thưởng' },
+      ownerRemaining: { cls: 'text-right', label: 'Chủ còn lại' },
+      actions: { cls: 'text-right', label: 'Thao tác' },
+      period: { cls: '', label: 'Kỳ tính lương' },
+      status: { cls: '', label: 'Trạng thái' },
+      offDays: { cls: 'text-right', label: 'Ngày nghỉ' }
+    };
+
+    const payrollHeadHTML = visibleColKeys
+      .map(function (key, idx) {
+        const def = payrollHeaderMap[key];
+        const stickyCls = key === 'employee' && idx === 0 ? ' sticky-col' : '';
+        return (
+          '<th class="' +
+          def.cls +
+          stickyCls +
+          '" data-payroll-col="' +
+          key +
+          '">' +
+          def.label +
+          '</th>'
+        );
+      })
+      .join('');
+
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
@@ -3079,30 +3179,23 @@
       '    <h3 class="card-title">Bảng lương kỳ hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
       '    <span class="small text-muted">Bấm vào ô Tiền thưởng (gồm CN 1, CN 2, CN 3) để chỉnh · Chốt lương sẽ lưu snapshot cố định</span>' +
       '  </div>' +
+      '  <div class="overview-kpi-toolbar">' +
+      '    <span class="small text-light">Giữ lì cột để kéo đổi vị trí</span>' +
+      '    <button type="button" id="payroll-col-reset-btn" class="btn btn-xs btn-outline' +
+      (hasCustomColOrder ? '' : ' hidden') +
+      '" data-action="reset-payroll-col-order">↺ Đặt lại thứ tự cột</button>' +
+      '  </div>' +
       (pastViewCount > 0
         ? '<div class="payroll-past-banner">' +
           '  <span>🕰️ Đang xem <strong>Kỳ trước đây</strong> cho <strong>' + pastViewCount + '</strong> nhân viên (không làm thay đổi kỳ hiện tại đang chạy).</span>' +
           '  <button class="btn btn-xs btn-outline" data-action="reset-all-view-periods">↩️ Về tất cả kỳ hiện tại</button>' +
           '</div>'
         : '') +
-      '  <div class="table-wrap payroll-table-wrap">' +
+      '  <div id="payroll-current-table-wrap" class="table-wrap payroll-table-wrap">' +
       '    <table class="data-table payroll-current-table">' +
       '      <thead>' +
       '        <tr>' +
-      '          <th class="sticky-col">Nhân viên</th>' +
-      '          <th class="text-right">Thực lãnh</th>' +
-      '          <th class="text-right">Lương theo DT</th>' +
-      '          <th class="text-right">Tổng doanh thu</th>' +
-      '          <th class="text-right">Lương cứng (Mốc)</th>' +
-      '          <th class="text-right">Tip chưa trả</th>' +
-      (showReviewCol ? '          <th class="text-right">Thưởng/Phạt ĐG</th>' : '') +
-      '          <th class="text-right">Tạm ứng</th>' +
-      '          <th class="text-right">Tiền thưởng</th>' +
-      '          <th class="text-right">Chủ còn lại</th>' +
-      '          <th class="text-right">Thao tác</th>' +
-      '          <th>Kỳ tính lương</th>' +
-      '          <th>Trạng thái</th>' +
-      '          <th class="text-right">Ngày nghỉ</th>' +
+      payrollHeadHTML +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
@@ -3201,22 +3294,91 @@
               '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>';
           }
 
+          const cellMap = {
+            employee: {
+              cls: 'fw-bold',
+              html:
+                utils.escapeHTML(s.employeeName) +
+                (s._isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') +
+                (s._isViewingPast ? '<br><span class="badge badge-warning">Kỳ trước</span>' : '')
+            },
+            netPay: {
+              cls: 'text-right money payroll-netpay-cell',
+              html: utils.formatPLN(s.netPay, true)
+            },
+            revenueSalary: {
+              cls: 'text-right money text-primary fw-600',
+              html: utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span>'
+            },
+            totalRevenue: {
+              cls: 'text-right money fw-bold',
+              html: utils.formatPLN(s.totalRevenue, true)
+            },
+            baseSalary: {
+              cls: 'text-right money',
+              html: utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span>'
+            },
+            unpaidTip: {
+              cls: 'text-right money text-success',
+              html: '+' + utils.formatPLN(s.unpaidTip !== undefined ? s.unpaidTip : (s.totalTip || 0), true)
+            },
+            review: {
+              cls: 'text-right money',
+              html: reviewBonusCell
+            },
+            advance: {
+              cls: 'text-right money text-warning',
+              html: '-' + utils.formatPLN(s.totalAdvance)
+            },
+            bonus: {
+              cls: 'text-right money payroll-edit-cell',
+              html: bonusCellHTML
+            },
+            ownerRemaining: {
+              cls: 'text-right money fw-bold',
+              style: 'color:var(--indigo)',
+              html: utils.formatPLN(s.ownerRemaining, true)
+            },
+            actions: {
+              cls: 'text-right',
+              html: '<div class="payroll-actions-group">' + actionBtns + '</div>'
+            },
+            period: {
+              cls: 'small',
+              html: utils.formatDateVN(s.startDate) + '<br>→ ' + utils.formatDateVN(s.endDate) + periodSelectHTML
+            },
+            status: {
+              cls: '',
+              html: statusBadgeHTML(s.status) + (s.isSnapshot ? '<br><span class="small text-light">Snapshot</span>' : '')
+            },
+            offDays: {
+              cls: 'text-right num fw-600',
+              html: String(s.offDays || 0)
+            }
+          };
+
+          const rowCellsHTML = visibleColKeys
+            .map(function (key, idx) {
+              const c = cellMap[key];
+              const stickyCls = key === 'employee' && idx === 0 ? ' sticky-col' : '';
+              return (
+                '<td class="' +
+                c.cls +
+                stickyCls +
+                '" data-payroll-col="' +
+                key +
+                '"' +
+                (c.style ? ' style="' + c.style + '"' : '') +
+                '>' +
+                c.html +
+                '</td>'
+              );
+            })
+            .join('');
+
           return (
             '<tr' + (s._isViewingPast ? ' class="payroll-row-past"' : '') + '>' +
-            '  <td class="fw-bold sticky-col">' + utils.escapeHTML(s.employeeName) + (s._isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + (s._isViewingPast ? '<br><span class="badge badge-warning">Kỳ trước</span>' : '') + '</td>' +
-            '  <td class="text-right money payroll-netpay-cell">' + utils.formatPLN(s.netPay, true) + '</td>' +
-            '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
-            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
-            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span></td>' +
-            '  <td class="text-right money text-success">+' + utils.formatPLN(s.unpaidTip !== undefined ? s.unpaidTip : (s.totalTip || 0), true) + '</td>' +
-            (showReviewCol ? '  <td class="text-right money">' + reviewBonusCell + '</td>' : '') +
-            '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
-            '  <td class="text-right money payroll-edit-cell">' + bonusCellHTML + '</td>' +
-            '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
-            '  <td class="text-right"><div class="payroll-actions-group">' + actionBtns + '</div></td>' +
-            '  <td class="small">' + utils.formatDateVN(s.startDate) + '<br>→ ' + utils.formatDateVN(s.endDate) + periodSelectHTML + '</td>' +
-            '  <td>' + statusBadgeHTML(s.status) + (s.isSnapshot ? '<br><span class="small text-light">Snapshot</span>' : '') + '</td>' +
-            '  <td class="text-right num fw-600">' + (s.offDays || 0) + '</td>' +
+            rowCellsHTML +
             '</tr>'
           );
         })
@@ -9959,11 +10121,221 @@
       if (
         e.target &&
         e.target.closest &&
-        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key]')
+        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
       ) {
         e.preventDefault();
       }
     });
+
+    // Long-press + drag-to-reorder for Payroll current table columns
+    let lastPayrollColDragEndTs = 0;
+    (function setupPayrollColDragReorder() {
+      const COL_LONG_PRESS_MS = 280;
+      let colDrag = null;
+
+      function cleanupColDrag(saveOrder, ev) {
+        if (!colDrag) return;
+        const wasActive = Boolean(colDrag.active);
+        if (wasActive) {
+          lastPayrollColDragEndTs = Date.now();
+          if (ev && ev.cancelable) ev.preventDefault();
+        }
+        if (colDrag.timer) clearTimeout(colDrag.timer);
+        if (colDrag.ghostEl && colDrag.ghostEl.parentNode) {
+          colDrag.ghostEl.parentNode.removeChild(colDrag.ghostEl);
+        }
+        if (colDrag.tableEl) {
+          colDrag.tableEl
+            .querySelectorAll('.is-payroll-col-dragging')
+            .forEach(function (el) { el.classList.remove('is-payroll-col-dragging'); });
+        }
+        if (colDrag.wrapEl) {
+          colDrag.wrapEl.classList.remove('is-payroll-wrap-dragging');
+        }
+        document.body.classList.remove('kpi-drag-lock');
+
+        if (saveOrder && wasActive && colDrag.tableEl) {
+          const domCols = Array.from(colDrag.tableEl.querySelectorAll('thead th[data-payroll-col]'))
+            .map(function (el) { return el.getAttribute('data-payroll-col'); })
+            .filter(Boolean);
+          const current = getPayrollColOrder();
+          const merged = [];
+          domCols.forEach(function (k) {
+            if (merged.indexOf(k) === -1) merged.push(k);
+          });
+          current.forEach(function (k) {
+            if (merged.indexOf(k) === -1) merged.push(k);
+          });
+          savePayrollColOrder(merged);
+
+          const ths = Array.from(colDrag.tableEl.querySelectorAll('thead th[data-payroll-col]'));
+          const empIsFirst = ths.length > 0 && ths[0].getAttribute('data-payroll-col') === 'employee';
+          colDrag.tableEl.querySelectorAll('[data-payroll-col]').forEach(function (cell) {
+            if (empIsFirst && cell.getAttribute('data-payroll-col') === 'employee') {
+              cell.classList.add('sticky-col');
+            } else {
+              cell.classList.remove('sticky-col');
+            }
+          });
+
+          const resetBtn = document.getElementById('payroll-col-reset-btn');
+          if (resetBtn) {
+            if (isPayrollColOrderCustomized(merged)) resetBtn.classList.remove('hidden');
+            else resetBtn.classList.add('hidden');
+          }
+        }
+        colDrag = null;
+      }
+
+      function activateColDrag() {
+        if (!colDrag || colDrag.active) return;
+        const tableEl = colDrag.tableEl;
+        const wrapEl = colDrag.wrapEl;
+        const colKey = colDrag.colKey;
+        if (!tableEl || !wrapEl || !colKey) return;
+
+        const thEl = tableEl.querySelector('thead th[data-payroll-col="' + colKey + '"]');
+        if (!thEl) return;
+        const rect = thEl.getBoundingClientRect();
+
+        const ghostEl = document.createElement('div');
+        ghostEl.className = 'payroll-col-ghost';
+        ghostEl.textContent = thEl.textContent.trim();
+        ghostEl.style.left = rect.left + 'px';
+        ghostEl.style.top = rect.top + 'px';
+        ghostEl.style.width = Math.max(70, rect.width) + 'px';
+        ghostEl.style.height = rect.height + 'px';
+        document.body.appendChild(ghostEl);
+
+        tableEl
+          .querySelectorAll('[data-payroll-col="' + colKey + '"]')
+          .forEach(function (el) { el.classList.add('is-payroll-col-dragging'); });
+        wrapEl.classList.add('is-payroll-wrap-dragging');
+        document.body.classList.add('kpi-drag-lock');
+
+        colDrag.active = true;
+        colDrag.ghostEl = ghostEl;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+        }
+      }
+
+      function startColDragCandidate(x, y, target) {
+        cleanupColDrag(false);
+        if (!target || !target.closest) return;
+        if (target.closest('#payroll-current-table-wrap select, #payroll-current-table-wrap input')) return;
+        const cellEl = target.closest('#payroll-current-table-wrap [data-payroll-col]');
+        if (!cellEl) return;
+        const wrapEl = document.getElementById('payroll-current-table-wrap');
+        const tableEl = wrapEl ? wrapEl.querySelector('.payroll-current-table') : null;
+        if (!wrapEl || !tableEl) return;
+
+        const colKey = cellEl.getAttribute('data-payroll-col');
+        if (!colKey) return;
+
+        const timer = setTimeout(activateColDrag, COL_LONG_PRESS_MS);
+        colDrag = {
+          colKey: colKey,
+          wrapEl: wrapEl,
+          tableEl: tableEl,
+          ghostEl: null,
+          startX: x,
+          startY: y,
+          active: false,
+          timer: timer
+        };
+      }
+
+      function moveColDrag(x, y, ev) {
+        if (!colDrag) return;
+        const dx = x - colDrag.startX;
+        const dy = y - colDrag.startY;
+        if (!colDrag.active) {
+          if (Math.hypot(dx, dy) > 10) {
+            cleanupColDrag(false);
+          }
+          return;
+        }
+        if (ev && ev.cancelable) ev.preventDefault();
+        if (colDrag.ghostEl) {
+          colDrag.ghostEl.style.transform = 'translate3d(' + dx + 'px, 0, 0) scale(1.03)';
+        }
+        const ths = Array.from(colDrag.tableEl.querySelectorAll('thead th[data-payroll-col]'));
+        let dragIdx = -1;
+        let targetIdx = -1;
+        let targetKey = '';
+        for (let i = 0; i < ths.length; i++) {
+          const k = ths[i].getAttribute('data-payroll-col');
+          if (k === colDrag.colKey) dragIdx = i;
+          const r = ths[i].getBoundingClientRect();
+          if (k !== colDrag.colKey && x >= r.left && x <= r.right) {
+            targetIdx = i;
+            targetKey = k;
+          }
+        }
+        if (dragIdx !== -1 && targetIdx !== -1 && targetKey) {
+          Array.from(colDrag.tableEl.rows).forEach(function (tr) {
+            const dragCell = tr.querySelector('[data-payroll-col="' + colDrag.colKey + '"]');
+            const targetCell = tr.querySelector('[data-payroll-col="' + targetKey + '"]');
+            if (dragCell && targetCell) {
+              if (dragIdx < targetIdx) {
+                tr.insertBefore(dragCell, targetCell.nextSibling);
+              } else {
+                tr.insertBefore(dragCell, targetCell);
+              }
+            }
+          });
+        }
+      }
+
+      document.addEventListener(
+        'touchstart',
+        function (e) {
+          if (e.touches && e.touches.length === 1) {
+            const t = e.touches[0];
+            startColDragCandidate(t.clientX, t.clientY, e.target);
+          } else if (colDrag) {
+            cleanupColDrag(false);
+          }
+        },
+        { passive: true }
+      );
+      document.addEventListener(
+        'touchmove',
+        function (e) {
+          if (!colDrag) return;
+          if (e.touches && e.touches.length === 1) {
+            const t = e.touches[0];
+            moveColDrag(t.clientX, t.clientY, e);
+          }
+        },
+        { passive: false }
+      );
+      document.addEventListener(
+        'touchend',
+        function (e) {
+          cleanupColDrag(true, e);
+        },
+        { passive: false }
+      );
+      document.addEventListener('touchcancel', function () {
+        cleanupColDrag(false);
+      });
+      document.addEventListener('mousedown', function (e) {
+        if (Date.now() - lastKPITouchTs < 700) return;
+        if (e.button === 0) {
+          startColDragCandidate(e.clientX, e.clientY, e.target);
+        }
+      });
+      document.addEventListener('mousemove', function (e) {
+        if (colDrag) {
+          moveColDrag(e.clientX, e.clientY, e);
+        }
+      });
+      document.addEventListener('mouseup', function (e) {
+        cleanupColDrag(true, e);
+      });
+    })();
 
     // Long-press + drag-to-reorder for Overview KPI cards
     let lastKPIDragEndTs = 0;
@@ -10144,6 +10516,10 @@
     })();
 
     document.addEventListener('click', async function (e) {
+      if (e.target.closest('.payroll-current-table') && Date.now() - lastPayrollColDragEndTs < 600) {
+        return;
+      }
+
       const kpiCardEl = e.target.closest('#overview-kpi-grid .kpi-card[data-kpi-key]');
       if (kpiCardEl) {
         if (Date.now() - lastKPIDragEndTs < 450) return;
@@ -10162,6 +10538,13 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'reset-payroll-col-order') {
+          payrollColOrderCache = null;
+          try { localStorage.removeItem(PAYROLL_COL_ORDER_KEY); } catch (err) { /* ignore */ }
+          renderPayroll();
+          utils.showToast('Đã đặt lại thứ tự cột mặc định của Bảng lương.', 'info');
+          return;
+        }
         if (action === 'reset-overview-kpi-order') {
           overviewKPIOrderCache = null;
           try { localStorage.removeItem(OVERVIEW_KPI_ORDER_KEY); } catch (err) { /* ignore */ }
