@@ -19,7 +19,7 @@
   }
 
   const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
-  const VALID_TABS = ['overview', 'daily', 'payroll', 'payslips', 'salon', 'employees', 'settings'];
+  const VALID_TABS = ['overview', 'daily', 'payroll', 'salon', 'employees', 'settings'];
 
   function loadSavedActiveTab() {
     try {
@@ -2215,6 +2215,9 @@
       '  <div>' +
       '    <h2 class="page-title">Thu nhập hàng ngày</h2>' +
       '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-goto-tab="overview">← Quay lại Tổng quan</button>' +
+      '  </div>' +
       '</div>' +
 
       // AI Scan Banner Box (API Key setting only lives in Settings tab)
@@ -3173,7 +3176,7 @@
       '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled && mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button class="btn btn-outline btn-sm" data-goto-tab="payslips">🧾 Mở Phiếu lương</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="scroll-to-payslips">🧾 Xuống Phiếu lương</button>' +
       '  </div>' +
       '</div>' +
 
@@ -3402,6 +3405,8 @@
       '  </div>' +
       '</div>' +
 
+      '<div id="payroll-payslips-section" class="mb-3"></div>' +
+
       '<div class="card">' +
       '  <div class="card-header">' +
       '    <h3 class="card-title">Lịch sử tất cả kỳ lương đã chốt (Snapshot cố định)</h3>' +
@@ -3461,6 +3466,8 @@
             .join('') +
           '</tbody></table></div>') +
       '</div>';
+
+    renderPayslips();
   }
 
   /* =========================================================
@@ -3534,7 +3541,7 @@
   }
 
   function renderPayslips() {
-    const rootEl = document.getElementById('view-payslips');
+    const rootEl = document.getElementById('payroll-payslips-section') || document.getElementById('view-payslips');
     if (!rootEl) return;
 
     const activeEmps = getActiveEmployees();
@@ -9875,7 +9882,9 @@
      NAVIGATION & GLOBAL EVENT DELEGATION
      ========================================================= */
   function switchTab(tabName) {
-    const target = VALID_TABS.indexOf(tabName) !== -1 ? tabName : 'overview';
+    const wantsPayslips = tabName === 'payslips';
+    const normalized = wantsPayslips ? 'payroll' : tabName;
+    const target = VALID_TABS.indexOf(normalized) !== -1 ? normalized : 'overview';
     uiState.activeTab = target;
     saveActiveTab(target);
     document.querySelectorAll('.nav-btn').forEach(function (b) {
@@ -9885,13 +9894,18 @@
       v.classList.toggle('active', v.id === 'view-' + target);
     });
     renderActiveTab();
+    if (wantsPayslips) {
+      requestAnimationFrame(function () {
+        const sec = document.getElementById('payroll-payslips-section');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   }
 
   function renderActiveTab() {
     if (uiState.activeTab === 'overview') renderOverview();
     else if (uiState.activeTab === 'daily') renderDaily();
     else if (uiState.activeTab === 'payroll') renderPayroll();
-    else if (uiState.activeTab === 'payslips') renderPayslips();
     else if (uiState.activeTab === 'salon') renderSalon();
     else if (uiState.activeTab === 'employees') renderEmployees();
     else if (uiState.activeTab === 'settings') renderSettings();
@@ -10568,6 +10582,11 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'scroll-to-payslips') {
+          const sec = document.getElementById('payroll-payslips-section');
+          if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
         if (action === 'toggle-payroll-col-edit') {
           uiState.payrollColEditMode = true;
           renderPayroll();
