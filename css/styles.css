@@ -3074,6 +3074,66 @@ button.emp-stat-box.is-clickable:active {
   color: #ffffff;
 }
 
+.badge-resigned {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.emp-info-past-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.emp-info-past-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.emp-info-past-row {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.emp-info-past-row.is-open {
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.emp-info-past-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emp-info-past-detail {
+  padding: 8px 10px;
+  background: var(--surface);
+}
+
 .kpi-card.profit-card {
   border-color: #86efac;
   background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);

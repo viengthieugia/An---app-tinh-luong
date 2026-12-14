@@ -80,6 +80,7 @@
     pendingIconPack: '',
     iconPackExpanded: false,
     employeesSelectedInfoId: '',
+    empInfoExpandedPastKey: '',
     auditLogExpanded: false
   };
 
@@ -1001,38 +1002,76 @@
       );
     }
 
-    if (
-      !uiState.employeesSelectedInfoId ||
-      !allEmps.some(function (e) { return e.id === uiState.employeesSelectedInfoId; })
-    ) {
-      uiState.employeesSelectedInfoId = allEmps[0].id;
-    }
+    const selectedId = uiState.employeesSelectedInfoId || '';
+    const emp = selectedId
+      ? allEmps.find(function (e) { return e.id === selectedId; }) || null
+      : null;
 
-    const emp = allEmps.find(function (e) { return e.id === uiState.employeesSelectedInfoId; }) || allEmps[0];
     const pickerHTML = allEmps
       .map(function (e) {
-        const isSel = e.id === emp.id;
+        const isSel = Boolean(emp && e.id === emp.id);
         return (
           '<button type="button" class="emp-info-pill' +
           (isSel ? ' is-selected' : '') +
           '" data-action="select-emp-info-profile" data-emp-id="' +
           utils.escapeHTML(e.id) +
           '">' +
-          utils.escapeHTML(e.name) +
-          (e.isHidden ? ' <span class="small">(Nghỉ việc)</span>' : '') +
+          '<span>' + utils.escapeHTML(e.name) + '</span>' +
+          (e.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') +
           '</button>'
         );
       })
       .join('');
 
-    const activeSum = calc.getActivePeriodSummary(emp, state);
-    const activeTotalTip = Math.max(0, Math.trunc(Number(activeSum.totalTip) || 0));
-    const activePaidTip = Math.max(0, Math.trunc(Number(activeSum.paidTip) || 0));
-    const activeUnpaidTip =
-      activeSum.unpaidTip !== undefined
-        ? Math.max(0, Math.trunc(Number(activeSum.unpaidTip) || 0))
-        : Math.max(0, activeTotalTip - activePaidTip);
+    if (!emp) {
+      return (
+        '<div class="card mb-3">' +
+        '  <div class="card-header">' +
+        '    <div>' +
+        '      <h3 class="card-title">🪪 Thông tin nhân viên (' + allEmps.length + ')</h3>' +
+        '      <div class="small text-muted">Bấm vào tên nhân viên để xem chi tiết hồ sơ, các kỳ lương trước, số sao xấu và tổng tip từng kỳ</div>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="emp-info-picker">' +
+        pickerHTML +
+        '  </div>' +
+        '</div>'
+      );
+    }
 
+    const buildPeriodDetailLinesHTML = function (s) {
+      const totTip = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
+      const paidTip = Math.max(0, Math.trunc(Number(s.paidTip) || 0));
+      const unpaidTip =
+        s.unpaidTip !== undefined
+          ? Math.max(0, Math.trunc(Number(s.unpaidTip) || 0))
+          : Math.max(0, totTip - paidTip);
+      const bVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
+      const rNet = s.reviewNet !== undefined ? Math.trunc(Number(s.reviewNet) || 0) : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+      const showRevRow = calc.isReviewFeatureEnabled(state) || rNet !== 0;
+
+      return (
+        '<div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + ' ' + statusBadgeHTML(s.status || 'open') + '</strong></div>' +
+        '<div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(s.totalRevenue || 0, true) + '</strong></div>' +
+        '<div class="summary-line"><span>Lương theo DT</span><strong class="money text-primary">' + utils.formatPLN(s.revenueSalary || 0, true) + '</strong></div>' +
+        '<div class="summary-line"><span>Tiền thưởng</span><strong class="money ' + (bVal > 0 ? 'text-success' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0 PLN') + '</strong></div>' +
+        (showRevRow
+          ? '<div class="summary-line"><span>Thưởng/Phạt ĐG sao</span><strong class="money ' + (rNet > 0 ? 'text-success' : rNet < 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') + '</strong></div>'
+          : '') +
+        '<div class="summary-line"><span>Tip chưa trả / Tổng tip</span><strong class="money text-success">' + utils.formatPLN(unpaidTip, false) + ' / ' + utils.formatPLN(totTip, false) + ' PLN</strong></div>' +
+        '<div class="summary-line"><span>Tạm ứng</span><strong class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</strong></div>' +
+        '<div class="summary-line total"><span>Thực lãnh</span><strong class="money text-danger">' + utils.formatPLN(s.netPay || 0, true) + '</strong></div>'
+      );
+    };
+
+    const formatMonthTitle = function (startISO, endISO) {
+      const ref = endISO || startISO || '';
+      const m = ref.match(/^(\d{4})-(\d{2})-\d{2}$/);
+      if (m) return 'Tháng ' + parseInt(m[2], 10) + '/' + m[1];
+      return utils.formatDateVN(startISO) + ' – ' + utils.formatDateVN(endISO);
+    };
+
+    const activeSum = calc.getActivePeriodSummary(emp, state);
     const pastOpts = buildEmployeePastPeriodOptions(emp).filter(function (o) {
       return o.hasData || o.snapshot;
     });
@@ -1047,27 +1086,24 @@
       ? pastSummaries
           .map(function (item) {
             const s = item.sum;
+            const isPastOpen = uiState.empInfoExpandedPastKey === item.opt.key;
+            const monthTitle = formatMonthTitle(item.opt.startDate, item.opt.endDate);
             return (
-              '<div class="cash-history-item">' +
-              '  <div class="cash-history-main">' +
-              '    <div>' +
-              '      <div class="fw-600">' +
-              utils.formatDateVN(item.opt.startDate) +
-              ' – ' +
-              utils.formatDateVN(item.opt.endDate) +
-              ' ' +
-              statusBadgeHTML(s.status || 'open') +
-              '</div>' +
-              '      <div class="small text-light">DT: ' +
-              utils.formatPLN(s.totalRevenue || 0, true) +
-              ' · Lương DT: ' +
-              utils.formatPLN(s.revenueSalary || 0, true) +
-              '</div>' +
-              '    </div>' +
-              '  </div>' +
-              '  <strong class="money text-primary">' +
-              utils.formatPLN(s.netPay || 0, true) +
-              '</strong>' +
+              '<div class="emp-info-past-item">' +
+              '  <button type="button" class="emp-info-past-row' +
+              (isPastOpen ? ' is-open' : '') +
+              '" data-action="toggle-emp-info-past-period" data-period-key="' +
+              utils.escapeHTML(item.opt.key) +
+              '">' +
+              '    <span class="fw-600">' + utils.escapeHTML(monthTitle) + '</span>' +
+              '    <span class="emp-info-past-right">' +
+              '      <strong class="money text-danger">' + utils.formatPLN(s.netPay || 0, true) + '</strong>' +
+              '      <span class="small text-muted">' + (isPastOpen ? '▲' : '▼') + '</span>' +
+              '    </span>' +
+              '  </button>' +
+              (isPastOpen
+                ? '<div class="emp-info-past-detail">' + buildPeriodDetailLinesHTML(s) + '</div>'
+                : '') +
               '</div>'
             );
           })
@@ -1084,7 +1120,7 @@
     ].concat(
       pastSummaries.map(function (item) {
         return {
-          label: utils.formatDateVN(item.opt.startDate).slice(0, 5) + '–' + utils.formatDateVN(item.opt.endDate),
+          label: formatMonthTitle(item.opt.startDate, item.opt.endDate),
           startDate: item.opt.startDate,
           endDate: item.opt.endDate,
           sum: item.sum
@@ -1157,8 +1193,8 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">🪪 Thông tin nhân viên</h3>' +
-      '      <div class="small text-muted">Chọn nhân viên để xem hồ sơ kỳ hiện tại, lịch sử các kỳ trước, số sao xấu và tổng tip từng kỳ</div>' +
+      '      <h3 class="card-title">🪪 Thông tin nhân viên (' + allEmps.length + ')</h3>' +
+      '      <div class="small text-muted">Bấm vào tên nhân viên để mở hoặc thu gọn chi tiết hồ sơ</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="emp-info-picker mb-2">' +
@@ -1166,17 +1202,12 @@
       '  </div>' +
       '  <div class="grid grid-2">' +
       '    <div class="payslip-summary-box">' +
-      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại — ' + utils.escapeHTML(emp.name) + '</div>' +
-      '      <div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(activeSum.startDate) + ' – ' + utils.formatDateVN(activeSum.endDate) + '</strong></div>' +
-      '      <div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(activeSum.totalRevenue || 0, true) + '</strong></div>' +
-      '      <div class="summary-line"><span>Lương theo DT</span><strong class="money text-primary">' + utils.formatPLN(activeSum.revenueSalary || 0, true) + '</strong></div>' +
-      '      <div class="summary-line"><span>Tip chưa trả / Đã trả</span><strong class="money text-success">' + utils.formatPLN(activeUnpaidTip, false) + ' / ' + utils.formatPLN(activePaidTip, false) + ' PLN</strong></div>' +
-      '      <div class="summary-line"><span>Tạm ứng</span><strong class="money text-warning">' + utils.formatPLN(activeSum.totalAdvance || 0, true) + '</strong></div>' +
-      '      <div class="summary-line total"><span>Thực lãnh dự kiến</span><strong class="money text-danger">' + utils.formatPLN(activeSum.netPay || 0, true) + '</strong></div>' +
+      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
+      buildPeriodDetailLinesHTML(activeSum) +
       '    </div>' +
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">2. Các kỳ lương trước (' + pastSummaries.length + ')</div>' +
-      '      <div class="cash-history-list" style="max-height:210px">' +
+      '      <div class="emp-info-past-list">' +
       pastPeriodsHTML +
       '      </div>' +
       '    </div>' +
@@ -11007,7 +11038,16 @@
         if (action === 'select-emp-info-profile') {
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
-            uiState.employeesSelectedInfoId = empId;
+            uiState.employeesSelectedInfoId = uiState.employeesSelectedInfoId === empId ? '' : empId;
+            uiState.empInfoExpandedPastKey = '';
+            renderEmployees();
+          }
+          return;
+        }
+        if (action === 'toggle-emp-info-past-period') {
+          const pKey = actEl.getAttribute('data-period-key');
+          if (pKey) {
+            uiState.empInfoExpandedPastKey = uiState.empInfoExpandedPastKey === pKey ? '' : pKey;
             renderEmployees();
           }
           return;
