@@ -4661,7 +4661,9 @@
                     '    <input class="input input-money" type="text" inputmode="numeric" data-salon-exp-amount="' + utils.escapeHTML(item.id) + '" placeholder="0" value="' + (item.amount > 0 ? utils.formatPLN(item.amount) : '') + '"' + lockAttrs + ' />' +
                     '    <span class="salon-expense-unit">PLN</span>' +
                     '  </div>' +
-                    '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này"' + (isExpEdit ? '' : ' disabled') + '>✕</button>' +
+                    (isExpEdit
+                      ? '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này">✕</button>'
+                      : '') +
                     '</div>'
                   );
                 })

@@ -2875,9 +2875,12 @@ button.emp-stat-box.is-clickable:active {
   pointer-events: none;
 }
 
+.salon-expense-list.is-locked .salon-expense-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(120px, 1fr);
+}
+
 .salon-expense-list.is-locked button[disabled] {
-  opacity: 0.35;
-  pointer-events: none;
+  display: none;
 }
 
 .kpi-card.profit-card {
