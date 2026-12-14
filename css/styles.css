@@ -3961,3 +3961,100 @@ button.emp-stat-box.is-clickable:active {
     print-color-adjust: exact;
   }
 }
+
+/* Gemini API Key Input, Quick Link & 3-Step Guide */
+.api-key-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.api-key-input-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.api-key-paste-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.api-key-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.api-key-get-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (min-width: 640px) {
+  .api-key-get-btn {
+    width: auto;
+  }
+}
+
+.api-key-guide {
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  padding: 6px 10px;
+}
+
+.api-key-guide-toggle {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--primary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.api-key-guide-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.api-key-guide-toggle::after {
+  content: '▾';
+  margin-left: auto;
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}
+
+.api-key-guide[open] .api-key-guide-toggle::after {
+  transform: rotate(180deg);
+}
+
+.api-key-guide-steps {
+  margin: 8px 0 2px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.api-key-guide-steps li + li {
+  margin-top: 4px;
+}
+
+.api-key-guide-steps code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.api-key-status {
+  min-height: 18px;
+  margin-top: 2px;
+  word-break: break-word;
+}

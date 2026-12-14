@@ -5629,21 +5629,17 @@
       '<div class="grid grid-2 mb-3">' +
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">🤖 Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
-      '    <div class="form-group mb-2">' +
-      '      <label class="form-label">Gemini API Key</label>' +
-      '      <input id="settings-api-key" class="input" type="password" placeholder="AIza..." value="' + utils.escapeHTML(aiCfg.apiKey) + '" />' +
-      '    </div>' +
-      '    <div class="form-group mb-2">' +
-      '      <label class="form-label">Model Gemini</label>' +
-      '      <select id="settings-ai-model" class="select">' +
-      '        <option value="gemini-2.5-flash"' + (aiCfg.model === 'gemini-2.5-flash' ? ' selected' : '') + '>gemini-2.5-flash (Mặc định)</option>' +
-      '        <option value="gemini-2.5-flash-lite"' + (aiCfg.model === 'gemini-2.5-flash-lite' ? ' selected' : '') + '>gemini-2.5-flash-lite</option>' +
-      '        <option value="gemini-3.5-flash-lite"' + (aiCfg.model === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>' +
-      '      </select>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
-      '      <button class="btn btn-primary btn-sm" id="btn-save-ai-settings">💾 Lưu API Key</button>' +
-      '      <button class="btn btn-outline btn-sm" id="btn-test-ai-settings">🔌 Kiểm tra kết nối</button>' +
+      renderApiKeySectionHTML({
+        inputId: 'settings-api-key',
+        pasteBtnId: 'btn-paste-settings-api-key',
+        modelSelectId: 'settings-ai-model',
+        statusId: 'settings-api-status',
+        apiKey: aiCfg.apiKey,
+        model: aiCfg.model
+      }) +
+      '    <div class="btn-group mt-2">' +
+      '      <button type="button" class="btn btn-primary btn-sm" id="btn-test-save-ai-settings">✅ Kiểm tra &amp; Lưu</button>' +
+      '      <button type="button" class="btn btn-outline btn-sm" id="btn-save-ai-settings">💾 Lưu</button>' +
       '    </div>' +
       '  </div>' +
 
@@ -9197,49 +9193,144 @@
   /* =========================================================
      GEMINI AI SCAN & PREVIEW WORKFLOW (CIRCLED REV vs BOXED TIP)
      ========================================================= */
+  function renderApiKeySectionHTML(opts) {
+    const inputId = opts.inputId;
+    const pasteBtnId = opts.pasteBtnId;
+    const modelSelectId = opts.modelSelectId;
+    const statusId = opts.statusId;
+    const apiKey = opts.apiKey || '';
+    const model = opts.model || 'gemini-2.5-flash';
+
+    return (
+      '<div class="form-group mb-2">' +
+      '  <label class="form-label" for="' + inputId + '">Gemini API Key</label>' +
+      '  <div class="api-key-input-row">' +
+      '    <input id="' + inputId + '" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." value="' + utils.escapeHTML(apiKey) + '" />' +
+      '    <button type="button" class="btn btn-outline btn-sm api-key-paste-btn" id="' + pasteBtnId + '" title="Dán API Key từ clipboard">📋 Dán</button>' +
+      '  </div>' +
+      '  <div class="api-key-quick-actions">' +
+      '    <a class="btn btn-outline btn-sm api-key-get-btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">🔑 Lấy API key (30 giây)</a>' +
+      '  </div>' +
+      '  <details class="api-key-guide">' +
+      '    <summary class="api-key-guide-toggle">❓ Hướng dẫn lấy key trong 30 giây</summary>' +
+      '    <ol class="api-key-guide-steps">' +
+      '      <li>Bấm nút <strong>Lấy API key (30 giây)</strong> và đăng nhập bằng tài khoản Gmail của bạn.</li>' +
+      '      <li>Bấm <strong>Create API key</strong> (Tạo khóa API) rồi sao chép đoạn mã bắt đầu bằng <code>AIza...</code>.</li>' +
+      '      <li>Quay lại app Sổ Lương, dán vào ô API Key và bấm <strong>Lưu</strong>.</li>' +
+      '    </ol>' +
+      '  </details>' +
+      '</div>' +
+      '<div class="form-group mb-2">' +
+      '  <label class="form-label" for="' + modelSelectId + '">Model Gemini</label>' +
+      '  <select id="' + modelSelectId + '" class="select">' +
+      '    <option value="gemini-2.5-flash"' + (model === 'gemini-2.5-flash' ? ' selected' : '') + '>gemini-2.5-flash (Mặc định)</option>' +
+      '    <option value="gemini-2.5-flash-lite"' + (model === 'gemini-2.5-flash-lite' ? ' selected' : '') + '>gemini-2.5-flash-lite</option>' +
+      '    <option value="gemini-3.5-flash-lite"' + (model === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>' +
+      '  </select>' +
+      '</div>' +
+      '<div id="' + statusId + '" class="small api-key-status"></div>'
+    );
+  }
+
+  async function pasteApiKeyToInput(inputEl, statusEl) {
+    if (!inputEl) return;
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+        throw new Error('Trình duyệt không hỗ trợ đọc clipboard tự động.');
+      }
+      const text = await navigator.clipboard.readText();
+      const cleaned = (text || '').trim();
+      if (!cleaned) {
+        utils.showToast('Clipboard đang trống. Hãy sao chép API Key trước.', 'warning');
+        return;
+      }
+      inputEl.value = cleaned;
+      inputEl.focus();
+      if (statusEl) {
+        statusEl.textContent = '📋 Đã dán key từ clipboard. Bấm Kiểm tra & Lưu để xác nhận.';
+        statusEl.className = 'small text-muted api-key-status';
+      }
+      utils.showToast('Đã dán API Key vào ô nhập.', 'success');
+    } catch (_err) {
+      if (statusEl) {
+        statusEl.textContent = '⚠️ Trình duyệt chặn quyền đọc clipboard. Hãy chạm giữ vào ô nhập và chọn Dán.';
+        statusEl.className = 'small text-warning api-key-status';
+      }
+      utils.showToast('Không thể đọc clipboard tự động. Hãy chạm giữ vào ô nhập để dán thủ công.', 'warning', 4500);
+      inputEl.focus();
+    }
+  }
+
+  async function testAndSaveGeminiApiKey(opts) {
+    const key = (opts.key || '').trim();
+    const model = opts.model || 'gemini-2.5-flash';
+    const statusEl = opts.statusEl || null;
+    if (!key) {
+      const msg = 'Vui lòng nhập hoặc dán Gemini API Key trước khi kiểm tra.';
+      if (statusEl) {
+        statusEl.textContent = '❌ ' + msg;
+        statusEl.className = 'small text-danger fw-bold api-key-status';
+      }
+      utils.showToast(msg, 'warning');
+      return false;
+    }
+    if (statusEl) {
+      statusEl.textContent = '⏳ Đang kiểm tra kết nối Gemini...';
+      statusEl.className = 'small text-muted api-key-status';
+    } else {
+      utils.showToast('Đang kiểm tra kết nối Gemini...', 'info');
+    }
+    try {
+      await ai.testGeminiApiKey(key, model);
+      storage.saveAIConfig({ apiKey: key, model: model });
+      if (statusEl) {
+        statusEl.textContent = '✅ Kết nối thành công và đã lưu API Key!';
+        statusEl.className = 'small text-success fw-bold api-key-status';
+      }
+      utils.showToast('Kết nối thành công và đã lưu Gemini API Key!', 'success');
+      renderSystemChrome();
+      if (typeof opts.onSaved === 'function') opts.onSaved();
+      return true;
+    } catch (err) {
+      const errMsg = err && err.message ? err.message : 'Không thể kết nối Gemini API.';
+      if (statusEl) {
+        statusEl.textContent = '❌ ' + errMsg;
+        statusEl.className = 'small text-danger fw-bold api-key-status';
+      }
+      utils.showToast('Lỗi kiểm tra API Key: ' + errMsg, 'error', 5000);
+      return false;
+    }
+  }
+
   function openApiKeyModal() {
     const cfg = storage.loadAIConfig();
     openModal({
-      title: '🔑 Cài đặt Gemini API Key (gemini-2.5-flash)',
+      title: '🔑 Cài đặt Gemini API Key',
       bodyHTML:
         '<p class="small text-muted" style="margin:0">API Key được lưu cục bộ trên trình duyệt của bạn (LocalStorage) và chỉ gửi trực tiếp tới Google Gemini API khi bạn quét ảnh sổ.</p>' +
-        '<div class="form-group">' +
-        '  <label class="form-label">Gemini API Key</label>' +
-        '  <input id="modal-api-key" class="input" type="password" placeholder="AIza..." value="' + utils.escapeHTML(cfg.apiKey) + '" />' +
-        '</div>' +
-        '<div class="form-group">' +
-        '  <label class="form-label">Model</label>' +
-        '  <select id="modal-ai-model" class="select">' +
-        '    <option value="gemini-2.5-flash"' + (cfg.model === 'gemini-2.5-flash' ? ' selected' : '') + '>gemini-2.5-flash (Mặc định)</option>' +
-        '    <option value="gemini-2.5-flash-lite"' + (cfg.model === 'gemini-2.5-flash-lite' ? ' selected' : '') + '>gemini-2.5-flash-lite</option>' +
-        '    <option value="gemini-3.5-flash-lite"' + (cfg.model === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>' +
-        '  </select>' +
-        '</div>' +
-        '<div id="modal-api-status" class="small"></div>',
+        renderApiKeySectionHTML({
+          inputId: 'modal-api-key',
+          pasteBtnId: 'btn-paste-modal-api-key',
+          modelSelectId: 'modal-ai-model',
+          statusId: 'modal-api-status',
+          apiKey: cfg.apiKey,
+          model: cfg.model
+        }),
+      onMount: function (bodyEl) {
+        const pasteBtn = bodyEl.querySelector('#btn-paste-modal-api-key');
+        const inputEl = bodyEl.querySelector('#modal-api-key');
+        const statusEl = bodyEl.querySelector('#modal-api-status');
+        if (pasteBtn && inputEl) {
+          pasteBtn.addEventListener('click', function () {
+            pasteApiKeyToInput(inputEl, statusEl);
+          });
+        }
+      },
       buttons: [
         { label: 'Đóng', className: 'btn-outline' },
         {
-          label: '🔌 Kiểm tra Key',
+          label: '💾 Lưu',
           className: 'btn-outline',
-          onClick: async function (_close, bodyEl) {
-            const key = bodyEl.querySelector('#modal-api-key').value.trim();
-            const model = bodyEl.querySelector('#modal-ai-model').value;
-            const stEl = bodyEl.querySelector('#modal-api-status');
-            stEl.textContent = '⏳ Đang kiểm tra kết nối Gemini...';
-            stEl.className = 'small text-muted';
-            try {
-              await ai.testGeminiApiKey(key, model);
-              stEl.textContent = '✅ Kết nối Gemini API thành công!';
-              stEl.className = 'small text-success fw-bold';
-            } catch (e) {
-              stEl.textContent = '❌ ' + e.message;
-              stEl.className = 'small text-danger fw-bold';
-            }
-          }
-        },
-        {
-          label: '💾 Lưu API Key',
-          className: 'btn-primary',
           onClick: function (close, bodyEl) {
             const key = bodyEl.querySelector('#modal-api-key').value.trim();
             const model = bodyEl.querySelector('#modal-ai-model').value;
@@ -9249,6 +9340,25 @@
             renderSystemChrome();
             if (uiState.activeTab === 'daily') renderDaily();
             if (uiState.activeTab === 'settings') renderSettings();
+          }
+        },
+        {
+          label: '✅ Kiểm tra & Lưu',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const key = bodyEl.querySelector('#modal-api-key').value.trim();
+            const model = bodyEl.querySelector('#modal-ai-model').value;
+            const stEl = bodyEl.querySelector('#modal-api-status');
+            const ok = await testAndSaveGeminiApiKey({
+              key: key,
+              model: model,
+              statusEl: stEl,
+              onSaved: function () {
+                if (uiState.activeTab === 'daily') renderDaily();
+                if (uiState.activeTab === 'settings') renderSettings();
+              }
+            });
+            if (ok) close();
           }
         }
       ]
@@ -12069,22 +12179,31 @@
         handleSaveEmployees();
       } else if (id === 'btn-save-review-bonus') {
         handleSaveGoodReviewBonus();
+      } else if (id === 'btn-paste-settings-api-key') {
+        await pasteApiKeyToInput(
+          document.getElementById('settings-api-key'),
+          document.getElementById('settings-api-status')
+        );
       } else if (id === 'btn-save-ai-settings') {
         const key = document.getElementById('settings-api-key').value.trim();
         const model = document.getElementById('settings-ai-model').value;
+        const stEl = document.getElementById('settings-api-status');
         storage.saveAIConfig({ apiKey: key, model: model });
+        if (stEl) {
+          stEl.textContent = '💾 Đã lưu Gemini API Key.';
+          stEl.className = 'small text-success fw-bold api-key-status';
+        }
         utils.showToast('Đã lưu Gemini API Key.', 'success');
         renderSystemChrome();
-      } else if (id === 'btn-test-ai-settings') {
+      } else if (id === 'btn-test-save-ai-settings') {
         const key = document.getElementById('settings-api-key').value.trim();
         const model = document.getElementById('settings-ai-model').value;
-        utils.showToast('Đang kiểm tra kết nối Gemini...', 'info');
-        try {
-          await ai.testGeminiApiKey(key, model);
-          utils.showToast('Kết nối Gemini API thành công!', 'success');
-        } catch (err) {
-          utils.showToast('Lỗi kiểm tra API Key: ' + err.message, 'error', 5000);
-        }
+        const stEl = document.getElementById('settings-api-status');
+        await testAndSaveGeminiApiKey({
+          key: key,
+          model: model,
+          statusEl: stEl
+        });
       } else if (id === 'btn-reset-all-data') {
         const conf = await askConfirm({
           title: 'Cảnh báo — Đặt lại toàn bộ dữ liệu',
