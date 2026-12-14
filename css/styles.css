@@ -2920,11 +2920,48 @@ button.emp-stat-box.is-clickable:active {
 }
 
 .paste-json-prompt-box {
-  margin: 8px 0 10px;
-  padding: 10px;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-alt);
+}
+
+.paste-json-prompt-compact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  flex-wrap: wrap;
+}
+
+.paste-json-prompt-summary {
+  flex: 1 1 180px;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 0;
+  cursor: default;
+  text-overflow: ellipsis;
+}
+
+.paste-json-prompt-summary:disabled {
+  opacity: 1;
+  -webkit-text-fill-color: var(--text-muted);
+}
+
+.paste-json-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .paste-json-prompt-header {
@@ -2937,9 +2974,12 @@ button.emp-stat-box.is-clickable:active {
 }
 
 .paste-json-prompt-textarea {
-  min-height: 150px;
+  min-height: 120px;
+  max-height: 180px;
   background: var(--surface);
   font-size: 11.5px;
+  opacity: 0.9;
+  cursor: default;
 }
 
 /* App Icon Packs & Settings Selector */

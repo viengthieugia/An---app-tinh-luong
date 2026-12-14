@@ -2780,23 +2780,25 @@
       '</div>' +
       (uiState.pasteJsonOpen
         ? '<div id="daily-paste-json-panel" class="card mb-3 paste-json-panel">' +
-          '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
+          '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
           '    <div class="fw-bold small">📋 Nhập / Dán JSON dự phòng (tự động bỏ <code>```json</code> và <code>```</code>)</div>' +
           '    <div class="btn-group">' +
           '      <button type="button" class="btn btn-xs btn-outline" data-action="paste-clipboard-json" title="Dán nhanh JSON từ clipboard">📋 Dán</button>' +
-          '      <button type="button" class="btn btn-xs btn-outline" data-action="toggle-json-prompt">📝 Prompt lấy JSON</button>' +
           '      <label class="btn btn-xs btn-outline" style="cursor:pointer">' +
           '        📁 Chọn file .json' +
           '        <input id="daily-json-file-input" type="file" accept=".json,application/json" class="hidden" />' +
           '      </label>' +
           '    </div>' +
           '  </div>' +
-          '  <div id="daily-json-prompt-box" class="paste-json-prompt-box' + (uiState.pasteJsonPromptOpen ? '' : ' hidden') + '">' +
-          '    <div class="paste-json-prompt-header">' +
-          '      <span class="small fw-bold">📝 Prompt chuyển ảnh sổ sang JSON (dùng cho Gemini / ChatGPT)</span>' +
+          '  <div class="paste-json-prompt-compact">' +
+          '    <input type="text" class="paste-json-prompt-summary" value="📝 Prompt mẫu JSON (PLN) — đã khóa, không sửa" readonly disabled contenteditable="false" aria-label="Prompt mẫu JSON (PLN) — đã khóa, không sửa" />' +
+          '    <div class="paste-json-prompt-actions">' +
           '      <button type="button" class="btn btn-xs btn-primary" data-action="copy-json-prompt">📋 Copy prompt</button>' +
+          '      <button type="button" class="btn btn-xs btn-outline" data-action="toggle-json-prompt" id="btn-toggle-json-prompt">' + (uiState.pasteJsonPromptOpen ? 'Ẩn' : 'Prompt lấy JSON') + '</button>' +
           '    </div>' +
-          '    <textarea id="daily-json-prompt-textarea" class="paste-json-textarea paste-json-prompt-textarea" rows="8" readonly>' + utils.escapeHTML(LEDGER_JSON_PROMPT_TEMPLATE) + '</textarea>' +
+          '  </div>' +
+          '  <div id="daily-json-prompt-box" class="paste-json-prompt-box' + (uiState.pasteJsonPromptOpen ? '' : ' hidden') + '">' +
+          '    <textarea id="daily-json-prompt-textarea" class="paste-json-textarea paste-json-prompt-textarea" rows="6" readonly disabled contenteditable="false">' + utils.escapeHTML(LEDGER_JSON_PROMPT_TEMPLATE) + '</textarea>' +
           '  </div>' +
           '  <textarea id="daily-paste-json-textarea" class="paste-json-textarea" rows="5" placeholder=\'Dán đoạn JSON từ Gemini vào đây...\'></textarea>' +
           '  <div id="daily-paste-json-error" class="paste-json-error hidden"></div>' +
@@ -11675,16 +11677,19 @@
         if (action === 'toggle-json-prompt') {
           uiState.pasteJsonPromptOpen = !uiState.pasteJsonPromptOpen;
           const box = document.getElementById('daily-json-prompt-box');
+          const toggleBtn = document.getElementById('btn-toggle-json-prompt');
           if (box) {
             box.classList.toggle('hidden', !uiState.pasteJsonPromptOpen);
+            if (toggleBtn) {
+              toggleBtn.textContent = uiState.pasteJsonPromptOpen ? 'Ẩn' : 'Prompt lấy JSON';
+            }
           } else {
             renderDaily();
           }
           return;
         }
         if (action === 'copy-json-prompt') {
-          const promptTa = document.getElementById('daily-json-prompt-textarea');
-          const textToCopy = promptTa ? promptTa.value : LEDGER_JSON_PROMPT_TEMPLATE;
+          const textToCopy = LEDGER_JSON_PROMPT_TEMPLATE;
           let copied = false;
           try {
             if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -11694,20 +11699,32 @@
           } catch (_err) {
             copied = false;
           }
-          if (!copied && promptTa) {
+          if (!copied) {
+            let tempTa = null;
             try {
-              promptTa.focus();
-              promptTa.select();
-              promptTa.setSelectionRange(0, promptTa.value.length);
+              tempTa = document.createElement('textarea');
+              tempTa.value = textToCopy;
+              tempTa.setAttribute('readonly', '');
+              tempTa.style.position = 'fixed';
+              tempTa.style.left = '-9999px';
+              tempTa.style.top = '0';
+              document.body.appendChild(tempTa);
+              tempTa.focus();
+              tempTa.select();
+              tempTa.setSelectionRange(0, tempTa.value.length);
               copied = document.execCommand('copy');
             } catch (_err2) {
               copied = false;
+            } finally {
+              if (tempTa && tempTa.parentNode) {
+                tempTa.parentNode.removeChild(tempTa);
+              }
             }
           }
           if (copied) {
             utils.showToast('Đã sao chép Prompt lấy JSON!', 'success');
           } else {
-            utils.showToast('Trình duyệt chặn sao chép tự động. Đã bôi đen sẵn, hãy chạm giữ để Sao chép.', 'warning', 4500);
+            utils.showToast('Trình duyệt chặn sao chép tự động. Hãy bấm "Prompt lấy JSON" để xem hoặc thử lại.', 'warning', 4500);
           }
           return;
         }
