@@ -371,7 +371,7 @@
     return activeEmps.map(function (emp) {
       const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
       return snap
-        ? Object.assign({ totalTip: 0, reviewBonus: 0, badRatingCount: 0, totalBonus: 0, totalOvertime: 0 }, snap)
+        ? Object.assign({ totalTip: 0, reviewBonus: 0, badRatingCount: 0, totalBonus: 0 }, snap)
         : calc.calculateEmployeePayroll(emp, startDate, endDate, state);
     });
   }
@@ -601,7 +601,6 @@
         '        <tr><td>Tổng tip (100% NV)</td><td class="text-right money text-success">+' + utils.formatPLN(detailMonth.totalTip || 0, true) + '</td></tr>' +
         '        <tr><td>Lương theo doanh thu</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalSalary || 0, true) + '</td></tr>' +
         '        <tr><td>Tiền thưởng (Thưởng + ĐG)</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalAllBonus || 0, true) + '</td></tr>' +
-        '        <tr><td>Làm thêm nhân viên</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOvertime || 0, true) + '</td></tr>' +
         '        <tr><td>Còn lại của chủ</td><td class="text-right money fw-600" style="color:var(--indigo)">' + utils.formatPLN(detailMonth.totalOwnerRemaining || 0, true) + '</td></tr>' +
         '        <tr><td>Chi phí vận hành salon</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOperatingExpenses || 0, true) + '</td></tr>' +
         '        <tr class="overview-mini-total-row"><td class="fw-800">Lợi nhuận ròng tháng</td><td class="text-right money fw-800 ' + netCls + '">' + utils.formatSignedPLN(netVal, true) + '</td></tr>' +
@@ -714,7 +713,6 @@
         acc.tip += s.totalTip || 0;
         acc.revenueSalary += s.revenueSalary;
         acc.bonus += s.totalBonus || 0;
-        acc.overtime += s.totalOvertime || 0;
         acc.reviewBonus += s.reviewBonus || 0;
         acc.advance += s.totalAdvance;
         acc.ownerRemaining += s.ownerRemaining;
@@ -726,7 +724,6 @@
         tip: 0,
         revenueSalary: 0,
         bonus: 0,
-        overtime: 0,
         reviewBonus: 0,
         advance: 0,
         ownerRemaining: 0,
@@ -754,10 +751,9 @@
       kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
       kpiCard('Tổng lương theo DT', '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true), 'Chi phí trả NV theo mốc 50/50', 'cost-card') +
       kpiCard('Tiền thưởng NV', '-' + utils.formatPLN(Math.max(0, totals.bonus), true), 'Chi phí chủ · Thưởng tùy chỉnh / khác', 'cost-card') +
-      kpiCard('Làm thêm NV', '-' + utils.formatPLN(Math.max(0, totals.overtime), true), 'Chi phí làm thêm của chủ', 'cost-card') +
       kpiCard('Thưởng đánh giá tốt', '-' + utils.formatPLN(Math.max(0, totals.reviewBonus), true), 'Chi phí chủ · Không có ngày 1–3★', 'cost-card') +
       kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
-      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng − Làm thêm', 'owner-card') +
+      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng (tách Tip)', 'owner-card') +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -771,7 +767,6 @@
       '        <tr>' +
       '          <th>Nhân viên</th>' +
       '          <th class="text-right">Tiền thưởng</th>' +
-      '          <th class="text-right">Làm thêm</th>' +
       '          <th class="text-right">Lương cứng</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
@@ -789,7 +784,6 @@
         .map(function (s) {
           const rbVal = s.reviewBonus || 0;
           const bVal = s.totalBonus || 0;
-          const otVal = s.totalOvertime || 0;
           const rbHTML =
             rbVal > 0
               ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span>'
@@ -800,7 +794,6 @@
             '<tr>' +
             '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
             '  <td class="text-right money ' + (bVal > 0 ? 'text-success fw-600' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0') + '</td>' +
-            '  <td class="text-right money ' + (otVal > 0 ? 'text-primary fw-600' : 'text-muted') + '">' + (otVal > 0 ? '+' + utils.formatPLN(otVal, true) : '0') + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
@@ -1545,6 +1538,10 @@
 
     const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
     const isOff = entry && entry.isOffDay === true;
+    const offDayRev =
+      isOff && entry.revenue !== null && entry.revenue !== undefined && Math.trunc(Number(entry.revenue) || 0) > 0
+        ? Math.trunc(Number(entry.revenue) || 0)
+        : 0;
     const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
     const hasTip = entry && entry.tip > 0;
     const dayAdvanceTotal = dayAdvances.reduce(function (s, a) {
@@ -1588,7 +1585,14 @@
 
     let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
     if (isOff) {
-      dayStatusBadge = '<span class="badge badge-open">🏖️ Ngày nghỉ</span>';
+      dayStatusBadge =
+        '<span class="badge badge-open" title="' +
+        (offDayRev > 0
+          ? 'Ngày nghỉ — doanh thu ' + utils.formatPLN(offDayRev, true) + ' chỉ lưu đối chiếu, không cộng vào lương'
+          : 'Ngày nghỉ') +
+        '">🏖️ Ngày nghỉ' +
+        (offDayRev > 0 ? ' · ' + utils.formatPLN(offDayRev, false) : '') +
+        '</span>';
     } else if (hasRev || hasTip) {
       dayStatusBadge =
         '<span class="badge badge-paid">✓ ' +
@@ -1715,7 +1719,7 @@
       '        <div class="form-group">' +
       '          <label class="form-label">Doanh thu</label>' +
       '          <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (hasRev ? utils.formatPLN(entry.revenue) : '') +
+      (hasRev ? utils.formatPLN(entry.revenue) : offDayRev > 0 ? utils.formatPLN(offDayRev) : '') +
       '" />' +
       '        </div>' +
       '        <div class="form-group">' +
@@ -1741,7 +1745,7 @@
 
       '      <div class="emp-action-grid">' +
       '        <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (hasRev || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
+      (hasRev || offDayRev > 0 || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
       '</button>' +
       '        <button type="button" class="btn ' +
       (isOff ? 'btn-warning' : 'btn-outline') +
@@ -1805,17 +1809,35 @@
       const ratingObj = ratingMap[iso];
       const stars = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : 0;
       const isOff = entry && entry.isOffDay === true;
+      const offDayRev =
+        isOff && entry.revenue !== null && entry.revenue !== undefined && Math.trunc(Number(entry.revenue) || 0) > 0
+          ? Math.trunc(Number(entry.revenue) || 0)
+          : 0;
       const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
 
-      let revLabel = '';
+      let revContentHTML = '';
       let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isOff) {
-        revLabel = 'Nghỉ';
-        titleText += ' — Ngày nghỉ của ' + emp.name;
+        if (offDayRev > 0) {
+          revContentHTML =
+            '<span class="emp-cal-rev">Nghỉ</span>' +
+            '<span class="emp-cal-off-rev">' + utils.formatPLN(offDayRev, false) + '</span>';
+          titleText +=
+            ' — Ngày nghỉ của ' +
+            emp.name +
+            ' (Doanh thu đối chiếu: ' +
+            utils.formatPLN(offDayRev, true) +
+            ' — không cộng vào lương)';
+        } else {
+          revContentHTML = '<span class="emp-cal-rev">Nghỉ</span>';
+          titleText += ' — Ngày nghỉ của ' + emp.name;
+        }
       } else if (hasRev) {
-        revLabel = utils.formatPLN(entry.revenue, true);
+        const revLabel = utils.formatPLN(entry.revenue, true);
+        revContentHTML = '<span class="emp-cal-rev">' + utils.escapeHTML(revLabel) + '</span>';
         titleText += ' — Doanh thu: ' + revLabel;
       } else {
+        revContentHTML = '<span class="emp-cal-rev"></span>';
         titleText += ' — Chưa có doanh thu';
       }
 
@@ -1852,9 +1874,7 @@
         starHTML +
         '</div>' +
         (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
-        '<span class="emp-cal-rev">' +
-        utils.escapeHTML(revLabel) +
-        '</span>' +
+        revContentHTML +
         '</button>';
     }
 
@@ -3577,7 +3597,13 @@
 
     // 1. Existing off-day entry
     if (existing && existing.isOffDay) {
-      if (revRaw === '' && tipRaw === '') {
+      const preservedOffRev =
+        existing.revenue !== null && existing.revenue !== undefined
+          ? Math.max(0, Math.trunc(Number(existing.revenue) || 0))
+          : 0;
+      const revMatchesPreserved = revAmount === preservedOffRev;
+      const tipMatchesPreserved = tipAmount === oldTip;
+      if ((revRaw === '' && tipRaw === '') || (revMatchesPreserved && tipMatchesPreserved)) {
         if (advChanged || noteChanged) {
           storage.commitMutation(state, {
             action: 'EDIT',
@@ -3586,8 +3612,8 @@
             employeeId: emp.id,
             employeeName: emp.name,
             date: dateISO,
-            oldValue: { isOffDay: true, advance: oldAdvTotal, note: oldNote },
-            newValue: { isOffDay: true, advance: advAmount, note: note },
+            oldValue: { isOffDay: true, revenue: existing.revenue, advance: oldAdvTotal, note: oldNote },
+            newValue: { isOffDay: true, revenue: existing.revenue, advance: advAmount, note: note },
             reason: 'Cập nhật ghi chú / tạm ứng ngày nghỉ',
             description: 'Cập nhật ngày nghỉ ' + emp.name + ' ngày ' + utils.formatDateVN(dateISO),
             mutate: function (st) {
@@ -3630,7 +3656,7 @@
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
-        oldValue: { isOffDay: true, revenue: null, tip: existing.tip || 0, advance: oldAdvTotal, note: existing.note, salonClosed: wasSalonClosed },
+        oldValue: { isOffDay: true, revenue: existing.revenue, tip: existing.tip || 0, advance: oldAdvTotal, note: existing.note, salonClosed: wasSalonClosed },
         newValue: { isOffDay: false, revenue: revAmount, tip: tipAmount, advance: advAmount, note: note, salonClosed: false },
         reason: conf.reason,
         description: 'Chuyển ngày nghỉ thành làm việc (' + utils.formatPLN(revAmount, true) + ', Tip ' + utils.formatPLN(tipAmount, true) + ')',
@@ -3994,6 +4020,12 @@
 
     if (existing && existing.isOffDay) {
       const wasSalonClosed = isSalonClosedDay(dateISO);
+      const preservedRev =
+        existing.revenue !== null && existing.revenue !== undefined
+          ? Math.max(0, Math.trunc(Number(existing.revenue) || 0))
+          : 0;
+      const preservedTip = Math.max(0, Math.trunc(Number(existing.tip) || 0));
+      const hasPreservedWork = preservedRev > 0 || preservedTip > 0;
       const conf = await askConfirm({
         title: 'Bỏ đánh dấu Ngày nghỉ',
         message:
@@ -4002,6 +4034,11 @@
           ' ngày ' +
           utils.formatDateVN(dateISO) +
           '?' +
+          (hasPreservedWork
+            ? ' Khoản doanh thu ' +
+              utils.formatPLN(preservedRev, true) +
+              ' sẽ được tính lại vào tổng doanh thu & lương.'
+            : '') +
           (wasSalonClosed
             ? ' Lịch tổng salon ngày này sẽ tự chuyển sang "Salon làm việc" (mở cửa), các nhân viên khác vẫn giữ nguyên trạng thái Nghỉ.'
             : ''),
@@ -4011,14 +4048,14 @@
       if (!conf.confirmed) return;
 
       storage.commitMutation(state, {
-        action: 'DELETE',
+        action: hasPreservedWork ? 'EDIT' : 'DELETE',
         entityType: 'offday',
         entityId: existing.id,
         employeeId: emp.id,
         employeeName: emp.name,
         date: dateISO,
         oldValue: Object.assign({}, existing, { salonClosed: wasSalonClosed }),
-        newValue: { isOffDay: false, salonClosed: false },
+        newValue: { isOffDay: false, revenue: hasPreservedWork ? preservedRev : null, salonClosed: false },
         reason: wasSalonClosed
           ? 'Bỏ ngày nghỉ nhân viên & tự mở cửa salon'
           : 'Bỏ đánh dấu ngày nghỉ',
@@ -4027,9 +4064,18 @@
           emp.name +
           ' ' +
           utils.formatDateVN(dateISO) +
+          (hasPreservedWork ? ' (khôi phục DT ' + utils.formatPLN(preservedRev, true) + ')' : '') +
           (wasSalonClosed ? ' (Salon tự mở cửa)' : ''),
         mutate: function (st) {
-          st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
+          if (hasPreservedWork) {
+            const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+            if (target) {
+              target.isOffDay = false;
+              delete target.salonClosedAuto;
+            }
+          } else {
+            st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
+          }
           addSalonClosedOverride(st, dateISO, emp.id);
           if (wasSalonClosed) {
             autoOpenSalonIfClosed(st, dateISO);
@@ -4043,25 +4089,26 @@
               ' và tự đổi lịch salon ngày ' +
               utils.formatDateVN(dateISO) +
               ' sang "Salon làm việc" (các nhân viên khác vẫn báo nghỉ).'
+          : hasPreservedWork
+          ? 'Đã bỏ ngày nghỉ cho ' + emp.name + ' và tính lại doanh thu ' + utils.formatPLN(preservedRev, true) + '.'
           : 'Đã bỏ đánh dấu ngày nghỉ cho ' + emp.name + '.',
-        wasSalonClosed ? 'success' : 'info'
+        wasSalonClosed || hasPreservedWork ? 'success' : 'info'
       );
       renderAll();
       return;
     }
 
     if (existing && !existing.isOffDay && ((existing.revenue || 0) > 0 || (existing.tip || 0) > 0)) {
+      const preservedRev = Math.max(0, Math.trunc(Number(existing.revenue) || 0));
       const conf = await askConfirm({
-        title: 'Xác nhận chuyển sang Ngày nghỉ',
+        title: 'Xác nhận đánh dấu Ngày nghỉ',
         message:
           'Ngày ' +
           utils.formatDateVN(dateISO) +
-          ' đã có doanh thu ' +
-          utils.formatPLN(existing.revenue || 0, true) +
-          '. Chuyển sang Ngày nghỉ sẽ xóa doanh thu ngày này!',
-        requireReason: true,
-        reasonLabel: 'Lý do chuyển sang ngày nghỉ (bắt buộc) *',
-        confirmLabel: 'Xác nhận Ngày nghỉ',
+          ' hiện có doanh thu ' +
+          utils.formatPLN(preservedRev, true) +
+          '. Khi đánh dấu Nghỉ, khoản doanh thu này sẽ KHÔNG cộng vào tổng tính lương (vẫn giữ hiển thị trên lịch để đối chiếu và sẽ tự tính lại khi bỏ nghỉ).',
+        confirmLabel: '🏖️ Xác nhận Ngày nghỉ',
         confirmClass: 'btn-warning'
       });
       if (!conf.confirmed) return;
@@ -4074,20 +4121,32 @@
         employeeName: emp.name,
         date: dateISO,
         oldValue: { revenue: existing.revenue, tip: existing.tip || 0, isOffDay: false },
-        newValue: { revenue: null, tip: 0, isOffDay: true, note: note },
-        reason: conf.reason,
-        description: 'Chuyển sang ngày nghỉ ' + emp.name + ' ' + utils.formatDateVN(dateISO),
+        newValue: { revenue: existing.revenue, tip: existing.tip || 0, isOffDay: true, note: note || existing.note || '' },
+        reason: 'Đánh dấu ngày nghỉ (loại trừ doanh thu khỏi tổng tính lương)',
+        description:
+          'Đánh dấu ngày nghỉ ' +
+          emp.name +
+          ' ' +
+          utils.formatDateVN(dateISO) +
+          ' (giữ hiển thị DT ' +
+          utils.formatPLN(preservedRev, true) +
+          ', không tính lương)',
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.isOffDay = true;
           delete target.salonClosedAuto;
-          target.revenue = null;
-          target.tip = 0;
           target.note = note || target.note;
           removeSalonClosedOverride(st, dateISO, emp.id);
         }
       });
-      utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'warning');
+      utils.showToast(
+        'Đã đánh dấu Ngày nghỉ cho ' +
+          emp.name +
+          ' (không cộng ' +
+          utils.formatPLN(preservedRev, true) +
+          ' vào tổng tính lương).',
+        'warning'
+      );
       renderAll();
       return;
     }
@@ -5035,9 +5094,16 @@
               const isOff = bodyEl.querySelector('#edit-rec-off').checked;
               const revRaw = amtEl.value.trim();
               const tipRaw = bodyEl.querySelector('#edit-rec-tip').value.trim();
-              const rev = isOff ? null : revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
+              const parsedRev = revRaw === '' ? null : utils.parsePLN(revRaw, false);
+              const rev = isOff
+                ? parsedRev && parsedRev > 0
+                  ? parsedRev
+                  : null
+                : parsedRev === null
+                ? 0
+                : parsedRev;
               const tip = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
-              if (!isOff && revRaw !== '' && isNaN(rev)) {
+              if (revRaw !== '' && isNaN(parsedRev)) {
                 errEl.textContent = 'Doanh thu phải là số nguyên PLN không âm.';
                 errEl.classList.remove('hidden');
                 return;
@@ -5064,7 +5130,7 @@
                 employeeName: emp ? emp.name : '',
                 date: newDate,
                 oldValue: oldSnapshot,
-                newValue: { date: newDate, isOffDay: isOff, revenue: rev, tip: isOff ? 0 : tip, note: note },
+                newValue: { date: newDate, isOffDay: isOff, revenue: rev, tip: tip, note: note },
                 reason: auditReason,
                 description: 'Sửa bản ghi ngày ' + utils.formatDateVN(newDate) + ' của ' + (emp ? emp.name : ''),
                 mutate: function (st) {
@@ -5072,7 +5138,7 @@
                   t.date = newDate;
                   t.isOffDay = isOff;
                   t.revenue = rev;
-                  t.tip = isOff ? 0 : tip;
+                  t.tip = tip;
                   t.note = note;
                 }
               });
@@ -7870,14 +7936,6 @@
         }
         if (action === 'edit-emp-bonus') {
           await handleEditEmployeeBonusModal(
-            actEl.getAttribute('data-emp-id'),
-            actEl.getAttribute('data-start'),
-            actEl.getAttribute('data-end')
-          );
-          return;
-        }
-        if (action === 'edit-emp-overtime') {
-          await handleEditEmployeeOvertimeModal(
             actEl.getAttribute('data-emp-id'),
             actEl.getAttribute('data-start'),
             actEl.getAttribute('data-end')
