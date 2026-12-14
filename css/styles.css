@@ -3645,7 +3645,11 @@ button.emp-stat-box.is-clickable:active {
   .salon-filter-bar { width: 100%; gap: 6px; }
   .salon-filter-bar .select { flex: 1 1 92px; min-width: 0; }
   #salon-year-input { width: 76px; min-width: 68px; }
-  .salon-finance-kpis { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .salon-finance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .salon-finance-kpis .kpi-card { padding: 10px 8px; gap: 2px; }
+  .salon-finance-kpis .kpi-label { font-size: 11px; line-height: 1.25; }
+  .salon-finance-kpis .kpi-value { font-size: 15px; line-height: 1.25; word-break: break-word; }
+  .salon-finance-kpis .kpi-sub { font-size: 10px; line-height: 1.25; }
   .salon-chart-container { height: 220px; }
   .overview-detail-chart-container { height: 205px; }
   .emp-chart-detail-row { gap: 2px; }

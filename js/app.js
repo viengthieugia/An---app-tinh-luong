@@ -76,6 +76,7 @@
     empTipPaySelectedDates: [],
     payrollColEditMode: false,
     salonExpenseEditMode: false,
+    salonCashHistoryExpanded: false,
     pasteJsonOpen: false,
     pendingIconPack: '',
     iconPackExpanded: false,
@@ -4907,21 +4908,32 @@
       '  </div>' +
       '</div>' +
 
-      // Cash Collection History for the selected month
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel + '</h3>' +
-      '      <div class="small text-muted">Đồng bộ với các lần thu tiền mặt đã ghi nhận ở lịch salon trong tháng ' + monthLabel + '</div>' +
-      '    </div>' +
-      '    <span class="badge badge-paid money">Đã thu: ' + utils.formatPLN(fin.totalCashCollected, true) + '</span>' +
-      '  </div>' +
-      cashHistoryHTML +
-      '  <div class="payslip-summary-box" style="margin-top:10px">' +
-      '    <div class="summary-line"><span>Số lần thu trong tháng ' + monthLabel + '</span><strong>' + fin.cashCollectionCount + ' lần</strong></div>' +
-      '    <div class="summary-line"><span>Tổng tiền mặt đã thu tháng ' + monthLabel + '</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(fin.totalCashCollected, true) + '</strong></div>' +
-      '  </div>' +
-      '</div>' +
+      // Cash Collection History for the selected month (collapsible)
+      (function () {
+        const isHistOpen = Boolean(uiState.salonCashHistoryExpanded);
+        const histCount = Math.max(0, Math.trunc(Number(fin && fin.cashCollectionCount) || 0));
+        const histTotal = Math.max(0, Math.trunc(Number(fin && fin.totalCashCollected) || 0));
+        return (
+          '<div class="card mb-3">' +
+          '  <button type="button" class="icon-pack-accordion-btn" data-action="toggle-salon-cash-history" aria-expanded="' + (isHistOpen ? 'true' : 'false') + '">' +
+          '    <span class="icon-pack-acc-left">' +
+          '      <span class="fw-bold">💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel + '</span>' +
+          '      <span class="badge badge-paid money">Đã thu: ' + utils.formatPLN(histTotal, true) + '</span>' +
+          '    </span>' +
+          '    <span class="small text-muted">' + (isHistOpen ? '▲ Thu gọn' : '▼ Xem (' + histCount + ' lần)') + '</span>' +
+          '  </button>' +
+          (isHistOpen
+            ? '<div class="icon-pack-body">' +
+              (cashHistoryHTML || '<div class="empty-state" style="padding:14px 10px">Chưa có lần thu tiền mặt nào trong tháng ' + monthLabel + '.</div>') +
+              '  <div class="payslip-summary-box" style="margin-top:10px">' +
+              '    <div class="summary-line"><span>Số lần thu trong tháng ' + monthLabel + '</span><strong>' + histCount + ' lần</strong></div>' +
+              '    <div class="summary-line"><span>Tổng tiền mặt đã thu tháng ' + monthLabel + '</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(histTotal, true) + '</strong></div>' +
+              '  </div>' +
+              '</div>'
+            : '') +
+          '</div>'
+        );
+      })() +
 
       // Section 1: Raw Revenue by Employee
       '<div class="card mb-3">' +
@@ -11069,6 +11081,11 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'toggle-salon-cash-history') {
+          uiState.salonCashHistoryExpanded = !uiState.salonCashHistoryExpanded;
+          renderSalon();
+          return;
+        }
         if (action === 'select-emp-info-profile') {
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
