@@ -80,6 +80,8 @@
     pasteJsonOpen: false,
     pendingIconPack: '',
     iconPackExpanded: false,
+    appNameEditMode: false,
+    reviewBonusEditMode: false,
     employeesSelectedInfoId: '',
     empInfoExpandedPastKey: '',
     auditLogExpanded: false
@@ -5245,14 +5247,34 @@
       '  </div>' +
       '</div>' +
 
-      // App Name
-      '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
-      '  <div class="form-group" style="max-width:460px">' +
-      '    <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
-      '    <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Số lương" />' +
-      '  </div>' +
-      '</div>' +
+      // App Name (collapsed by default)
+      (function () {
+        const isEditingName = Boolean(uiState.appNameEditMode);
+        const curName = getAppName();
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🏷️ Tên ứng dụng</h3>' +
+          (!isEditingName
+            ? '<div class="small text-muted">Đang hiển thị: <strong>' + utils.escapeHTML(curName) + '</strong></div>'
+            : '<div class="small text-muted">Nhập tên ứng dụng mới rồi bấm Lưu</div>') +
+          '    </div>' +
+          '    <div class="btn-group">' +
+          (isEditingName
+            ? '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-app-name-mode">Hủy</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="save-app-name-setting">' + renderAppIcon('save') + ' Lưu</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-app-name-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+          '    </div>' +
+          '  </div>' +
+          (isEditingName
+            ? '<div class="form-group" style="max-width:460px;margin-bottom:0">' +
+              '  <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(curName) + '" placeholder="Sổ Lương" />' +
+              '</div>'
+            : '') +
+          '</div>'
+        );
+      })() +
 
       // Appearance: Collapsible 2-option Icon Pack Selector
       (function () {
@@ -5310,24 +5332,44 @@
         );
       })() +
 
-      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
-      '      <div class="small text-muted">Bật/Tắt chức năng đánh giá sao và thiết lập mức thưởng/phạt cụ thể cho từng mức 1★ – 5★</div>' +
-      '    </div>' +
-      '    <label class="toggle-switch-wrap" for="settings-review-enabled">' +
-      '      <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
-      '      <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
-      '      <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
-      '    </label>' +
-      '  </div>' +
-      (!reviewEnabled
-        ? '<div class="banner banner-info" style="border-radius:8px;margin-bottom:4px">' +
-          '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ và không cộng hay trừ bất kỳ khoản thưởng/phạt sao nào vào lương nhân viên hay thu nhập salon.</span>' +
-          '</div>'
-        : '<div class="review-settings-body">' +
+      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules (collapsed by default)
+      (function () {
+        const isEditingReview = Boolean(uiState.reviewBonusEditMode);
+        const summaryText = reviewEnabled
+          ? 'Đang Bật' + (mode2.enabled ? ' · CĐ2: +' + utils.formatPLN(goodReviewBonus, true) + ' (không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★)' : '')
+          : 'Đang Tắt';
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
+          '      <div class="small text-muted">' +
+          (isEditingReview
+            ? 'Bật/Tắt chức năng đánh giá sao và thiết lập mức thưởng/phạt cụ thể cho từng mức 1★ – 5★'
+            : utils.escapeHTML(summaryText)) +
+          '</div>' +
+          '    </div>' +
+          '    <div class="btn-group">' +
+          (isEditingReview
+            ? '<label class="toggle-switch-wrap" for="settings-review-enabled">' +
+              '  <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
+              '  <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
+              '  <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
+              '</label>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-review-bonus-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+          '    </div>' +
+          '  </div>' +
+          (!isEditingReview
+            ? ''
+            : !reviewEnabled
+            ? '<div class="banner banner-info" style="border-radius:8px;margin-bottom:8px">' +
+              '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ.</span>' +
+              '</div>' +
+              '<div class="review-settings-footer" style="justify-content:flex-end;gap:6px">' +
+              '  <button type="button" class="btn btn-outline btn-sm" data-action="cancel-review-bonus-mode">Hủy</button>' +
+              '  <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus">' + renderAppIcon('save') + ' Lưu</button>' +
+              '</div>'
+            : '<div class="review-settings-body">' +
           '  <div class="banner banner-info mb-3" style="border-radius:8px">' +
           '    <span>Chỉ sử dụng <strong>1 trong 2 chế độ</strong> tại một thời điểm: bật Chế độ 1 sẽ tự động tắt Chế độ 2, và ngược lại.</span>' +
           '  </div>' +
@@ -5398,10 +5440,15 @@
           '  </div>' +
           '  <div class="review-settings-footer">' +
           '    <p class="small text-muted" style="margin:0">Các mức sao chọn <strong>Phạt (-)</strong> hoặc <strong>Thưởng (+)</strong> sẽ được tính theo Chế độ 1 đã chọn (1 lần hay đầy đủ các lần). Chế độ 2 tính độc lập theo dải sao xấu đã cấu hình.</p>' +
-          '    <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu cấu hình đánh giá</button>' +
+          '    <div class="btn-group" style="flex-shrink:0">' +
+          '      <button type="button" class="btn btn-outline btn-sm" data-action="cancel-review-bonus-mode">Hủy</button>' +
+          '      <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus">' + renderAppIcon('save') + ' Lưu</button>' +
+          '    </div>' +
           '  </div>' +
           '</div>') +
       '</div>' +
+        );
+      })() +
 
       '<div class="card mb-3">' +
       '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
@@ -7617,6 +7664,7 @@
         st.settings.reviewStarRules = nextStarRules;
       }
     });
+    uiState.reviewBonusEditMode = false;
     utils.showToast('Đã lưu cấu hình Thưởng đánh giá tốt cuối tháng & mức sao!', 'success');
     renderAll();
   }
@@ -11081,6 +11129,47 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'edit-app-name-mode') {
+          uiState.appNameEditMode = true;
+          renderSettings();
+          const inp = document.getElementById('settings-app-name');
+          if (inp) setTimeout(function () { inp.focus(); }, 20);
+          return;
+        }
+        if (action === 'cancel-app-name-mode') {
+          uiState.appNameEditMode = false;
+          renderSettings();
+          return;
+        }
+        if (action === 'save-app-name-setting') {
+          const inp = document.getElementById('settings-app-name');
+          const v = inp ? inp.value.trim() : '';
+          if (!v) {
+            utils.showToast('Vui lòng nhập tên ứng dụng.', 'warning');
+            if (inp) inp.focus();
+            return;
+          }
+          state.settings = state.settings || {};
+          state.settings.appName = v;
+          storage.saveStateRaw(state);
+          const hdr = document.getElementById('header-app-name');
+          if (hdr) hdr.textContent = v;
+          document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
+          uiState.appNameEditMode = false;
+          renderSettings();
+          utils.showToast('Đã lưu tên ứng dụng!', 'success');
+          return;
+        }
+        if (action === 'edit-review-bonus-mode') {
+          uiState.reviewBonusEditMode = true;
+          renderSettings();
+          return;
+        }
+        if (action === 'cancel-review-bonus-mode') {
+          uiState.reviewBonusEditMode = false;
+          renderSettings();
+          return;
+        }
         if (action === 'toggle-salon-cash-history') {
           uiState.salonCashHistoryExpanded = !uiState.salonCashHistoryExpanded;
           renderSalon();
@@ -11896,17 +11985,7 @@
 
     document.addEventListener('input', function (e) {
       const t = e.target;
-      if (t.id === 'settings-app-name') {
-        const v = t.value.trim();
-        if (v) {
-          state.settings = state.settings || {};
-          state.settings.appName = v;
-          storage.saveStateRaw(state);
-          const hdr = document.getElementById('header-app-name');
-          if (hdr) hdr.textContent = v;
-          document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
-        }
-      } else if (t.hasAttribute('data-salon-exp-name')) {
+      if (t.hasAttribute('data-salon-exp-name')) {
         handleSalonExpenseInput(t.getAttribute('data-salon-exp-name'), 'name', t.value);
       } else if (t.hasAttribute('data-salon-exp-amount')) {
         handleSalonExpenseInput(t.getAttribute('data-salon-exp-amount'), 'amount', t.value);
