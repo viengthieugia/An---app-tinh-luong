@@ -78,7 +78,7 @@
               ? ' (Có ' + s.badRatingCount + ' ngày bị 1–3★)'
               : ''))
     );
-    lines.push('• Tổng thưởng khác (+): +' + utils.formatPLN(s.totalBonus, true));
+    lines.push('• Tổng tiền thưởng (+): +' + utils.formatPLN(s.totalBonus, true));
     if (s.bonuses && s.bonuses.length) {
       s.bonuses.forEach(function (b) {
         lines.push(
@@ -89,6 +89,20 @@
             ' — ' +
             (b.reason || 'Thưởng') +
             (b.note ? ' (' + b.note + ')' : '')
+        );
+      });
+    }
+    lines.push('• Tổng tiền làm thêm (+): +' + utils.formatPLN(s.totalOvertime || 0, true));
+    if (s.overtimes && s.overtimes.length) {
+      s.overtimes.forEach(function (o) {
+        lines.push(
+          '   + ' +
+            utils.formatDateVN(o.date) +
+            ': ' +
+            utils.formatPLN(o.amount, true) +
+            ' — ' +
+            (o.reason || 'Làm thêm') +
+            (o.note ? ' (' + o.note + ')' : '')
         );
       });
     }
@@ -138,12 +152,8 @@
     const rows = [];
     rows.push([
       'Nhân viên',
-      'Từ ngày',
-      'Đến ngày',
-      'Trạng thái',
-      'Ngày làm thực tế',
-      'Ngày nghỉ',
-      'Ngày chưa có dữ liệu',
+      'Tiền thưởng (PLN)',
+      'Làm thêm (PLN)',
       'Lương cứng (PLN)',
       'Mốc chia 50/50 (PLN)',
       'Tổng doanh thu (PLN)',
@@ -151,22 +161,23 @@
       'Tiền tip 100% (PLN)',
       'Thưởng đánh giá tốt (PLN)',
       'Số ngày bị 1-3 sao',
-      'Tổng thưởng khác (PLN)',
       'Tổng phạt (PLN)',
       'Tổng tạm ứng (PLN)',
       'Thực lãnh (PLN)',
-      'Doanh thu còn lại của chủ (PLN)'
+      'Doanh thu còn lại của chủ (PLN)',
+      'Từ ngày',
+      'Đến ngày',
+      'Trạng thái',
+      'Ngày làm thực tế',
+      'Ngày nghỉ',
+      'Ngày chưa có dữ liệu'
     ]);
 
     summaries.forEach(function (s) {
       rows.push([
         s.employeeName,
-        utils.formatDateVN(s.startDate),
-        utils.formatDateVN(s.endDate),
-        statusLabelVN(s.status),
-        s.workingDays,
-        s.offDays,
-        s.noDataDays,
+        s.totalBonus || 0,
+        s.totalOvertime || 0,
         s.baseSalary,
         s.splitThreshold,
         s.totalRevenue,
@@ -174,11 +185,16 @@
         s.totalTip || 0,
         s.reviewBonus || 0,
         s.badRatingCount || 0,
-        s.totalBonus,
         s.totalPenalty,
         s.totalAdvance,
         s.netPay,
-        s.ownerRemaining
+        s.ownerRemaining,
+        utils.formatDateVN(s.startDate),
+        utils.formatDateVN(s.endDate),
+        statusLabelVN(s.status),
+        s.workingDays,
+        s.offDays,
+        s.noDataDays
       ]);
     });
 
@@ -222,6 +238,18 @@
           0,
           '',
           (b.reason || '') + (b.note ? ' - ' + b.note : '')
+        ]);
+      });
+      (s.overtimes || []).forEach(function (o) {
+        rows.push([
+          s.employeeName,
+          utils.formatDateVN(o.date),
+          'Làm thêm',
+          '',
+          o.amount,
+          0,
+          '',
+          (o.reason || '') + (o.note ? ' - ' + o.note : '')
         ]);
       });
       (s.penalties || []).forEach(function (p) {
@@ -277,11 +305,12 @@
     const dayRows = allDays.length ? Math.ceil(allDays.length / 3) : 0;
     const daysBlockH = dayRows ? 34 + dayRows * 24 + 22 : 0;
     const bonusBlockH = s.bonuses && s.bonuses.length ? 30 + s.bonuses.length * 22 + 12 : 0;
+    const overtimeBlockH = s.overtimes && s.overtimes.length ? 30 + s.overtimes.length * 22 + 12 : 0;
     const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
     const W = 820;
-    const H = Math.max(540, 390 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const H = Math.max(588, 438 + daysBlockH + bonusBlockH + overtimeBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -369,6 +398,18 @@
     drawLineRow('Tổng doanh thu trong kỳ', utils.formatPLN(s.totalRevenue, true), true, '#0f172a');
     drawLineRow('Lương theo doanh thu', utils.formatPLN(s.revenueSalary, true), false, '#4338ca');
     drawLineRow('Tiền tip của khách (100% cho NV)', '+' + utils.formatPLN(s.totalTip || 0, true), false, '#0f766e');
+    drawLineRow(
+      'Tiền thưởng (+)',
+      (s.totalBonus || 0) > 0 ? '+' + utils.formatPLN(s.totalBonus, true) : '0 PLN',
+      false,
+      (s.totalBonus || 0) > 0 ? '#15803d' : '#64748b'
+    );
+    drawLineRow(
+      'Tiền làm thêm (+)',
+      (s.totalOvertime || 0) > 0 ? '+' + utils.formatPLN(s.totalOvertime, true) : '0 PLN',
+      false,
+      (s.totalOvertime || 0) > 0 ? '#0f766e' : '#64748b'
+    );
     drawLineRow(
       'Thưởng đánh giá tốt cuối kỳ' +
         ((s.badRatingCount || 0) > 0 ? ' (Có ' + s.badRatingCount + ' ngày 1–3★)' : ''),
@@ -507,6 +548,25 @@
       y += 8;
     }
 
+    if (s.overtimes && s.overtimes.length) {
+      drawSectionHeader('CHI TIẾT LÀM THÊM');
+      s.overtimes.forEach(function (o) {
+        const txt =
+          utils.formatDateVN(o.date) +
+          ' — ' +
+          (o.reason || 'Làm thêm') +
+          (o.note ? ' (' + o.note + ')' : '');
+        ctx.fillStyle = '#0f766e';
+        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.textAlign = 'right';
+        ctx.fillText('+' + utils.formatPLN(o.amount, true), W - 42, y);
+        ctx.textAlign = 'left';
+        y += 22;
+      });
+      y += 8;
+    }
+
     if (s.penalties && s.penalties.length) {
       drawSectionHeader('CHI TIẾT CÁC KHOẢN PHẠT');
       s.penalties.forEach(function (p) {
@@ -588,6 +648,7 @@
       employees: state.employees,
       dailyEntries: state.dailyEntries,
       bonuses: state.bonuses,
+      overtimes: state.overtimes || [],
       penalties: state.penalties,
       advances: state.advances,
       ratings: state.ratings || [],

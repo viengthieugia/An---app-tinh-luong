@@ -25,11 +25,24 @@
     return Number.isFinite(n) && n >= 0 ? n : 200;
   }
 
+  function getBonusSlotLabels(state) {
+    const defaults = ['CN 1', 'CN 2', 'CN 3'];
+    const raw = state && state.settings && Array.isArray(state.settings.bonusSlotLabels)
+      ? state.settings.bonusSlotLabels
+      : null;
+    if (!raw) return defaults.slice();
+    return defaults.map(function (defLabel, idx) {
+      const val = typeof raw[idx] === 'string' ? raw[idx].trim() : '';
+      return val || defLabel;
+    });
+  }
+
   /**
    * Compute live payroll summary for a single employee over [startDate, endDate].
    * Strictly integer PLN arithmetic per Mục 4.
    * TongTip is added 100% directly to ThucLanh, NOT split 50/50 and NOT mixed into Owner revenue.
    * Review Bonus (Thưởng đánh giá tốt cuối kỳ): default 200 PLN if employee has NO 1-3 star rating in period; 0 PLN otherwise.
+   * Custom/manual bonuses (totalBonus) and overtime (totalOvertime) are added to ThucLanh and deducted from Owner remaining / Salon profit.
    */
   function calculateEmployeePayroll(employee, startDate, endDate, state, overrideBaseSalary) {
     const baseSalary = Math.trunc(
@@ -70,6 +83,14 @@
         return a.date.localeCompare(b.date);
       });
 
+    const overtimes = (state.overtimes || [])
+      .filter(function (o) {
+        return o.employeeId === employee.id && utils.isDateInRange(o.date, startDate, endDate);
+      })
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+
     const penalties = (state.penalties || [])
       .filter(function (p) {
         return p.employeeId === employee.id && utils.isDateInRange(p.date, startDate, endDate);
@@ -88,6 +109,7 @@
 
     let totalRevenue = 0;
     let totalTip = 0;
+    let totalDailyEntryOvertime = 0;
     let workingDays = 0;
     let offDays = 0;
     let noDataDays = 0;
@@ -97,17 +119,21 @@
       const entry = entryByDate[date] || null;
       const ratingObj = ratingByDate[date] || null;
       const dayBonuses = bonuses.filter(function (b) { return b.date === date; });
+      const dayOvertimes = overtimes.filter(function (o) { return o.date === date; });
       const dayPenalties = penalties.filter(function (p) { return p.date === date; });
       const dayAdvances = advances.filter(function (a) { return a.date === date; });
 
       let status = 'nodata';
       let rev = 0;
       let tip = 0;
+      let entryOvertime = 0;
       let note = '';
 
       if (entry) {
         note = entry.note || '';
         tip = Math.max(0, Math.trunc(Number(entry.tip) || 0));
+        entryOvertime = Math.max(0, Math.trunc(Number(entry.overtime) || 0));
+        if (entryOvertime > 0) totalDailyEntryOvertime += entryOvertime;
         if (entry.isOffDay === true) {
           status = 'off';
           offDays++;
@@ -129,6 +155,9 @@
       }
 
       const starsVal = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : null;
+      const dayOvertimeRecordsTotal = dayOvertimes.reduce(function (s, x) {
+        return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
+      }, 0);
 
       return {
         date: date,
@@ -141,23 +170,29 @@
         hasEntry: !!entry,
         entryId: entry ? entry.id : null,
         note: note,
-        bonusTotal: dayBonuses.reduce(function (s, x) { return s + Math.trunc(Number(x.amount) || 0); }, 0),
-        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + Math.trunc(Number(x.amount) || 0); }, 0),
-        advanceTotal: dayAdvances.reduce(function (s, x) { return s + Math.trunc(Number(x.amount) || 0); }, 0),
+        bonusTotal: dayBonuses.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
+        overtimeTotal: dayOvertimeRecordsTotal + entryOvertime,
+        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
+        advanceTotal: dayAdvances.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
         bonuses: dayBonuses,
+        overtimes: dayOvertimes,
         penalties: dayPenalties,
         advances: dayAdvances
       };
     });
 
     const totalBonus = bonuses.reduce(function (s, x) {
-      return s + Math.trunc(Number(x.amount) || 0);
+      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
+    const totalOvertimeRecords = overtimes.reduce(function (s, x) {
+      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
+    }, 0);
+    const totalOvertime = totalOvertimeRecords + totalDailyEntryOvertime;
     const totalPenalty = penalties.reduce(function (s, x) {
-      return s + Math.trunc(Number(x.amount) || 0);
+      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
     const totalAdvance = advances.reduce(function (s, x) {
-      return s + Math.trunc(Number(x.amount) || 0);
+      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
 
     // Review bonus rule: any 1-3 star rating in period disqualifies review bonus (0 PLN);
@@ -182,9 +217,10 @@
     }
 
     // Tip belongs 100% to employee, never split, never included in owner revenue share.
-    // Shop salary cost counts Revenue Salary + Review Bonus (excluding legacy manual bonus/penalty).
-    const netPay = revenueSalary + totalTip + totalBonus + reviewBonus - totalPenalty - totalAdvance;
-    const shopSalaryCost = revenueSalary + reviewBonus;
+    // Shop salary cost counts Revenue Salary + Review Bonus + Custom/Other Bonuses + Overtime.
+    const netPay =
+      revenueSalary + totalTip + totalBonus + totalOvertime + reviewBonus - totalPenalty - totalAdvance;
+    const shopSalaryCost = revenueSalary + reviewBonus + totalBonus + totalOvertime;
     const ownerRemaining = totalRevenue - shopSalaryCost;
 
     // Cashflow distinction (Tạm ứng không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
@@ -208,6 +244,7 @@
       totalTip: totalTip,
       revenueSalary: revenueSalary,
       totalBonus: totalBonus,
+      totalOvertime: totalOvertime,
       reviewBonusConfig: reviewBonusConfig,
       reviewBonus: reviewBonus,
       reviewBonusEligible: reviewBonusEligible,
@@ -225,6 +262,7 @@
       noDataDays: noDataDays,
       totalPeriodDays: allDates.length,
       bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
+      overtimes: overtimes.map(function (o) { return Object.assign({}, o); }),
       penalties: penalties.map(function (p) { return Object.assign({}, p); }),
       advances: advances.map(function (a) { return Object.assign({}, a); }),
       ratings: ratings.map(function (r) { return Object.assign({}, r); }),
@@ -286,14 +324,18 @@
       state.closedPeriods
     );
     if (snap) {
-      // Ensure backward compatibility with any old snapshots missing totalTip or reviewBonus
+      // Ensure backward compatibility with any old snapshots missing totalTip, reviewBonus, or totalOvertime
       return Object.assign(
         {
           totalTip: 0,
+          totalBonus: 0,
+          totalOvertime: 0,
           reviewBonus: 0,
           reviewBonusConfig: 0,
           reviewBonusEligible: false,
           badRatingCount: 0,
+          bonuses: [],
+          overtimes: [],
           ratings: [],
           shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0)
         },
@@ -321,6 +363,11 @@
         monthSet.add(b.date.slice(0, 7));
       }
     });
+    (state.overtimes || []).forEach(function (o) {
+      if (o.employeeId && validEmpIds.has(o.employeeId) && o.date && o.date.length >= 7) {
+        monthSet.add(o.date.slice(0, 7));
+      }
+    });
     (state.penalties || []).forEach(function (p) {
       if (p.employeeId && validEmpIds.has(p.employeeId) && p.date && p.date.length >= 7) {
         monthSet.add(p.date.slice(0, 7));
@@ -346,20 +393,35 @@
       let totalSalary = 0;
       let totalBonus = 0;
       let totalReviewBonus = 0;
+      let totalOvertime = 0;
       let totalPenalty = 0;
       let totalAdvance = 0;
       let totalNetPay = 0;
       let totalOwnerRemaining = 0;
 
       (state.employees || []).forEach(function (emp) {
-        const summary = calculateEmployeePayroll(emp, startDate, endDate, state);
+        const snap = findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+        const summary = snap
+          ? Object.assign(
+              {
+                totalTip: 0,
+                totalBonus: 0,
+                totalOvertime: 0,
+                reviewBonus: 0,
+                totalPenalty: 0,
+                totalAdvance: 0
+              },
+              snap
+            )
+          : calculateEmployeePayroll(emp, startDate, endDate, state);
         totalRevenue += summary.totalRevenue;
         totalTip += summary.totalTip;
         totalSalary += summary.revenueSalary;
-        totalBonus += summary.totalBonus;
+        totalBonus += summary.totalBonus || 0;
         totalReviewBonus += summary.reviewBonus || 0;
-        totalPenalty += summary.totalPenalty;
-        totalAdvance += summary.totalAdvance;
+        totalOvertime += summary.totalOvertime || 0;
+        totalPenalty += summary.totalPenalty || 0;
+        totalAdvance += summary.totalAdvance || 0;
         totalNetPay += summary.netPay;
         totalOwnerRemaining += summary.ownerRemaining;
       });
@@ -370,7 +432,7 @@
       }, 0);
       const totalAllBonus = totalBonus + totalReviewBonus;
       const salonNetIncome =
-        totalRevenue - totalSalary - totalAllBonus - totalOperatingExpenses;
+        totalRevenue - totalSalary - totalAllBonus - totalOvertime - totalOperatingExpenses;
 
       return {
         monthKey: ym,
@@ -381,6 +443,7 @@
         totalBonus: totalBonus,
         totalReviewBonus: totalReviewBonus,
         totalAllBonus: totalAllBonus,
+        totalOvertime: totalOvertime,
         totalPenalty: totalPenalty,
         totalAdvance: totalAdvance,
         totalNetPay: totalNetPay,
@@ -449,6 +512,9 @@
       if (e.tip !== null && e.tip !== undefined && (!Number.isInteger(e.tip) || e.tip < 0)) {
         return { valid: false, error: 'Tiền tip ở bản ghi #' + e.id + ' phải là số nguyên không âm.' };
       }
+      if (e.overtime !== null && e.overtime !== undefined && (!Number.isInteger(e.overtime) || e.overtime < 0)) {
+        return { valid: false, error: 'Tiền làm thêm ở bản ghi #' + e.id + ' phải là số nguyên không âm.' };
+      }
     }
 
     const itemCollections = [
@@ -471,6 +537,28 @@
           return {
             valid: false,
             error: 'Khoản ' + itemCollections[c].label + ' thứ ' + (i + 1) + ' không hợp lệ.'
+          };
+        }
+      }
+    }
+
+    if (payload.overtimes !== undefined) {
+      if (!Array.isArray(payload.overtimes)) {
+        return { valid: false, error: 'Sai định dạng mảng dữ liệu: overtimes' };
+      }
+      for (let i = 0; i < payload.overtimes.length; i++) {
+        const item = payload.overtimes[i];
+        if (
+          !item ||
+          typeof item.id !== 'string' ||
+          !item.employeeId ||
+          !utils.parseISODate(item.date) ||
+          !Number.isInteger(item.amount) ||
+          item.amount < 0
+        ) {
+          return {
+            valid: false,
+            error: 'Khoản Làm thêm thứ ' + (i + 1) + ' không hợp lệ.'
           };
         }
       }
@@ -598,7 +686,7 @@
    * Compute monthly Salon revenue, employee payout (excluding tips & advances),
    * operating expenses, and net profit/loss.
    * Formula:
-   *   salonNetIncome = totalSalonRevenue - totalEmployeeRevenueSalary - totalEmployeeBonus - totalOperatingExpenses
+   *   salonNetIncome = totalSalonRevenue - totalEmployeeRevenueSalary - totalEmployeeBonus - totalEmployeeOvertime - totalOperatingExpenses
    */
   function calculateSalonMonthlySummary(year, month, state) {
     const y = Math.trunc(Number(year));
@@ -616,6 +704,7 @@
     let totalEmployeeRevenueSalary = 0;
     let totalEmployeeReviewBonus = 0;
     let totalEmployeeOtherBonus = 0;
+    let totalEmployeeOvertime = 0;
 
     const employeeRows = targetEmps.map(function (emp) {
       const snap = findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
@@ -627,7 +716,8 @@
               reviewBonusConfig: 0,
               reviewBonusEligible: false,
               badRatingCount: 0,
-              totalBonus: 0
+              totalBonus: 0,
+              totalOvertime: 0
             },
             snap
           )
@@ -637,13 +727,15 @@
       const revenueSalary = Math.max(0, Math.trunc(Number(summary.revenueSalary) || 0));
       const reviewBonus = Math.max(0, Math.trunc(Number(summary.reviewBonus) || 0));
       const otherBonus = Math.max(0, Math.trunc(Number(summary.totalBonus) || 0));
+      const overtime = Math.max(0, Math.trunc(Number(summary.totalOvertime) || 0));
       const totalBonus = reviewBonus + otherBonus;
-      const totalPayout = revenueSalary + totalBonus;
+      const totalPayout = revenueSalary + totalBonus + overtime;
 
       totalSalonRevenue += revenue;
       totalEmployeeRevenueSalary += revenueSalary;
       totalEmployeeReviewBonus += reviewBonus;
       totalEmployeeOtherBonus += otherBonus;
+      totalEmployeeOvertime += overtime;
 
       return {
         employeeId: emp.id,
@@ -659,12 +751,14 @@
         badRatingCount: summary.badRatingCount || 0,
         otherBonus: otherBonus,
         totalBonus: totalBonus,
+        overtime: overtime,
         totalPayout: totalPayout
       };
     });
 
     const totalEmployeeBonus = totalEmployeeReviewBonus + totalEmployeeOtherBonus;
-    const totalEmployeeCost = totalEmployeeRevenueSalary + totalEmployeeBonus;
+    const totalEmployeeCost =
+      totalEmployeeRevenueSalary + totalEmployeeBonus + totalEmployeeOvertime;
 
     const expenses = getSalonExpensesForMonth(state, ym);
     const totalOperatingExpenses = expenses.reduce(function (s, item) {
@@ -672,7 +766,11 @@
     }, 0);
 
     const salonNetIncome =
-      totalSalonRevenue - totalEmployeeRevenueSalary - totalEmployeeBonus - totalOperatingExpenses;
+      totalSalonRevenue -
+      totalEmployeeRevenueSalary -
+      totalEmployeeBonus -
+      totalEmployeeOvertime -
+      totalOperatingExpenses;
 
     return {
       year: y,
@@ -686,6 +784,7 @@
       totalEmployeeReviewBonus: totalEmployeeReviewBonus,
       totalEmployeeOtherBonus: totalEmployeeOtherBonus,
       totalEmployeeBonus: totalEmployeeBonus,
+      totalEmployeeOvertime: totalEmployeeOvertime,
       totalEmployeeCost: totalEmployeeCost,
       expenses: expenses,
       totalOperatingExpenses: totalOperatingExpenses,
@@ -787,6 +886,8 @@
         label: 'T' + m,
         fullLabel: m + '/' + y,
         totalSalonRevenue: summary.totalSalonRevenue,
+        totalEmployeeBonus: summary.totalEmployeeBonus,
+        totalEmployeeOvertime: summary.totalEmployeeOvertime,
         totalEmployeeCost: summary.totalEmployeeCost,
         totalOperatingExpenses: summary.totalOperatingExpenses,
         salonNetIncome: summary.salonNetIncome,
@@ -819,6 +920,7 @@
               totalTip: 0,
               reviewBonus: 0,
               totalBonus: 0,
+              totalOvertime: 0,
               totalPenalty: 0,
               totalAdvance: 0
             },
@@ -832,6 +934,7 @@
         (summary.totalRevenue || 0) > 0 ||
         (summary.totalTip || 0) > 0 ||
         (summary.totalBonus || 0) > 0 ||
+        (summary.totalOvertime || 0) > 0 ||
         (summary.totalPenalty || 0) > 0 ||
         (summary.totalAdvance || 0) > 0;
 
@@ -843,6 +946,7 @@
         ? Math.max(0, Math.trunc(Number(summary.reviewBonus) || 0)) +
           Math.max(0, Math.trunc(Number(summary.totalBonus) || 0))
         : 0;
+      const totalOvertime = hasData ? Math.max(0, Math.trunc(Number(summary.totalOvertime) || 0)) : 0;
 
       list.push({
         year: y,
@@ -857,6 +961,7 @@
         revenueSalary: revenueSalary,
         tip: tip,
         totalBonus: totalBonus,
+        totalOvertime: totalOvertime,
         netIncome: netIncome
       });
     }
@@ -925,6 +1030,7 @@
     applySplitRounding: applySplitRounding,
     roundingModeLabel: roundingModeLabel,
     getGoodReviewBonusSetting: getGoodReviewBonusSetting,
+    getBonusSlotLabels: getBonusSlotLabels,
     calculateEmployeePayroll: calculateEmployeePayroll,
     calculateEmployeeMonthAccumulated: calculateEmployeeMonthAccumulated,
     getLockedPeriodForDate: getLockedPeriodForDate,

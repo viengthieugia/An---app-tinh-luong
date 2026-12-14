@@ -1519,6 +1519,172 @@ table.data-table {
   background: #fef3c7;
 }
 
+.payroll-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+.payroll-current-table th,
+.payroll-current-table td {
+  white-space: nowrap;
+}
+
+.payroll-current-table .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 2px 0 6px -3px rgba(15, 23, 42, 0.14);
+}
+
+.payroll-current-table thead th.sticky-col {
+  z-index: 3;
+  background: var(--surface-alt);
+}
+
+.payroll-current-table tbody tr:hover td.sticky-col {
+  background: #f8fafc;
+}
+
+.payroll-current-table tbody tr.payroll-row-past td.sticky-col {
+  background: #fffbeb;
+}
+
+.payroll-current-table tbody tr.payroll-row-past:hover td.sticky-col {
+  background: #fef3c7;
+}
+
+.payroll-edit-cell {
+  vertical-align: middle;
+}
+
+.payroll-edit-cell-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px 8px;
+  min-height: 30px;
+  border-radius: 7px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+
+.payroll-edit-cell-btn:hover {
+  border-color: var(--primary);
+  background: #f0fdfa;
+  color: var(--primary);
+}
+
+.payroll-edit-cell-btn.has-val.is-bonus {
+  border-style: solid;
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: var(--success);
+}
+
+.payroll-edit-cell-btn.has-val.is-overtime {
+  border-style: solid;
+  border-color: #99f6e4;
+  background: #f0fdfa;
+  color: var(--primary);
+}
+
+.payroll-edit-icon {
+  font-size: 10px;
+  opacity: 0.7;
+  line-height: 1;
+}
+
+.payroll-cell-sub {
+  font-size: 10.5px;
+  color: var(--text-light);
+  margin-top: 2px;
+  max-width: 118px;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payroll-modal-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.payroll-modal-total-bar strong {
+  font-size: 16px;
+}
+
+.payroll-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.payroll-slot-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(120px, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.payroll-modal-subsec {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.payroll-subitem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.payroll-subitem-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.payroll-subitem-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.payroll-ot-add-row {
+  display: grid;
+  grid-template-columns: 130px minmax(96px, 1fr) minmax(0, 1.2fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
 .payroll-past-banner {
   display: flex;
   align-items: center;
@@ -2577,6 +2743,39 @@ table.data-table {
   .emp-yearly-detail-box { padding: 10px 8px; }
   .salon-net-hero { padding: 14px; }
   .salon-net-amount { font-size: 22px; }
+  .payroll-current-table th,
+  .payroll-current-table td {
+    padding: 7px 7px;
+    font-size: 12px;
+  }
+  .payroll-current-table th {
+    font-size: 11px;
+  }
+  .payroll-current-table .sticky-col {
+    max-width: 108px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .payroll-edit-cell-btn {
+    padding: 3px 6px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+  .payroll-cell-sub {
+    font-size: 9.5px;
+    max-width: 90px;
+  }
+  .payroll-slot-row {
+    grid-template-columns: minmax(0, 1fr) 128px;
+    gap: 6px;
+    padding: 6px;
+  }
+  .payroll-ot-add-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .payroll-ot-add-row #btn-add-ot-day {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Print Stylesheet (@media print) */

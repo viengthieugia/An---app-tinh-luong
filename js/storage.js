@@ -30,11 +30,13 @@
       settings: {
         appName: DEFAULT_APP_NAME,
         roundingMode: 'floor',
-        goodReviewBonus: 200
+        goodReviewBonus: 200,
+        bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
       },
       employees: employees,
       dailyEntries: [],
       bonuses: [],
+      overtimes: [],
       penalties: [],
       advances: [],
       ratings: [],
@@ -62,6 +64,7 @@
         employees: state.employees,
         dailyEntries: state.dailyEntries,
         bonuses: state.bonuses,
+        overtimes: state.overtimes || [],
         penalties: state.penalties,
         advances: state.advances,
         ratings: state.ratings || [],
@@ -165,11 +168,18 @@
       } else {
         parsed.settings.goodReviewBonus = Math.trunc(Number(parsed.settings.goodReviewBonus));
       }
+      if (
+        !Array.isArray(parsed.settings.bonusSlotLabels) ||
+        parsed.settings.bonusSlotLabels.length !== 3
+      ) {
+        parsed.settings.bonusSlotLabels = ['CN 1', 'CN 2', 'CN 3'];
+      }
       parsed.employees = parsed.employees.map(function (e) {
         return Object.assign({ isHidden: false, cycleDay: 1 }, e);
       });
       parsed.dailyEntries = Array.isArray(parsed.dailyEntries) ? parsed.dailyEntries : [];
       parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
+      parsed.overtimes = Array.isArray(parsed.overtimes) ? parsed.overtimes : [];
       parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
       parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
@@ -227,6 +237,7 @@
     const collections = [
       'dailyEntries',
       'bonuses',
+      'overtimes',
       'penalties',
       'advances',
       'ratings',
@@ -404,6 +415,7 @@
     state.employees = before.employees;
     state.dailyEntries = before.dailyEntries;
     state.bonuses = before.bonuses;
+    state.overtimes = before.overtimes || [];
     state.penalties = before.penalties;
     state.advances = before.advances;
     state.ratings = before.ratings || [];
@@ -469,6 +481,7 @@
     const hasData =
       (state.dailyEntries && state.dailyEntries.length > 0) ||
       (state.bonuses && state.bonuses.length > 0) ||
+      (state.overtimes && state.overtimes.length > 0) ||
       (state.penalties && state.penalties.length > 0) ||
       (state.advances && state.advances.length > 0) ||
       (state.ratings && state.ratings.length > 0) ||

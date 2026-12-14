@@ -371,7 +371,7 @@
     return activeEmps.map(function (emp) {
       const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
       return snap
-        ? Object.assign({ totalTip: 0, reviewBonus: 0, badRatingCount: 0, totalBonus: 0 }, snap)
+        ? Object.assign({ totalTip: 0, reviewBonus: 0, badRatingCount: 0, totalBonus: 0, totalOvertime: 0 }, snap)
         : calc.calculateEmployeePayroll(emp, startDate, endDate, state);
     });
   }
@@ -600,7 +600,8 @@
         '        <tr><td>Tổng doanh thu</td><td class="text-right money fw-bold text-primary">' + utils.formatPLN(detailMonth.totalRevenue, true) + '</td></tr>' +
         '        <tr><td>Tổng tip (100% NV)</td><td class="text-right money text-success">+' + utils.formatPLN(detailMonth.totalTip || 0, true) + '</td></tr>' +
         '        <tr><td>Lương theo doanh thu</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalSalary || 0, true) + '</td></tr>' +
-        '        <tr><td>Thưởng</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalAllBonus || 0, true) + '</td></tr>' +
+        '        <tr><td>Tiền thưởng (Thưởng + ĐG)</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalAllBonus || 0, true) + '</td></tr>' +
+        '        <tr><td>Làm thêm nhân viên</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOvertime || 0, true) + '</td></tr>' +
         '        <tr><td>Còn lại của chủ</td><td class="text-right money fw-600" style="color:var(--indigo)">' + utils.formatPLN(detailMonth.totalOwnerRemaining || 0, true) + '</td></tr>' +
         '        <tr><td>Chi phí vận hành salon</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOperatingExpenses || 0, true) + '</td></tr>' +
         '        <tr class="overview-mini-total-row"><td class="fw-800">Lợi nhuận ròng tháng</td><td class="text-right money fw-800 ' + netCls + '">' + utils.formatSignedPLN(netVal, true) + '</td></tr>' +
@@ -712,6 +713,8 @@
         acc.revenue += s.totalRevenue;
         acc.tip += s.totalTip || 0;
         acc.revenueSalary += s.revenueSalary;
+        acc.bonus += s.totalBonus || 0;
+        acc.overtime += s.totalOvertime || 0;
         acc.reviewBonus += s.reviewBonus || 0;
         acc.advance += s.totalAdvance;
         acc.ownerRemaining += s.ownerRemaining;
@@ -722,6 +725,8 @@
         revenue: 0,
         tip: 0,
         revenueSalary: 0,
+        bonus: 0,
+        overtime: 0,
         reviewBonus: 0,
         advance: 0,
         ownerRemaining: 0,
@@ -748,9 +753,11 @@
       kpiCard('Tổng doanh thu (' + activeEmps.length + ' NV)', utils.formatPLN(totals.revenue, true), totals.workingDays + ' ngày làm thực tế', 'highlight') +
       kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
       kpiCard('Tổng lương theo DT', '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true), 'Chi phí trả NV theo mốc 50/50', 'cost-card') +
+      kpiCard('Tiền thưởng NV', '-' + utils.formatPLN(Math.max(0, totals.bonus), true), 'Chi phí chủ · Thưởng tùy chỉnh / khác', 'cost-card') +
+      kpiCard('Làm thêm NV', '-' + utils.formatPLN(Math.max(0, totals.overtime), true), 'Chi phí làm thêm của chủ', 'cost-card') +
       kpiCard('Thưởng đánh giá tốt', '-' + utils.formatPLN(Math.max(0, totals.reviewBonus), true), 'Chi phí chủ · Không có ngày 1–3★', 'cost-card') +
       kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
-      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng ĐG (tách Tip)', 'owner-card') +
+      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng − Làm thêm', 'owner-card') +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -763,6 +770,8 @@
       '      <thead>' +
       '        <tr>' +
       '          <th>Nhân viên</th>' +
+      '          <th class="text-right">Tiền thưởng</th>' +
+      '          <th class="text-right">Làm thêm</th>' +
       '          <th class="text-right">Lương cứng</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
@@ -779,6 +788,8 @@
       summaries
         .map(function (s) {
           const rbVal = s.reviewBonus || 0;
+          const bVal = s.totalBonus || 0;
+          const otVal = s.totalOvertime || 0;
           const rbHTML =
             rbVal > 0
               ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span>'
@@ -788,6 +799,8 @@
           return (
             '<tr>' +
             '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
+            '  <td class="text-right money ' + (bVal > 0 ? 'text-success fw-600' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0') + '</td>' +
+            '  <td class="text-right money ' + (otVal > 0 ? 'text-primary fw-600' : 'text-muted') + '">' + (otVal > 0 ? '+' + utils.formatPLN(otVal, true) : '0') + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
@@ -1939,15 +1952,21 @@
     const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
     if (snap) {
       const rbSnap = snap.reviewBonus || 0;
+      const bonusSnap = snap.totalBonus || 0;
+      const otSnap = snap.totalOvertime || 0;
       return Object.assign(
         {
           totalTip: 0,
+          totalBonus: 0,
+          totalOvertime: 0,
           reviewBonus: 0,
           reviewBonusConfig: 0,
           reviewBonusEligible: false,
           badRatingCount: 0,
+          bonuses: [],
+          overtimes: [],
           ratings: [],
-          shopSalaryCost: snap.revenueSalary + rbSnap,
+          shopSalaryCost: snap.revenueSalary + rbSnap + bonusSnap + otSnap,
           shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0)
         },
         snap,
@@ -1962,6 +1981,14 @@
       return e.employeeId === empId && utils.isDateInRange(e.date, startDate, endDate);
     });
     if (hasEntry) return true;
+    const hasBonus = (state.bonuses || []).some(function (b) {
+      return b.employeeId === empId && utils.isDateInRange(b.date, startDate, endDate);
+    });
+    if (hasBonus) return true;
+    const hasOvertime = (state.overtimes || []).some(function (o) {
+      return o.employeeId === empId && utils.isDateInRange(o.date, startDate, endDate);
+    });
+    if (hasOvertime) return true;
     const hasAdv = (state.advances || []).some(function (a) {
       return a.employeeId === empId && utils.isDateInRange(a.date, startDate, endDate);
     });
@@ -2012,6 +2039,12 @@
     (state.dailyEntries || []).forEach(function (e) {
       if (e.employeeId === emp.id && e.date && e.date < emp.periodStart) monthSet.add(e.date.slice(0, 7));
     });
+    (state.bonuses || []).forEach(function (b) {
+      if (b.employeeId === emp.id && b.date && b.date < emp.periodStart) monthSet.add(b.date.slice(0, 7));
+    });
+    (state.overtimes || []).forEach(function (o) {
+      if (o.employeeId === emp.id && o.date && o.date < emp.periodStart) monthSet.add(o.date.slice(0, 7));
+    });
     (state.advances || []).forEach(function (a) {
       if (a.employeeId === emp.id && a.date && a.date < emp.periodStart) monthSet.add(a.date.slice(0, 7));
     });
@@ -2039,6 +2072,17 @@
       return b.startDate.localeCompare(a.startDate) || b.endDate.localeCompare(a.endDate);
     });
     return list;
+  }
+
+  function formatBonusSubTags(bonuses) {
+    const list = Array.isArray(bonuses) ? bonuses.filter(function (b) { return (b.amount || 0) > 0; }) : [];
+    if (!list.length) return '';
+    const labels = list
+      .map(function (b) { return (b.reason || 'Thưởng').trim(); })
+      .filter(Boolean);
+    if (!labels.length) return list.length + ' khoản';
+    const preview = labels.slice(0, 3).join(', ');
+    return labels.length > 3 ? preview + ' +' + (labels.length - 3) : preview;
   }
 
   function renderPayroll() {
@@ -2084,7 +2128,7 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (PLN)</h2>' +
-      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip của khách cộng thẳng 100% · Thưởng đánh giá tốt: ' + utils.formatPLN(configuredReviewBonus, true) + ' (nếu không có ngày 1–3★)</p>' +
+      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100% · Thưởng đánh giá: ' + utils.formatPLN(configuredReviewBonus, true) + ' · Bấm vào ô Tiền thưởng / Làm thêm để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <button class="btn btn-outline btn-sm" data-goto-tab="payslips">🧾 Mở Phiếu lương</button>' +
@@ -2094,7 +2138,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <h3 class="card-title">Bảng lương kỳ hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
-      '    <span class="small text-muted">Khi chốt lương, hệ thống lưu snapshot cố định (không tự đổi khi sửa lương cứng về sau)</span>' +
+      '    <span class="small text-muted">Bấm vào Tiền thưởng (gồm CN 1, CN 2, CN 3) hoặc Làm thêm để chỉnh · Chốt lương sẽ lưu snapshot cố định</span>' +
       '  </div>' +
       (pastViewCount > 0
         ? '<div class="payroll-past-banner">' +
@@ -2102,14 +2146,13 @@
           '  <button class="btn btn-xs btn-outline" data-action="reset-all-view-periods">↩️ Về tất cả kỳ hiện tại</button>' +
           '</div>'
         : '') +
-      '  <div class="table-wrap">' +
-      '    <table class="data-table">' +
+      '  <div class="table-wrap payroll-table-wrap">' +
+      '    <table class="data-table payroll-current-table">' +
       '      <thead>' +
       '        <tr>' +
-      '          <th>Nhân viên</th>' +
-      '          <th>Kỳ tính lương</th>' +
-      '          <th>Trạng thái</th>' +
-      '          <th class="text-right">Làm / Nghỉ / Chưa DL</th>' +
+      '          <th class="sticky-col">Nhân viên</th>' +
+      '          <th class="text-right">Tiền thưởng</th>' +
+      '          <th class="text-right">Làm thêm</th>' +
       '          <th class="text-right">Lương cứng (Mốc)</th>' +
       '          <th class="text-right">Tổng doanh thu</th>' +
       '          <th class="text-right">Lương theo DT</th>' +
@@ -2119,6 +2162,9 @@
       '          <th class="text-right">Thực lãnh</th>' +
       '          <th class="text-right">Chủ còn lại</th>' +
       '          <th class="text-right">Thao tác</th>' +
+      '          <th>Kỳ tính lương</th>' +
+      '          <th>Trạng thái</th>' +
+      '          <th class="text-right">Ngày nghỉ</th>' +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
@@ -2127,6 +2173,32 @@
           const modeLabel = s.formulaMode === 'split' ? '50/50' : 'Lương cứng';
           const rbVal = s.reviewBonus || 0;
           const badCnt = s.badRatingCount || 0;
+          const bonusVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
+          const overtimeVal = Math.max(0, Math.trunc(Number(s.totalOvertime) || 0));
+          const bonusSub = formatBonusSubTags(s.bonuses);
+          const overtimeCount = Array.isArray(s.overtimes) ? s.overtimes.length : 0;
+
+          const bonusCellHTML = s.isSnapshot
+            ? '<div class="' + (bonusVal > 0 ? 'text-success fw-600' : 'text-muted') + '">' +
+              (bonusVal > 0 ? '+' + utils.formatPLN(bonusVal, true) : '0') +
+              '</div>' +
+              (bonusSub ? '<div class="payroll-cell-sub">' + utils.escapeHTML(bonusSub) + '</div>' : '')
+            : '<button type="button" class="payroll-edit-cell-btn' + (bonusVal > 0 ? ' has-val is-bonus' : '') + '" data-action="edit-emp-bonus" data-emp-id="' + utils.escapeHTML(s.employeeId) + '" data-start="' + utils.escapeHTML(s.startDate) + '" data-end="' + utils.escapeHTML(s.endDate) + '" title="Nhập / sửa Tiền thưởng (gồm CN 1, CN 2, CN 3)">' +
+              '  <span class="payroll-edit-val money">' + (bonusVal > 0 ? '+' + utils.formatPLN(bonusVal, false) : '0') + '</span>' +
+              '  <span class="payroll-edit-icon" aria-hidden="true">✏️</span>' +
+              '</button>' +
+              (bonusSub ? '<div class="payroll-cell-sub">' + utils.escapeHTML(bonusSub) + '</div>' : '');
+
+          const overtimeCellHTML = s.isSnapshot
+            ? '<div class="' + (overtimeVal > 0 ? 'text-primary fw-600' : 'text-muted') + '">' +
+              (overtimeVal > 0 ? '+' + utils.formatPLN(overtimeVal, true) : '0') +
+              '</div>'
+            : '<button type="button" class="payroll-edit-cell-btn' + (overtimeVal > 0 ? ' has-val is-overtime' : '') + '" data-action="edit-emp-overtime" data-emp-id="' + utils.escapeHTML(s.employeeId) + '" data-start="' + utils.escapeHTML(s.startDate) + '" data-end="' + utils.escapeHTML(s.endDate) + '" title="Nhập / đồng bộ tiền Làm thêm trong kỳ">' +
+              '  <span class="payroll-edit-val money">' + (overtimeVal > 0 ? '+' + utils.formatPLN(overtimeVal, false) : '0') + '</span>' +
+              '  <span class="payroll-edit-icon" aria-hidden="true">✏️</span>' +
+              '</button>' +
+              (overtimeCount > 1 ? '<div class="payroll-cell-sub">' + overtimeCount + ' khoản</div>' : '');
+
           const reviewBonusCell =
             rbVal > 0
               ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span><br><span class="small text-light">Đạt tốt</span>'
@@ -2200,10 +2272,9 @@
 
           return (
             '<tr' + (s._isViewingPast ? ' class="payroll-row-past"' : '') + '>' +
-            '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + (s._isViewingPast ? '<br><span class="badge badge-warning">Kỳ trước đây</span>' : '') + '</td>' +
-            '  <td class="small">' + utils.formatDateVN(s.startDate) + '<br>→ ' + utils.formatDateVN(s.endDate) + periodSelectHTML + '</td>' +
-            '  <td>' + statusBadgeHTML(s.status) + (s.isSnapshot ? '<br><span class="small text-light">Snapshot</span>' : '') + '</td>' +
-            '  <td class="text-right num small">' + s.workingDays + ' / ' + s.offDays + ' / ' + s.noDataDays + '</td>' +
+            '  <td class="fw-bold sticky-col">' + utils.escapeHTML(s.employeeName) + (s._isViewingPast ? '<br><span class="badge badge-warning">Kỳ trước</span>' : '') + '</td>' +
+            '  <td class="text-right money payroll-edit-cell">' + bonusCellHTML + '</td>' +
+            '  <td class="text-right money payroll-edit-cell">' + overtimeCellHTML + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span></td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
@@ -2213,6 +2284,9 @@
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
             '  <td class="text-right"><div class="payroll-actions-group">' + actionBtns + '</div></td>' +
+            '  <td class="small">' + utils.formatDateVN(s.startDate) + '<br>→ ' + utils.formatDateVN(s.endDate) + periodSelectHTML + '</td>' +
+            '  <td>' + statusBadgeHTML(s.status) + (s.isSnapshot ? '<br><span class="small text-light">Snapshot</span>' : '') + '</td>' +
+            '  <td class="text-right num fw-600">' + (s.offDays || 0) + '</td>' +
             '</tr>'
           );
         })
@@ -2226,6 +2300,8 @@
         const ownerTotals = summaries.reduce(
           function (acc, s) {
             acc.revenue += s.totalRevenue || 0;
+            acc.bonus += s.totalBonus || 0;
+            acc.overtime += s.totalOvertime || 0;
             acc.reviewBonus += s.reviewBonus || 0;
             acc.shopSalaryCost += s.shopSalaryCost || 0;
             acc.advance += s.totalAdvance || 0;
@@ -2236,6 +2312,8 @@
           },
           {
             revenue: 0,
+            bonus: 0,
+            overtime: 0,
             reviewBonus: 0,
             shopSalaryCost: 0,
             advance: 0,
@@ -2256,21 +2334,27 @@
           '      <thead><tr>' +
           '        <th>Nhân viên</th>' +
           '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
-          '        <th class="text-right">Thưởng đánh giá (Chi phí chủ)</th>' +
-          '        <th class="text-right">Chi phí lương quán trả (Lương DT + Thưởng ĐG)</th>' +
+          '        <th class="text-right">Tiền thưởng</th>' +
+          '        <th class="text-right">Làm thêm</th>' +
+          '        <th class="text-right">Thưởng đánh giá</th>' +
+          '        <th class="text-right">Tổng chi lương quán trả</th>' +
           '        <th class="text-right">Đã tạm ứng trước</th>' +
-          '        <th class="text-right">Tiền quán trả thêm khi tất toán (chưa Tip)</th>' +
+          '        <th class="text-right">Quán trả thêm khi tất toán (chưa Tip)</th>' +
           '        <th class="text-right">Tip khách trả thẳng (100%)</th>' +
-          '        <th class="text-right">Doanh thu còn lại của chủ / Sau tất toán</th>' +
+          '        <th class="text-right">Doanh thu còn lại của chủ</th>' +
           '      </tr></thead>' +
           '      <tbody>' +
           summaries
             .map(function (s) {
+              const bVal = s.totalBonus || 0;
+              const otVal = s.totalOvertime || 0;
               const rbVal = s.reviewBonus || 0;
               return (
                 '<tr>' +
                 '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + '</td>' +
                 '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+                '<td class="text-right money ' + (bVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (bVal > 0 ? '-' + utils.formatPLN(bVal, true) : '0 PLN') + '</td>' +
+                '<td class="text-right money ' + (otVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (otVal > 0 ? '-' + utils.formatPLN(otVal, true) : '0 PLN') + '</td>' +
                 '<td class="text-right money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</td>' +
                 '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
                 '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
@@ -2285,6 +2369,8 @@
           '      <tfoot><tr>' +
           '        <td>Tổng cộng (' + summaries.length + ' NV)</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.revenue, true) + '</td>' +
+          '        <td class="text-right money ' + (ownerTotals.bonus > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.bonus > 0 ? '-' + utils.formatPLN(ownerTotals.bonus, true) : '0 PLN') + '</td>' +
+          '        <td class="text-right money ' + (ownerTotals.overtime > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.overtime > 0 ? '-' + utils.formatPLN(ownerTotals.overtime, true) : '0 PLN') + '</td>' +
           '        <td class="text-right money ' + (ownerTotals.reviewBonus > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.reviewBonus > 0 ? '-' + utils.formatPLN(ownerTotals.reviewBonus, true) : '0 PLN') + '</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopSalaryCost, true) + '</td>' +
           '        <td class="text-right money text-warning">' + utils.formatPLN(ownerTotals.advance, true) + '</td>' +
@@ -2308,9 +2394,8 @@
         : '<div class="table-wrap"><table class="data-table">' +
           '<thead><tr>' +
           '<th>Nhân viên</th>' +
-          '<th>Kỳ lương</th>' +
-          '<th>Trạng thái</th>' +
-          '<th>Ngày chốt / Thanh toán</th>' +
+          '<th class="text-right">Tiền thưởng</th>' +
+          '<th class="text-right">Làm thêm</th>' +
           '<th class="text-right">Lương cứng lúc chốt</th>' +
           '<th class="text-right">Doanh thu</th>' +
           '<th class="text-right">Tip</th>' +
@@ -2318,19 +2403,20 @@
           '<th class="text-right">Thực lãnh</th>' +
           '<th class="text-right">Chủ còn lại</th>' +
           '<th class="text-right">Thao tác</th>' +
+          '<th>Kỳ lương</th>' +
+          '<th>Trạng thái</th>' +
+          '<th>Ngày chốt / Thanh toán</th>' +
           '</tr></thead><tbody>' +
           closedAll
             .map(function (c) {
               const rbSnap = c.reviewBonus || 0;
+              const bSnap = c.totalBonus || 0;
+              const otSnap = c.totalOvertime || 0;
               return (
                 '<tr>' +
                 '<td class="fw-bold">' + utils.escapeHTML(c.employeeName) + '</td>' +
-                '<td class="small">' + utils.formatDateVN(c.startDate) + ' – ' + utils.formatDateVN(c.endDate) + '</td>' +
-                '<td>' + statusBadgeHTML(c.status) + '</td>' +
-                '<td class="small">' +
-                'Chốt: ' + utils.formatDateTimeVN(c.lockedAt) +
-                (c.paidAt ? '<br>Trả: ' + utils.formatDateTimeVN(c.paidAt) : '') +
-                '</td>' +
+                '<td class="text-right money ' + (bSnap > 0 ? 'text-success' : 'text-muted') + '">' + (bSnap > 0 ? '+' + utils.formatPLN(bSnap, true) : '0') + '</td>' +
+                '<td class="text-right money ' + (otSnap > 0 ? 'text-primary' : 'text-muted') + '">' + (otSnap > 0 ? '+' + utils.formatPLN(otSnap, true) : '0') + '</td>' +
                 '<td class="text-right money">' + utils.formatPLN(c.baseSalary, true) + '</td>' +
                 '<td class="text-right money fw-600">' + utils.formatPLN(c.totalRevenue, true) + '</td>' +
                 '<td class="text-right money text-success">+' + utils.formatPLN(c.totalTip || 0, true) + '</td>' +
@@ -2344,6 +2430,12 @@
                   : '') +
                 '<button class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(c.id) + '">🔓 Mở khóa</button>' +
                 '</div></td>' +
+                '<td class="small">' + utils.formatDateVN(c.startDate) + ' – ' + utils.formatDateVN(c.endDate) + '</td>' +
+                '<td>' + statusBadgeHTML(c.status) + '</td>' +
+                '<td class="small">' +
+                'Chốt: ' + utils.formatDateTimeVN(c.lockedAt) +
+                (c.paidAt ? '<br>Trả: ' + utils.formatDateTimeVN(c.paidAt) : '') +
+                '</td>' +
                 '</tr>'
               );
             })
@@ -2365,16 +2457,22 @@
       });
       if (snap) {
         const rbSnap = snap.reviewBonus || 0;
+        const bSnap = snap.totalBonus || 0;
+        const otSnap = snap.totalOvertime || 0;
         return [
           Object.assign(
             {
               totalTip: 0,
+              totalBonus: 0,
+              totalOvertime: 0,
               reviewBonus: 0,
               reviewBonusConfig: 0,
               reviewBonusEligible: false,
               badRatingCount: 0,
+              bonuses: [],
+              overtimes: [],
               ratings: [],
-              shopSalaryCost: snap.revenueSalary + rbSnap,
+              shopSalaryCost: snap.revenueSalary + rbSnap + bSnap + otSnap,
               shopPayBeforeTip: snap.netPay - (snap.totalTip || 0)
             },
             snap,
@@ -2511,6 +2609,8 @@
 
     const key = s.snapshotId || s.employeeId;
     const rbVal = s.reviewBonus || 0;
+    const bonusVal = s.totalBonus || 0;
+    const overtimeVal = s.totalOvertime || 0;
     const badCnt = s.badRatingCount || 0;
     const rbNoteText =
       rbVal > 0
@@ -2521,7 +2621,7 @@
     const shopCostVal =
       s.shopSalaryCost !== undefined
         ? s.shopSalaryCost
-        : s.revenueSalary + rbVal;
+        : s.revenueSalary + rbVal + bonusVal + overtimeVal;
 
     return (
       '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
@@ -2557,6 +2657,8 @@
       '      <div class="summary-line"><span>Tổng doanh thu trong kỳ</span><span class="money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền tip của khách (Cộng thẳng 100%)</span><span class="money text-success fw-600">+' + utils.formatPLN(s.totalTip || 0, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền thưởng (+)</span><span class="money fw-600 ' + (bonusVal > 0 ? 'text-success' : 'text-muted') + '">' + (bonusVal > 0 ? '+' + utils.formatPLN(bonusVal, true) : '0 PLN') + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền làm thêm (+)</span><span class="money fw-600 ' + (overtimeVal > 0 ? 'text-primary' : 'text-muted') + '">' + (overtimeVal > 0 ? '+' + utils.formatPLN(overtimeVal, true) : '0 PLN') + '</span></div>' +
       '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (' + rbNoteText + ')</span><span class="money fw-600 ' + (rbVal > 0 ? 'text-success' : badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rbVal > 0 ? '+' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
@@ -2565,11 +2667,13 @@
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">Phần của chủ &amp; Dòng tiền (PLN)</div>' +
       '      <div class="summary-line"><span>Tổng doanh thu của ' + utils.escapeHTML(s.employeeName) + ' (không gồm Tip)</span><span class="money fw-600">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền thưởng NV (Chi phí chủ)</span><span class="money ' + (bonusVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (bonusVal > 0 ? '-' + utils.formatPLN(bonusVal, true) : '0 PLN') + '</span></div>' +
+      '      <div class="summary-line"><span>Tiền làm thêm NV (Chi phí chủ)</span><span class="money ' + (overtimeVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (overtimeVal > 0 ? '-' + utils.formatPLN(overtimeVal, true) : '0 PLN') + '</span></div>' +
       '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (Chi phí chủ)</span><span class="money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
-      '      <div class="summary-line"><span>Chi phí lương quán trả (Lương DT + Thưởng ĐG)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng ĐG)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Tổng chi lương quán trả (Lương DT + Thưởng + Làm thêm)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng − Làm thêm)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
-      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Thưởng đánh giá tốt được tính vào chi phí lương của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
+      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tiền thưởng, làm thêm và thưởng đánh giá được tính vào chi phí của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
       '    </div>' +
       '  </div>' +
 
@@ -2631,7 +2735,10 @@
   function renderPayslipAdjustmentsHTML(s) {
     const boxes = [];
     if (s.bonuses && s.bonuses.length) {
-      boxes.push(adjustmentListBox('Chi tiết Thưởng', s.bonuses, '+', 'text-success'));
+      boxes.push(adjustmentListBox('Chi tiết Tiền thưởng', s.bonuses, '+', 'text-success'));
+    }
+    if (s.overtimes && s.overtimes.length) {
+      boxes.push(adjustmentListBox('Chi tiết Làm thêm', s.overtimes, '+', 'text-primary'));
     }
     if (s.penalties && s.penalties.length) {
       boxes.push(adjustmentListBox('Chi tiết Phạt', s.penalties, '-', 'text-danger'));
@@ -2959,7 +3066,7 @@
       '  <div class="kpi-card owner-card">' +
       '    <div class="kpi-label">Tổng chi trả nhân viên</div>' +
       '    <div class="kpi-value">-' + utils.formatPLN(s.totalEmployeeCost, true) + '</div>' +
-      '    <div class="kpi-sub">Lương DT ' + utils.formatPLN(s.totalEmployeeRevenueSalary) + ' + Thưởng ' + utils.formatPLN(s.totalEmployeeBonus) + '</div>' +
+      '    <div class="kpi-sub">Lương DT ' + utils.formatPLN(s.totalEmployeeRevenueSalary) + ' + Thưởng ' + utils.formatPLN(s.totalEmployeeBonus) + ' + Làm thêm ' + utils.formatPLN(s.totalEmployeeOvertime || 0) + '</div>' +
       '  </div>' +
       '  <div class="kpi-card">' +
       '    <div class="kpi-label">Chi phí vận hành salon</div>' +
@@ -3059,12 +3166,12 @@
       '  </div>' +
       '</div>' +
 
-      // Section 2: Employee Payouts (Revenue Salary + Bonuses, excluding Tips & Advances)
+      // Section 2: Employee Payouts (Revenue Salary + Bonuses + Overtime, excluding Tips & Advances)
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">2. Các khoản chi trả cho nhân viên (Tách biệt tip &amp; tạm ứng)</h3>' +
-      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm thưởng đánh giá 4–5 sao và thưởng khác</div>' +
+      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm thưởng đánh giá 4–5 sao, tiền thưởng và làm thêm</div>' +
       '    </div>' +
       '    <span class="badge badge-locked money">Tổng chi trả: ' + utils.formatPLN(s.totalEmployeeCost, true) + '</span>' +
       '  </div>' +
@@ -3075,8 +3182,9 @@
       '        <th>Chế độ tính</th>' +
       '        <th class="text-right">Lương theo DT</th>' +
       '        <th class="text-right">Thưởng 4–5★</th>' +
-      '        <th class="text-right">Thưởng khác</th>' +
+      '        <th class="text-right">Tiền thưởng</th>' +
       '        <th class="text-right">Tổng thưởng</th>' +
+      '        <th class="text-right">Làm thêm</th>' +
       '        <th class="text-right">Tổng chi trả NV</th>' +
       '      </tr></thead>' +
       '      <tbody>' +
@@ -3092,6 +3200,7 @@
               : r.badRatingCount > 0
               ? '<span class="text-danger">0 PLN</span><br><span class="small text-danger">' + r.badRatingCount + ' ngày 1–3★</span>'
               : '<span class="text-muted">0 PLN</span>';
+          const otVal = r.overtime || 0;
           return (
             '<tr>' +
             '  <td class="fw-600">' + utils.escapeHTML(r.employeeName) + '</td>' +
@@ -3100,6 +3209,7 @@
             '  <td class="text-right money">' + reviewBadge + '</td>' +
             '  <td class="text-right money ' + (r.otherBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.otherBonus > 0 ? '+' + utils.formatPLN(r.otherBonus, true) : '0 PLN') + '</td>' +
             '  <td class="text-right money fw-600 ' + (r.totalBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.totalBonus > 0 ? '+' + utils.formatPLN(r.totalBonus, true) : '0 PLN') + '</td>' +
+            '  <td class="text-right money ' + (otVal > 0 ? 'text-primary fw-600' : 'text-muted') + '">' + (otVal > 0 ? '+' + utils.formatPLN(otVal, true) : '0 PLN') + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(r.totalPayout, true) + '</td>' +
             '</tr>'
           );
@@ -3107,11 +3217,12 @@
         .join('') +
       '      </tbody>' +
       '      <tfoot><tr>' +
-      '        <td colspan="2">Tổng chi trả nhân viên (Lương theo DT + Tiền thưởng)</td>' +
+      '        <td colspan="2">Tổng chi trả nhân viên (Lương DT + Thưởng + Làm thêm)</td>' +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</td>' +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeReviewBonus, true) + '</td>' +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeOtherBonus, true) + '</td>' +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeBonus, true) + '</td>' +
+      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeOvertime || 0, true) + '</td>' +
       '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalEmployeeCost, true) + '</td>' +
       '      </tr></tfoot>' +
       '    </table>' +
@@ -3159,13 +3270,14 @@
       '  <div class="salon-net-breakdown">' +
       '    <div class="summary-line"><span>Tổng thu nhập làm được của salon</span><strong class="money text-primary">+' + utils.formatPLN(s.totalSalonRevenue, true) + '</strong></div>' +
       '    <div class="summary-line"><span>Trừ: Tổng lương theo doanh thu của các nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</strong></div>' +
-      '    <div class="summary-line"><span>Trừ: Tổng tiền thưởng nhân viên (4–5★ &amp; thưởng khác)</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeBonus, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Trừ: Tổng tiền thưởng nhân viên (4–5★ &amp; tiền thưởng)</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeBonus, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Trừ: Tổng tiền làm thêm nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeOvertime || 0, true) + '</strong></div>' +
       '    <div class="summary-line"><span>Trừ: Tổng chi phí vận hành của salon</span><strong id="salon-bd-expenses" class="money text-danger">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</strong></div>' +
       '  </div>' +
       '  <div class="salon-net-final">' +
       '    <div>' +
       '      <div class="salon-net-title">THU NHẬP THÁNG ' + monthLabel + ' CỦA SALON</div>' +
-      '      <div class="small text-muted">Doanh thu làm được − Lương theo DT NV − Thưởng NV − Chi phí vận hành</div>' +
+      '      <div class="small text-muted">Doanh thu làm được − Lương theo DT NV − Thưởng NV − Làm thêm NV − Chi phí vận hành</div>' +
       '    </div>' +
       '    <div id="salon-net-amount" class="salon-net-amount">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
       '  </div>' +
@@ -5077,6 +5189,492 @@
   }
 
   /* =========================================================
+     PAYROLL BONUS (3 CUSTOM SLOTS CN 1..3) & OVERTIME MODALS
+     ========================================================= */
+  async function handleEditEmployeeBonusModal(empId, startDate, endDate) {
+    const emp = getEmployee(empId);
+    if (!emp || !startDate || !endDate) return;
+
+    const lockedSnap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+    if (lockedSnap) {
+      utils.showToast('Kỳ lương này đã chốt. Hãy mở khóa kỳ lương trước khi chỉnh sửa tiền thưởng.', 'warning');
+      return;
+    }
+
+    const periodKey = startDate + '|' + endDate;
+    const defaultLabels = calc.getBonusSlotLabels(state);
+    const periodBonuses = (state.bonuses || []).filter(function (b) {
+      return b.employeeId === emp.id && utils.isDateInRange(b.date, startDate, endDate);
+    });
+
+    const slotRecords = [null, null, null];
+    const otherBonuses = [];
+    periodBonuses.forEach(function (b) {
+      const slotNum = Math.trunc(Number(b.customSlot) || 0);
+      if (slotNum >= 1 && slotNum <= 3 && !slotRecords[slotNum - 1]) {
+        slotRecords[slotNum - 1] = b;
+      } else {
+        otherBonuses.push(b);
+      }
+    });
+
+    const removedOtherIds = new Set();
+
+    function renderOtherListHTML() {
+      const visibleOthers = otherBonuses.filter(function (b) { return !removedOtherIds.has(b.id); });
+      if (!visibleOthers.length) return '';
+      return (
+        '<div class="payroll-modal-subsec mt-2">' +
+        '  <div class="small fw-bold text-muted mb-1">Các khoản thưởng khác trong kỳ (' + visibleOthers.length + ')</div>' +
+        '  <div class="payroll-subitem-list">' +
+        visibleOthers
+          .map(function (b) {
+            return (
+              '<div class="payroll-subitem-row">' +
+              '  <div class="small">' +
+              '    <span class="num fw-600">' + utils.formatDateVN(b.date) + '</span>' +
+              '    · ' + utils.escapeHTML(b.reason || 'Thưởng') +
+              (b.note ? ' <span class="text-light">(' + utils.escapeHTML(b.note) + ')</span>' : '') +
+              '  </div>' +
+              '  <div class="payroll-subitem-right">' +
+              '    <strong class="money text-success">+' + utils.formatPLN(b.amount, true) + '</strong>' +
+              '    <button type="button" class="btn btn-xs btn-outline cash-history-del-btn" data-remove-other-bonus="' + utils.escapeHTML(b.id) + '" title="Xóa khoản thưởng này">✕</button>' +
+              '  </div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '  </div>' +
+        '</div>'
+      );
+    }
+
+    openModal({
+      title: '🎁 Tiền thưởng — ' + emp.name,
+      bodyHTML:
+        '<div class="small text-muted">Kỳ lương: <strong>' +
+        utils.formatDateVN(startDate) +
+        ' – ' +
+        utils.formatDateVN(endDate) +
+        '</strong> · Tổng tiền thưởng sẽ cộng vào Thực lãnh và trừ vào lợi nhuận Salon.</div>' +
+        '<div class="payroll-modal-total-bar">' +
+        '  <span>Tổng tiền thưởng kỳ này</span>' +
+        '  <strong id="bonus-modal-total" class="money text-success">0 PLN</strong>' +
+        '</div>' +
+        '<div class="payroll-slot-list">' +
+        [1, 2, 3]
+          .map(function (slotNum, idx) {
+            const rec = slotRecords[idx];
+            const lbl = rec && rec.reason ? rec.reason : defaultLabels[idx];
+            const amt = rec && rec.amount > 0 ? rec.amount : 0;
+            return (
+              '<div class="payroll-slot-row">' +
+              '  <input class="input payroll-slot-label" type="text" data-bonus-slot-label="' + slotNum + '" value="' + utils.escapeHTML(lbl) + '" placeholder="CN ' + slotNum + '" aria-label="Tên ô thưởng ' + slotNum + '" />' +
+              '  <div class="salon-expense-amount-wrap">' +
+              '    <input class="input input-money" type="text" inputmode="numeric" data-bonus-slot-amount="' + slotNum + '" value="' + (amt > 0 ? utils.formatPLN(amt) : '') + '" placeholder="0" aria-label="Số tiền thưởng ' + slotNum + '" />' +
+              '    <span class="salon-expense-unit">PLN</span>' +
+              '  </div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>' +
+        '<div id="bonus-other-wrap">' + renderOtherListHTML() + '</div>' +
+        '<div id="bonus-modal-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu tiền thưởng',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const errEl = bodyEl.querySelector('#bonus-modal-err');
+            const parsedSlots = [];
+            const nextDefaultLabels = [];
+
+            for (let i = 1; i <= 3; i++) {
+              const lblInp = bodyEl.querySelector('[data-bonus-slot-label="' + i + '"]');
+              const amtInp = bodyEl.querySelector('[data-bonus-slot-amount="' + i + '"]');
+              const lbl = (lblInp ? lblInp.value.trim() : '') || 'CN ' + i;
+              const rawAmt = amtInp ? amtInp.value.trim() : '';
+              const amt = rawAmt === '' ? 0 : utils.parsePLN(rawAmt, false);
+              if (rawAmt !== '' && (isNaN(amt) || amt < 0)) {
+                errEl.textContent = 'Số tiền ở ô "' + lbl + '" phải là số nguyên PLN không âm.';
+                errEl.classList.remove('hidden');
+                if (amtInp) amtInp.focus();
+                return;
+              }
+              nextDefaultLabels.push(lbl);
+              parsedSlots.push({ slot: i, label: lbl, amount: amt });
+            }
+
+            const unlocked = await ensureDateUnlocked(emp.id, endDate);
+            if (!unlocked) return;
+
+            const oldSlotIds = new Set(
+              slotRecords.filter(Boolean).map(function (r) { return r.id; })
+            );
+            const oldTotal = periodBonuses.reduce(function (s, b) {
+              return s + Math.max(0, Math.trunc(Number(b.amount) || 0));
+            }, 0);
+            const remainingOtherTotal = otherBonuses
+              .filter(function (b) { return !removedOtherIds.has(b.id); })
+              .reduce(function (s, b) { return s + Math.max(0, Math.trunc(Number(b.amount) || 0)); }, 0);
+            const newTotal =
+              remainingOtherTotal +
+              parsedSlots.reduce(function (s, sl) { return s + sl.amount; }, 0);
+
+            storage.commitMutation(state, {
+              action: 'EDIT',
+              entityType: 'bonus',
+              entityId: emp.id + '_' + periodKey,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              date: endDate,
+              oldValue: { totalBonus: oldTotal },
+              newValue: { totalBonus: newTotal, slots: parsedSlots },
+              reason: 'Cập nhật tiền thưởng kỳ ' + utils.formatDateVN(startDate) + ' - ' + utils.formatDateVN(endDate),
+              description: 'Cập nhật Tiền thưởng ' + emp.name + ': ' + utils.formatPLN(newTotal, true),
+              mutate: function (st) {
+                st.settings = st.settings || {};
+                st.settings.bonusSlotLabels = nextDefaultLabels;
+                st.bonuses = (st.bonuses || []).filter(function (b) {
+                  if (oldSlotIds.has(b.id) || removedOtherIds.has(b.id)) return false;
+                  if (
+                    b.employeeId === emp.id &&
+                    b.customSlot >= 1 &&
+                    b.customSlot <= 3 &&
+                    utils.isDateInRange(b.date, startDate, endDate)
+                  ) {
+                    return false;
+                  }
+                  return true;
+                });
+                parsedSlots.forEach(function (sl) {
+                  if (sl.amount > 0) {
+                    st.bonuses.push({
+                      id: utils.genId('bon'),
+                      employeeId: emp.id,
+                      date: endDate,
+                      amount: sl.amount,
+                      reason: sl.label,
+                      note: '',
+                      customSlot: sl.slot,
+                      periodKey: periodKey
+                    });
+                  }
+                });
+              }
+            });
+
+            close();
+            utils.showToast(
+              'Đã cập nhật Tiền thưởng cho ' + emp.name + ': ' + utils.formatPLN(newTotal, true),
+              'success'
+            );
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+
+        function refreshTotal() {
+          let sum = otherBonuses
+            .filter(function (b) { return !removedOtherIds.has(b.id); })
+            .reduce(function (acc, b) { return acc + Math.max(0, Math.trunc(Number(b.amount) || 0)); }, 0);
+          bodyEl.querySelectorAll('[data-bonus-slot-amount]').forEach(function (inp) {
+            const raw = inp.value.trim();
+            if (!raw) return;
+            const n = utils.parsePLN(raw, false);
+            if (!isNaN(n) && n > 0) sum += n;
+          });
+          const totalEl = bodyEl.querySelector('#bonus-modal-total');
+          if (totalEl) {
+            totalEl.textContent = (sum > 0 ? '+' : '') + utils.formatPLN(sum, true);
+          }
+        }
+
+        bodyEl.addEventListener('input', function (e) {
+          if (e.target && e.target.hasAttribute('data-bonus-slot-amount')) {
+            refreshTotal();
+          }
+        });
+        bodyEl.addEventListener('click', function (e) {
+          const delBtn = e.target.closest('[data-remove-other-bonus]');
+          if (!delBtn) return;
+          removedOtherIds.add(delBtn.getAttribute('data-remove-other-bonus'));
+          const wrap = bodyEl.querySelector('#bonus-other-wrap');
+          if (wrap) wrap.innerHTML = renderOtherListHTML();
+          refreshTotal();
+        });
+
+        refreshTotal();
+        const firstAmt = bodyEl.querySelector('[data-bonus-slot-amount="1"]');
+        if (firstAmt) setTimeout(function () { firstAmt.focus(); }, 40);
+      }
+    });
+  }
+
+  async function handleEditEmployeeOvertimeModal(empId, startDate, endDate) {
+    const emp = getEmployee(empId);
+    if (!emp || !startDate || !endDate) return;
+
+    const lockedSnap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+    if (lockedSnap) {
+      utils.showToast('Kỳ lương này đã chốt. Hãy mở khóa kỳ lương trước khi chỉnh sửa tiền làm thêm.', 'warning');
+      return;
+    }
+
+    const periodKey = startDate + '|' + endDate;
+    const periodOvertimes = (state.overtimes || []).filter(function (o) {
+      return o.employeeId === emp.id && utils.isDateInRange(o.date, startDate, endDate);
+    });
+    const periodEntry = periodOvertimes.find(function (o) {
+      return o.isPeriodOvertime === true;
+    }) || null;
+    const dailyOvertimeItems = periodOvertimes
+      .filter(function (o) { return !periodEntry || o.id !== periodEntry.id; })
+      .map(function (o) { return Object.assign({}, o); });
+
+    // Also inspect any overtime attached directly to dailyEntries in range
+    const dailyEntryOvertimeSum = (state.dailyEntries || []).reduce(function (sum, e) {
+      if (e.employeeId === emp.id && utils.isDateInRange(e.date, startDate, endDate)) {
+        return sum + Math.max(0, Math.trunc(Number(e.overtime) || 0));
+      }
+      return sum;
+    }, 0);
+
+    const todayStr = utils.todayISO();
+    const defaultItemDate = utils.isDateInRange(todayStr, startDate, endDate) ? todayStr : endDate;
+
+    function renderDailyOvertimeListHTML() {
+      if (!dailyOvertimeItems.length) {
+        return '<div class="small text-muted">Chưa có khoản làm thêm chi tiết theo ngày nào.</div>';
+      }
+      return (
+        '<div class="payroll-subitem-list">' +
+        dailyOvertimeItems
+          .map(function (o) {
+            return (
+              '<div class="payroll-subitem-row">' +
+              '  <div class="small">' +
+              '    <span class="num fw-600">' + utils.formatDateVN(o.date) + '</span>' +
+              '    · ' + utils.escapeHTML(o.reason || 'Làm thêm') +
+              '  </div>' +
+              '  <div class="payroll-subitem-right">' +
+              '    <strong class="money text-primary">+' + utils.formatPLN(o.amount, true) + '</strong>' +
+              '    <button type="button" class="btn btn-xs btn-outline cash-history-del-btn" data-remove-ot-id="' + utils.escapeHTML(o.id) + '" title="Xóa khoản làm thêm này">✕</button>' +
+              '  </div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      );
+    }
+
+    openModal({
+      title: '⏱️ Tiền làm thêm — ' + emp.name,
+      bodyHTML:
+        '<div class="small text-muted">Kỳ lương: <strong>' +
+        utils.formatDateVN(startDate) +
+        ' – ' +
+        utils.formatDateVN(endDate) +
+        '</strong> · Cộng vào Thực lãnh và trừ vào thu nhập / lợi nhuận Salon.</div>' +
+        '<div class="payroll-modal-total-bar">' +
+        '  <span>Tổng tiền làm thêm kỳ này</span>' +
+        '  <strong id="ot-modal-total" class="money text-primary">0 PLN</strong>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Tiền làm thêm kỳ này (nhập nhanh, số nguyên PLN)</label>' +
+        '  <div class="salon-expense-amount-wrap">' +
+        '    <input id="ot-period-amount" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
+        (periodEntry && periodEntry.amount > 0 ? utils.formatPLN(periodEntry.amount) : '') +
+        '" />' +
+        '    <span class="salon-expense-unit">PLN</span>' +
+        '  </div>' +
+        '</div>' +
+        (dailyEntryOvertimeSum > 0
+          ? '<div class="small text-muted">Đồng bộ từ dữ liệu ngày: <strong class="money text-primary">+' + utils.formatPLN(dailyEntryOvertimeSum, true) + '</strong></div>'
+          : '') +
+        '<div class="payroll-modal-subsec">' +
+        '  <div class="small fw-bold text-muted mb-1">Hoặc ghi chi tiết làm thêm theo ngày</div>' +
+        '  <div class="payroll-ot-add-row">' +
+        '    <input id="ot-day-date" class="input" type="date" min="' + utils.escapeHTML(startDate) + '" max="' + utils.escapeHTML(endDate) + '" value="' + utils.escapeHTML(defaultItemDate) + '" />' +
+        '    <input id="ot-day-amt" class="input input-money" type="text" inputmode="numeric" placeholder="Số tiền PLN" />' +
+        '    <input id="ot-day-note" class="input" type="text" placeholder="Ghi chú (tuỳ chọn)" />' +
+        '    <button type="button" class="btn btn-sm btn-outline" id="btn-add-ot-day">+ Thêm</button>' +
+        '  </div>' +
+        '  <div id="ot-daily-list" class="mt-2">' + renderDailyOvertimeListHTML() + '</div>' +
+        '</div>' +
+        '<div id="ot-modal-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu làm thêm',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const errEl = bodyEl.querySelector('#ot-modal-err');
+            const periodInp = bodyEl.querySelector('#ot-period-amount');
+            const rawPeriod = periodInp ? periodInp.value.trim() : '';
+            const periodAmt = rawPeriod === '' ? 0 : utils.parsePLN(rawPeriod, false);
+
+            if (rawPeriod !== '' && (isNaN(periodAmt) || periodAmt < 0)) {
+              errEl.textContent = 'Tiền làm thêm phải là số nguyên PLN không âm.';
+              errEl.classList.remove('hidden');
+              if (periodInp) periodInp.focus();
+              return;
+            }
+
+            const unlocked = await ensureDateUnlocked(emp.id, endDate);
+            if (!unlocked) return;
+
+            const oldTotal =
+              dailyEntryOvertimeSum +
+              periodOvertimes.reduce(function (s, o) {
+                return s + Math.max(0, Math.trunc(Number(o.amount) || 0));
+              }, 0);
+            const newDailySum = dailyOvertimeItems.reduce(function (s, o) {
+              return s + Math.max(0, Math.trunc(Number(o.amount) || 0));
+            }, 0);
+            const newTotal = dailyEntryOvertimeSum + periodAmt + newDailySum;
+
+            storage.commitMutation(state, {
+              action: 'EDIT',
+              entityType: 'overtime',
+              entityId: emp.id + '_' + periodKey,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              date: endDate,
+              oldValue: { totalOvertime: oldTotal },
+              newValue: { totalOvertime: newTotal, periodAmount: periodAmt, dailyCount: dailyOvertimeItems.length },
+              reason: 'Cập nhật tiền làm thêm kỳ ' + utils.formatDateVN(startDate) + ' - ' + utils.formatDateVN(endDate),
+              description: 'Cập nhật Làm thêm ' + emp.name + ': ' + utils.formatPLN(newTotal, true),
+              mutate: function (st) {
+                st.overtimes = (st.overtimes || []).filter(function (o) {
+                  return !(o.employeeId === emp.id && utils.isDateInRange(o.date, startDate, endDate));
+                });
+                if (periodAmt > 0) {
+                  st.overtimes.push({
+                    id: periodEntry ? periodEntry.id : utils.genId('ot'),
+                    employeeId: emp.id,
+                    date: endDate,
+                    amount: periodAmt,
+                    reason: 'Làm thêm trong kỳ',
+                    note: '',
+                    isPeriodOvertime: true,
+                    periodKey: periodKey
+                  });
+                }
+                dailyOvertimeItems.forEach(function (item) {
+                  if (item.amount > 0) {
+                    st.overtimes.push({
+                      id: item.id || utils.genId('ot'),
+                      employeeId: emp.id,
+                      date: item.date,
+                      amount: item.amount,
+                      reason: item.reason || 'Làm thêm',
+                      note: item.note || ''
+                    });
+                  }
+                });
+              }
+            });
+
+            close();
+            utils.showToast(
+              'Đã cập nhật Làm thêm cho ' + emp.name + ': ' + utils.formatPLN(newTotal, true),
+              'success'
+            );
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+
+        function refreshTotal() {
+          const periodInp = bodyEl.querySelector('#ot-period-amount');
+          const raw = periodInp ? periodInp.value.trim() : '';
+          const pVal = raw === '' ? 0 : utils.parsePLN(raw, false);
+          const safePeriod = !isNaN(pVal) && pVal > 0 ? pVal : 0;
+          const dSum = dailyOvertimeItems.reduce(function (s, o) {
+            return s + Math.max(0, Math.trunc(Number(o.amount) || 0));
+          }, 0);
+          const sum = dailyEntryOvertimeSum + safePeriod + dSum;
+          const totalEl = bodyEl.querySelector('#ot-modal-total');
+          if (totalEl) {
+            totalEl.textContent = (sum > 0 ? '+' : '') + utils.formatPLN(sum, true);
+          }
+        }
+
+        bodyEl.addEventListener('input', function (e) {
+          if (e.target && e.target.id === 'ot-period-amount') {
+            refreshTotal();
+          }
+        });
+
+        bodyEl.addEventListener('click', function (e) {
+          const addBtn = e.target.closest('#btn-add-ot-day');
+          if (addBtn) {
+            const errEl = bodyEl.querySelector('#ot-modal-err');
+            const dateInp = bodyEl.querySelector('#ot-day-date');
+            const amtInp = bodyEl.querySelector('#ot-day-amt');
+            const noteInp = bodyEl.querySelector('#ot-day-note');
+            const dVal = dateInp ? dateInp.value : '';
+            const aVal = amtInp ? utils.parsePLN(amtInp.value, false) : NaN;
+            const nVal = noteInp ? noteInp.value.trim() : '';
+
+            if (!utils.parseISODate(dVal) || !utils.isDateInRange(dVal, startDate, endDate)) {
+              errEl.textContent = 'Ngày làm thêm phải nằm trong kỳ ' + utils.formatDateVN(startDate) + ' – ' + utils.formatDateVN(endDate) + '.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            if (isNaN(aVal) || aVal <= 0) {
+              errEl.textContent = 'Số tiền làm thêm theo ngày phải lớn hơn 0.';
+              errEl.classList.remove('hidden');
+              if (amtInp) amtInp.focus();
+              return;
+            }
+            errEl.classList.add('hidden');
+            dailyOvertimeItems.push({
+              id: utils.genId('ot'),
+              employeeId: emp.id,
+              date: dVal,
+              amount: aVal,
+              reason: nVal || 'Làm thêm',
+              note: ''
+            });
+            dailyOvertimeItems.sort(function (a, b) { return a.date.localeCompare(b.date); });
+            if (amtInp) amtInp.value = '';
+            if (noteInp) noteInp.value = '';
+            const listEl = bodyEl.querySelector('#ot-daily-list');
+            if (listEl) listEl.innerHTML = renderDailyOvertimeListHTML();
+            refreshTotal();
+            return;
+          }
+
+          const delBtn = e.target.closest('[data-remove-ot-id]');
+          if (delBtn) {
+            const targetId = delBtn.getAttribute('data-remove-ot-id');
+            const idx = dailyOvertimeItems.findIndex(function (x) { return x.id === targetId; });
+            if (idx !== -1) {
+              dailyOvertimeItems.splice(idx, 1);
+              const listEl = bodyEl.querySelector('#ot-daily-list');
+              if (listEl) listEl.innerHTML = renderDailyOvertimeListHTML();
+              refreshTotal();
+            }
+          }
+        });
+
+        refreshTotal();
+        const pInp = bodyEl.querySelector('#ot-period-amount');
+        if (pInp) setTimeout(function () { pInp.focus(); }, 40);
+      }
+    });
+  }
+
+  /* =========================================================
      PAYROLL LOCK / PAY / UNLOCK / PERIOD ADVANCE
      ========================================================= */
   async function handleLockPeriod(empId) {
@@ -5114,6 +5712,10 @@
         utils.formatPLN(summary.totalRevenue, true) +
         ' · Tip: ' +
         utils.formatPLN(summary.totalTip, true) +
+        ' · Tiền thưởng: ' +
+        utils.formatPLN(summary.totalBonus || 0, true) +
+        ' · Làm thêm: ' +
+        utils.formatPLN(summary.totalOvertime || 0, true) +
         ' · Thưởng đánh giá: ' +
         utils.formatPLN(summary.reviewBonus || 0, true) +
         ' · Thực lãnh: ' +
@@ -5401,10 +6003,12 @@
     function buildDetailHTML(startDate, endDate) {
       const s = getPeriodSummaryForRange(emp, startDate, endDate);
       const rbVal = s.reviewBonus || 0;
+      const bVal = s.totalBonus || 0;
+      const otVal = s.totalOvertime || 0;
       const badCnt = s.badRatingCount || 0;
       const modeLabel = s.formulaMode === 'split' ? 'Ăn chia 50/50' : 'Lương cứng';
       const activeDays = (s.dailyBreakdown || []).filter(function (d) {
-        return d.status !== 'nodata' || d.tip || d.rating || d.advanceTotal;
+        return d.status !== 'nodata' || d.tip || d.rating || d.advanceTotal || d.bonusTotal || d.overtimeTotal;
       });
 
       return (
@@ -5418,6 +6022,8 @@
         '</div>' +
 
         '<div class="past-period-kpis">' +
+        '  <div class="past-period-kpi"><div class="past-period-kpi-label">Tiền thưởng</div><div class="past-period-kpi-value money ' + (bVal > 0 ? 'text-success' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0 PLN') + '</div></div>' +
+        '  <div class="past-period-kpi"><div class="past-period-kpi-label">Làm thêm</div><div class="past-period-kpi-value money ' + (otVal > 0 ? 'text-primary' : 'text-muted') + '">' + (otVal > 0 ? '+' + utils.formatPLN(otVal, true) : '0 PLN') + '</div></div>' +
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Lương cứng (Mốc)</div><div class="past-period-kpi-value money">' + utils.formatPLN(s.baseSalary, true) + '</div><div class="small text-muted">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</div></div>' +
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Tổng doanh thu</div><div class="past-period-kpi-value money">' + utils.formatPLN(s.totalRevenue, true) + '</div></div>' +
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Lương theo DT</div><div class="past-period-kpi-value money text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</div><div class="small text-muted">' + modeLabel + '</div></div>' +
@@ -6547,6 +7153,7 @@
     const empAdvances = (state.advances || []).filter(function (x) { return x.employeeId === empId; });
     const empRatings = (state.ratings || []).filter(function (x) { return x.employeeId === empId; });
     const empBonuses = (state.bonuses || []).filter(function (x) { return x.employeeId === empId; });
+    const empOvertimes = (state.overtimes || []).filter(function (x) { return x.employeeId === empId; });
     const empPenalties = (state.penalties || []).filter(function (x) { return x.employeeId === empId; });
     const empClosed = (state.closedPeriods || []).filter(function (x) { return x.employeeId === empId; });
 
@@ -6558,6 +7165,7 @@
       empAdvances.length +
       empRatings.length +
       empBonuses.length +
+      empOvertimes.length +
       empPenalties.length +
       empClosed.length;
 
@@ -6566,7 +7174,8 @@
     if (empAdvances.length) recordSummaryParts.push(empAdvances.length + ' khoản tạm ứng');
     if (empRatings.length) recordSummaryParts.push(empRatings.length + ' đánh giá sao');
     if (empClosed.length) recordSummaryParts.push(empClosed.length + ' kỳ chốt');
-    if (empBonuses.length) recordSummaryParts.push(empBonuses.length + ' thưởng khác');
+    if (empBonuses.length) recordSummaryParts.push(empBonuses.length + ' khoản thưởng');
+    if (empOvertimes.length) recordSummaryParts.push(empOvertimes.length + ' khoản làm thêm');
     if (empPenalties.length) recordSummaryParts.push(empPenalties.length + ' khoản phạt');
 
     const linkedText =
@@ -6607,6 +7216,7 @@
           advances: empAdvances.length,
           ratings: empRatings.length,
           bonuses: empBonuses.length,
+          overtimes: empOvertimes.length,
           penalties: empPenalties.length,
           closedPeriods: empClosed.length
         },
@@ -6622,6 +7232,7 @@
         st.employees = st.employees.filter(function (x) { return x.id !== empId; });
         st.dailyEntries = (st.dailyEntries || []).filter(function (x) { return x.employeeId !== empId; });
         st.bonuses = (st.bonuses || []).filter(function (x) { return x.employeeId !== empId; });
+        st.overtimes = (st.overtimes || []).filter(function (x) { return x.employeeId !== empId; });
         st.penalties = (st.penalties || []).filter(function (x) { return x.employeeId !== empId; });
         st.advances = (st.advances || []).filter(function (x) { return x.employeeId !== empId; });
         st.ratings = (st.ratings || []).filter(function (x) { return x.employeeId !== empId; });
@@ -6687,6 +7298,7 @@
           ' bản ghi ngày, ' +
           payload.bonuses.length +
           ' khoản thưởng, ' +
+          (Array.isArray(payload.overtimes) ? payload.overtimes.length + ' khoản làm thêm, ' : '') +
           payload.penalties.length +
           ' khoản phạt, ' +
           payload.advances.length +
@@ -6701,7 +7313,7 @@
       const restored = {
         version: payload.version || 2,
         settings: Object.assign(
-          { appName: 'Số lương', roundingMode: 'floor', goodReviewBonus: 200 },
+          { appName: 'Số lương', roundingMode: 'floor', goodReviewBonus: 200, bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3'] },
           payload.settings || {}
         ),
         employees: payload.employees.map(function (e) {
@@ -6709,6 +7321,7 @@
         }),
         dailyEntries: payload.dailyEntries,
         bonuses: payload.bonuses,
+        overtimes: Array.isArray(payload.overtimes) ? payload.overtimes : [],
         penalties: payload.penalties,
         advances: payload.advances,
         ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
@@ -7253,6 +7866,22 @@
         }
         if (action === 'delete-record') {
           await handleDeleteRecord(actEl.getAttribute('data-kind'), actEl.getAttribute('data-id'));
+          return;
+        }
+        if (action === 'edit-emp-bonus') {
+          await handleEditEmployeeBonusModal(
+            actEl.getAttribute('data-emp-id'),
+            actEl.getAttribute('data-start'),
+            actEl.getAttribute('data-end')
+          );
+          return;
+        }
+        if (action === 'edit-emp-overtime') {
+          await handleEditEmployeeOvertimeModal(
+            actEl.getAttribute('data-emp-id'),
+            actEl.getAttribute('data-start'),
+            actEl.getAttribute('data-end')
+          );
           return;
         }
         if (action === 'lock-period') {
