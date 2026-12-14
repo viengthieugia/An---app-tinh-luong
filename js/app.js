@@ -2787,7 +2787,85 @@
       '  </div>' +
       '</div>' +
 
-      summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('');
+      summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('') +
+      renderPayslipArchiveSectionHTML(closedList);
+  }
+
+  function renderPayslipArchiveSectionHTML(closedList) {
+    const list = Array.isArray(closedList) ? closedList : [];
+    const monthGroupsMap = {};
+    list.forEach(function (c) {
+      const ym = c && c.startDate && c.startDate.length >= 7 ? c.startDate.slice(0, 7) : '0000-00';
+      if (!monthGroupsMap[ym]) monthGroupsMap[ym] = [];
+      monthGroupsMap[ym].push(c);
+    });
+    const monthKeys = Object.keys(monthGroupsMap).sort(function (a, b) {
+      return b.localeCompare(a);
+    });
+
+    const groupsHTML = monthKeys
+      .map(function (ym) {
+        const parts = ym.split('-');
+        const monthLabel =
+          parts.length === 2 && ym !== '0000-00'
+            ? 'Tháng ' + parseInt(parts[1], 10) + '/' + parts[0]
+            : 'Khác';
+        const items = monthGroupsMap[ym].slice().sort(function (a, b) {
+          return (b.lockedAt || '').localeCompare(a.lockedAt || '');
+        });
+        return (
+          '<div class="archive-month-group">' +
+          '  <div class="archive-month-title">' +
+          '    <span>📅 ' + utils.escapeHTML(monthLabel) + '</span>' +
+          '    <span class="small text-muted">' + items.length + ' phiếu</span>' +
+          '  </div>' +
+          '  <div class="archive-list">' +
+          items
+            .map(function (c) {
+              const snapEmp = getEmployee(c.employeeId);
+              const isResigned = Boolean(snapEmp && snapEmp.isHidden);
+              const isSelected = uiState.payslipSnapshotId === c.id;
+              return (
+                '<div class="archive-item' + (isSelected ? ' is-active' : '') + '" data-archive-id="' + utils.escapeHTML(c.id) + '">' +
+                '  <div class="archive-item-main" data-action="view-archive-payslip" data-snapshot-id="' + utils.escapeHTML(c.id) + '" title="Bấm để xem lại chi tiết phiếu lương">' +
+                '    <div class="archive-item-top">' +
+                '      <span class="archive-item-name">' + utils.escapeHTML(c.employeeName) + '</span>' +
+                (isResigned ? '<span class="badge badge-neutral">Nghỉ việc</span>' : '') +
+                statusBadgeHTML(c.status) +
+                '    </div>' +
+                '    <div class="archive-item-meta">' +
+                '      <span>' + utils.escapeHTML(monthLabel) + '</span>' +
+                '      <span>·</span>' +
+                '      <span>' + utils.formatDateVN(c.startDate) + ' – ' + utils.formatDateVN(c.endDate) + '</span>' +
+                '    </div>' +
+                '  </div>' +
+                '  <div class="archive-item-right">' +
+                '    <span class="archive-item-amount money">' + utils.formatPLN(c.netPay, true) + '</span>' +
+                '    <button type="button" class="btn btn-xs btn-danger" data-action="delete-archive-payslip" data-snapshot-id="' + utils.escapeHTML(c.id) + '" title="Xóa phiếu khỏi Lưu trữ">🗑️ Xóa</button>' +
+                '  </div>' +
+                '</div>'
+              );
+            })
+            .join('') +
+          '  </div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div class="card payslip-archive-card no-print" id="payslip-archive-section">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">📦 Lưu trữ (' + list.length + ' phiếu)</h3>' +
+      '      <div class="small text-muted">Tự động lưu cố định khi chốt / hoàn thành phiếu lương · Bấm vào phiếu để xem lại chi tiết</div>' +
+      '    </div>' +
+      '  </div>' +
+      (list.length === 0
+        ? '<p class="text-muted small mb-0">Chưa có phiếu lương nào trong Lưu trữ. Khi bấm chốt lương hoặc "Lưu / Chốt phiếu", bản ghi sẽ tự động lưu tại đây.</p>'
+        : groupsHTML) +
+      '</div>'
+    );
   }
 
   function buildPayslipCardHTML(s, withActions) {
@@ -6489,7 +6567,14 @@
       reason: 'Chốt kỳ lương',
       description: 'Chốt lương ' + emp.name + ' (' + utils.formatDateVN(emp.periodStart) + ' - ' + utils.formatDateVN(emp.periodEnd) + ')',
       mutate: function (st) {
-        st.closedPeriods.push(snapshot);
+        const idx = (st.closedPeriods || []).findIndex(function (p) {
+          return p.employeeId === emp.id && p.startDate === emp.periodStart && p.endDate === emp.periodEnd;
+        });
+        if (idx !== -1) {
+          st.closedPeriods[idx] = snapshot;
+        } else {
+          st.closedPeriods.push(snapshot);
+        }
       }
     });
 
@@ -6584,7 +6669,14 @@
       reason: 'Lưu / Chốt phiếu lương lịch sử',
       description: 'Lưu phiếu lương ' + emp.name + ' (' + utils.formatDateVN(target.startDate) + ' - ' + utils.formatDateVN(target.endDate) + ')',
       mutate: function (st) {
-        st.closedPeriods.push(snapshot);
+        const idx = (st.closedPeriods || []).findIndex(function (p) {
+          return p.employeeId === emp.id && p.startDate === target.startDate && p.endDate === target.endDate;
+        });
+        if (idx !== -1) {
+          st.closedPeriods[idx] = snapshot;
+        } else {
+          st.closedPeriods.push(snapshot);
+        }
       }
     });
 
@@ -6632,6 +6724,51 @@
     });
 
     utils.showToast('Đã đánh dấu Đã thanh toán cho ' + snap.employeeName, 'success');
+    renderAll();
+  }
+
+  async function handleDeleteArchivePayslip(snapshotId) {
+    const snap = (state.closedPeriods || []).find(function (p) { return p.id === snapshotId; });
+    if (!snap) return;
+
+    const conf = await askConfirm({
+      title: 'Xóa phiếu lương khỏi Lưu trữ',
+      message:
+        'Xóa phiếu lương của "' +
+        snap.employeeName +
+        '" (' +
+        utils.formatDateVN(snap.startDate) +
+        ' – ' +
+        utils.formatDateVN(snap.endDate) +
+        ' · ' +
+        utils.formatPLN(snap.netPay, true) +
+        ') khỏi mục Lưu trữ?',
+      requireReason: false,
+      confirmLabel: '🗑️ Xóa phiếu',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf.confirmed) return;
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: 'period',
+      entityId: snap.id,
+      employeeId: snap.employeeId,
+      employeeName: snap.employeeName,
+      date: snap.startDate + ' -> ' + snap.endDate,
+      oldValue: snap,
+      newValue: null,
+      reason: 'Xóa phiếu lương khỏi Lưu trữ',
+      description: 'Xóa phiếu lưu trữ ' + snap.employeeName + ' (' + utils.formatDateVN(snap.startDate) + ' - ' + utils.formatDateVN(snap.endDate) + ')',
+      mutate: function (st) {
+        st.closedPeriods = (st.closedPeriods || []).filter(function (p) { return p.id !== snapshotId; });
+      }
+    });
+
+    if (uiState.payslipSnapshotId === snapshotId) {
+      uiState.payslipSnapshotId = 'active';
+    }
+    utils.showToast('Đã xóa phiếu lương của ' + snap.employeeName + ' khỏi Lưu trữ.', 'info');
     renderAll();
   }
 
@@ -8876,6 +9013,20 @@
         if (action === 'toggle-audit-log') {
           uiState.auditLogExpanded = !uiState.auditLogExpanded;
           renderSettings();
+          return;
+        }
+        if (action === 'view-archive-payslip') {
+          const snapId = actEl.getAttribute('data-snapshot-id');
+          if (snapId) {
+            uiState.payslipSnapshotId = snapId;
+            uiState.payslipCustomPeriod = null;
+            renderPayslips();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          return;
+        }
+        if (action === 'delete-archive-payslip') {
+          await handleDeleteArchivePayslip(actEl.getAttribute('data-snapshot-id'));
           return;
         }
         if (action === 'view-snapshot-payslip') {

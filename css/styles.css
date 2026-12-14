@@ -3167,6 +3167,108 @@ table.data-table {
   .review-settings-footer { flex-direction: column; align-items: stretch; }
 }
 
+/* Payslip Archive Section (Lưu trữ) */
+.payslip-archive-card {
+  margin-top: 16px;
+}
+
+.archive-month-group + .archive-month-group {
+  margin-top: 14px;
+}
+
+.archive-month-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 6px 10px;
+  background: var(--bg-soft, #f8fafc);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.archive-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--card-bg, #ffffff);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.archive-item.is-active {
+  border-color: var(--primary, #2563eb);
+  background: #eff6ff;
+}
+
+.archive-item-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.archive-item-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.archive-item-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.archive-item-meta {
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.archive-item-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.archive-item-amount {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--primary, #2563eb);
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .archive-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .archive-item-right {
+    justify-content: space-between;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border, #e2e8f0);
+  }
+}
+
 /* Print Stylesheet (@media print) */
 @media print {
   @page {
