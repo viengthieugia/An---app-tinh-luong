@@ -832,6 +832,19 @@
       '  </div>' +
       '</div>' +
 
+      '<div class="card mb-3">' +
+      '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
+      '  <div class="form-group" style="max-width:520px">' +
+      '    <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
+      '    <select id="settings-rounding-mode" class="select">' +
+      '      <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
+      '      <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
+      '      <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
+      '    </select>' +
+      '  </div>' +
+      '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
+      '</div>' +
+
       '<div class="grid grid-2 mb-3">' +
       '  <div id="overview-emp-chart-section" class="card cal-swipeable" data-cal-type="overview-emp-chart">' +
       buildOverviewEmployeeChartInnerHTML(activeEmps) +
@@ -1267,6 +1280,10 @@
     );
     const salonRevByDate = {};
     let monthlySalonTotal = 0;
+    const reviewEnabled = calc.isReviewFeatureEnabled(state);
+    const starRules = reviewEnabled ? calc.getReviewStarRules(state) : null;
+    const mode2 = reviewEnabled ? calc.getReviewMode2Settings(state) : null;
+    const minStarByDate = {};
 
     (state.dailyEntries || []).forEach(function (e) {
       if (
@@ -1283,6 +1300,18 @@
         monthlySalonTotal += rev;
       }
     });
+
+    if (reviewEnabled) {
+      (state.ratings || []).forEach(function (r) {
+        if (!r || !r.employeeId || !validEmpIds.has(r.employeeId)) return;
+        if (!r.date || !r.date.startsWith(ymPrefix)) return;
+        const s = Math.trunc(Number(r.stars) || 0);
+        if (s < 1 || s > 5) return;
+        if (minStarByDate[r.date] === undefined || s < minStarByDate[r.date]) {
+          minStarByDate[r.date] = s;
+        }
+      });
+    }
 
     const isCollectMode = Boolean(uiState.salonCashCollectMode);
     if (isCollectMode) {
@@ -1328,6 +1357,27 @@
       const isCashCollected = fin.cashCollected;
       const isCollectSelected = collectSelectedSet.has(iso);
       const isCollectUnavailable = isCollectMode && (!hasCash || isCashCollected);
+      const dayMinStar = reviewEnabled && minStarByDate[iso] !== undefined ? minStarByDate[iso] : null;
+      let salonStarHTML = '';
+      if (dayMinStar !== null) {
+        const starRule = (starRules && starRules[String(dayMinStar)]) || { type: 'none' };
+        const inMode2Bad =
+          mode2 && mode2.enabled && dayMinStar >= mode2.excludeMin && dayMinStar <= mode2.excludeMax;
+        const starCls =
+          starRule.type === 'penalty' || inMode2Bad || (!mode2.enabled && starRule.type === 'none' && dayMinStar <= 3)
+            ? 'is-bad'
+            : starRule.type === 'bonus'
+            ? 'is-good'
+            : 'is-neutral';
+        salonStarHTML =
+          '<span class="emp-cal-star ' +
+          starCls +
+          '" title="Đánh giá thấp nhất trong ngày: ' +
+          dayMinStar +
+          ' sao">' +
+          dayMinStar +
+          '★</span>';
+      }
 
       let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isClosed) {
@@ -1346,6 +1396,9 @@
         titleText += ' · Tổng NV: ' + utils.formatPLN(dayTotal, true);
       } else if (!isClosed && !hasCash && !hasCard) {
         titleText += ' — Chưa có dữ liệu';
+      }
+      if (dayMinStar !== null) {
+        titleText += ' · ĐG thấp nhất: ' + dayMinStar + '★';
       }
       if (!isCollectMode) {
         titleText += ' (Nhấn giữ 1 giây để sửa TM/Thẻ)';
@@ -1389,6 +1442,7 @@
         '<span class="emp-cal-day">' +
         day +
         '</span>' +
+        salonStarHTML +
         (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +
         (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
@@ -1772,14 +1826,9 @@
       '" />' +
       '      </div>' +
 
-      '      <div class="emp-action-grid' + (!reviewEnabled ? ' is-two-cols' : '') + '">' +
-      '        <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (hasRev || offDayRev > 0 || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
-      '</button>' +
-      '        <button type="button" class="btn ' +
-      (isOff ? 'btn-warning' : 'btn-outline') +
-      ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (isOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '      <div class="emp-action-grid' + (reviewEnabled ? ' is-save-wide' : ' is-single-col') + '">' +
+      '        <button type="button" class="btn btn-primary btn-sm emp-save-rev-btn" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      '💾 Lưu doanh thu' +
       '</button>' +
       (reviewEnabled
         ? '        <button type="button" class="btn ' +
@@ -3569,7 +3618,7 @@
         key: 'penalty-once',
         num: 1,
         title: 'Lựa chọn 1 — Chỉ tính 1 lần đánh giá tiêu cực trong tháng',
-        note: 'Nếu nhân viên bị đánh giá tiêu cực nhiều lần trong tháng thì chỉ bị tính phạt 1 lần.',
+        note: 'Nếu nhân viên bị đánh giá tiêu cực nhiều lần trong tháng thì chỉ bị tính phạt 1 lần (lấy mức sao thấp nhất trong tháng).',
         active: mode1.penaltyMode === 'once',
         group: 'Tiêu cực'
       },
@@ -3577,7 +3626,7 @@
         key: 'bonus-once',
         num: 2,
         title: 'Lựa chọn 2 — Chỉ tính 1 lần đánh giá tích cực trong tháng',
-        note: 'Nếu nhân viên có nhiều đánh giá tích cực trong tháng thì chỉ tính thưởng 1 lần duy nhất.',
+        note: 'Nếu nhân viên có nhiều đánh giá tích cực trong tháng thì chỉ tính thưởng 1 lần duy nhất (lấy mức sao cao nhất trong tháng).',
         active: mode1.bonusMode === 'once',
         group: 'Tích cực'
       },
@@ -3663,27 +3712,12 @@
       '  </div>' +
       '</div>' +
 
-      // App Name + Rounding Rule
-      '<div class="grid grid-2 mb-3">' +
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
-      '      <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Số lương" />' +
-      '    </div>' +
-      '  </div>' +
-
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
-      '      <select id="settings-rounding-mode" class="select">' +
-      '        <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
-      '        <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
-      '        <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
-      '      </select>' +
-      '    </div>' +
-      '    <p class="small text-muted mt-1 mb-1">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
+      // App Name
+      '<div class="card mb-3">' +
+      '  <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
+      '  <div class="form-group" style="max-width:460px">' +
+      '    <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
+      '    <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Số lương" />' +
       '  </div>' +
       '</div>' +
 
@@ -3705,14 +3739,22 @@
           '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ và không cộng hay trừ bất kỳ khoản thưởng/phạt sao nào vào lương nhân viên hay thu nhập salon.</span>' +
           '</div>'
         : '<div class="review-settings-body">' +
+          '  <div class="banner banner-info mb-3" style="border-radius:8px">' +
+          '    <span>Chỉ sử dụng <strong>1 trong 2 chế độ</strong> tại một thời điểm: bật Chế độ 1 sẽ tự động tắt Chế độ 2, và ngược lại.</span>' +
+          '  </div>' +
           '  <div class="review-mode-box mb-3">' +
           '    <div class="review-mode-head">' +
           '      <div>' +
           '        <div class="review-mode-title">Chế độ 1 — Cách tính đánh giá tiêu cực / tích cực trong tháng</div>' +
           '        <div class="small text-muted">Chọn cách áp dụng cho nhóm tiêu cực (Lựa chọn 1 hoặc 3) và nhóm tích cực (Lựa chọn 2 hoặc 4). Bấm để lưu ngay.</div>' +
           '      </div>' +
+          '      <label class="toggle-switch-wrap" for="settings-review-mode1-enabled">' +
+          '        <input id="settings-review-mode1-enabled" class="toggle-switch-input" type="checkbox"' + (mode1.enabled ? ' checked' : '') + ' />' +
+          '        <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
+          '        <span class="toggle-switch-label ' + (mode1.enabled ? 'is-on' : 'is-off') + '">' + (mode1.enabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
+          '      </label>' +
           '    </div>' +
-          '    <div class="review-mode1-list">' +
+          '    <div class="review-mode1-list' + (!mode1.enabled ? ' is-disabled' : '') + '">' +
           mode1OptionsHTML +
           '    </div>' +
           '  </div>' +
@@ -3762,7 +3804,7 @@
           '    <span class="form-label" style="margin:0">Cấu hình mức thưởng / phạt theo từng mức sao (áp dụng cho Chế độ 1)</span>' +
           '    <span class="small text-muted">VD: 1★ phạt 200, 2★ phạt 100, 5★ thưởng 100</span>' +
           '  </div>' +
-          '  <div class="star-rule-list">' +
+          '  <div class="star-rule-list' + (!mode1.enabled ? ' is-disabled' : '') + '">' +
           starRuleRowsHTML +
           '  </div>' +
           '  <div class="review-settings-footer">' +
@@ -3821,6 +3863,19 @@
       '      </tbody>' +
       '    </table>' +
       '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
+      '  <div class="form-group" style="max-width:520px">' +
+      '    <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
+      '    <select id="settings-rounding-mode" class="select">' +
+      '      <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
+      '      <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
+      '      <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
+      '    </select>' +
+      '  </div>' +
+      '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
       '</div>' +
 
       '<div class="grid grid-2 mb-3">' +
@@ -5362,8 +5417,47 @@
     renderAll();
   }
 
+  function handleToggleReviewMode1(enabled) {
+    const nextEnabled = Boolean(enabled);
+    const oldMode1 = calc.getReviewMode1Settings(state);
+    const oldMode2 = calc.getReviewMode2Settings(state);
+    if (nextEnabled === oldMode1.enabled && (!nextEnabled || !oldMode2.enabled)) return;
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'settings',
+      entityId: 'reviewMode1Enabled',
+      employeeId: '',
+      employeeName: 'Cài đặt hệ thống',
+      date: '',
+      oldValue: { reviewMode1Enabled: oldMode1.enabled, reviewMode2Enabled: oldMode2.enabled },
+      newValue: {
+        reviewMode1Enabled: nextEnabled,
+        reviewMode2Enabled: nextEnabled ? false : oldMode2.enabled
+      },
+      reason: nextEnabled
+        ? 'Bật Chế độ 1 (tự động tắt Chế độ 2)'
+        : 'Tắt Chế độ 1 đánh giá sao',
+      description: nextEnabled ? 'Bật Chế độ 1 đánh giá sao' : 'Tắt Chế độ 1 đánh giá sao',
+      mutate: function (st) {
+        st.settings = st.settings || {};
+        st.settings.reviewMode1Enabled = nextEnabled;
+        if (nextEnabled) st.settings.reviewMode2Enabled = false;
+      }
+    });
+    utils.showToast(
+      nextEnabled
+        ? 'Đã BẬT Chế độ 1 (Chế độ 2 đã tự động tắt).'
+        : 'Đã TẮT Chế độ 1.',
+      nextEnabled ? 'success' : 'info',
+      3000
+    );
+    renderAll();
+  }
+
   function handleSelectReviewMode1Option(optKey) {
     const oldMode1 = calc.getReviewMode1Settings(state);
+    const oldMode2 = calc.getReviewMode2Settings(state);
     let nextPenaltyMode = oldMode1.penaltyMode;
     let nextBonusMode = oldMode1.bonusMode;
     let label = '';
@@ -5383,7 +5477,12 @@
       return;
     }
 
-    if (nextPenaltyMode === oldMode1.penaltyMode && nextBonusMode === oldMode1.bonusMode) {
+    if (
+      oldMode1.enabled &&
+      !oldMode2.enabled &&
+      nextPenaltyMode === oldMode1.penaltyMode &&
+      nextBonusMode === oldMode1.bonusMode
+    ) {
       return;
     }
 
@@ -5395,11 +5494,13 @@
       employeeName: 'Cài đặt hệ thống',
       date: '',
       oldValue: oldMode1,
-      newValue: { penaltyMode: nextPenaltyMode, bonusMode: nextBonusMode },
+      newValue: { enabled: true, penaltyMode: nextPenaltyMode, bonusMode: nextBonusMode },
       reason: 'Cập nhật Chế độ 1 đánh giá sao: ' + label,
       description: 'Chế độ 1 đánh giá sao: ' + label,
       mutate: function (st) {
         st.settings = st.settings || {};
+        st.settings.reviewMode1Enabled = true;
+        st.settings.reviewMode2Enabled = false;
         st.settings.reviewPenaltyCountMode = nextPenaltyMode;
         st.settings.reviewBonusCountMode = nextBonusMode;
       }
@@ -5410,8 +5511,9 @@
 
   function handleToggleReviewMode2(enabled) {
     const nextEnabled = Boolean(enabled);
+    const oldMode1 = calc.getReviewMode1Settings(state);
     const oldMode2 = calc.getReviewMode2Settings(state);
-    if (nextEnabled === oldMode2.enabled) return;
+    if (nextEnabled === oldMode2.enabled && (!nextEnabled || !oldMode1.enabled)) return;
 
     storage.commitMutation(state, {
       action: 'CONFIG',
@@ -5420,20 +5522,24 @@
       employeeId: '',
       employeeName: 'Cài đặt hệ thống',
       date: '',
-      oldValue: { reviewMode2Enabled: oldMode2.enabled },
-      newValue: { reviewMode2Enabled: nextEnabled },
+      oldValue: { reviewMode2Enabled: oldMode2.enabled, reviewMode1Enabled: oldMode1.enabled },
+      newValue: {
+        reviewMode2Enabled: nextEnabled,
+        reviewMode1Enabled: nextEnabled ? false : oldMode1.enabled
+      },
       reason: nextEnabled
-        ? 'Bật Chế độ 2 (Thưởng cuối tháng khi không rơi vào dải sao xấu)'
+        ? 'Bật Chế độ 2 (tự động tắt Chế độ 1)'
         : 'Tắt Chế độ 2 (Thưởng cuối tháng khi không rơi vào dải sao xấu)',
       description: nextEnabled ? 'Bật Chế độ 2 đánh giá sao' : 'Tắt Chế độ 2 đánh giá sao',
       mutate: function (st) {
         st.settings = st.settings || {};
         st.settings.reviewMode2Enabled = nextEnabled;
+        if (nextEnabled) st.settings.reviewMode1Enabled = false;
       }
     });
     utils.showToast(
       nextEnabled
-        ? 'Đã BẬT Chế độ 2 — Thưởng cuối tháng theo dải sao xấu.'
+        ? 'Đã BẬT Chế độ 2 (Chế độ 1 đã tự động tắt).'
         : 'Đã TẮT Chế độ 2 — Không cộng thưởng cuối tháng theo dải sao xấu.',
       nextEnabled ? 'success' : 'info',
       3000
@@ -8668,6 +8774,8 @@
         utils.showToast('Đã đổi quy tắc làm tròn: ' + calc.roundingModeLabel(t.value), 'success');
       } else if (t.id === 'settings-review-enabled') {
         handleToggleReviewFeature(Boolean(t.checked));
+      } else if (t.id === 'settings-review-mode1-enabled') {
+        handleToggleReviewMode1(Boolean(t.checked));
       } else if (t.id === 'settings-review-mode2-enabled') {
         handleToggleReviewMode2(Boolean(t.checked));
       } else if (t.id === 'settings-review-mode2-min' || t.id === 'settings-review-mode2-max') {

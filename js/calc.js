@@ -32,7 +32,13 @@
 
   function getReviewMode1Settings(state) {
     const s = (state && state.settings) || {};
+    const mode2ExplicitOn = s.reviewMode2Enabled === true;
+    const enabled =
+      typeof s.reviewMode1Enabled === 'boolean'
+        ? s.reviewMode1Enabled
+        : !mode2ExplicitOn;
     return {
+      enabled: enabled,
       penaltyMode: s.reviewPenaltyCountMode === 'once' ? 'once' : 'all',
       bonusMode: s.reviewBonusCountMode === 'once' ? 'once' : 'all'
     };
@@ -40,7 +46,8 @@
 
   function getReviewMode2Settings(state) {
     const s = (state && state.settings) || {};
-    const enabled = s.reviewMode2Enabled !== false;
+    const mode1 = getReviewMode1Settings(state);
+    const enabled = !mode1.enabled && s.reviewMode2Enabled === true;
     const bonusAmount = getGoodReviewBonusSetting(state);
     let excludeMin = Math.trunc(Number(s.reviewMode2ExcludeMin));
     let excludeMax = Math.trunc(Number(s.reviewMode2ExcludeMax));
@@ -273,37 +280,49 @@
     let reviewBonusEligible = false;
 
     if (reviewEnabled) {
-      let appliedPenaltyOnce = false;
-      let appliedBonusOnce = false;
+      let lowestPenaltyStar = null;
+      let lowestPenaltyAmount = 0;
+      let highestBonusStar = null;
+      let highestBonusAmount = 0;
       ratings.forEach(function (r) {
         const s = Math.trunc(Number(r.stars) || 0);
         if (s < 1 || s > 5) return;
         const rule = starRules[String(s)] || { type: 'none', amount: 0 };
-        if (rule.type === 'penalty') {
-          badRatingCount++;
-          if (mode1.penaltyMode === 'once') {
-            if (!appliedPenaltyOnce) {
+        if (mode1.enabled) {
+          if (rule.type === 'penalty') {
+            badRatingCount++;
+            if (mode1.penaltyMode === 'once') {
+              if (lowestPenaltyStar === null || s < lowestPenaltyStar) {
+                lowestPenaltyStar = s;
+                lowestPenaltyAmount = rule.amount;
+              }
+            } else {
               starPenaltyTotal += rule.amount;
-              appliedPenaltyOnce = true;
             }
-          } else {
-            starPenaltyTotal += rule.amount;
-          }
-        } else if (rule.type === 'bonus') {
-          goodRatingCount++;
-          if (mode1.bonusMode === 'once') {
-            if (!appliedBonusOnce) {
+          } else if (rule.type === 'bonus') {
+            goodRatingCount++;
+            if (mode1.bonusMode === 'once') {
+              if (highestBonusStar === null || s > highestBonusStar) {
+                highestBonusStar = s;
+                highestBonusAmount = rule.amount;
+              }
+            } else {
               starBonusTotal += rule.amount;
-              appliedBonusOnce = true;
             }
-          } else {
-            starBonusTotal += rule.amount;
           }
         }
         if (mode2.enabled && s >= mode2.excludeMin && s <= mode2.excludeMax) {
           mode2BadRatingCount++;
         }
       });
+      if (mode1.enabled) {
+        if (mode1.penaltyMode === 'once' && lowestPenaltyStar !== null) {
+          starPenaltyTotal = lowestPenaltyAmount;
+        }
+        if (mode1.bonusMode === 'once' && highestBonusStar !== null) {
+          starBonusTotal = highestBonusAmount;
+        }
+      }
       if (mode2.enabled) {
         reviewBonusEligible = mode2BadRatingCount === 0;
         goodReviewBonusEarned = reviewBonusEligible ? mode2.bonusAmount : 0;

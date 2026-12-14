@@ -31,9 +31,10 @@
         appName: DEFAULT_APP_NAME,
         roundingMode: 'floor',
         reviewBonusEnabled: true,
+        reviewMode1Enabled: true,
         reviewPenaltyCountMode: 'all',
         reviewBonusCountMode: 'all',
-        reviewMode2Enabled: true,
+        reviewMode2Enabled: false,
         goodReviewBonus: 200,
         reviewMode2ExcludeMin: 1,
         reviewMode2ExcludeMax: 3,
@@ -185,7 +186,13 @@
         parsed.settings.reviewBonusCountMode = 'all';
       }
       if (typeof parsed.settings.reviewMode2Enabled !== 'boolean') {
-        parsed.settings.reviewMode2Enabled = true;
+        parsed.settings.reviewMode2Enabled = false;
+      }
+      if (typeof parsed.settings.reviewMode1Enabled !== 'boolean') {
+        parsed.settings.reviewMode1Enabled = !parsed.settings.reviewMode2Enabled;
+      }
+      if (parsed.settings.reviewMode1Enabled && parsed.settings.reviewMode2Enabled) {
+        parsed.settings.reviewMode2Enabled = false;
       }
       if (
         parsed.settings.goodReviewBonus === undefined ||

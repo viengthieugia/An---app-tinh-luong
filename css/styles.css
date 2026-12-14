@@ -3020,6 +3020,11 @@ table.data-table {
   align-items: end;
 }
 
+.review-mode1-list.is-disabled,
+.star-rule-list.is-disabled {
+  opacity: 0.55;
+}
+
 .review-mode2-grid.is-disabled {
   opacity: 0.6;
 }
@@ -3047,6 +3052,14 @@ table.data-table {
 
 .emp-action-grid.is-two-cols {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.emp-action-grid.is-save-wide {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.emp-action-grid.is-single-col {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .emp-cal-star.is-neutral {
