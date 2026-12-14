@@ -2429,9 +2429,9 @@
       '        <tr>' +
       '          <th class="sticky-col">Nhân viên</th>' +
       '          <th class="text-right">Tiền thưởng</th>' +
-      '          <th class="text-right">Lương cứng (Mốc)</th>' +
-      '          <th class="text-right">Tổng doanh thu</th>' +
       '          <th class="text-right">Lương theo DT</th>' +
+      '          <th class="text-right">Tổng doanh thu</th>' +
+      '          <th class="text-right">Lương cứng (Mốc)</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
       (showReviewCol ? '          <th class="text-right">Thưởng/Phạt ĐG</th>' : '') +
       '          <th class="text-right">Tạm ứng</th>' +
@@ -2543,9 +2543,9 @@
             '<tr' + (s._isViewingPast ? ' class="payroll-row-past"' : '') + '>' +
             '  <td class="fw-bold sticky-col">' + utils.escapeHTML(s.employeeName) + (s._isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + (s._isViewingPast ? '<br><span class="badge badge-warning">Kỳ trước</span>' : '') + '</td>' +
             '  <td class="text-right money payroll-edit-cell">' + bonusCellHTML + '</td>' +
-            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span></td>' +
-            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
+            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span></td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
             (showReviewCol ? '  <td class="text-right money">' + reviewBonusCell + '</td>' : '') +
             '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
