@@ -440,9 +440,12 @@
         '      <button type="button" class="btn btn-xs ' + (isRevMetric ? 'btn-primary' : 'btn-outline') + '" data-action="set-overview-detail-metric" data-metric="revenue">Doanh thu</button>' +
         '    </div>' +
         '  </div>' +
-        '  <div class="chart-container overview-detail-chart-container">' +
-        '    <canvas id="chart-emp-yearly-detail"></canvas>' +
-        '    <div id="tooltip-emp-yearly-detail" class="chart-tooltip hidden"></div>' +
+        '  <div class="emp-yearly-scroll-hint small text-muted">↔ Vuốt / cuộn ngang để xem đủ 12 tháng (hiển thị 6 tháng/khung)</div>' +
+        '  <div class="emp-yearly-scroll-wrap" id="emp-yearly-scroll-wrap">' +
+        '    <div class="chart-container overview-detail-chart-container emp-yearly-chart-inner">' +
+        '      <canvas id="chart-emp-yearly-detail"></canvas>' +
+        '      <div id="tooltip-emp-yearly-detail" class="chart-tooltip hidden"></div>' +
+        '    </div>' +
         '  </div>' +
         '</div>';
     }
@@ -516,6 +519,12 @@
     if (detailCanvas && uiState.overviewDetailEmpId) {
       const detailEmp = chartEmps.find(function (e) { return e.id === uiState.overviewDetailEmpId; });
       if (detailEmp) {
+        const scrollWrap = document.getElementById('emp-yearly-scroll-wrap');
+        const chartInner = detailCanvas.parentElement;
+        if (scrollWrap && chartInner) {
+          const vpW = Math.max(280, scrollWrap.clientWidth || 320);
+          chartInner.style.width = Math.round(vpW * 2) + 'px';
+        }
         const yearlyRows = calc.calculateEmployeeYearlyMonthlyStats(
           detailEmp,
           uiState.overviewChartYear,
@@ -535,6 +544,14 @@
             }
           }
         );
+        if (scrollWrap) {
+          const vpW = scrollWrap.clientWidth || 320;
+          if (uiState.overviewChartMonth > 6) {
+            scrollWrap.scrollLeft = Math.max(0, scrollWrap.scrollWidth - vpW);
+          } else {
+            scrollWrap.scrollLeft = 0;
+          }
+        }
       }
     }
   }
@@ -817,17 +834,12 @@
       '  </div>' +
       '</div>' +
 
-      // Khối 1: Biểu đồ so sánh doanh thu giữa các nhân viên trong tháng
-      '<div id="overview-emp-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-emp-chart">' +
-      buildOverviewEmployeeChartInnerHTML(workingEmps) +
-      '</div>' +
-
-      // Khối 2: Tình hình kỳ lương hiện tại
+      // Khối 1 (trên cùng): Tình hình kỳ lương hiện tại
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">Tình hình kỳ lương hiện tại (' + workingEmps.length + ' nhân viên)</h3>' +
-      '      <div class="small text-muted">Tổng hợp doanh thu, lương theo DT, lương cứng và tổng số sao đánh giá trong tháng</div>' +
+      '      <div class="small text-muted">Tổng hợp lương theo DT, doanh thu, lương cứng và đánh giá xấu (1–3 sao) trong kỳ</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="table-wrap">' +
@@ -836,9 +848,9 @@
       '        <tr>' +
       '          <th>Tên nhân viên</th>' +
       '          <th class="text-right">Lương DT</th>' +
-      '          <th class="text-right">Lương cứng</th>' +
       '          <th class="text-right">Doanh thu</th>' +
-      '          <th class="text-right">Tổng số sao trong tháng</th>' +
+      '          <th class="text-right">Lương cứng</th>' +
+      '          <th class="text-right">Đánh giá xấu</th>' +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
@@ -847,19 +859,28 @@
           const empRatings = (state.ratings || []).filter(function (r) {
             return r && r.employeeId === s.employeeId && r.date && utils.isDateInRange(r.date, s.startDate, s.endDate);
           });
-          const totalStars = empRatings.reduce(function (sum, r) {
-            return sum + Math.max(0, Math.trunc(Number(r.stars) || 0));
-          }, 0);
-          const starsHTML = empRatings.length > 0
-            ? '<span class="fw-bold text-warning">⭐ ' + totalStars + '★</span> <span class="small text-muted">(' + empRatings.length + ' lượt)</span>'
-            : '<span class="text-muted">0★</span>';
+          let c1 = 0;
+          let c2 = 0;
+          let c3 = 0;
+          empRatings.forEach(function (r) {
+            const st = Math.trunc(Number(r.stars) || 0);
+            if (st === 1) c1++;
+            else if (st === 2) c2++;
+            else if (st === 3) c3++;
+          });
+          const badRatingHTML =
+            '<div class="bad-rating-lines">' +
+            '  <div class="' + (c1 > 0 ? 'text-danger fw-600' : 'text-muted') + '">1 sao: ' + c1 + '</div>' +
+            '  <div class="' + (c2 > 0 ? 'text-danger fw-600' : 'text-muted') + '">2 sao: ' + c2 + '</div>' +
+            '  <div class="' + (c3 > 0 ? 'text-warning fw-600' : 'text-muted') + '">3 sao: ' + c3 + '</div>' +
+            '</div>';
           return (
             '<tr>' +
             '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
-            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
-            '  <td class="text-right num">' + starsHTML + '</td>' +
+            '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
+            '  <td class="text-right num">' + badRatingHTML + '</td>' +
             '</tr>'
           );
         })
@@ -867,6 +888,11 @@
       '      </tbody>' +
       '    </table>' +
       '  </div>' +
+      '</div>' +
+
+      // Khối 2 (ở giữa): Biểu đồ so sánh doanh thu giữa các nhân viên trong tháng
+      '<div id="overview-emp-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-emp-chart">' +
+      buildOverviewEmployeeChartInnerHTML(workingEmps) +
       '</div>' +
 
       // Khối 3: Quản lý nhân viên & Nhân viên nghỉ việc

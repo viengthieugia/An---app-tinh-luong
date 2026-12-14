@@ -636,7 +636,11 @@
       ctx.font = (isSelected ? '800 ' : '700 ') + (isNarrow ? '9.5px' : '10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(formatCompactPLN(val), pt.cx, Math.max(padT + 10, pt.y - 5));
+      let valText = formatCompactPLN(val);
+      if (ctx.measureText(valText).width > groupW - 4 && Math.abs(val) >= 1000) {
+        valText = (val / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      }
+      ctx.fillText(valText, pt.cx, Math.max(padT + 10, pt.y - 5), Math.max(20, groupW - 4));
     });
 
     if (!hasAnyValue) {
