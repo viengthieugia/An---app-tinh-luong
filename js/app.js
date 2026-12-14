@@ -1667,7 +1667,7 @@
       '    <span>·</span>' +
       '    <span class="salon-legend-card"><strong>D2:</strong> thẻ</span>' +
       '    <span>·</span>' +
-      '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng NV</span>' +
+      '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng thu nhập trong ngày</span>' +
       '    <span>·</span>' +
       '    <span class="text-light">Giữ 1s ngày để sửa TM/Thẻ · Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
       '  </div>' +
@@ -2186,13 +2186,40 @@
     const selectedEntry = entryMap[selectedDateISO];
     const selectedIsOff = selectedEntry && selectedEntry.isOffDay === true;
 
+    const periodSummary = calc.getActivePeriodSummary(emp, state);
+    const periodTipTotal = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
+    const periodStart = emp.periodStart || '';
+    const periodEnd = emp.periodEnd || '';
+    const periodPaidDateSet = new Set();
+    if (state.empTipPayments && typeof state.empTipPayments === 'object') {
+      Object.keys(state.empTipPayments).forEach(function (ymKey) {
+        const arr = state.empTipPayments[ymKey];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (rec) {
+          if (rec && rec.employeeId === emp.id && Array.isArray(rec.dates)) {
+            rec.dates.forEach(function (d) {
+              if ((!periodStart || d >= periodStart) && (!periodEnd || d <= periodEnd)) {
+                periodPaidDateSet.add(d);
+              }
+            });
+          }
+        });
+      });
+    }
+    let periodTipPaid = 0;
+    (state.dailyEntries || []).forEach(function (e) {
+      if (e.employeeId === emp.id && e.date && periodPaidDateSet.has(e.date) && e.tip > 0) {
+        periodTipPaid += Math.trunc(Number(e.tip) || 0);
+      }
+    });
+
     const tipPayBarHTML = isTipPayMode
       ? '<div class="salon-cash-collect-bar">' +
         '  <div class="salon-cash-collect-info">' +
-        '    <span class="fw-bold">🪙 Chọn ngày trả tiền bo:</span> ' +
+        '    <span class="fw-bold">🪙 Chọn ngày trả tiền tip:</span> ' +
         '    <span>Đã chọn <strong>' +
         tipSelectedSet.size +
-        '</strong> ngày · Tổng bo: <strong class="money">' +
+        '</strong> ngày · Tổng tip: <strong class="money">' +
         utils.formatPLN(tipSelectedTotal, false) +
         '</strong></span>' +
         '  </div>' +
@@ -2220,17 +2247,24 @@
       '  </div>' +
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
-      '    <button type="button" class="btn btn-xs btn-cash-collect btn-tip-pay' +
+      '    <div class="emp-tip-bar-right">' +
+      '      <span class="emp-tip-summary-pill" title="Tổng tiền tip kỳ lương / Tổng tiền tip đã trả">' +
+      utils.formatPLN(periodTipTotal, false) +
+      ' / ' +
+      utils.formatPLN(periodTipPaid, false) +
+      '</span>' +
+      '      <button type="button" class="btn btn-xs btn-cash-collect btn-tip-pay' +
       (isTipPayMode ? ' active' : '') +
       '" data-action="toggle-tip-pay-mode" data-emp-id="' +
       utils.escapeHTML(emp.id) +
       '" data-month="' +
       ymPrefix +
-      '" title="Bấm để chọn các ngày trả tiền bo · Nhấn giữ 1 giây để xem lịch sử trả bo tháng ' +
+      '" title="Bấm để chọn các ngày trả tiền tip · Nhấn giữ 1 giây để xem lịch sử trả tip tháng ' +
       (month + 1) +
       '/' +
       year +
-      '">🪙 Trả tiền bo</button>' +
+      '">🪙 Trả tiền tip</button>' +
+      '    </div>' +
       '  </div>' +
       tipPayBarHTML +
       '  <div class="emp-cal-grid' +
@@ -2239,11 +2273,11 @@
       cellsHTML +
       '  </div>' +
       '  <div class="salon-cal-legend">' +
-      '    <span class="emp-legend-tip"><strong>D1:</strong> tiền bo</span>' +
+      '    <span class="emp-legend-tip"><strong>D1:</strong> tiền tip</span>' +
       '    <span>·</span>' +
       '    <span class="emp-legend-rev"><strong>D2:</strong> doanh thu</span>' +
       '    <span>·</span>' +
-      '    <span class="text-light">Giữ 1s "Trả tiền bo" xem lịch sử</span>' +
+      '    <span class="text-light">Giữ 1s "Trả tiền tip" xem lịch sử</span>' +
       '  </div>' +
       '  <div class="salon-status-bar">' +
       '    <span class="salon-status-label">Ngày <strong>' + utils.formatDateVN(selectedDateISO) + '</strong> (' + utils.escapeHTML(emp.name) + '): ' + (selectedIsOff ? '<strong class="text-warning">Đang đánh dấu nghỉ</strong>' : 'Làm việc') + '</span>' +
