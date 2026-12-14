@@ -15,7 +15,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:4px">
             <h1 id="header-app-name" class="brand-title">Sổ Lương</h1>
-            <button id="btn-edit-app-name" class="brand-edit-btn" type="button" title="Đổi tên ứng dụng"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <button id="btn-edit-app-name" class="brand-edit-btn" type="button" title="Đổi tên ứng dụng">✏️</button>
           </div>
           <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên PLN</p>
         </div>
@@ -23,28 +23,28 @@
 
       <nav class="desktop-nav" aria-label="Điều hướng chính">
         <button class="nav-btn active" data-tab="overview">
-          <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V9"/><path d="M18 17v-8"/></svg></span><span>Tổng quan</span>
+          <span class="nav-icon">📊</span><span>Tổng quan</span>
         </button>
         <button class="nav-btn" data-tab="payroll">
-          <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span><span>Bảng lương</span>
+          <span class="nav-icon">💰</span><span>Bảng lương</span>
         </button>
         <button class="nav-btn" data-tab="salon">
-          <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/></svg></span><span>Salon</span>
+          <span class="nav-icon">🏪</span><span>Salon</span>
         </button>
         <button class="nav-btn" data-tab="employees">
-          <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2.5 4.5 5.5"/></svg></span><span>Nhân viên</span>
+          <span class="nav-icon">👥</span><span>Nhân viên</span>
         </button>
         <button class="nav-btn" data-tab="settings">
-          <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></span><span>Cài đặt</span>
+          <span class="nav-icon">⚙️</span><span>Cài đặt</span>
         </button>
       </nav>
 
       <div class="header-actions">
         <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>
-          <svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> <span class="hide-sm">Hoàn tác</span>
+          ↩️ <span class="hide-sm">Hoàn tác</span>
         </button>
         <button id="btn-header-apikey" class="btn btn-sm btn-outline" title="Cài đặt Gemini API Key">
-          <svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg> <span class="hide-sm">API Key</span>
+          🔑 <span class="hide-sm">API Key</span>
         </button>
       </div>
     </div>
@@ -66,19 +66,19 @@
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav no-print" aria-label="Điều hướng di động">
     <button class="nav-btn active" data-tab="overview">
-      <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V9"/><path d="M18 17v-8"/></svg></span><span>Tổng quan</span>
+      <span class="nav-icon">📊</span><span>Tổng quan</span>
     </button>
     <button class="nav-btn" data-tab="payroll">
-      <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span><span>Bảng lương</span>
+      <span class="nav-icon">💰</span><span>Bảng lương</span>
     </button>
     <button class="nav-btn" data-tab="salon">
-      <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/></svg></span><span>Salon</span>
+      <span class="nav-icon">🏪</span><span>Salon</span>
     </button>
     <button class="nav-btn" data-tab="employees">
-      <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2.5 4.5 5.5"/></svg></span><span>Nhân viên</span>
+      <span class="nav-icon">👥</span><span>Nhân viên</span>
     </button>
     <button class="nav-btn" data-tab="settings">
-      <span class="nav-icon"><svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></span><span>Cài đặt</span>
+      <span class="nav-icon">⚙️</span><span>Cài đặt</span>
     </button>
   </nav>
 

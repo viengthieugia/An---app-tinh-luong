@@ -978,34 +978,6 @@
     return true;
   }
 
-  function parseLedgerJsonText(rawText, employees, defaultDate) {
-    if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
-      throw new Error('Vui lòng dán nội dung JSON hoặc chọn tệp .json trước khi áp dụng.');
-    }
-    let parsed;
-    try {
-      parsed = extractJsonFromText(rawText);
-    } catch (err) {
-      throw new Error('JSON sai cú pháp. Vui lòng kiểm tra dấu ngoặc nhọn { }, ngoặc vuông [ ] hoặc dấu phẩy.');
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('Dữ liệu JSON phải là một đối tượng { ... } hợp lệ.');
-    }
-    const hasLedgerFields =
-      Array.isArray(parsed.days) ||
-      Array.isArray(parsed.staff) ||
-      Array.isArray(parsed.items) ||
-      (parsed.salon && typeof parsed.salon === 'object') ||
-      parsed.salonCash !== undefined ||
-      parsed.salonCard !== undefined;
-    if (!hasLedgerFields) {
-      throw new Error(
-        'JSON thiếu trường dữ liệu sổ (cần có "days", hoặc "staff"/"items", hoặc "salon").'
-      );
-    }
-    return normalizeScanResult(parsed, employees || [], defaultDate, null);
-  }
-
   App.ai = {
     DEFAULT_MAX_IMAGE_DIM: DEFAULT_MAX_IMAGE_DIM,
     DEFAULT_JPEG_QUALITY: DEFAULT_JPEG_QUALITY,
@@ -1017,8 +989,6 @@
     normalizeSalonFinanceFromParsed: normalizeSalonFinanceFromParsed,
     normalizeScannedDay: normalizeScannedDay,
     normalizeScanResult: normalizeScanResult,
-    extractJsonFromText: extractJsonFromText,
-    parseLedgerJsonText: parseLedgerJsonText,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey
   };
