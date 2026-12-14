@@ -832,19 +832,6 @@
       '  </div>' +
       '</div>' +
 
-      '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
-      '  <div class="form-group" style="max-width:520px">' +
-      '    <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
-      '    <select id="settings-rounding-mode" class="select">' +
-      '      <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
-      '      <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
-      '      <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
-      '    </select>' +
-      '  </div>' +
-      '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
-      '</div>' +
-
       '<div class="grid grid-2 mb-3">' +
       '  <div id="overview-emp-chart-section" class="card cal-swipeable" data-cal-type="overview-emp-chart">' +
       buildOverviewEmployeeChartInnerHTML(activeEmps) +
