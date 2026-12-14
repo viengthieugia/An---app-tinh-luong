@@ -30,7 +30,15 @@
       settings: {
         appName: DEFAULT_APP_NAME,
         roundingMode: 'floor',
+        reviewBonusEnabled: true,
         goodReviewBonus: 200,
+        reviewStarRules: {
+          '1': { type: 'penalty', amount: 0 },
+          '2': { type: 'penalty', amount: 0 },
+          '3': { type: 'penalty', amount: 0 },
+          '4': { type: 'bonus', amount: 0 },
+          '5': { type: 'bonus', amount: 0 }
+        },
         bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
       },
       employees: employees,
@@ -156,6 +164,9 @@
         needsSave = true;
       }
       if (!parsed.settings.roundingMode) parsed.settings.roundingMode = 'floor';
+      if (typeof parsed.settings.reviewBonusEnabled !== 'boolean') {
+        parsed.settings.reviewBonusEnabled = true;
+      }
       if (
         parsed.settings.goodReviewBonus === undefined ||
         parsed.settings.goodReviewBonus === null ||
@@ -166,6 +177,34 @@
       } else {
         parsed.settings.goodReviewBonus = Math.trunc(Number(parsed.settings.goodReviewBonus));
       }
+      const defaultStarRules = {
+        '1': { type: 'penalty', amount: 0 },
+        '2': { type: 'penalty', amount: 0 },
+        '3': { type: 'penalty', amount: 0 },
+        '4': { type: 'bonus', amount: 0 },
+        '5': { type: 'bonus', amount: 0 }
+      };
+      const rawStarRules =
+        parsed.settings.reviewStarRules &&
+        typeof parsed.settings.reviewStarRules === 'object' &&
+        !Array.isArray(parsed.settings.reviewStarRules)
+          ? parsed.settings.reviewStarRules
+          : {};
+      const normalizedStarRules = {};
+      ['1', '2', '3', '4', '5'].forEach(function (k) {
+        const item = rawStarRules[k];
+        const defItem = defaultStarRules[k];
+        const t =
+          item && (item.type === 'penalty' || item.type === 'bonus' || item.type === 'none')
+            ? item.type
+            : defItem.type;
+        const amt =
+          item && Number.isFinite(Number(item.amount)) && Number(item.amount) >= 0
+            ? Math.trunc(Number(item.amount))
+            : defItem.amount;
+        normalizedStarRules[k] = { type: t, amount: t === 'none' ? 0 : amt };
+      });
+      parsed.settings.reviewStarRules = normalizedStarRules;
       if (
         !Array.isArray(parsed.settings.bonusSlotLabels) ||
         parsed.settings.bonusSlotLabels.length !== 3
