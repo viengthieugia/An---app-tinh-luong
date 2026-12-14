@@ -204,9 +204,18 @@
           ((s.totalBonus || 0) > 0
             ? 'Tiền thưởng: <b>+' + utils.formatPLN(s.totalBonus, true) + '</b><br/>'
             : '') +
-          'Thưởng đánh giá: <b>' +
-          ((s.reviewBonus || 0) > 0 ? '+' + utils.formatPLN(s.reviewBonus, true) : '0 PLN') +
-          '</b><br/>' +
+          (function () {
+            const rNet =
+              s.reviewNet !== undefined
+                ? s.reviewNet
+                : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+            if (s.reviewEnabled === false && rNet === 0) return '';
+            return (
+              'Đánh giá sao: <b>' +
+              (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') +
+              '</b><br/>'
+            );
+          })() +
           'Thực lãnh: ' +
           utils.formatPLN(s.netPay, true)
       });

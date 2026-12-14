@@ -67,6 +67,8 @@
     overviewMonthlyDetailKey: '',
     salonYear: parseInt(_todayParts[0], 10),
     salonMonth: parseInt(_todayParts[1], 10),
+    salonMonthlyChartOffset: 0,
+    salonMonthlyDetailKey: '',
     salonCashCollectMode: false,
     salonCashCollectSelectedDates: [],
     auditLogExpanded: false
@@ -600,7 +602,7 @@
         '        <tr><td>Tổng doanh thu</td><td class="text-right money fw-bold text-primary">' + utils.formatPLN(detailMonth.totalRevenue, true) + '</td></tr>' +
         '        <tr><td>Tổng tip (100% NV)</td><td class="text-right money text-success">+' + utils.formatPLN(detailMonth.totalTip || 0, true) + '</td></tr>' +
         '        <tr><td>Lương theo doanh thu</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalSalary || 0, true) + '</td></tr>' +
-        '        <tr><td>Tiền thưởng (Thưởng + ĐG)</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalAllBonus || 0, true) + '</td></tr>' +
+        '        <tr><td>Tiền thưởng &amp; đánh giá sao</td><td class="text-right money ' + ((detailMonth.totalAllBonus || 0) > 0 ? 'text-danger' : (detailMonth.totalAllBonus || 0) < 0 ? 'text-success' : 'text-muted') + '">' + ((detailMonth.totalAllBonus || 0) !== 0 ? utils.formatSignedPLN(-(detailMonth.totalAllBonus || 0), true) : '0 PLN') + '</td></tr>' +
         '        <tr><td>Còn lại của chủ</td><td class="text-right money fw-600" style="color:var(--indigo)">' + utils.formatPLN(detailMonth.totalOwnerRemaining || 0, true) + '</td></tr>' +
         '        <tr><td>Chi phí vận hành salon</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOperatingExpenses || 0, true) + '</td></tr>' +
         '        <tr class="overview-mini-total-row"><td class="fw-800">Lợi nhuận ròng tháng</td><td class="text-right money fw-800 ' + netCls + '">' + utils.formatSignedPLN(netVal, true) + '</td></tr>' +
@@ -706,14 +708,22 @@
     const summaries = activeEmps.map(function (emp) {
       return calc.getActivePeriodSummary(emp, state);
     });
+    const reviewEnabled = calc.isReviewFeatureEnabled(state);
+    const showReview =
+      reviewEnabled ||
+      summaries.some(function (s) {
+        const rn = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+        return rn !== 0;
+      });
 
     const totals = summaries.reduce(
       function (acc, s) {
+        const rn = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
         acc.revenue += s.totalRevenue;
         acc.tip += s.totalTip || 0;
         acc.revenueSalary += s.revenueSalary;
         acc.bonus += s.totalBonus || 0;
-        acc.reviewBonus += s.reviewBonus || 0;
+        acc.reviewNet += rn;
         acc.advance += s.totalAdvance;
         acc.ownerRemaining += s.ownerRemaining;
         acc.workingDays += s.workingDays;
@@ -724,7 +734,7 @@
         tip: 0,
         revenueSalary: 0,
         bonus: 0,
-        reviewBonus: 0,
+        reviewNet: 0,
         advance: 0,
         ownerRemaining: 0,
         workingDays: 0
@@ -751,9 +761,16 @@
       kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
       kpiCard('Tổng lương theo DT', '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true), 'Chi phí trả NV theo mốc 50/50', 'cost-card') +
       kpiCard('Tiền thưởng NV', '-' + utils.formatPLN(Math.max(0, totals.bonus), true), 'Chi phí chủ · Thưởng tùy chỉnh / khác', 'cost-card') +
-      kpiCard('Thưởng đánh giá tốt', '-' + utils.formatPLN(Math.max(0, totals.reviewBonus), true), 'Chi phí chủ · Không có ngày 1–3★', 'cost-card') +
+      (showReview
+        ? kpiCard(
+            'Thưởng/Phạt đánh giá sao',
+            totals.reviewNet !== 0 ? utils.formatSignedPLN(-totals.reviewNet, true) : '0 PLN',
+            totals.reviewNet < 0 ? 'Tiền phạt sao giảm chi phí chủ' : 'Chi phí chủ theo quy tắc sao',
+            totals.reviewNet < 0 ? 'highlight' : 'cost-card'
+          )
+        : '') +
       kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
-      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng (tách Tip)', 'owner-card') +
+      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng' + (showReview ? ' − ĐG' : '') + ' (tách Tip)', 'owner-card') +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -771,7 +788,7 @@
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
       '          <th class="text-right">Lương DT</th>' +
-      '          <th class="text-right">Thưởng ĐG</th>' +
+      (showReview ? '          <th class="text-right">ĐG sao</th>' : '') +
       '          <th class="text-right">Thực lãnh</th>' +
       '          <th class="text-right">Còn lại của chủ</th>' +
       '          <th>Kỳ tính lương</th>' +
@@ -782,11 +799,13 @@
       '      <tbody>' +
       summaries
         .map(function (s) {
-          const rbVal = s.reviewBonus || 0;
+          const rNet = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
           const bVal = s.totalBonus || 0;
           const rbHTML =
-            rbVal > 0
-              ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span>'
+            rNet > 0
+              ? '<span class="text-success fw-600">+' + utils.formatPLN(rNet, true) + '</span>'
+              : rNet < 0
+              ? '<span class="text-danger fw-600">-' + utils.formatPLN(Math.abs(rNet), true) + '</span>'
               : (s.badRatingCount || 0) > 0
               ? '<span class="text-danger">0 PLN</span>'
               : '<span class="text-muted">0 PLN</span>';
@@ -798,7 +817,7 @@
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
-            '  <td class="text-right money">' + rbHTML + '</td>' +
+            (showReview ? '  <td class="text-right money">' + rbHTML + '</td>' : '') +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
             '  <td class="small">' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</td>' +
@@ -1604,10 +1623,18 @@
         '</span>';
     }
 
-    if (ratingStars >= 1 && ratingStars <= 5) {
+    const reviewEnabled = calc.isReviewFeatureEnabled(state);
+    if (reviewEnabled && ratingStars >= 1 && ratingStars <= 5) {
+      const starRule = calc.getStarRule(state, ratingStars);
+      const starBadgeCls =
+        starRule.type === 'penalty'
+          ? 'badge-star-bad'
+          : starRule.type === 'bonus'
+          ? 'badge-star-good'
+          : 'badge-neutral';
       dayStatusBadge +=
         '<span class="badge ' +
-        (ratingStars <= 3 ? 'badge-star-bad' : 'badge-star-good') +
+        starBadgeCls +
         '" title="Đánh giá ngày ' +
         utils.formatDateVN(dateISO) +
         (dayRating && dayRating.note ? ': ' + utils.escapeHTML(dayRating.note) : '') +
@@ -1616,16 +1643,18 @@
         '★</span>';
     }
 
-    const rateBtnCls =
-      ratingStars >= 1 && ratingStars <= 3
+    const pickedStarRule = ratingStars >= 1 && ratingStars <= 5 ? calc.getStarRule(state, ratingStars) : null;
+    const rateBtnCls = pickedStarRule
+      ? pickedStarRule.type === 'penalty'
         ? 'btn-danger'
-        : ratingStars >= 4
+        : pickedStarRule.type === 'bonus'
         ? 'btn-success'
-        : 'btn-outline';
+        : 'btn-outline'
+      : 'btn-outline';
     const rateBtnLabel =
       ratingStars >= 1 && ratingStars <= 5
         ? '⭐ Đánh giá (' + ratingStars + '★)'
-        : '⭐ Đánh giá xấu';
+        : '⭐ Đánh giá sao';
 
     return (
       '<div class="emp-daily-card ' +
@@ -1743,7 +1772,7 @@
       '" />' +
       '      </div>' +
 
-      '      <div class="emp-action-grid">' +
+      '      <div class="emp-action-grid' + (!reviewEnabled ? ' is-two-cols' : '') + '">' +
       '        <button type="button" class="btn btn-primary btn-sm" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       (hasRev || offDayRev > 0 || hasTip || dayAdvanceTotal > 0 || (entry && entry.note) ? '💾 Cập nhật' : '💾 Lưu DT') +
       '</button>' +
@@ -1752,11 +1781,13 @@
       ' btn-sm" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       (isOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
       '</button>' +
-      '        <button type="button" class="btn ' +
-      rateBtnCls +
-      ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      rateBtnLabel +
-      '</button>' +
+      (reviewEnabled
+        ? '        <button type="button" class="btn ' +
+          rateBtnCls +
+          ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+          rateBtnLabel +
+          '</button>'
+        : '') +
       '      </div>' +
       '    </div>' +
       '  </div>' +
@@ -1781,12 +1812,15 @@
       }
     });
 
+    const reviewEnabled = calc.isReviewFeatureEnabled(state);
     const ratingMap = {};
-    (state.ratings || []).forEach(function (r) {
-      if (r.employeeId === emp.id && r.date && r.date.startsWith(ymPrefix)) {
-        ratingMap[r.date] = r;
-      }
-    });
+    if (reviewEnabled) {
+      (state.ratings || []).forEach(function (r) {
+        if (r.employeeId === emp.id && r.date && r.date.startsWith(ymPrefix)) {
+          ratingMap[r.date] = r;
+        }
+      });
+    }
 
     const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     let cellsHTML = dows
@@ -1806,7 +1840,7 @@
       const isToday = iso === todayISO;
       const isSelected = iso === selectedDateISO;
       const entry = entryMap[iso];
-      const ratingObj = ratingMap[iso];
+      const ratingObj = reviewEnabled ? ratingMap[iso] : null;
       const stars = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : 0;
       const isOff = entry && entry.isOffDay === true;
       const offDayRev =
@@ -1841,18 +1875,13 @@
         titleText += ' — Chưa có doanh thu';
       }
 
-      if (stars >= 1 && stars <= 5) {
+      let starHTML = '';
+      if (reviewEnabled && stars >= 1 && stars <= 5) {
         titleText += ' · Đánh giá: ' + stars + ' sao';
+        const sRule = calc.getStarRule(state, stars);
+        const sCls = sRule.type === 'penalty' ? 'is-bad' : sRule.type === 'bonus' ? 'is-good' : 'is-neutral';
+        starHTML = '<span class="emp-cal-star ' + sCls + '">' + stars + '★</span>';
       }
-
-      const starHTML =
-        stars >= 1 && stars <= 5
-          ? '<span class="emp-cal-star ' +
-            (stars <= 3 ? 'is-bad' : 'is-good') +
-            '">' +
-            stars +
-            '★</span>'
-          : '';
 
       cellsHTML +=
         '<button type="button" class="emp-cal-cell' +
@@ -1971,19 +2000,25 @@
   function getPeriodSummaryForRange(emp, startDate, endDate) {
     const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
     if (snap) {
-      const rbSnap = snap.reviewBonus || 0;
+      const rbSnap = Math.max(0, Math.trunc(Number(snap.reviewBonus) || 0));
+      const rpSnap = Math.max(0, Math.trunc(Number(snap.reviewPenalty) || 0));
+      const rNetSnap =
+        snap.reviewNet !== undefined ? Math.trunc(Number(snap.reviewNet) || 0) : rbSnap - rpSnap;
       const bonusSnap = snap.totalBonus || 0;
       return Object.assign(
         {
           totalTip: 0,
           totalBonus: 0,
-          reviewBonus: 0,
+          reviewEnabled: calc.isReviewFeatureEnabled(state),
+          reviewBonus: rbSnap,
+          reviewPenalty: rpSnap,
+          reviewNet: rNetSnap,
           reviewBonusConfig: 0,
           reviewBonusEligible: false,
           badRatingCount: 0,
           bonuses: [],
           ratings: [],
-          shopSalaryCost: snap.revenueSalary + rbSnap + bonusSnap,
+          shopSalaryCost: snap.revenueSalary + rNetSnap + bonusSnap,
           shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0)
         },
         snap,
@@ -2133,12 +2168,25 @@
       .sort(function (a, b) {
         return (b.lockedAt || '').localeCompare(a.lockedAt || '');
       });
+    const reviewEnabled = calc.isReviewFeatureEnabled(state);
+    const showReviewCol =
+      reviewEnabled ||
+      summaries.some(function (s) {
+        const rn = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+        return rn !== 0;
+      });
+    const showClosedReviewCol =
+      reviewEnabled ||
+      closedAll.some(function (c) {
+        const rn = c.reviewNet !== undefined ? c.reviewNet : (c.reviewBonus || 0) - (c.reviewPenalty || 0);
+        return rn !== 0;
+      });
 
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (PLN)</h2>' +
-      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100% · Thưởng đánh giá: ' + utils.formatPLN(configuredReviewBonus, true) + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
+      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled ? ' · Thưởng đánh giá: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <button class="btn btn-outline btn-sm" data-goto-tab="payslips">🧾 Mở Phiếu lương</button>' +
@@ -2166,7 +2214,7 @@
       '          <th class="text-right">Tổng doanh thu</th>' +
       '          <th class="text-right">Lương theo DT</th>' +
       '          <th class="text-right">Tip (100%)</th>' +
-      '          <th class="text-right">Thưởng đánh giá</th>' +
+      (showReviewCol ? '          <th class="text-right">Thưởng/Phạt ĐG</th>' : '') +
       '          <th class="text-right">Tạm ứng</th>' +
       '          <th class="text-right">Thực lãnh</th>' +
       '          <th class="text-right">Chủ còn lại</th>' +
@@ -2181,6 +2229,8 @@
         .map(function (s) {
           const modeLabel = s.formulaMode === 'split' ? '50/50' : 'Lương cứng';
           const rbVal = s.reviewBonus || 0;
+          const rpVal = s.reviewPenalty || 0;
+          const rNet = s.reviewNet !== undefined ? s.reviewNet : rbVal - rpVal;
           const badCnt = s.badRatingCount || 0;
           const bonusVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
           const bonusSub = formatBonusSubTags(s.bonuses);
@@ -2197,10 +2247,12 @@
               (bonusSub ? '<div class="payroll-cell-sub">' + utils.escapeHTML(bonusSub) + '</div>' : '');
 
           const reviewBonusCell =
-            rbVal > 0
-              ? '<span class="text-success fw-600">+' + utils.formatPLN(rbVal, true) + '</span><br><span class="small text-light">Đạt tốt</span>'
+            rNet > 0
+              ? '<span class="text-success fw-600">+' + utils.formatPLN(rNet, true) + '</span><br><span class="small text-light">' + (rpVal > 0 ? '+' + utils.formatPLN(rbVal) + '/-' + utils.formatPLN(rpVal) : 'Đạt tốt') + '</span>'
+              : rNet < 0
+              ? '<span class="text-danger fw-600">-' + utils.formatPLN(Math.abs(rNet), true) + '</span><br><span class="small text-danger">' + badCnt + ' lần phạt sao</span>'
               : badCnt > 0
-              ? '<span class="text-danger fw-600">0 PLN</span><br><span class="small text-danger">' + badCnt + ' ngày 1–3★</span>'
+              ? '<span class="text-danger fw-600">0 PLN</span><br><span class="small text-danger">' + badCnt + ' lần sao xấu</span>'
               : '<span class="text-muted">0 PLN</span>';
 
           const pastOpts = empPastOptionsMap[s.employeeId] || [];
@@ -2275,7 +2327,7 @@
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
             '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
-            '  <td class="text-right money">' + reviewBonusCell + '</td>' +
+            (showReviewCol ? '  <td class="text-right money">' + reviewBonusCell + '</td>' : '') +
             '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
             '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
@@ -2295,9 +2347,10 @@
       (function () {
         const ownerTotals = summaries.reduce(
           function (acc, s) {
+            const rNet = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
             acc.revenue += s.totalRevenue || 0;
             acc.bonus += s.totalBonus || 0;
-            acc.reviewBonus += s.reviewBonus || 0;
+            acc.reviewNet += rNet;
             acc.shopSalaryCost += s.shopSalaryCost || 0;
             acc.advance += s.totalAdvance || 0;
             acc.shopPayBeforeTip += s.shopPayBeforeTip || 0;
@@ -2308,7 +2361,7 @@
           {
             revenue: 0,
             bonus: 0,
-            reviewBonus: 0,
+            reviewNet: 0,
             shopSalaryCost: 0,
             advance: 0,
             shopPayBeforeTip: 0,
@@ -2329,7 +2382,7 @@
           '        <th>Nhân viên</th>' +
           '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
           '        <th class="text-right">Tiền thưởng</th>' +
-          '        <th class="text-right">Thưởng đánh giá</th>' +
+          (showReviewCol ? '        <th class="text-right">Thưởng/Phạt ĐG</th>' : '') +
           '        <th class="text-right">Tổng chi lương quán trả</th>' +
           '        <th class="text-right">Đã tạm ứng trước</th>' +
           '        <th class="text-right">Quán trả thêm khi tất toán (chưa Tip)</th>' +
@@ -2340,13 +2393,16 @@
           summaries
             .map(function (s) {
               const bVal = s.totalBonus || 0;
-              const rbVal = s.reviewBonus || 0;
+              const rNet = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+              const ownerRevCls = rNet > 0 ? 'text-danger fw-600' : rNet < 0 ? 'text-success fw-600' : 'text-muted';
               return (
                 '<tr>' +
                 '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + '</td>' +
                 '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
                 '<td class="text-right money ' + (bVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (bVal > 0 ? '-' + utils.formatPLN(bVal, true) : '0 PLN') + '</td>' +
-                '<td class="text-right money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</td>' +
+                (showReviewCol
+                  ? '<td class="text-right money ' + ownerRevCls + '">' + (rNet !== 0 ? utils.formatSignedPLN(-rNet, true) : '0 PLN') + '</td>'
+                  : '') +
                 '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
                 '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
                 '<td class="text-right money fw-600">' + utils.formatPLN(s.shopPayBeforeTip, true) + '</td>' +
@@ -2361,7 +2417,9 @@
           '        <td>Tổng cộng (' + summaries.length + ' NV)</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.revenue, true) + '</td>' +
           '        <td class="text-right money ' + (ownerTotals.bonus > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.bonus > 0 ? '-' + utils.formatPLN(ownerTotals.bonus, true) : '0 PLN') + '</td>' +
-          '        <td class="text-right money ' + (ownerTotals.reviewBonus > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.reviewBonus > 0 ? '-' + utils.formatPLN(ownerTotals.reviewBonus, true) : '0 PLN') + '</td>' +
+          (showReviewCol
+            ? '        <td class="text-right money ' + (ownerTotals.reviewNet > 0 ? 'text-danger' : ownerTotals.reviewNet < 0 ? 'text-success' : 'text-muted') + '">' + (ownerTotals.reviewNet !== 0 ? utils.formatSignedPLN(-ownerTotals.reviewNet, true) : '0 PLN') + '</td>'
+            : '') +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopSalaryCost, true) + '</td>' +
           '        <td class="text-right money text-warning">' + utils.formatPLN(ownerTotals.advance, true) + '</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopPayBeforeTip, true) + '</td>' +
@@ -2388,7 +2446,7 @@
           '<th class="text-right">Lương cứng lúc chốt</th>' +
           '<th class="text-right">Doanh thu</th>' +
           '<th class="text-right">Tip</th>' +
-          '<th class="text-right">Thưởng ĐG</th>' +
+          (showClosedReviewCol ? '<th class="text-right">ĐG sao</th>' : '') +
           '<th class="text-right">Thực lãnh</th>' +
           '<th class="text-right">Chủ còn lại</th>' +
           '<th class="text-right">Thao tác</th>' +
@@ -2398,7 +2456,7 @@
           '</tr></thead><tbody>' +
           closedAll
             .map(function (c) {
-              const rbSnap = c.reviewBonus || 0;
+              const rNetSnap = c.reviewNet !== undefined ? c.reviewNet : (c.reviewBonus || 0) - (c.reviewPenalty || 0);
               const bSnap = c.totalBonus || 0;
               return (
                 '<tr>' +
@@ -2407,7 +2465,9 @@
                 '<td class="text-right money">' + utils.formatPLN(c.baseSalary, true) + '</td>' +
                 '<td class="text-right money fw-600">' + utils.formatPLN(c.totalRevenue, true) + '</td>' +
                 '<td class="text-right money text-success">+' + utils.formatPLN(c.totalTip || 0, true) + '</td>' +
-                '<td class="text-right money ' + (rbSnap > 0 ? 'text-success' : 'text-muted') + '">' + (rbSnap > 0 ? '+' + utils.formatPLN(rbSnap, true) : '0 PLN') + '</td>' +
+                (showClosedReviewCol
+                  ? '<td class="text-right money ' + (rNetSnap > 0 ? 'text-success' : rNetSnap < 0 ? 'text-danger' : 'text-muted') + '">' + (rNetSnap !== 0 ? utils.formatSignedPLN(rNetSnap, true) : '0 PLN') + '</td>'
+                  : '') +
                 '<td class="text-right money fw-bold text-primary">' + utils.formatPLN(c.netPay, true) + '</td>' +
                 '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(c.ownerRemaining, true) + '</td>' +
                 '<td class="text-right"><div class="btn-group" style="justify-content:flex-end">' +
@@ -2443,20 +2503,26 @@
         return p.id === snapFilter;
       });
       if (snap) {
-        const rbSnap = snap.reviewBonus || 0;
+        const rbSnap = Math.max(0, Math.trunc(Number(snap.reviewBonus) || 0));
+        const rpSnap = Math.max(0, Math.trunc(Number(snap.reviewPenalty) || 0));
+        const rNetSnap =
+          snap.reviewNet !== undefined ? Math.trunc(Number(snap.reviewNet) || 0) : rbSnap - rpSnap;
         const bSnap = snap.totalBonus || 0;
         return [
           Object.assign(
             {
               totalTip: 0,
               totalBonus: 0,
-              reviewBonus: 0,
+              reviewEnabled: calc.isReviewFeatureEnabled(state),
+              reviewBonus: rbSnap,
+              reviewPenalty: rpSnap,
+              reviewNet: rNetSnap,
               reviewBonusConfig: 0,
               reviewBonusEligible: false,
               badRatingCount: 0,
               bonuses: [],
               ratings: [],
-              shopSalaryCost: snap.revenueSalary + rbSnap + bSnap,
+              shopSalaryCost: snap.revenueSalary + rNetSnap + bSnap,
               shopPayBeforeTip: snap.netPay - (snap.totalTip || 0)
             },
             snap,
@@ -2593,18 +2659,25 @@
 
     const key = s.snapshotId || s.employeeId;
     const rbVal = s.reviewBonus || 0;
+    const rpVal = s.reviewPenalty || 0;
+    const rNet = s.reviewNet !== undefined ? s.reviewNet : rbVal - rpVal;
+    const showReview = s.reviewEnabled !== false || rNet !== 0 || rbVal > 0 || rpVal > 0;
     const bonusVal = s.totalBonus || 0;
     const badCnt = s.badRatingCount || 0;
     const rbNoteText =
-      rbVal > 0
-        ? 'Không có ngày bị 1–3★'
+      rbVal > 0 && rpVal > 0
+        ? 'Thưởng +' + utils.formatPLN(rbVal) + ' / Phạt -' + utils.formatPLN(rpVal)
+        : rpVal > 0
+        ? 'Có ' + badCnt + ' đánh giá bị phạt'
+        : rbVal > 0
+        ? 'Đạt thưởng đánh giá'
         : badCnt > 0
-        ? 'Mất thưởng — Có ' + badCnt + ' ngày bị 1–3★'
-        : 'Mức thưởng cài đặt 0 PLN';
+        ? 'Mất thưởng — Có ' + badCnt + ' đánh giá bị phạt'
+        : '0 PLN';
     const shopCostVal =
       s.shopSalaryCost !== undefined
         ? s.shopSalaryCost
-        : s.revenueSalary + rbVal + bonusVal;
+        : s.revenueSalary + rNet + bonusVal;
 
     return (
       '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
@@ -2641,7 +2714,9 @@
       '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền tip của khách (Cộng thẳng 100%)</span><span class="money text-success fw-600">+' + utils.formatPLN(s.totalTip || 0, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền thưởng (+)</span><span class="money fw-600 ' + (bonusVal > 0 ? 'text-success' : 'text-muted') + '">' + (bonusVal > 0 ? '+' + utils.formatPLN(bonusVal, true) : '0 PLN') + '</span></div>' +
-      '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (' + rbNoteText + ')</span><span class="money fw-600 ' + (rbVal > 0 ? 'text-success' : badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rbVal > 0 ? '+' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
+      (showReview
+        ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (' + utils.escapeHTML(rbNoteText) + ')</span><span class="money fw-600 ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') + '</span></div>'
+        : '') +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
       '    </div>' +
@@ -2650,11 +2725,13 @@
       '      <div class="fw-bold mb-1">Phần của chủ &amp; Dòng tiền (PLN)</div>' +
       '      <div class="summary-line"><span>Tổng doanh thu của ' + utils.escapeHTML(s.employeeName) + ' (không gồm Tip)</span><span class="money fw-600">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền thưởng NV (Chi phí chủ)</span><span class="money ' + (bonusVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (bonusVal > 0 ? '-' + utils.formatPLN(bonusVal, true) : '0 PLN') + '</span></div>' +
-      '      <div class="summary-line"><span>Thưởng đánh giá tốt cuối kỳ (Chi phí chủ)</span><span class="money ' + (rbVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (rbVal > 0 ? '-' + utils.formatPLN(rbVal, true) : '0 PLN') + '</span></div>' +
-      '      <div class="summary-line"><span>Tổng chi lương quán trả (Lương DT + Thưởng)</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
-      '      <div class="summary-line"><span>Doanh thu còn lại của chủ (DT − Lương DT − Thưởng)</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
+      (showReview
+        ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (Ảnh hưởng chủ)</span><span class="money ' + (rNet > 0 ? 'text-danger fw-600' : rNet < 0 ? 'text-success fw-600' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(-rNet, true) : '0 PLN') + '</span></div>'
+        : '') +
+      '      <div class="summary-line"><span>Tổng chi lương quán trả (Lương DT + Thưởng' + (showReview ? ' + ĐG' : '') + ')</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Doanh thu còn lại của chủ</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
-      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tiền thưởng và thưởng đánh giá được tính vào chi phí của chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
+      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tiền thưởng' + (showReview ? ' và thưởng/phạt đánh giá sao' : '') + ' được đồng bộ vào chi phí chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
       '    </div>' +
       '  </div>' +
 
@@ -2867,6 +2944,182 @@
     renderAll();
   }
 
+  function getSalonMonthlyChartPageInfo(allMonths) {
+    const sec = document.getElementById('salon-monthly-chart-section');
+    const measuredW = sec ? sec.getBoundingClientRect().width : 0;
+    const width = measuredW > 0 ? measuredW : window.innerWidth;
+    const pageSize = width < 480 ? 6 : 12;
+    const total = allMonths.length;
+    const maxOffset = Math.max(0, total - pageSize);
+    const offsetFromEnd = Math.max(0, Math.min(maxOffset, Math.trunc(Number(uiState.salonMonthlyChartOffset) || 0)));
+    uiState.salonMonthlyChartOffset = offsetFromEnd;
+
+    let endIdx = total - offsetFromEnd;
+    let startIdx = Math.max(0, endIdx - pageSize);
+    if (total >= pageSize && endIdx - startIdx < pageSize) {
+      endIdx = Math.min(total, startIdx + pageSize);
+    }
+    return {
+      pageSize: pageSize,
+      total: total,
+      startIdx: startIdx,
+      endIdx: endIdx,
+      hasPrev: startIdx > 0,
+      hasNext: endIdx < total,
+      visible: allMonths.slice(startIdx, endIdx)
+    };
+  }
+
+  function buildSalonMonthlyChartInnerHTML(allMonths) {
+    const pageInfo = getSalonMonthlyChartPageInfo(allMonths);
+    const visible = pageInfo.visible;
+    const rangeLabel = visible.length
+      ? visible[0].label + (visible.length > 1 ? ' – ' + visible[visible.length - 1].label : '')
+      : 'Chưa có dữ liệu';
+
+    if (
+      uiState.salonMonthlyDetailKey &&
+      !allMonths.some(function (m) { return m.monthKey === uiState.salonMonthlyDetailKey; })
+    ) {
+      uiState.salonMonthlyDetailKey = '';
+    }
+    const detailMonth = uiState.salonMonthlyDetailKey
+      ? allMonths.find(function (m) { return m.monthKey === uiState.salonMonthlyDetailKey; })
+      : null;
+
+    let detailBoxHTML = '';
+    if (detailMonth) {
+      const netVal = Number(detailMonth.salonNetIncome) || 0;
+      const netCls = netVal >= 0 ? 'text-success' : 'text-danger';
+      const isSameSalonMonth =
+        detailMonth.year === uiState.salonYear && detailMonth.month === uiState.salonMonth;
+      detailBoxHTML =
+        '<div id="salon-monthly-detail-box" class="emp-yearly-detail-box">' +
+        '  <div class="emp-yearly-detail-head">' +
+        '    <div>' +
+        '      <h4 class="emp-yearly-detail-title">📋 Chi tiết Salon tháng ' + utils.escapeHTML(detailMonth.label) + '</h4>' +
+        '      <div class="small text-muted">Doanh thu, chi phí và lợi nhuận ròng của tháng</div>' +
+        '    </div>' +
+        '    <div class="btn-group">' +
+        (!isSameSalonMonth
+          ? '<button type="button" class="btn btn-xs btn-primary" data-action="salon-jump-month" data-year="' + detailMonth.year + '" data-month="' + detailMonth.month + '">📅 Xem tháng này</button>'
+          : '') +
+        '      <button type="button" class="btn btn-xs btn-outline" data-action="close-salon-monthly-detail">✕ Đóng</button>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="table-wrap">' +
+        '    <table class="data-table overview-monthly-mini-table">' +
+        '      <tbody>' +
+        '        <tr><td>Tổng doanh thu salon</td><td class="text-right money fw-bold text-primary">' + utils.formatPLN(detailMonth.totalRevenue, true) + '</td></tr>' +
+        '        <tr><td>Tổng tip (100% NV)</td><td class="text-right money text-success">+' + utils.formatPLN(detailMonth.totalTip || 0, true) + '</td></tr>' +
+        '        <tr><td>Lương theo doanh thu</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalSalary || 0, true) + '</td></tr>' +
+        '        <tr><td>Tiền thưởng &amp; đánh giá sao</td><td class="text-right money ' + ((detailMonth.totalAllBonus || 0) > 0 ? 'text-danger' : (detailMonth.totalAllBonus || 0) < 0 ? 'text-success' : 'text-muted') + '">' + ((detailMonth.totalAllBonus || 0) !== 0 ? utils.formatSignedPLN(-(detailMonth.totalAllBonus || 0), true) : '0 PLN') + '</td></tr>' +
+        '        <tr><td>Còn lại của chủ</td><td class="text-right money fw-600" style="color:var(--indigo)">' + utils.formatPLN(detailMonth.totalOwnerRemaining || 0, true) + '</td></tr>' +
+        '        <tr><td>Chi phí vận hành salon</td><td class="text-right money text-danger">-' + utils.formatPLN(detailMonth.totalOperatingExpenses || 0, true) + '</td></tr>' +
+        '        <tr><td>TM đã thu / Tiền thẻ</td><td class="text-right money">' + utils.formatPLN(detailMonth.totalCashCollected || 0, true) + ' · ' + utils.formatPLN(detailMonth.totalSalonCard || 0, true) + '</td></tr>' +
+        '        <tr class="overview-mini-total-row"><td class="fw-800">Lợi nhuận ròng tháng</td><td class="text-right money fw-800 ' + netCls + '">' + utils.formatSignedPLN(netVal, true) + '</td></tr>' +
+        '      </tbody>' +
+        '    </table>' +
+        '  </div>' +
+        '</div>';
+    }
+
+    const navHTML =
+      allMonths.length > pageInfo.pageSize
+        ? '<div class="emp-cal-head overview-chart-nav">' +
+          '  <div class="cal-head-left">' +
+          '    <button type="button" class="cal-nav-btn" data-action="salon-monthly-chart-prev" title="Các tháng trước"' + (!pageInfo.hasPrev ? ' disabled' : '') + '>◀</button>' +
+          '    <span class="fw-bold small">📅 ' + utils.escapeHTML(rangeLabel) + '</span>' +
+          '    <button type="button" class="cal-nav-btn" data-action="salon-monthly-chart-next" title="Các tháng sau"' + (!pageInfo.hasNext ? ' disabled' : '') + '>▶</button>' +
+          '  </div>' +
+          '  <span class="small text-light">↔ Vuốt trái/phải</span>' +
+          '</div>'
+        : '';
+
+    return (
+      '<div class="card-header">' +
+      '  <div>' +
+      '    <h3 class="card-title">📊 Biểu đồ so sánh doanh thu giữa các tháng</h3>' +
+      '    <div class="small text-muted">Đồng bộ cùng kiểu biểu đồ Tổng quan (Doanh thu · Còn lại chủ · Lợi nhuận ròng)</div>' +
+      '  </div>' +
+      (visible.length ? '<span class="badge badge-neutral">' + utils.escapeHTML(rangeLabel) + '</span>' : '') +
+      '</div>' +
+      navHTML +
+      '<div class="chart-container">' +
+      '  <canvas id="chart-salon-monthly"></canvas>' +
+      '  <div id="tooltip-salon-monthly" class="chart-tooltip hidden"></div>' +
+      '</div>' +
+      (visible.length
+        ? '<div class="small text-muted mt-1">Bấm vào cụm 3 cột của một tháng để xem chi tiết hoặc chuyển sang tháng đó</div>'
+        : '') +
+      detailBoxHTML
+    );
+  }
+
+  function buildSalonMonthlyHistoryInnerHTML(allMonths, activeMonthKey) {
+    const descMonths = allMonths.slice().reverse();
+    const totalNetAll = descMonths.reduce(function (sum, m) {
+      return sum + (Number(m.salonNetIncome) || 0);
+    }, 0);
+    const totalNetCls = totalNetAll >= 0 ? 'badge-paid' : 'badge-danger';
+
+    const listHTML =
+      descMonths.length === 0
+        ? '<div class="empty-state" style="padding:16px 12px">Chưa có dữ liệu thu nhập tháng nào được ghi nhận.</div>'
+        : '<div class="salon-hist-list">' +
+          descMonths
+            .map(function (m) {
+              const isActive = m.monthKey === activeMonthKey;
+              const netVal = Number(m.salonNetIncome) || 0;
+              const isPos = netVal >= 0;
+              const empCost = m.totalEmployeeCost !== undefined
+                ? m.totalEmployeeCost
+                : (m.totalSalary || 0) + (m.totalAllBonus || 0);
+              return (
+                '<button type="button" class="salon-hist-row' + (isActive ? ' is-active' : '') + '" data-action="salon-jump-month" data-year="' + m.year + '" data-month="' + m.month + '" title="Chạm để xem chi tiết tháng ' + utils.escapeHTML(m.label) + '">' +
+                '  <div class="salon-hist-top">' +
+                '    <span class="salon-hist-month">' +
+                '      <span>Tháng ' + utils.escapeHTML(m.label) + '</span>' +
+                (isActive ? '<span class="badge badge-primary">Đang xem</span>' : '') +
+                '    </span>' +
+                '    <span class="salon-hist-net money ' + (isPos ? 'text-success' : 'text-danger') + '">' +
+                utils.formatSignedPLN(netVal, true) +
+                '</span>' +
+                '  </div>' +
+                '  <div class="salon-hist-metrics">' +
+                '    <span class="salon-hist-chip">DT: <strong class="money text-primary">' + utils.formatPLN(m.totalRevenue || 0, true) + '</strong></span>' +
+                '    <span class="salon-hist-chip">Trả NV: <strong class="money">-' + utils.formatPLN(empCost, true) + '</strong></span>' +
+                '    <span class="salon-hist-chip">CP VH: <strong class="money">-' + utils.formatPLN(m.totalOperatingExpenses || 0, true) + '</strong></span>' +
+                ((m.totalCashCollected || 0) > 0
+                  ? '    <span class="salon-hist-chip">TM thu: <strong class="money">' + utils.formatPLN(m.totalCashCollected, true) + '</strong></span>'
+                  : '') +
+                ((m.totalSalonCard || 0) > 0
+                  ? '    <span class="salon-hist-chip">Thẻ: <strong class="money">' + utils.formatPLN(m.totalSalonCard, true) + '</strong></span>'
+                  : '') +
+                '  </div>' +
+                '</button>'
+              );
+            })
+            .join('') +
+          '</div>';
+
+    return (
+      '<div class="card-header">' +
+      '  <div>' +
+      '    <h3 class="card-title">🗂️ Lịch sử thu nhập các tháng</h3>' +
+      '    <div class="small text-muted">Lưu trữ &amp; hiển thị đầy đủ mọi tháng có dữ liệu (không giới hạn số tháng) · Chạm để xem chi tiết</div>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <span class="badge badge-neutral">' + descMonths.length + ' tháng</span>' +
+      (descMonths.length > 0
+        ? '<span class="badge ' + totalNetCls + ' money">Tổng LN: ' + utils.formatSignedPLN(totalNetAll, true) + '</span>'
+        : '') +
+      '  </div>' +
+      '</div>' +
+      listHTML
+    );
+  }
+
   function updateSalonSummaryDOM() {
     const s = calc.calculateSalonMonthlySummary(uiState.salonYear, uiState.salonMonth, state);
     const isProfit = s.salonNetIncome >= 0;
@@ -2902,24 +3155,66 @@
       heroStatusEl.className = 'badge ' + (isProfit ? 'badge-paid' : 'badge-danger');
       heroStatusEl.textContent = isProfit ? '📈 Dương / Lãi' : '📉 Âm / Lỗ';
     }
+
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const histSec = document.getElementById('salon-monthly-history-section');
+    if (histSec) {
+      histSec.innerHTML = buildSalonMonthlyHistoryInnerHTML(allMonths, s.monthKey);
+    }
+    refreshSalonMonthlyChartSection();
   }
 
   function drawSalonMonthlyChart() {
     const canvas = document.getElementById('chart-salon-monthly');
     if (!canvas) return;
-    const yearlySeries = calc.calculateSalonYearlyMonthlyStats(uiState.salonYear, state);
-    charts.renderSalonMonthlyTrendChart(
-      canvas,
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const pageInfo = getSalonMonthlyChartPageInfo(allMonths);
+
+    const sec = document.getElementById('salon-monthly-chart-section');
+    if (sec) {
+      const renderedPageSize = parseInt(sec.getAttribute('data-page-size') || '0', 10);
+      if (renderedPageSize !== pageInfo.pageSize) {
+        sec.setAttribute('data-page-size', String(pageInfo.pageSize));
+        sec.innerHTML = buildSalonMonthlyChartInnerHTML(allMonths);
+      }
+    }
+
+    const liveCanvas = document.getElementById('chart-salon-monthly');
+    const currentKey = getSalonMonthKey();
+    charts.renderMonthlyRevenueChart(
+      liveCanvas,
       document.getElementById('tooltip-salon-monthly'),
-      yearlySeries,
-      uiState.salonMonth,
-      function (clickedMonth) {
-        if (clickedMonth >= 1 && clickedMonth <= 12 && clickedMonth !== uiState.salonMonth) {
-          uiState.salonMonth = clickedMonth;
-          renderSalon();
+      pageInfo.visible,
+      {
+        selectedMonthKey: uiState.salonMonthlyDetailKey || currentKey,
+        onSelectMonth: function (monthKey) {
+          uiState.salonMonthlyDetailKey = monthKey;
+          refreshSalonMonthlyChartSection();
         }
       }
     );
+  }
+
+  function refreshSalonMonthlyChartSection() {
+    const sec = document.getElementById('salon-monthly-chart-section');
+    if (!sec) return;
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const pageInfo = getSalonMonthlyChartPageInfo(allMonths);
+    sec.setAttribute('data-page-size', String(pageInfo.pageSize));
+    sec.innerHTML = buildSalonMonthlyChartInnerHTML(allMonths);
+    requestAnimationFrame(drawSalonMonthlyChart);
+  }
+
+  function shiftSalonMonthlyChartWindow(deltaPages) {
+    const allMonths = calc.calculateMonthlyAggregates(state);
+    const pageInfo = getSalonMonthlyChartPageInfo(allMonths);
+    const maxOffset = Math.max(0, allMonths.length - pageInfo.pageSize);
+    if (deltaPages < 0) {
+      uiState.salonMonthlyChartOffset = Math.min(maxOffset, uiState.salonMonthlyChartOffset + pageInfo.pageSize);
+    } else if (deltaPages > 0) {
+      uiState.salonMonthlyChartOffset = Math.max(0, uiState.salonMonthlyChartOffset - pageInfo.pageSize);
+    }
+    refreshSalonMonthlyChartSection();
   }
 
   function renderSalon() {
@@ -2928,30 +3223,14 @@
 
     const s = calc.calculateSalonMonthlySummary(uiState.salonYear, uiState.salonMonth, state);
     const fin = calc.calculateSalonMonthlyFinanceStats(s.year, s.month, state);
-    const yearlySeries = calc.calculateSalonYearlyMonthlyStats(s.year, state);
+    const allMonthlyData = calc.calculateMonthlyAggregates(state);
     const isProfit = s.salonNetIncome >= 0;
     const monthLabel = s.month + '/' + s.year;
-
-    const prevMonthSummary =
-      s.month > 1
-        ? yearlySeries[s.month - 2]
-        : calc.calculateSalonMonthlySummary(s.year - 1, 12, state);
-    const prevRev = prevMonthSummary ? Math.max(0, Number(prevMonthSummary.totalSalonRevenue) || 0) : 0;
-    const prevMonthLabel = s.month > 1 ? 'T' + (s.month - 1) : 'T12/' + (s.year - 1);
-    let trendBadgeHTML = '';
-    if (prevRev > 0) {
-      const diffPct = Math.round(((s.totalSalonRevenue - prevRev) / prevRev) * 100);
-      const isUp = diffPct >= 0;
-      trendBadgeHTML =
-        '<span class="badge ' +
-        (isUp ? 'badge-paid' : 'badge-danger') +
-        '">' +
-        (isUp ? '▲ +' : '▼ ') +
-        diffPct +
-        '% so với ' +
-        prevMonthLabel +
-        '</span>';
-    }
+    const showReviewCol =
+      s.reviewEnabled !== false ||
+      s.employeeRows.some(function (r) {
+        return (r.reviewNet || 0) !== 0;
+      });
 
     const monthOptionsHTML = Array.from({ length: 12 }, function (_, idx) {
       const m = idx + 1;
@@ -3017,6 +3296,13 @@
         utils.escapeHTML(monthLabel) +
         '.</div>';
 
+    const bonusCostLineLabel = showReviewCol
+      ? 'Tiền thưởng &amp; đánh giá sao nhân viên'
+      : 'Tổng tiền thưởng nhân viên';
+    const bonusImpactVal = -(s.totalEmployeeBonus || 0);
+    const bonusImpactCls = bonusImpactVal < 0 ? 'text-danger' : bonusImpactVal > 0 ? 'text-success' : 'text-muted';
+    const bonusImpactText = bonusImpactVal !== 0 ? utils.formatSignedPLN(bonusImpactVal, true) : '0 PLN';
+
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
@@ -3044,7 +3330,7 @@
       '  <div class="kpi-card owner-card">' +
       '    <div class="kpi-label">Tổng chi trả nhân viên</div>' +
       '    <div class="kpi-value">-' + utils.formatPLN(s.totalEmployeeCost, true) + '</div>' +
-      '    <div class="kpi-sub">Lương DT ' + utils.formatPLN(s.totalEmployeeRevenueSalary) + ' + Thưởng ' + utils.formatPLN(s.totalEmployeeBonus) + '</div>' +
+      '    <div class="kpi-sub">Lương DT ' + utils.formatPLN(s.totalEmployeeRevenueSalary) + ' ' + (s.totalEmployeeBonus >= 0 ? '+ Thưởng ' + utils.formatPLN(s.totalEmployeeBonus) : '- Phạt ĐG ' + utils.formatPLN(Math.abs(s.totalEmployeeBonus))) + '</div>' +
       '  </div>' +
       '  <div class="kpi-card">' +
       '    <div class="kpi-label">Chi phí vận hành salon</div>' +
@@ -3072,24 +3358,6 @@
       '  </div>' +
       '</div>' +
 
-      // Monthly Revenue Trend Chart for the selected year
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">📊 Biểu đồ doanh thu salon theo tháng (Năm ' + s.year + ')</h3>' +
-      '      <div class="small text-muted">So sánh 12 tháng trong năm ' + s.year + ' · Nổi bật <strong>Tháng ' + monthLabel + '</strong> (chạm cột để đổi tháng)</div>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
-      '      <span class="badge badge-primary money">T' + monthLabel + ': ' + utils.formatPLN(s.totalSalonRevenue, true) + '</span>' +
-      trendBadgeHTML +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="chart-container salon-chart-container">' +
-      '    <canvas id="chart-salon-monthly"></canvas>' +
-      '    <div id="tooltip-salon-monthly" class="chart-tooltip hidden"></div>' +
-      '  </div>' +
-      '</div>' +
-
       // Cash Collection History for the selected month
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
@@ -3111,7 +3379,7 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">1. Tổng doanh thu làm được của salon (Tháng ' + monthLabel + ')</h3>' +
-      '      <div class="small text-muted">Chỉ tính tổng doanh thu gốc làm được của các nhân viên — không cộng tiền tip, không trừ/cộng tạm ứng, không cộng thưởng 4–5 sao</div>' +
+      '      <div class="small text-muted">Chỉ tính tổng doanh thu gốc làm được của các nhân viên — không cộng tiền tip, không trừ/cộng tạm ứng, không cộng thưởng</div>' +
       '    </div>' +
       '    <span class="badge badge-primary money">' + utils.formatPLN(s.totalSalonRevenue, true) + '</span>' +
       '  </div>' +
@@ -3144,12 +3412,12 @@
       '  </div>' +
       '</div>' +
 
-      // Section 2: Employee Payouts (Revenue Salary + Bonuses, excluding Tips & Advances)
+      // Section 2: Employee Payouts (Revenue Salary + Bonuses & Review Rules, excluding Tips & Advances)
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">2. Các khoản chi trả cho nhân viên (Tách biệt tip &amp; tạm ứng)</h3>' +
-      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm thưởng đánh giá 4–5 sao và tiền thưởng</div>' +
+      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm tiền thưởng' + (showReviewCol ? ' và thưởng/phạt đánh giá sao' : '') + '</div>' +
       '    </div>' +
       '    <span class="badge badge-locked money">Tổng chi trả: ' + utils.formatPLN(s.totalEmployeeCost, true) + '</span>' +
       '  </div>' +
@@ -3159,9 +3427,9 @@
       '        <th>Nhân viên</th>' +
       '        <th>Chế độ tính</th>' +
       '        <th class="text-right">Lương theo DT</th>' +
-      '        <th class="text-right">Thưởng 4–5★</th>' +
+      (showReviewCol ? '        <th class="text-right">ĐG sao</th>' : '') +
       '        <th class="text-right">Tiền thưởng</th>' +
-      '        <th class="text-right">Tổng thưởng</th>' +
+      '        <th class="text-right">Tổng thưởng/ĐG</th>' +
       '        <th class="text-right">Tổng chi trả NV</th>' +
       '      </tr></thead>' +
       '      <tbody>' +
@@ -3171,20 +3439,25 @@
             r.formulaMode === 'split'
               ? '<span class="badge badge-primary">Ăn chia 50/50</span>'
               : '<span class="badge badge-neutral">Lương cứng (' + utils.formatPLN(r.baseSalary) + ')</span>';
+          const rNet = r.reviewNet !== undefined ? r.reviewNet : (r.reviewBonus || 0) - (r.reviewPenalty || 0);
           const reviewBadge =
-            r.reviewBonus > 0
-              ? '<span class="text-success fw-600">+' + utils.formatPLN(r.reviewBonus, true) + '</span>'
+            rNet > 0
+              ? '<span class="text-success fw-600">+' + utils.formatPLN(rNet, true) + '</span>'
+              : rNet < 0
+              ? '<span class="text-danger fw-600">-' + utils.formatPLN(Math.abs(rNet), true) + '</span>' + (r.badRatingCount > 0 ? '<br><span class="small text-danger">' + r.badRatingCount + ' lần phạt</span>' : '')
               : r.badRatingCount > 0
-              ? '<span class="text-danger">0 PLN</span><br><span class="small text-danger">' + r.badRatingCount + ' ngày 1–3★</span>'
+              ? '<span class="text-danger">0 PLN</span><br><span class="small text-danger">' + r.badRatingCount + ' lần sao xấu</span>'
               : '<span class="text-muted">0 PLN</span>';
+          const totBonusCls = r.totalBonus > 0 ? 'text-success' : r.totalBonus < 0 ? 'text-danger' : 'text-muted';
+          const totBonusTxt = r.totalBonus !== 0 ? utils.formatSignedPLN(r.totalBonus, true) : '0 PLN';
           return (
             '<tr>' +
             '  <td class="fw-600">' + utils.escapeHTML(r.employeeName) + '</td>' +
             '  <td>' + modeBadge + '</td>' +
             '  <td class="text-right money fw-600 text-primary">' + utils.formatPLN(r.revenueSalary, true) + '</td>' +
-            '  <td class="text-right money">' + reviewBadge + '</td>' +
+            (showReviewCol ? '  <td class="text-right money">' + reviewBadge + '</td>' : '') +
             '  <td class="text-right money ' + (r.otherBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.otherBonus > 0 ? '+' + utils.formatPLN(r.otherBonus, true) : '0 PLN') + '</td>' +
-            '  <td class="text-right money fw-600 ' + (r.totalBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.totalBonus > 0 ? '+' + utils.formatPLN(r.totalBonus, true) : '0 PLN') + '</td>' +
+            '  <td class="text-right money fw-600 ' + totBonusCls + '">' + totBonusTxt + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(r.totalPayout, true) + '</td>' +
             '</tr>'
           );
@@ -3192,11 +3465,13 @@
         .join('') +
       '      </tbody>' +
       '      <tfoot><tr>' +
-      '        <td colspan="2">Tổng chi trả nhân viên (Lương DT + Thưởng)</td>' +
+      '        <td colspan="2">Tổng chi trả nhân viên (Lương DT + Thưởng' + (showReviewCol ? '/ĐG' : '') + ')</td>' +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</td>' +
-      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeReviewBonus, true) + '</td>' +
+      (showReviewCol
+        ? '        <td class="text-right money">' + ((s.totalEmployeeReviewNet || 0) !== 0 ? utils.formatSignedPLN(s.totalEmployeeReviewNet || 0, true) : '0 PLN') + '</td>'
+        : '') +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeOtherBonus, true) + '</td>' +
-      '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeBonus, true) + '</td>' +
+      '        <td class="text-right money">' + (s.totalEmployeeBonus !== 0 ? utils.formatSignedPLN(s.totalEmployeeBonus, true) : '0 PLN') + '</td>' +
       '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalEmployeeCost, true) + '</td>' +
       '      </tr></tfoot>' +
       '    </table>' +
@@ -3236,7 +3511,7 @@
       '</div>' +
 
       // Section 4: Prominent Final Monthly Net Profit / Loss Card
-      '<div id="salon-net-hero" class="salon-net-hero ' + (isProfit ? 'is-profit' : 'is-loss') + '">' +
+      '<div id="salon-net-hero" class="salon-net-hero mb-3 ' + (isProfit ? 'is-profit' : 'is-loss') + '">' +
       '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
       '    <h3 class="card-title" style="font-size:16px">4. Tổng kết Thu nhập tháng ' + monthLabel + ' của salon (Lợi nhuận ròng)</h3>' +
       '    <span id="salon-net-status-badge" class="badge ' + (isProfit ? 'badge-paid' : 'badge-danger') + '">' + (isProfit ? '📈 Dương / Lãi' : '📉 Âm / Lỗ') + '</span>' +
@@ -3244,16 +3519,26 @@
       '  <div class="salon-net-breakdown">' +
       '    <div class="summary-line"><span>Tổng thu nhập làm được của salon</span><strong class="money text-primary">+' + utils.formatPLN(s.totalSalonRevenue, true) + '</strong></div>' +
       '    <div class="summary-line"><span>Trừ: Tổng lương theo doanh thu của các nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</strong></div>' +
-      '    <div class="summary-line"><span>Trừ: Tổng tiền thưởng nhân viên (4–5★ &amp; tiền thưởng)</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeBonus, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>' + bonusCostLineLabel + '</span><strong class="money ' + bonusImpactCls + '">' + bonusImpactText + '</strong></div>' +
       '    <div class="summary-line"><span>Trừ: Tổng chi phí vận hành của salon</span><strong id="salon-bd-expenses" class="money text-danger">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</strong></div>' +
       '  </div>' +
       '  <div class="salon-net-final">' +
       '    <div>' +
       '      <div class="salon-net-title">THU NHẬP THÁNG ' + monthLabel + ' CỦA SALON</div>' +
-      '      <div class="small text-muted">Doanh thu làm được − Lương theo DT NV − Thưởng NV − Chi phí vận hành</div>' +
+      '      <div class="small text-muted">Doanh thu làm được − Lương DT NV − Thưởng' + (showReviewCol ? '/ĐG' : '') + ' NV − Chi phí vận hành</div>' +
       '    </div>' +
       '    <div id="salon-net-amount" class="salon-net-amount">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
       '  </div>' +
+      '</div>' +
+
+      // Bottom Section 5: Synced Monthly Comparison Chart (same structure as Overview tab)
+      '<div id="salon-monthly-chart-section" class="card mb-3 cal-swipeable salon-monthly-chart-card" data-cal-type="salon-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
+      buildSalonMonthlyChartInnerHTML(allMonthlyData) +
+      '</div>' +
+
+      // Bottom Section 6: Unlimited Monthly Income History Box
+      '<div id="salon-monthly-history-section" class="card">' +
+      buildSalonMonthlyHistoryInnerHTML(allMonthlyData, s.monthKey) +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -3270,18 +3555,53 @@
     const aiCfg = storage.loadAIConfig();
     const usage = storage.getStorageUsageInfo();
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
+    const reviewEnabled = calc.isReviewFeatureEnabled(state);
     const goodReviewBonus = calc.getGoodReviewBonusSetting(state);
+    const starRules = calc.getReviewStarRules(state);
+
+    const starRuleRowsHTML = ['1', '2', '3', '4', '5']
+      .map(function (k) {
+        const rule = starRules[k] || { type: 'none', amount: 0 };
+        const n = parseInt(k, 10);
+        const starsIcons = '★'.repeat(n);
+        const stateCls =
+          rule.type === 'penalty'
+            ? 'is-penalty'
+            : rule.type === 'bonus'
+            ? 'is-bonus'
+            : 'is-none';
+        return (
+          '<div class="star-rule-row ' + stateCls + '" data-star-rule-row="' + k + '">' +
+          '  <div class="star-rule-label">' +
+          '    <span class="star-rule-num">' + k + '★</span>' +
+          '    <span class="star-rule-icons" aria-hidden="true">' + starsIcons + '</span>' +
+          '  </div>' +
+          '  <select class="select star-rule-select" data-star-rule-type="' + k + '" aria-label="Loại áp dụng cho ' + k + ' sao">' +
+          '    <option value="penalty"' + (rule.type === 'penalty' ? ' selected' : '') + '>Phạt (-)</option>' +
+          '    <option value="none"' + (rule.type === 'none' ? ' selected' : '') + '>Không áp dụng (0)</option>' +
+          '    <option value="bonus"' + (rule.type === 'bonus' ? ' selected' : '') + '>Thưởng (+)</option>' +
+          '  </select>' +
+          '  <div class="salon-expense-amount-wrap star-rule-amt-wrap">' +
+          '    <input class="input input-money" type="text" inputmode="numeric" data-star-rule-amount="' + k + '" placeholder="0" value="' +
+          (rule.type !== 'none' && rule.amount > 0 ? utils.formatPLN(rule.amount) : '') +
+          '"' + (rule.type === 'none' ? ' disabled' : '') + ' aria-label="Số tiền PLN cho ' + k + ' sao" />' +
+          '    <span class="salon-expense-unit">PLN</span>' +
+          '  </div>' +
+          '</div>'
+        );
+      })
+      .join('');
 
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Cài đặt hệ thống &amp; Dữ liệu</h2>' +
-      '    <p class="page-desc">Đổi tên ứng dụng, mức thưởng đánh giá cuối tháng, quản lý nhân viên, quy tắc làm tròn PLN &amp; sao lưu</p>' +
+      '    <p class="page-desc">Đổi tên ứng dụng, thưởng/phạt đánh giá sao cuối tháng, quản lý nhân viên, quy tắc làm tròn PLN &amp; sao lưu</p>' +
       '  </div>' +
       '</div>' +
 
-      // App Name + Rounding Rule + Good Review Bonus Settings
-      '<div class="grid grid-3 mb-3">' +
+      // App Name + Rounding Rule
+      '<div class="grid grid-2 mb-3">' +
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
       '    <div class="form-group">' +
@@ -3302,18 +3622,47 @@
       '    </div>' +
       '    <p class="small text-muted mt-1 mb-1">Ví dụ 25 PLN ÷ 2: floor = 12 PLN, round = 13 PLN, ceil = 13 PLN.</p>' +
       '  </div>' +
+      '</div>' +
 
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3></div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Mức thưởng đánh giá tốt cuối tháng (PLN)</label>' +
-      '      <div style="display:flex;gap:8px;align-items:center">' +
-      '        <input id="settings-review-bonus" class="input input-money" type="text" inputmode="numeric" value="' + utils.formatPLN(goodReviewBonus) + '" placeholder="200" />' +
-      '        <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu</button>' +
-      '      </div>' +
+      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
+      '      <div class="small text-muted">Bật/Tắt chức năng đánh giá sao và thiết lập mức thưởng/phạt cụ thể cho từng mức 1★ – 5★</div>' +
       '    </div>' +
-      '    <p class="small text-muted mt-1 mb-1">Mặc định 200 PLN. Nếu cả kỳ không có ngày nào bị 1–3 sao, nhân viên được cộng mức thưởng này vào thực lãnh (tính vào chi phí chủ). Có từ 1 ngày 1–3 sao → 0 PLN.</p>' +
+      '    <label class="toggle-switch-wrap" for="settings-review-enabled">' +
+      '      <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
+      '      <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
+      '      <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
+      '    </label>' +
       '  </div>' +
+      (!reviewEnabled
+        ? '<div class="banner banner-info" style="border-radius:8px;margin-bottom:4px">' +
+          '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ và không cộng hay trừ bất kỳ khoản thưởng/phạt sao nào vào lương nhân viên hay thu nhập salon.</span>' +
+          '</div>'
+        : '<div class="review-settings-body">' +
+          '  <div class="form-group mb-2">' +
+          '    <label class="form-label" for="settings-review-bonus">Thưởng giữ đánh giá tốt cả kỳ (PLN — cộng cuối tháng nếu không bị sao phạt; đặt 0 nếu chỉ tính theo từng mức sao)</label>' +
+          '    <div class="review-base-input-row">' +
+          '      <div class="salon-expense-amount-wrap" style="max-width:220px">' +
+          '        <input id="settings-review-bonus" class="input input-money" type="text" inputmode="numeric" value="' + (goodReviewBonus > 0 ? utils.formatPLN(goodReviewBonus) : '0') + '" placeholder="200" />' +
+          '        <span class="salon-expense-unit">PLN</span>' +
+          '      </div>' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="review-star-rules-head">' +
+          '    <span class="form-label" style="margin:0">Cấu hình mức thưởng / phạt theo từng mức sao (mỗi lần bị/được đánh giá)</span>' +
+          '    <span class="small text-muted">VD: 1★ phạt 200, 2★ phạt 100, 5★ thưởng 100</span>' +
+          '  </div>' +
+          '  <div class="star-rule-list">' +
+          starRuleRowsHTML +
+          '  </div>' +
+          '  <div class="review-settings-footer">' +
+          '    <p class="small text-muted" style="margin:0">Các mức sao chọn <strong>Phạt (-)</strong> sẽ trừ số tiền đã nhập (và mất thưởng giữ đánh giá tốt cuối kỳ nếu có). Các mức sao chọn <strong>Thưởng (+)</strong> sẽ cộng thêm tiền vào thực lãnh nhân viên và tính vào chi phí salon.</p>' +
+          '    <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu cấu hình đánh giá</button>' +
+          '  </div>' +
+          '</div>') +
       '</div>' +
 
       // Flexible Employees Configuration
@@ -4650,6 +4999,10 @@
   }
 
   async function handleRateEmployeeDayModal(empId) {
+    if (!calc.isReviewFeatureEnabled(state)) {
+      utils.showToast('Chức năng đánh giá sao đang tắt trong tab Cài đặt.', 'info');
+      return;
+    }
     const dateISO = uiState.dailyDate;
     const emp = getEmployee(empId);
     if (!emp) return;
@@ -4662,14 +5015,36 @@
     });
     let selectedStars = existing ? Math.trunc(Number(existing.stars) || 0) : 0;
     const configuredBonus = calc.getGoodReviewBonusSetting(state);
+    const starRules = calc.getReviewStarRules(state);
 
-    const starDefs = [
-      { n: 1, tag: 'Mất thưởng', tier: 'is-bad-tier' },
-      { n: 2, tag: 'Mất thưởng', tier: 'is-bad-tier' },
-      { n: 3, tag: 'Mất thưởng', tier: 'is-bad-tier' },
-      { n: 4, tag: 'Giữ thưởng', tier: 'is-good-tier' },
-      { n: 5, tag: 'Giữ thưởng', tier: 'is-good-tier' }
-    ];
+    const starDefs = [1, 2, 3, 4, 5].map(function (n) {
+      const rule = starRules[String(n)] || { type: 'none', amount: 0 };
+      let tag = '0 PLN';
+      let tier = '';
+      if (rule.type === 'penalty') {
+        tier = 'is-bad-tier';
+        tag = rule.amount > 0 ? 'Phạt -' + utils.formatPLN(rule.amount) : configuredBonus > 0 ? 'Mất thưởng' : '0 PLN';
+      } else if (rule.type === 'bonus') {
+        tier = 'is-good-tier';
+        tag = rule.amount > 0 ? 'Thưởng +' + utils.formatPLN(rule.amount) : configuredBonus > 0 ? 'Giữ thưởng' : '0 PLN';
+      }
+      return { n: n, tag: tag, tier: tier, rule: rule };
+    });
+
+    const ruleSummaryParts = [];
+    if (configuredBonus > 0) {
+      ruleSummaryParts.push('Thưởng giữ đánh giá tốt cuối kỳ: +' + utils.formatPLN(configuredBonus, true));
+    }
+    starDefs.forEach(function (sd) {
+      if (sd.rule.type === 'penalty' && sd.rule.amount > 0) {
+        ruleSummaryParts.push(sd.n + '★: phạt -' + utils.formatPLN(sd.rule.amount, true));
+      } else if (sd.rule.type === 'bonus' && sd.rule.amount > 0) {
+        ruleSummaryParts.push(sd.n + '★: thưởng +' + utils.formatPLN(sd.rule.amount, true));
+      }
+    });
+    const ruleSummaryText = ruleSummaryParts.length
+      ? ruleSummaryParts.join(' · ')
+      : 'Chưa đặt mức thưởng/phạt theo sao (chỉnh trong tab Cài đặt).';
 
     const buttons = [
       { label: 'Hủy', className: 'btn-outline' }
@@ -4716,6 +5091,7 @@
           }
           return;
         }
+        const pickedRule = starRules[String(selectedStars)] || { type: 'none', amount: 0 };
         const recId = existing ? existing.id : utils.genId('rat');
         storage.commitMutation(state, {
           action: existing ? 'EDIT' : 'ADD',
@@ -4742,6 +5118,16 @@
           }
         });
         close();
+        const effectText =
+          pickedRule.type === 'penalty'
+            ? pickedRule.amount > 0
+              ? ' — Phạt -' + utils.formatPLN(pickedRule.amount, true) + (configuredBonus > 0 ? ' & mất thưởng cuối kỳ.' : '.')
+              : configuredBonus > 0
+              ? ' — Không được thưởng đánh giá cuối kỳ.'
+              : '.'
+            : pickedRule.type === 'bonus' && pickedRule.amount > 0
+            ? ' — Thưởng +' + utils.formatPLN(pickedRule.amount, true) + '.'
+            : ' — Đã ghi nhận.';
         utils.showToast(
           'Đã lưu đánh giá ' +
             selectedStars +
@@ -4750,8 +5136,8 @@
             ' (' +
             utils.formatDateVN(dateISO) +
             ')' +
-            (selectedStars <= 3 ? ' — Không được thưởng đánh giá kỳ này.' : ' — Vẫn đủ điều kiện thưởng đánh giá.'),
-          selectedStars <= 3 ? 'warning' : 'success'
+            effectText,
+          pickedRule.type === 'penalty' ? 'warning' : 'success'
         );
         renderAll();
       }
@@ -4783,7 +5169,7 @@
               starsStr +
               '</span>' +
               '<span class="rating-star-tag">' +
-              sd.tag +
+              utils.escapeHTML(sd.tag) +
               '</span>' +
               '</button>'
             );
@@ -4791,11 +5177,7 @@
           .join('') +
         '</div>' +
         '<div class="banner banner-info" style="border-radius:8px;padding:8px 10px;font-size:12px">' +
-        '  <span><strong>Quy tắc thưởng cuối kỳ (' +
-        utils.formatPLN(configuredBonus, true) +
-        '):</strong> Nếu trong cả kỳ có bất kỳ 1 ngày bị <strong>1–3 sao</strong> → thưởng đánh giá = <strong>0 PLN</strong> (lương DT + tip − ứng giữ nguyên). Nếu không có ngày 1–3 sao (chỉ 4–5 sao hoặc không có đánh giá xấu) → cộng thêm <strong>+' +
-        utils.formatPLN(configuredBonus, true) +
-        '</strong>.</span>' +
+        '  <span><strong>Quy tắc đang áp dụng:</strong> ' + utils.escapeHTML(ruleSummaryText) + '</span>' +
         '</div>' +
         '<div class="form-group">' +
         '  <label class="form-label">Ghi chú đánh giá (không bắt buộc)</label>' +
@@ -4823,6 +5205,40 @@
     });
   }
 
+  function handleToggleReviewFeature(enabled) {
+    const nextEnabled = Boolean(enabled);
+    const oldEnabled = calc.isReviewFeatureEnabled(state);
+    if (nextEnabled === oldEnabled) return;
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'settings',
+      entityId: 'reviewBonusEnabled',
+      employeeId: '',
+      employeeName: 'Cài đặt hệ thống',
+      date: '',
+      oldValue: { reviewBonusEnabled: oldEnabled },
+      newValue: { reviewBonusEnabled: nextEnabled },
+      reason: nextEnabled
+        ? 'Bật chức năng Thưởng đánh giá tốt cuối tháng'
+        : 'Tắt chức năng Thưởng đánh giá tốt cuối tháng',
+      description: nextEnabled
+        ? 'Bật Thưởng đánh giá tốt cuối tháng'
+        : 'Tắt Thưởng đánh giá tốt cuối tháng (không tính thưởng/phạt đánh giá sao)',
+      mutate: function (st) {
+        st.settings = st.settings || {};
+        st.settings.reviewBonusEnabled = nextEnabled;
+      }
+    });
+    utils.showToast(
+      nextEnabled
+        ? 'Đã BẬT chức năng Thưởng đánh giá tốt cuối tháng.'
+        : 'Đã TẮT chức năng Thưởng đánh giá tốt cuối tháng (ẩn ở Ghi sổ và không cộng/trừ thưởng phạt sao).',
+      nextEnabled ? 'success' : 'info',
+      3800
+    );
+    renderAll();
+  }
+
   function handleSaveGoodReviewBonus() {
     const inp = document.getElementById('settings-review-bonus');
     if (!inp) return;
@@ -4833,7 +5249,33 @@
       inp.focus();
       return;
     }
+
+    const nextStarRules = {};
+    const starKeys = ['1', '2', '3', '4', '5'];
+    for (let i = 0; i < starKeys.length; i++) {
+      const k = starKeys[i];
+      const typeEl = document.querySelector('[data-star-rule-type="' + k + '"]');
+      const amtEl = document.querySelector('[data-star-rule-amount="' + k + '"]');
+      const mode =
+        typeEl && (typeEl.value === 'penalty' || typeEl.value === 'bonus' || typeEl.value === 'none')
+          ? typeEl.value
+          : 'none';
+      const rawAmt = amtEl ? amtEl.value.trim() : '';
+      const amtVal = mode === 'none' || rawAmt === '' ? 0 : utils.parsePLN(rawAmt, false);
+      if (mode !== 'none' && (isNaN(amtVal) || amtVal < 0)) {
+        utils.showToast('Mức tiền cho ' + k + ' sao phải là số nguyên PLN không âm.', 'warning');
+        if (amtEl) amtEl.focus();
+        return;
+      }
+      nextStarRules[k] = { type: mode, amount: mode === 'none' ? 0 : amtVal };
+    }
+
+    const toggleEl = document.getElementById('settings-review-enabled');
+    const nextEnabled = toggleEl ? Boolean(toggleEl.checked) : calc.isReviewFeatureEnabled(state);
     const oldVal = calc.getGoodReviewBonusSetting(state);
+    const oldRules = calc.getReviewStarRules(state);
+    const oldEnabled = calc.isReviewFeatureEnabled(state);
+
     storage.commitMutation(state, {
       action: 'CONFIG',
       entityType: 'settings',
@@ -4841,18 +5283,24 @@
       employeeId: '',
       employeeName: 'Cài đặt hệ thống',
       date: '',
-      oldValue: { goodReviewBonus: oldVal },
-      newValue: { goodReviewBonus: val },
-      reason: 'Cập nhật mức thưởng đánh giá tốt cuối tháng',
-      description: 'Đổi mức thưởng đánh giá tốt cuối tháng: ' + utils.formatPLN(val, true),
+      oldValue: { reviewBonusEnabled: oldEnabled, goodReviewBonus: oldVal, reviewStarRules: oldRules },
+      newValue: { reviewBonusEnabled: nextEnabled, goodReviewBonus: val, reviewStarRules: nextStarRules },
+      reason: 'Cập nhật cấu hình Thưởng đánh giá tốt cuối tháng & mức thưởng/phạt theo sao',
+      description:
+        'Lưu cấu hình đánh giá sao (' +
+        (nextEnabled ? 'Bật' : 'Tắt') +
+        ', thưởng cuối tháng ' +
+        utils.formatPLN(val, true) +
+        ')',
       mutate: function (st) {
         st.settings = st.settings || {};
+        st.settings.reviewBonusEnabled = nextEnabled;
         st.settings.goodReviewBonus = val;
+        st.settings.reviewStarRules = nextStarRules;
       }
     });
-    inp.value = utils.formatPLN(val);
-    utils.showToast('Đã lưu mức thưởng đánh giá tốt cuối tháng: ' + utils.formatPLN(val, true), 'success');
-    renderSystemChrome();
+    utils.showToast('Đã lưu cấu hình Thưởng đánh giá tốt cuối tháng & mức sao!', 'success');
+    renderAll();
   }
 
   async function handleAddSubItemModal(kind, empId) {
@@ -5461,6 +5909,13 @@
     }
 
     const summary = calc.calculateEmployeePayroll(emp, emp.periodStart, emp.periodEnd, state);
+    const reviewLine =
+      summary.reviewEnabled !== false || (summary.reviewNet || 0) !== 0
+        ? ' · Đánh giá sao: ' +
+          ((summary.reviewNet || 0) !== 0
+            ? utils.formatSignedPLN(summary.reviewNet || 0, true)
+            : '0 PLN')
+        : '';
     const conf = await askConfirm({
       title: 'Xác nhận chốt lương — ' + emp.name,
       message:
@@ -5474,8 +5929,7 @@
         utils.formatPLN(summary.totalTip, true) +
         ' · Tiền thưởng: ' +
         utils.formatPLN(summary.totalBonus || 0, true) +
-        ' · Thưởng đánh giá: ' +
-        utils.formatPLN(summary.reviewBonus || 0, true) +
+        reviewLine +
         ' · Thực lãnh: ' +
         utils.formatPLN(summary.netPay, true) +
         '. Hệ thống sẽ lưu snapshot cố định không tự đổi khi sửa lương cứng về sau.',
@@ -5761,6 +6215,9 @@
     function buildDetailHTML(startDate, endDate) {
       const s = getPeriodSummaryForRange(emp, startDate, endDate);
       const rbVal = s.reviewBonus || 0;
+      const rpVal = s.reviewPenalty || 0;
+      const rNet = s.reviewNet !== undefined ? s.reviewNet : rbVal - rpVal;
+      const showReview = s.reviewEnabled !== false || rNet !== 0;
       const bVal = s.totalBonus || 0;
       const badCnt = s.badRatingCount || 0;
       const modeLabel = s.formulaMode === 'split' ? 'Ăn chia 50/50' : 'Lương cứng';
@@ -5784,7 +6241,9 @@
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Tổng doanh thu</div><div class="past-period-kpi-value money">' + utils.formatPLN(s.totalRevenue, true) + '</div></div>' +
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Lương theo DT</div><div class="past-period-kpi-value money text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</div><div class="small text-muted">' + modeLabel + '</div></div>' +
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Tip (100%)</div><div class="past-period-kpi-value money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</div></div>' +
-        '  <div class="past-period-kpi"><div class="past-period-kpi-label">Thưởng đánh giá</div><div class="past-period-kpi-value money ' + (rbVal > 0 ? 'text-success' : badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rbVal > 0 ? '+' + utils.formatPLN(rbVal, true) : '0 PLN') + '</div>' + (badCnt > 0 ? '<div class="small text-danger">' + badCnt + ' ngày 1–3★</div>' : '') + '</div>' +
+        (showReview
+          ? '  <div class="past-period-kpi"><div class="past-period-kpi-label">Đánh giá sao</div><div class="past-period-kpi-value money ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') + '</div>' + (badCnt > 0 ? '<div class="small text-danger">' + badCnt + ' lần phạt sao</div>' : '') + '</div>'
+          : '') +
         '  <div class="past-period-kpi"><div class="past-period-kpi-label">Tạm ứng</div><div class="past-period-kpi-value money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</div></div>' +
         '  <div class="past-period-kpi is-highlight"><div class="past-period-kpi-label">Thực lãnh</div><div class="past-period-kpi-value money text-primary">' + utils.formatPLN(s.netPay, true) + '</div></div>' +
         '  <div class="past-period-kpi is-owner"><div class="past-period-kpi-label">Chủ còn lại</div><div class="past-period-kpi-value money" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</div></div>' +
@@ -7063,7 +7522,14 @@
       const restored = {
         version: payload.version || 2,
         settings: Object.assign(
-          { appName: 'Số lương', roundingMode: 'floor', goodReviewBonus: 200, bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3'] },
+          {
+            appName: 'Số lương',
+            roundingMode: 'floor',
+            reviewBonusEnabled: true,
+            goodReviewBonus: 200,
+            reviewStarRules: calc.getDefaultReviewStarRules(),
+            bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
+          },
           payload.settings || {}
         ),
         employees: payload.employees.map(function (e) {
@@ -7306,6 +7772,10 @@
           shiftOverviewMonthlyChartWindow(dx < 0 ? 1 : -1);
           return;
         }
+        if (kind === 'salon-monthly-chart') {
+          shiftSalonMonthlyChartWindow(dx < 0 ? 1 : -1);
+          return;
+        }
         // Swipe left (dx < 0) => next month; swipe right (dx > 0) => previous month
         uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, dx < 0 ? 1 : -1);
         uiState.salonCashCollectMode = false;
@@ -7526,6 +7996,31 @@
           uiState.salonYear = parseInt(parts[0], 10);
           uiState.salonMonth = parseInt(parts[1], 10);
           renderSalon();
+          return;
+        }
+        if (action === 'salon-monthly-chart-prev') {
+          shiftSalonMonthlyChartWindow(-1);
+          return;
+        }
+        if (action === 'salon-monthly-chart-next') {
+          shiftSalonMonthlyChartWindow(1);
+          return;
+        }
+        if (action === 'close-salon-monthly-detail') {
+          uiState.salonMonthlyDetailKey = '';
+          refreshSalonMonthlyChartSection();
+          return;
+        }
+        if (action === 'salon-jump-month') {
+          const y = parseInt(actEl.getAttribute('data-year') || '0', 10);
+          const m = parseInt(actEl.getAttribute('data-month') || '0', 10);
+          if (y >= 2020 && y <= 2099 && m >= 1 && m <= 12) {
+            uiState.salonYear = y;
+            uiState.salonMonth = m;
+            uiState.salonMonthlyDetailKey = y + '-' + (m < 10 ? '0' + m : String(m));
+            renderSalon();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
           return;
         }
         if (action === 'add-salon-expense') {
@@ -7887,6 +8382,22 @@
         state.settings.roundingMode = t.value;
         storage.saveStateRaw(state);
         utils.showToast('Đã đổi quy tắc làm tròn: ' + calc.roundingModeLabel(t.value), 'success');
+      } else if (t.id === 'settings-review-enabled') {
+        handleToggleReviewFeature(Boolean(t.checked));
+      } else if (t.hasAttribute && t.hasAttribute('data-star-rule-type')) {
+        const starKey = t.getAttribute('data-star-rule-type');
+        const mode = t.value;
+        const row = t.closest('[data-star-rule-row]');
+        const amtInp = document.querySelector('[data-star-rule-amount="' + starKey + '"]');
+        if (row) {
+          row.classList.toggle('is-penalty', mode === 'penalty');
+          row.classList.toggle('is-bonus', mode === 'bonus');
+          row.classList.toggle('is-none', mode === 'none');
+        }
+        if (amtInp) {
+          amtInp.disabled = mode === 'none';
+          if (mode === 'none') amtInp.value = '';
+        }
       }
     });
 

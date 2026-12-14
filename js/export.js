@@ -69,15 +69,17 @@
         utils.formatPLN(s.revenueSalary, true)
     );
     lines.push('• Tiền tip của khách (100%): +' + utils.formatPLN(s.totalTip || 0, true));
-    lines.push(
-      '• Thưởng đánh giá tốt cuối kỳ: ' +
-        ((s.reviewBonus || 0) > 0
-          ? '+' + utils.formatPLN(s.reviewBonus, true) + ' (Không có ngày 1–3★)'
-          : '0 PLN' +
-            ((s.badRatingCount || 0) > 0
-              ? ' (Có ' + s.badRatingCount + ' ngày bị 1–3★)'
-              : ''))
-    );
+    (function () {
+      const rNet =
+        s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+      const showRev = s.reviewEnabled !== false || rNet !== 0 || (s.reviewBonus || 0) > 0 || (s.reviewPenalty || 0) > 0;
+      if (!showRev) return;
+      lines.push(
+        '• Thưởng/Phạt đánh giá sao: ' +
+          (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') +
+          ((s.badRatingCount || 0) > 0 ? ' (Có ' + s.badRatingCount + ' đánh giá bị phạt)' : '')
+      );
+    })();
     lines.push('• Tổng tiền thưởng (+): +' + utils.formatPLN(s.totalBonus, true));
     if (s.bonuses && s.bonuses.length) {
       s.bonuses.forEach(function (b) {
@@ -144,8 +146,8 @@
       'Tổng doanh thu (PLN)',
       'Lương theo doanh thu (PLN)',
       'Tiền tip 100% (PLN)',
-      'Thưởng đánh giá tốt (PLN)',
-      'Số ngày bị 1-3 sao',
+      'Thưởng/Phạt đánh giá sao (PLN)',
+      'Số lần bị phạt sao',
       'Tổng phạt (PLN)',
       'Tổng tạm ứng (PLN)',
       'Thực lãnh (PLN)',
@@ -159,6 +161,8 @@
     ]);
 
     summaries.forEach(function (s) {
+      const rNet =
+        s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
       rows.push([
         s.employeeName,
         s.totalBonus || 0,
@@ -167,7 +171,7 @@
         s.totalRevenue,
         s.revenueSalary,
         s.totalTip || 0,
-        s.reviewBonus || 0,
+        rNet,
         s.badRatingCount || 0,
         s.totalPenalty,
         s.totalAdvance,
@@ -375,13 +379,17 @@
       false,
       (s.totalBonus || 0) > 0 ? '#15803d' : '#64748b'
     );
-    drawLineRow(
-      'Thưởng đánh giá tốt cuối kỳ' +
-        ((s.badRatingCount || 0) > 0 ? ' (Có ' + s.badRatingCount + ' ngày 1–3★)' : ''),
-      (s.reviewBonus || 0) > 0 ? '+' + utils.formatPLN(s.reviewBonus, true) : '0 PLN',
-      false,
-      (s.reviewBonus || 0) > 0 ? '#15803d' : '#b91c1c'
-    );
+    const rNetPng =
+      s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+    if (s.reviewEnabled !== false || rNetPng !== 0) {
+      drawLineRow(
+        'Thưởng/Phạt đánh giá sao' +
+          ((s.badRatingCount || 0) > 0 ? ' (' + s.badRatingCount + ' lần bị phạt)' : ''),
+        rNetPng !== 0 ? utils.formatSignedPLN(rNetPng, true) : '0 PLN',
+        false,
+        rNetPng > 0 ? '#15803d' : rNetPng < 0 ? '#b91c1c' : '#64748b'
+      );
+    }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';
