@@ -1674,6 +1674,12 @@ table.data-table {
   background: #fef3c7;
 }
 
+.payroll-netpay-cell {
+  color: #dc2626;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 .payroll-edit-cell {
   vertical-align: middle;
 }
