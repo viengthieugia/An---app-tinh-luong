@@ -1290,7 +1290,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">Tình hình kỳ lương hiện tại (' + workingEmps.length + ' nhân viên)</h3>' +
+      '      <h3 class="card-title">Bảng lương kỳ hiện tại không có ZUS (' + workingEmps.length + ' nhân viên)</h3>' +
       '      <div class="small text-muted">Tổng hợp lương theo DT, doanh thu, lương cứng và đánh giá xấu (1–3 sao) trong kỳ</div>' +
       '    </div>' +
       '  </div>' +
