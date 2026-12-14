@@ -852,7 +852,7 @@
       '</div>' +
 
       '<div class="overview-kpi-toolbar">' +
-      '  <span class="small text-light">Giữ lì ô để kéo đổi vị trí</span>' +
+      '  <span class="small text-light">Chạm xem chi tiết · Giữ lì để kéo đổi vị trí</span>' +
       (hasCustomKPIOrder
         ? '  <button type="button" class="btn btn-xs btn-outline" data-action="reset-overview-kpi-order">↺ Đặt lại thứ tự</button>'
         : '') +
@@ -1111,6 +1111,232 @@
       '</div>' +
       '</div>'
     );
+  }
+
+  function openOverviewKPIDetailModal(kpiKey) {
+    const activeEmps = getActiveEmployees();
+    const summaries = activeEmps.map(function (emp) {
+      return calc.getActivePeriodSummary(emp, state);
+    });
+
+    const formatShortRange = function (startISO, endISO) {
+      return utils.formatDateVN(startISO).slice(0, 5) + '–' + utils.formatDateVN(endISO).slice(0, 5);
+    };
+
+    if (kpiKey === 'revenue') {
+      let totalRev = 0;
+      let totalDays = 0;
+      const rowsHTML = summaries
+        .map(function (s, idx) {
+          totalRev += s.totalRevenue || 0;
+          totalDays += s.workingDays || 0;
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <div>' +
+            '      <div class="fw-600">' + utils.escapeHTML(s.employeeName) + '</div>' +
+            '      <div class="small text-light">' + (s.workingDays || 0) + ' ngày làm · Kỳ ' + utils.escapeHTML(formatShortRange(s.startDate, s.endDate)) + '</div>' +
+            '    </div>' +
+            '  </div>' +
+            '  <strong class="money text-primary">' + utils.formatPLN(s.totalRevenue || 0, true) + '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '📊 Chi tiết Tổng doanh thu',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Tổng ngày làm thực tế</span><strong>' + totalDays + ' ngày</strong></div>' +
+          '  <div class="summary-line"><span>Tổng doanh thu</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(totalRev, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'tip') {
+      let sumTotal = 0;
+      let sumPaid = 0;
+      let sumUnpaid = 0;
+      const rowsHTML = summaries
+        .map(function (s, idx) {
+          const totalTip = s.totalTip || 0;
+          const paidTip = s.paidTip || 0;
+          const unpaidTip = s.unpaidTip !== undefined ? s.unpaidTip : Math.max(0, totalTip - paidTip);
+          sumTotal += totalTip;
+          sumPaid += paidTip;
+          sumUnpaid += unpaidTip;
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <div>' +
+            '      <div class="fw-600">' + utils.escapeHTML(s.employeeName) + '</div>' +
+            '      <div class="small text-light">Đã trả: <span class="emp-tip-paid-amt">' + utils.formatPLN(paidTip, false) + '</span> · Chưa trả: <strong>' + utils.formatPLN(unpaidTip, false) + '</strong></div>' +
+            '    </div>' +
+            '  </div>' +
+            '  <strong class="money text-success">+' + utils.formatPLN(totalTip, true) + '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '🪙 Chi tiết Tổng tiền tip (100% NV)',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Đã trả</span><strong class="money emp-tip-paid-amt">' + utils.formatPLN(sumPaid, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Còn chưa trả</span><strong class="money">' + utils.formatPLN(sumUnpaid, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tổng tiền tip</span><strong class="money text-success" style="font-size:15px">+' + utils.formatPLN(sumTotal, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'bonus') {
+      let sumBonus = 0;
+      const rowsHTML = summaries
+        .map(function (s, idx) {
+          const bVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
+          sumBonus += bVal;
+          const bList = Array.isArray(s.bonuses) ? s.bonuses : [];
+          const subText = bList.length
+            ? bList
+                .map(function (b) {
+                  return (b.reason || b.note || 'Thưởng') + ': ' + utils.formatPLN(b.amount || 0, false);
+                })
+                .join(' · ')
+            : 'Chưa có khoản thưởng';
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <div>' +
+            '      <div class="fw-600">' + utils.escapeHTML(s.employeeName) + '</div>' +
+            '      <div class="small text-light">' + utils.escapeHTML(subText) + '</div>' +
+            '    </div>' +
+            '  </div>' +
+            '  <strong class="money ' + (bVal > 0 ? 'text-danger' : 'text-muted') + '">' +
+            (bVal > 0 ? '-' + utils.formatPLN(bVal, true) : '0 PLN') +
+            '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '🎁 Chi tiết Tiền thưởng NV',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Tổng tiền thưởng NV</span><strong class="money text-danger" style="font-size:15px">-' + utils.formatPLN(sumBonus, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'revenueSalary') {
+      let sumSal = 0;
+      const rowsHTML = summaries
+        .map(function (s, idx) {
+          const sal = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
+          sumSal += sal;
+          const modeText =
+            s.formulaMode === 'split'
+              ? 'Vượt ăn chia 50/50 (DT ' + utils.formatPLN(s.totalRevenue || 0, false) + ')'
+              : 'Mốc lương cứng (' + utils.formatPLN(s.baseSalary || 0, false) + ')';
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <div>' +
+            '      <div class="fw-600">' + utils.escapeHTML(s.employeeName) + '</div>' +
+            '      <div class="small text-light">' + utils.escapeHTML(modeText) + '</div>' +
+            '    </div>' +
+            '  </div>' +
+            '  <strong class="money text-danger">-' + utils.formatPLN(sal, true) + '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '💰 Chi tiết Tổng lương theo DT',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Tổng lương theo DT</span><strong class="money text-danger" style="font-size:15px">-' + utils.formatPLN(sumSal, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'advance') {
+      let sumAdv = 0;
+      const rowsHTML = summaries
+        .map(function (s, idx) {
+          const advTotal = Math.max(0, Math.trunc(Number(s.totalAdvance) || 0));
+          sumAdv += advTotal;
+          const advList = Array.isArray(s.advances) ? s.advances : [];
+          const subLines = advList.length
+            ? advList
+                .map(function (a) {
+                  return (
+                    '<div class="small text-light">' +
+                    utils.escapeHTML(utils.formatDateVN(a.date)) +
+                    (a.note ? ' · ' + utils.escapeHTML(a.note) : '') +
+                    ': <strong class="text-warning">' +
+                    utils.formatPLN(a.amount || 0, true) +
+                    '</strong></div>'
+                  );
+                })
+                .join('')
+            : '<div class="small text-light">Chưa có khoản tạm ứng</div>';
+          return (
+            '<div class="cash-history-item" style="align-items:flex-start">' +
+            '  <div class="cash-history-main" style="align-items:flex-start">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <div>' +
+            '      <div class="fw-600">' + utils.escapeHTML(s.employeeName) + '</div>' +
+            subLines +
+            '    </div>' +
+            '  </div>' +
+            '  <strong class="money ' + (advTotal > 0 ? 'text-warning' : 'text-muted') + '">' +
+            utils.formatPLN(advTotal, true) +
+            '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '💸 Chi tiết Tổng tạm ứng',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Tổng tạm ứng</span><strong class="money text-warning" style="font-size:15px">' + utils.formatPLN(sumAdv, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+    }
   }
 
   function buildEmployeeComparisonPeriods(emp) {
@@ -9606,12 +9832,15 @@
     });
 
     // Long-press + drag-to-reorder for Overview KPI cards
+    let lastKPIDragEndTs = 0;
     (function setupOverviewKPIDragReorder() {
       const KPI_LONG_PRESS_MS = 280;
       let kpiDrag = null;
 
       function cleanupKPIDrag(saveOrder) {
         if (!kpiDrag) return;
+        const wasActive = Boolean(kpiDrag.active);
+        if (wasActive) lastKPIDragEndTs = Date.now();
         if (kpiDrag.timer) clearTimeout(kpiDrag.timer);
         if (kpiDrag.ghostEl && kpiDrag.ghostEl.parentNode) {
           kpiDrag.ghostEl.parentNode.removeChild(kpiDrag.ghostEl);
@@ -9765,6 +9994,14 @@
     })();
 
     document.addEventListener('click', async function (e) {
+      const kpiCardEl = e.target.closest('#overview-kpi-grid .kpi-card[data-kpi-key]');
+      if (kpiCardEl) {
+        if (Date.now() - lastKPIDragEndTs < 450) return;
+        const kpiKey = kpiCardEl.getAttribute('data-kpi-key');
+        if (kpiKey) openOverviewKPIDetailModal(kpiKey);
+        return;
+      }
+
       const gotoBtn = e.target.closest('[data-goto-tab]');
       if (gotoBtn) {
         switchTab(gotoBtn.getAttribute('data-goto-tab'));

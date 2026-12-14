@@ -1292,6 +1292,7 @@ html, body {
 }
 
 #overview-kpi-grid .kpi-card[data-kpi-key] {
+  cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
