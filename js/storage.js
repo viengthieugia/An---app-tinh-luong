@@ -57,6 +57,7 @@
       salonClosedOverrides: {},
       salonDailyFinance: {},
       salonCashCollections: {},
+      empTipPayments: {},
       salonExpenses: {},
       closedPeriods: [],
       auditLogs: [],
@@ -84,6 +85,7 @@
         salonClosedOverrides: state.salonClosedOverrides || {},
         salonDailyFinance: state.salonDailyFinance || {},
         salonCashCollections: state.salonCashCollections || {},
+        empTipPayments: state.empTipPayments || {},
         salonExpenses: state.salonExpenses || {},
         closedPeriods: state.closedPeriods
       })
@@ -281,6 +283,12 @@
         typeof parsed.salonCashCollections === 'object' &&
         !Array.isArray(parsed.salonCashCollections)
           ? parsed.salonCashCollections
+          : {};
+      parsed.empTipPayments =
+        parsed.empTipPayments &&
+        typeof parsed.empTipPayments === 'object' &&
+        !Array.isArray(parsed.empTipPayments)
+          ? parsed.empTipPayments
           : {};
       parsed.salonExpenses =
         parsed.salonExpenses &&
@@ -501,6 +509,7 @@
     state.salonClosedOverrides = before.salonClosedOverrides || {};
     state.salonDailyFinance = before.salonDailyFinance || {};
     state.salonCashCollections = before.salonCashCollections || {};
+    state.empTipPayments = before.empTipPayments || {};
     state.salonExpenses = before.salonExpenses || {};
     state.closedPeriods = before.closedPeriods;
 
@@ -565,6 +574,7 @@
       (state.salonClosedDays && state.salonClosedDays.length > 0) ||
       (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||
       (state.salonCashCollections && Object.keys(state.salonCashCollections).length > 0) ||
+      (state.empTipPayments && Object.keys(state.empTipPayments).length > 0) ||
       (state.salonExpenses && Object.keys(state.salonExpenses).length > 0) ||
       (state.closedPeriods && state.closedPeriods.length > 0);
 

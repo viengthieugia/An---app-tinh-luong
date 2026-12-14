@@ -692,6 +692,44 @@ html, body {
   user-select: none;
 }
 
+/* Employee Calendar 2-line cells (Line 1: Tip #111827, Line 2: Revenue #0f766e) */
+.emp-cal-line.is-tip {
+  color: #111827;
+}
+
+.emp-cal-line.is-tip.is-paid {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: #475569;
+  opacity: 0.78;
+}
+
+.emp-cal-line.is-rev {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.emp-cal-cell.is-off .emp-cal-line.is-rev {
+  color: var(--warning);
+}
+
+.emp-cal-line.is-off-rev {
+  color: var(--text-light);
+  font-weight: 600;
+  text-decoration: line-through;
+  text-decoration-color: rgba(180, 83, 9, 0.55);
+}
+
+.emp-legend-tip {
+  color: #111827;
+  font-weight: 600;
+}
+
+.emp-legend-rev {
+  color: var(--primary);
+  font-weight: 600;
+}
+
 .salon-cal-closed-lbl {
   width: 100%;
   text-align: center;
@@ -748,7 +786,8 @@ html, body {
 }
 
 .salon-cal-cell.is-long-pressing,
-.btn-cash-collect.is-long-pressing {
+.btn-cash-collect.is-long-pressing,
+.btn-tip-pay.is-long-pressing {
   border-color: var(--primary) !important;
   animation: longPressPulse 0.82s linear forwards;
 }

@@ -72,6 +72,8 @@
     salonMonthlyDetailKey: '',
     salonCashCollectMode: false,
     salonCashCollectSelectedDates: [],
+    empTipPayModeEmpId: '',
+    empTipPaySelectedDates: [],
     auditLogExpanded: false
   };
 
@@ -1396,6 +1398,35 @@
     return 'Ngày ' + dayPart + ' thu ' + amountStr + (rangeLabel ? ' (' + rangeLabel + ')' : '');
   }
 
+  function formatTipPaymentEntryText(rec, monthKey) {
+    const paidDate = rec && rec.paidDate ? rec.paidDate : '';
+    let dayPart = '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(paidDate)) {
+      const d = parseInt(paidDate.slice(8, 10), 10);
+      const m = parseInt(paidDate.slice(5, 7), 10);
+      dayPart = paidDate.slice(0, 7) === monthKey ? String(d) : d + '/' + m;
+    } else {
+      dayPart = '—';
+    }
+    const rangeLabel = formatCashCollectRangeLabel(rec && rec.dates ? rec.dates : []);
+    const amountStr = utils.formatPLN(rec ? rec.totalAmount || 0 : 0, false);
+    return 'Ngày ' + dayPart + ' trả bo ' + amountStr + (rangeLabel ? ' (' + rangeLabel + ')' : '');
+  }
+
+  function getPaidTipDatesSet(empId, ymPrefix) {
+    const set = new Set();
+    const records =
+      state.empTipPayments && Array.isArray(state.empTipPayments[ymPrefix])
+        ? state.empTipPayments[ymPrefix]
+        : [];
+    records.forEach(function (rec) {
+      if (rec && rec.employeeId === empId && Array.isArray(rec.dates)) {
+        rec.dates.forEach(function (d) { set.add(d); });
+      }
+    });
+    return set;
+  }
+
   function renderSalonMonthlyCalendar(selectedDateISO) {
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
@@ -2012,6 +2043,23 @@
       });
     }
 
+    const paidTipDatesSet = getPaidTipDatesSet(emp.id, ymPrefix);
+    const isTipPayMode = uiState.empTipPayModeEmpId === emp.id;
+    if (isTipPayMode) {
+      uiState.empTipPaySelectedDates = (uiState.empTipPaySelectedDates || []).filter(function (iso) {
+        if (!iso || !iso.startsWith(ymPrefix)) return false;
+        const en = entryMap[iso];
+        const tipVal = en && en.tip > 0 ? Math.trunc(Number(en.tip) || 0) : 0;
+        return tipVal > 0 && !paidTipDatesSet.has(iso);
+      });
+    }
+    const tipSelectedSet = new Set(isTipPayMode ? uiState.empTipPaySelectedDates || [] : []);
+    let tipSelectedTotal = 0;
+    tipSelectedSet.forEach(function (iso) {
+      const en = entryMap[iso];
+      if (en && en.tip > 0) tipSelectedTotal += Math.trunc(Number(en.tip) || 0);
+    });
+
     const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
     let cellsHTML = dows
       .map(function (label, idx) {
@@ -2038,14 +2086,30 @@
           ? Math.trunc(Number(entry.revenue) || 0)
           : 0;
       const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
+      const dayTipVal = entry && entry.tip > 0 ? Math.trunc(Number(entry.tip) || 0) : 0;
+      const hasTip = dayTipVal > 0;
+      const isTipPaid = hasTip && paidTipDatesSet.has(iso);
+      const isTipSelected = isTipPayMode && tipSelectedSet.has(iso);
+      const isTipUnavailable = isTipPayMode && (!hasTip || isTipPaid);
 
-      let revContentHTML = '';
+      let linesHTML = '';
       let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isOff) {
+        const line1Off = hasTip
+          ? '<span class="salon-cal-line emp-cal-line is-tip' +
+            (isTipPaid ? ' is-paid' : '') +
+            '">' +
+            utils.formatPLN(dayTipVal, false) +
+            '</span>'
+          : '<span class="salon-cal-line emp-cal-line is-tip is-placeholder">0</span>';
         if (offDayRev > 0) {
-          revContentHTML =
-            '<span class="emp-cal-rev">Nghỉ</span>' +
-            '<span class="emp-cal-off-rev">' + utils.formatPLN(offDayRev, false) + '</span>';
+          linesHTML =
+            '<div class="salon-cal-lines">' +
+            line1Off +
+            '<span class="salon-cal-line emp-cal-line is-off-rev">' +
+            utils.formatPLN(offDayRev, false) +
+            '</span>' +
+            '</div>';
           titleText +=
             ' — Ngày nghỉ của ' +
             emp.name +
@@ -2053,16 +2117,36 @@
             utils.formatPLN(offDayRev, true) +
             ' — không cộng vào lương)';
         } else {
-          revContentHTML = '<span class="emp-cal-rev">Nghỉ</span>';
+          linesHTML =
+            '<div class="salon-cal-lines">' +
+            line1Off +
+            '<span class="salon-cal-line emp-cal-line is-rev">Nghỉ</span>' +
+            '</div>';
           titleText += ' — Ngày nghỉ của ' + emp.name;
         }
-      } else if (hasRev) {
-        const revLabel = utils.formatPLN(entry.revenue, true);
-        revContentHTML = '<span class="emp-cal-rev">' + utils.escapeHTML(revLabel) + '</span>';
-        titleText += ' — Doanh thu: ' + revLabel;
+        if (hasTip) {
+          titleText += ' · Tiền bo: ' + utils.formatPLN(dayTipVal, true) + (isTipPaid ? ' (Đã trả)' : '');
+        }
       } else {
-        revContentHTML = '<span class="emp-cal-rev"></span>';
-        titleText += ' — Chưa có doanh thu';
+        const tipLine =
+          '<span class="salon-cal-line emp-cal-line is-tip' +
+          (isTipPaid ? ' is-paid' : '') +
+          '">' +
+          (hasTip ? utils.formatPLN(dayTipVal, false) : '0') +
+          '</span>';
+        const revLine =
+          '<span class="salon-cal-line emp-cal-line is-rev">' +
+          (hasRev ? utils.formatPLN(entry.revenue, false) : '0') +
+          '</span>';
+        linesHTML = '<div class="salon-cal-lines">' + tipLine + revLine + '</div>';
+        if (hasRev) {
+          titleText += ' — Doanh thu: ' + utils.formatPLN(entry.revenue, true);
+        } else {
+          titleText += ' — Chưa có doanh thu';
+        }
+        if (hasTip) {
+          titleText += ' · Tiền bo: ' + utils.formatPLN(dayTipVal, true) + (isTipPaid ? ' (Đã trả)' : '');
+        }
       }
 
       let starHTML = '';
@@ -2074,11 +2158,13 @@
       }
 
       cellsHTML +=
-        '<button type="button" class="emp-cal-cell' +
+        '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
         (isToday ? ' is-today' : '') +
         (isOff ? ' is-off' : '') +
         (isSelected ? ' is-selected' : '') +
+        (isTipSelected ? ' is-collect-selected' : '') +
+        (isTipUnavailable ? ' is-collect-unavailable' : '') +
         '" data-action="select-emp-calendar-day" data-date="' +
         iso +
         '" data-emp-id="' +
@@ -2091,14 +2177,35 @@
         day +
         '</span>' +
         starHTML +
+        (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +
-        (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
-        revContentHTML +
+        linesHTML +
         '</button>';
     }
 
     const selectedEntry = entryMap[selectedDateISO];
     const selectedIsOff = selectedEntry && selectedEntry.isOffDay === true;
+
+    const tipPayBarHTML = isTipPayMode
+      ? '<div class="salon-cash-collect-bar">' +
+        '  <div class="salon-cash-collect-info">' +
+        '    <span class="fw-bold">🪙 Chọn ngày trả tiền bo:</span> ' +
+        '    <span>Đã chọn <strong>' +
+        tipSelectedSet.size +
+        '</strong> ngày · Tổng bo: <strong class="money">' +
+        utils.formatPLN(tipSelectedTotal, false) +
+        '</strong></span>' +
+        '  </div>' +
+        '  <div class="salon-cash-collect-actions">' +
+        '    <button type="button" class="btn btn-xs btn-primary" data-action="confirm-tip-pay" data-emp-id="' +
+        utils.escapeHTML(emp.id) +
+        '"' +
+        (tipSelectedSet.size === 0 ? ' disabled' : '') +
+        '>✅ Xác nhận</button>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="cancel-tip-pay">Hủy</button>' +
+        '  </div>' +
+        '</div>'
+      : '';
 
     return (
       '<div class="emp-cal-wrap cal-swipeable" data-cal-type="emp" data-emp-id="' +
@@ -2111,8 +2218,32 @@
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
       '    </div>' +
       '  </div>' +
-      '  <div class="emp-cal-grid">' +
+      '  <div class="salon-cal-top-bar">' +
+      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
+      '    <button type="button" class="btn btn-xs btn-cash-collect btn-tip-pay' +
+      (isTipPayMode ? ' active' : '') +
+      '" data-action="toggle-tip-pay-mode" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '" data-month="' +
+      ymPrefix +
+      '" title="Bấm để chọn các ngày trả tiền bo · Nhấn giữ 1 giây để xem lịch sử trả bo tháng ' +
+      (month + 1) +
+      '/' +
+      year +
+      '">🪙 Trả tiền bo</button>' +
+      '  </div>' +
+      tipPayBarHTML +
+      '  <div class="emp-cal-grid' +
+      (isTipPayMode ? ' is-collect-mode' : '') +
+      '">' +
       cellsHTML +
+      '  </div>' +
+      '  <div class="salon-cal-legend">' +
+      '    <span class="emp-legend-tip"><strong>D1:</strong> tiền bo</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-rev"><strong>D2:</strong> doanh thu</span>' +
+      '    <span>·</span>' +
+      '    <span class="text-light">Giữ 1s "Trả tiền bo" xem lịch sử</span>' +
       '  </div>' +
       '  <div class="salon-status-bar">' +
       '    <span class="salon-status-label">Ngày <strong>' + utils.formatDateVN(selectedDateISO) + '</strong> (' + utils.escapeHTML(emp.name) + '): ' + (selectedIsOff ? '<strong class="text-warning">Đang đánh dấu nghỉ</strong>' : 'Làm việc') + '</span>' +
@@ -5442,6 +5573,268 @@
     });
   }
 
+  function handleToggleTipPayMode(empId) {
+    if (!empId) return;
+    if (uiState.empTipPayModeEmpId === empId) {
+      uiState.empTipPayModeEmpId = '';
+      uiState.empTipPaySelectedDates = [];
+    } else {
+      uiState.empTipPayModeEmpId = empId;
+      uiState.empTipPaySelectedDates = [];
+    }
+    renderDaily();
+  }
+
+  function handleCancelTipPay() {
+    uiState.empTipPayModeEmpId = '';
+    uiState.empTipPaySelectedDates = [];
+    renderDaily();
+  }
+
+  function handleToggleTipPayDate(empId, dateISO) {
+    if (!empId || !utils.parseISODate(dateISO)) return;
+    const ymPrefix = dateISO.slice(0, 7);
+    const entry = (state.dailyEntries || []).find(function (e) {
+      return e.employeeId === empId && e.date === dateISO;
+    });
+    const tipVal = entry && entry.tip > 0 ? Math.trunc(Number(entry.tip) || 0) : 0;
+    if (tipVal <= 0) {
+      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' chưa có tiền bo để trả.', 'warning');
+      return;
+    }
+    const paidSet = getPaidTipDatesSet(empId, ymPrefix);
+    if (paidSet.has(dateISO)) {
+      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' đã trả tiền bo rồi.', 'info');
+      return;
+    }
+    const list = Array.isArray(uiState.empTipPaySelectedDates)
+      ? uiState.empTipPaySelectedDates.slice()
+      : [];
+    const idx = list.indexOf(dateISO);
+    if (idx === -1) list.push(dateISO);
+    else list.splice(idx, 1);
+    list.sort();
+    uiState.empTipPaySelectedDates = list;
+    renderDaily();
+  }
+
+  function handleConfirmTipPay(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const dt = utils.parseISODate(uiState.dailyDate) || new Date();
+    const ymPrefix =
+      dt.getFullYear() + '-' + (dt.getMonth() + 1 < 10 ? '0' + (dt.getMonth() + 1) : String(dt.getMonth() + 1));
+    const paidSet = getPaidTipDatesSet(empId, ymPrefix);
+
+    const entryByDate = {};
+    (state.dailyEntries || []).forEach(function (e) {
+      if (e.employeeId === empId && e.date && e.date.startsWith(ymPrefix)) {
+        entryByDate[e.date] = e;
+      }
+    });
+
+    const validDates = (uiState.empTipPaySelectedDates || [])
+      .filter(function (iso) {
+        if (!iso || !iso.startsWith(ymPrefix)) return false;
+        const en = entryByDate[iso];
+        const tipVal = en && en.tip > 0 ? Math.trunc(Number(en.tip) || 0) : 0;
+        return tipVal > 0 && !paidSet.has(iso);
+      })
+      .sort();
+
+    if (!validDates.length) {
+      utils.showToast('Vui lòng chọn ít nhất 1 ngày có tiền bo chưa trả.', 'warning');
+      return;
+    }
+
+    let totalAmount = 0;
+    validDates.forEach(function (iso) {
+      const en = entryByDate[iso];
+      if (en && en.tip > 0) totalAmount += Math.trunc(Number(en.tip) || 0);
+    });
+
+    const recId = utils.genId('tp');
+    const paidDate = utils.todayISO();
+    const record = {
+      id: recId,
+      employeeId: empId,
+      employeeName: emp.name,
+      monthKey: ymPrefix,
+      paidDate: paidDate,
+      paidAt: new Date().toISOString(),
+      dates: validDates,
+      totalAmount: totalAmount
+    };
+    const labelText = formatTipPaymentEntryText(record, ymPrefix);
+
+    storage.commitMutation(state, {
+      action: 'ADD',
+      entityType: 'empTipPayment',
+      entityId: recId,
+      employeeId: empId,
+      employeeName: emp.name,
+      date: paidDate,
+      oldValue: null,
+      newValue: record,
+      reason: 'Trả tiền bo nhân viên',
+      description: 'Trả tiền bo (' + emp.name + '): ' + labelText,
+      mutate: function (st) {
+        st.empTipPayments =
+          st.empTipPayments && typeof st.empTipPayments === 'object'
+            ? st.empTipPayments
+            : {};
+        if (!Array.isArray(st.empTipPayments[ymPrefix])) {
+          st.empTipPayments[ymPrefix] = [];
+        }
+        st.empTipPayments[ymPrefix].push(record);
+      }
+    });
+
+    uiState.empTipPayModeEmpId = '';
+    uiState.empTipPaySelectedDates = [];
+    utils.showToast('Đã trả tiền bo (' + emp.name + '): ' + labelText, 'success', 4500);
+    renderAll();
+  }
+
+  async function deleteTipPaymentRecord(ym, recId, empId, reopenModalAfter) {
+    const records =
+      state.empTipPayments && Array.isArray(state.empTipPayments[ym])
+        ? state.empTipPayments[ym]
+        : [];
+    const targetRec = records.find(function (r) { return r.id === recId; });
+    if (!targetRec) return;
+
+    const emp = getEmployee(empId || targetRec.employeeId);
+    const empName = emp ? emp.name : targetRec.employeeName || 'Nhân viên';
+
+    const conf = await askConfirm({
+      title: 'Xóa lần trả tiền bo',
+      message:
+        'Xóa lịch sử "' +
+        formatTipPaymentEntryText(targetRec, ym) +
+        '" (' +
+        utils.escapeHTML(empName) +
+        ') và bỏ gạch ngang dòng tiền bo của các ngày tương ứng?',
+      confirmLabel: '🗑️ Xóa lần trả',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf.confirmed) {
+      if (reopenModalAfter) openTipPaymentHistoryModal(empId || targetRec.employeeId, ym);
+      return;
+    }
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: 'empTipPayment',
+      entityId: targetRec.id,
+      employeeId: targetRec.employeeId || '',
+      employeeName: empName,
+      date: targetRec.paidDate || '',
+      oldValue: targetRec,
+      newValue: null,
+      reason: 'Xóa lịch sử trả tiền bo',
+      description: 'Xóa lần trả tiền bo (' + empName + '): ' + formatTipPaymentEntryText(targetRec, ym),
+      mutate: function (st) {
+        if (st.empTipPayments && Array.isArray(st.empTipPayments[ym])) {
+          st.empTipPayments[ym] = st.empTipPayments[ym].filter(function (r) {
+            return r.id !== targetRec.id;
+          });
+          if (!st.empTipPayments[ym].length) {
+            delete st.empTipPayments[ym];
+          }
+        }
+      }
+    });
+    utils.showToast('Đã xóa lần trả tiền bo và bỏ gạch ngang dòng tiền bo.', 'info');
+    renderAll();
+    if (reopenModalAfter) openTipPaymentHistoryModal(empId || targetRec.employeeId, ym);
+  }
+
+  function openTipPaymentHistoryModal(empId, monthKey) {
+    const emp = getEmployee(empId);
+    const empName = emp ? emp.name : 'Nhân viên';
+    const ym =
+      typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey)
+        ? monthKey
+        : (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+    const parts = ym.split('-');
+    const monthLabel = parseInt(parts[1], 10) + '/' + parts[0];
+
+    const records = (
+      state.empTipPayments && Array.isArray(state.empTipPayments[ym])
+        ? state.empTipPayments[ym]
+        : []
+    ).filter(function (r) {
+      return r && r.employeeId === empId;
+    });
+
+    const monthTotal = records.reduce(function (sum, rec) {
+      return sum + Math.max(0, Math.trunc(Number(rec && rec.totalAmount) || 0));
+    }, 0);
+
+    const listHTML = records.length
+      ? '<div class="cash-history-list">' +
+        records
+          .map(function (rec, idx) {
+            const entryText = formatTipPaymentEntryText(rec, ym);
+            return (
+              '<div class="cash-history-item">' +
+              '  <div class="cash-history-main">' +
+              '    <span class="cash-history-idx">' +
+              (idx + 1) +
+              '.</span>' +
+              '    <span class="cash-history-text">' +
+              utils.escapeHTML(entryText) +
+              '</span>' +
+              '  </div>' +
+              '  <button type="button" class="btn btn-xs btn-outline cash-history-del-btn" data-del-tp-id="' +
+              utils.escapeHTML(rec.id) +
+              '" title="Xóa lần trả này & bỏ gạch ngang tiền bo">✕</button>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<div class="empty-state" style="padding:18px 12px">Chưa có lần trả tiền bo nào cho ' +
+        utils.escapeHTML(empName) +
+        ' trong tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '.</div>';
+
+    openModal({
+      title: '🪙 Lịch sử trả tiền bo — ' + utils.escapeHTML(empName) + ' (T' + monthLabel + ')',
+      bodyHTML:
+        '<div class="small text-muted" style="margin-bottom:6px">Chỉ hiển thị các lần trả tiền bo của <strong>' +
+        utils.escapeHTML(empName) +
+        '</strong> trong <strong>tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '</strong>.</div>' +
+        listHTML +
+        '<div class="payslip-summary-box" style="margin-top:8px">' +
+        '  <div class="summary-line"><span>Số lần trả bo trong tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '</span><strong>' +
+        records.length +
+        ' lần</strong></div>' +
+        '  <div class="summary-line"><span>Tổng tiền bo đã trả tháng ' +
+        utils.escapeHTML(monthLabel) +
+        '</span><strong class="money text-primary" style="font-size:15px">' +
+        utils.formatPLN(monthTotal, true) +
+        '</strong></div>' +
+        '</div>',
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }],
+      onMount: function (bodyEl, close) {
+        bodyEl.addEventListener('click', async function (ev) {
+          const delBtn = ev.target.closest('[data-del-tp-id]');
+          if (!delBtn) return;
+          const recId = delBtn.getAttribute('data-del-tp-id');
+          close();
+          await deleteTipPaymentRecord(ym, recId, empId, true);
+        });
+      }
+    });
+  }
+
   async function handleRateEmployeeDayModal(empId) {
     if (!calc.isReviewFeatureEnabled(state)) {
       utils.showToast('Chức năng đánh giá sao đang tắt trong tab Cài đặt.', 'info');
@@ -8651,6 +9044,12 @@
           !Array.isArray(payload.salonCashCollections)
             ? payload.salonCashCollections
             : {},
+        empTipPayments:
+          payload.empTipPayments &&
+          typeof payload.empTipPayments === 'object' &&
+          !Array.isArray(payload.empTipPayments)
+            ? payload.empTipPayments
+            : {},
         salonExpenses:
           payload.salonExpenses &&
           typeof payload.salonExpenses === 'object' &&
@@ -8682,6 +9081,8 @@
         uiState.payslipSnapshotId = 'active';
         uiState.salonCashCollectMode = false;
         uiState.salonCashCollectSelectedDates = [];
+        uiState.empTipPayModeEmpId = '';
+        uiState.empTipPaySelectedDates = [];
         storage.clearUndoStack();
         utils.showToast('Đã khôi phục toàn bộ dữ liệu từ tệp JSON!', 'success');
         renderAll();
@@ -8801,6 +9202,30 @@
         return;
       }
 
+      const tipBtn = target.closest('[data-action="toggle-tip-pay-mode"]');
+      if (tipBtn) {
+        const empId = tipBtn.getAttribute('data-emp-id') || '';
+        const monthKey = tipBtn.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+        const visualTimer = setTimeout(function () {
+          if (longPressState && longPressState.el === tipBtn) {
+            tipBtn.classList.add('is-long-pressing');
+          }
+        }, 180);
+        const timer = setTimeout(function () {
+          const capturedEmpId = empId;
+          const capturedMonth = monthKey;
+          cancelLongPress();
+          calSwipeStart = null;
+          lastLongPressTs = Date.now();
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+          }
+          openTipPaymentHistoryModal(capturedEmpId, capturedMonth);
+        }, LONG_PRESS_MS);
+        longPressState = { kind: 'tip-history', el: tipBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
+        return;
+      }
+
       const dayBtn = target.closest('[data-action="select-salon-calendar-day"]');
       if (dayBtn && !uiState.salonCashCollectMode) {
         const dateISO = dayBtn.getAttribute('data-date');
@@ -8877,6 +9302,8 @@
         uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, dx < 0 ? 1 : -1);
         uiState.salonCashCollectMode = false;
         uiState.salonCashCollectSelectedDates = [];
+        uiState.empTipPayModeEmpId = '';
+        uiState.empTipPaySelectedDates = [];
         renderDaily();
       }
     }
@@ -8965,7 +9392,7 @@
       if (
         e.target &&
         e.target.closest &&
-        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"]')
+        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"]')
       ) {
         e.preventDefault();
       }
@@ -9050,6 +9477,8 @@
           uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, -1);
           uiState.salonCashCollectMode = false;
           uiState.salonCashCollectSelectedDates = [];
+          uiState.empTipPayModeEmpId = '';
+          uiState.empTipPaySelectedDates = [];
           renderDaily();
           return;
         }
@@ -9057,6 +9486,8 @@
           uiState.dailyDate = utils.addMonthsISO(uiState.dailyDate, 1);
           uiState.salonCashCollectMode = false;
           uiState.salonCashCollectSelectedDates = [];
+          uiState.empTipPayModeEmpId = '';
+          uiState.empTipPaySelectedDates = [];
           renderDaily();
           return;
         }
@@ -9064,6 +9495,8 @@
           uiState.dailyDate = utils.todayISO();
           uiState.salonCashCollectMode = false;
           uiState.salonCashCollectSelectedDates = [];
+          uiState.empTipPayModeEmpId = '';
+          uiState.empTipPaySelectedDates = [];
           renderDaily();
           return;
         }
@@ -9078,6 +9511,19 @@
         }
         if (action === 'cancel-cash-collect') {
           handleCancelCashCollection();
+          return;
+        }
+        if (action === 'toggle-tip-pay-mode') {
+          if (Date.now() - lastLongPressTs < 500) return;
+          handleToggleTipPayMode(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'confirm-tip-pay') {
+          handleConfirmTipPay(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'cancel-tip-pay') {
+          handleCancelTipPay();
           return;
         }
         if (action === 'salon-prev-month') {
@@ -9150,8 +9596,13 @@
         }
         if (action === 'select-emp-calendar-day') {
           if (Date.now() - calLastSwipeTs < 350) return;
+          if (Date.now() - lastLongPressTs < 500) return;
           const clickedDate = actEl.getAttribute('data-date');
           const empId = actEl.getAttribute('data-emp-id');
+          if (empId && uiState.empTipPayModeEmpId === empId) {
+            handleToggleTipPayDate(empId, clickedDate);
+            return;
+          }
           uiState.dailyDate = clickedDate;
           if (empId) {
             uiState.dailySelectedEmpId = empId;

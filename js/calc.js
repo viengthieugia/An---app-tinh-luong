@@ -881,6 +881,16 @@
       }
     }
 
+    if (payload.empTipPayments !== undefined) {
+      if (
+        !payload.empTipPayments ||
+        typeof payload.empTipPayments !== 'object' ||
+        Array.isArray(payload.empTipPayments)
+      ) {
+        return { valid: false, error: 'Sai định dạng lịch sử trả tiền bo: empTipPayments' };
+      }
+    }
+
     return { valid: true };
   }
 

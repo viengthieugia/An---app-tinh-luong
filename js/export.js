@@ -609,6 +609,7 @@
       salonClosedOverrides: state.salonClosedOverrides || {},
       salonDailyFinance: state.salonDailyFinance || {},
       salonCashCollections: state.salonCashCollections || {},
+      empTipPayments: state.empTipPayments || {},
       salonExpenses: state.salonExpenses || {},
       closedPeriods: state.closedPeriods,
       auditLogs: state.auditLogs
