@@ -148,6 +148,23 @@
 
     const closedSet = new Set(Array.isArray(state && state.salonClosedDays) ? state.salonClosedDays : []);
 
+    const paidTipDateSet = new Set();
+    if (state && state.empTipPayments && typeof state.empTipPayments === 'object') {
+      Object.keys(state.empTipPayments).forEach(function (ymKey) {
+        const arr = state.empTipPayments[ymKey];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (rec) {
+          if (rec && rec.employeeId === employee.id && Array.isArray(rec.dates)) {
+            rec.dates.forEach(function (d) {
+              if (utils.isDateInRange(d, startDate, endDate)) {
+                paidTipDateSet.add(d);
+              }
+            });
+          }
+        });
+      });
+    }
+
     const entries = (state.dailyEntries || []).filter(function (e) {
       return e.employeeId === employee.id && utils.isDateInRange(e.date, startDate, endDate);
     });
@@ -194,6 +211,7 @@
 
     let totalRevenue = 0;
     let totalTip = 0;
+    let paidTip = 0;
     let workingDays = 0;
     let offDays = 0;
     let noDataDays = 0;
@@ -221,7 +239,10 @@
           if (entry.revenue !== null && entry.revenue !== undefined) {
             offDayRefRevenue = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
           }
-          if (tip > 0) totalTip += tip;
+          if (tip > 0) {
+            totalTip += tip;
+            if (paidTipDateSet.has(date)) paidTip += tip;
+          }
         } else if (
           (entry.revenue !== null && entry.revenue !== undefined) ||
           tip > 0
@@ -230,6 +251,7 @@
           rev = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
           totalRevenue += rev;
           totalTip += tip;
+          if (tip > 0 && paidTipDateSet.has(date)) paidTip += tip;
           workingDays++;
         } else {
           noDataDays++;
@@ -344,10 +366,12 @@
       formulaMode = 'split';
     }
 
+    const unpaidTip = Math.max(0, totalTip - paidTip);
+
     // Tip belongs 100% to employee, never split, never included in owner revenue share.
-    // Shop salary cost counts Revenue Salary + Custom/Other Bonuses + net Review adjustment (bonus - penalty).
+    // Only unpaidTip is added to netPay; shop salary cost counts Revenue Salary + Custom/Other Bonuses + net Review adjustment.
     const netPay =
-      revenueSalary + totalTip + totalBonus + reviewNet - totalPenalty - totalAdvance;
+      revenueSalary + unpaidTip + totalBonus + reviewNet - totalPenalty - totalAdvance;
     const shopSalaryCost = revenueSalary + totalBonus + reviewNet;
     const ownerRemaining = totalRevenue - shopSalaryCost;
 
@@ -370,6 +394,8 @@
       formulaMode: formulaMode,
       totalRevenue: totalRevenue,
       totalTip: totalTip,
+      paidTip: paidTip,
+      unpaidTip: unpaidTip,
       revenueSalary: revenueSalary,
       totalBonus: totalBonus,
       reviewEnabled: reviewEnabled,
@@ -468,6 +494,8 @@
       return Object.assign(
         {
           totalTip: 0,
+          paidTip: snap.paidTip !== undefined ? snap.paidTip : 0,
+          unpaidTip: snap.unpaidTip !== undefined ? snap.unpaidTip : (snap.totalTip || 0),
           totalBonus: 0,
           reviewEnabled: isReviewFeatureEnabled(state),
           reviewBonus: rbSnap,

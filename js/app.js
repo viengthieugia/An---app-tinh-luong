@@ -2633,7 +2633,7 @@
       '          <th class="text-right">Lương theo DT</th>' +
       '          <th class="text-right">Tổng doanh thu</th>' +
       '          <th class="text-right">Lương cứng (Mốc)</th>' +
-      '          <th class="text-right">Tip (100%)</th>' +
+      '          <th class="text-right">Tip chưa trả</th>' +
       (showReviewCol ? '          <th class="text-right">Thưởng/Phạt ĐG</th>' : '') +
       '          <th class="text-right">Tạm ứng</th>' +
       '          <th class="text-right">Thực lãnh</th>' +
@@ -2747,7 +2747,7 @@
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '<br><span class="small text-light">' + modeLabel + '</span></td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span></td>' +
-            '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+            '  <td class="text-right money text-success">+' + utils.formatPLN(s.unpaidTip !== undefined ? s.unpaidTip : (s.totalTip || 0), true) + '</td>' +
             (showReviewCol ? '  <td class="text-right money">' + reviewBonusCell + '</td>' : '') +
             '  <td class="text-right money text-warning">-' + utils.formatPLN(s.totalAdvance) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
@@ -2775,7 +2775,7 @@
             acc.shopSalaryCost += s.shopSalaryCost || 0;
             acc.advance += s.totalAdvance || 0;
             acc.shopPayBeforeTip += s.shopPayBeforeTip || 0;
-            acc.tip += s.totalTip || 0;
+            acc.unpaidTip += s.unpaidTip !== undefined ? s.unpaidTip : (s.totalTip || 0);
             acc.ownerRemaining += s.ownerRemaining || 0;
             return acc;
           },
@@ -2786,7 +2786,7 @@
             shopSalaryCost: 0,
             advance: 0,
             shopPayBeforeTip: 0,
-            tip: 0,
+            unpaidTip: 0,
             ownerRemaining: 0
           }
         );
@@ -2797,18 +2797,18 @@
           '    <h3 class="card-title">Doanh thu còn lại của chủ</h3>' +
           '    <span class="badge ' + (ownerLoss ? 'badge-danger' : 'badge-locked') + ' money">Tổng chủ còn lại: ' + utils.formatPLN(ownerTotals.ownerRemaining, true) + '</span>' +
           '  </div>' +
-          '  <div class="table-wrap">' +
+          '  <div class="table-wrap payroll-table-wrap">' +
           '    <table class="data-table">' +
           '      <thead><tr>' +
-          '        <th>Nhân viên</th>' +
-          '        <th class="text-right">Doanh thu (không gồm Tip)</th>' +
-          '        <th class="text-right">Tiền thưởng</th>' +
-          (showReviewCol ? '        <th class="text-right">Thưởng/Phạt ĐG</th>' : '') +
-          '        <th class="text-right">Tổng chi lương quán trả</th>' +
-          '        <th class="text-right">Đã tạm ứng trước</th>' +
-          '        <th class="text-right">Quán trả thêm khi tất toán (chưa Tip)</th>' +
-          '        <th class="text-right">Tip khách trả thẳng (100%)</th>' +
-          '        <th class="text-right">Doanh thu còn lại của chủ</th>' +
+          '        <th class="sticky-col">Tên NV</th>' +
+          '        <th class="text-right">Doanh thu (không tính tip)</th>' +
+          '        <th class="text-right">Thưởng</th>' +
+          '        <th class="text-right">Thưởng/phạt</th>' +
+          '        <th class="text-right">Lương</th>' +
+          '        <th class="text-right">Tổng ứng</th>' +
+          '        <th class="text-right">Lương tất toán</th>' +
+          '        <th class="text-right">Tip chưa trả</th>' +
+          '        <th class="text-right">Doanh thu còn lại của salon</th>' +
           '      </tr></thead>' +
           '      <tbody>' +
           summaries
@@ -2816,18 +2816,17 @@
               const bVal = s.totalBonus || 0;
               const rNet = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
               const ownerRevCls = rNet > 0 ? 'text-danger fw-600' : rNet < 0 ? 'text-success fw-600' : 'text-muted';
+              const unpaidTipVal = s.unpaidTip !== undefined ? s.unpaidTip : (s.totalTip || 0);
               return (
                 '<tr>' +
-                '<td class="fw-600">' + utils.escapeHTML(s.employeeName) + (s._isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + '</td>' +
+                '<td class="fw-600 sticky-col">' + utils.escapeHTML(s.employeeName) + (s._isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + '</td>' +
                 '<td class="text-right money">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
                 '<td class="text-right money ' + (bVal > 0 ? 'text-danger fw-600' : 'text-muted') + '">' + (bVal > 0 ? '-' + utils.formatPLN(bVal, true) : '0 PLN') + '</td>' +
-                (showReviewCol
-                  ? '<td class="text-right money ' + ownerRevCls + '">' + (rNet !== 0 ? utils.formatSignedPLN(-rNet, true) : '0 PLN') + '</td>'
-                  : '') +
+                '<td class="text-right money ' + ownerRevCls + '">' + (rNet !== 0 ? utils.formatSignedPLN(-rNet, true) : '0 PLN') + '</td>' +
                 '<td class="text-right money">' + utils.formatPLN(s.shopSalaryCost, true) + '</td>' +
                 '<td class="text-right money text-warning">' + utils.formatPLN(s.totalAdvance, true) + '</td>' +
                 '<td class="text-right money fw-600">' + utils.formatPLN(s.shopPayBeforeTip, true) + '</td>' +
-                '<td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
+                '<td class="text-right money text-success">+' + utils.formatPLN(unpaidTipVal, true) + '</td>' +
                 '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
                 '</tr>'
               );
@@ -2835,16 +2834,14 @@
             .join('') +
           '      </tbody>' +
           '      <tfoot><tr>' +
-          '        <td>Tổng cộng (' + summaries.length + ' NV)</td>' +
+          '        <td class="sticky-col">Tổng cộng (' + summaries.length + ' NV)</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.revenue, true) + '</td>' +
           '        <td class="text-right money ' + (ownerTotals.bonus > 0 ? 'text-danger' : 'text-muted') + '">' + (ownerTotals.bonus > 0 ? '-' + utils.formatPLN(ownerTotals.bonus, true) : '0 PLN') + '</td>' +
-          (showReviewCol
-            ? '        <td class="text-right money ' + (ownerTotals.reviewNet > 0 ? 'text-danger' : ownerTotals.reviewNet < 0 ? 'text-success' : 'text-muted') + '">' + (ownerTotals.reviewNet !== 0 ? utils.formatSignedPLN(-ownerTotals.reviewNet, true) : '0 PLN') + '</td>'
-            : '') +
+          '        <td class="text-right money ' + (ownerTotals.reviewNet > 0 ? 'text-danger' : ownerTotals.reviewNet < 0 ? 'text-success' : 'text-muted') + '">' + (ownerTotals.reviewNet !== 0 ? utils.formatSignedPLN(-ownerTotals.reviewNet, true) : '0 PLN') + '</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopSalaryCost, true) + '</td>' +
           '        <td class="text-right money text-warning">' + utils.formatPLN(ownerTotals.advance, true) + '</td>' +
           '        <td class="text-right money">' + utils.formatPLN(ownerTotals.shopPayBeforeTip, true) + '</td>' +
-          '        <td class="text-right money text-success">+' + utils.formatPLN(ownerTotals.tip, true) + '</td>' +
+          '        <td class="text-right money text-success">+' + utils.formatPLN(ownerTotals.unpaidTip, true) + '</td>' +
           '        <td class="text-right money owner-total-cell' + (ownerLoss ? ' is-loss' : '') + '">' + utils.formatPLN(ownerTotals.ownerRemaining, true) + '</td>' +
           '      </tr></tfoot>' +
           '    </table>' +
