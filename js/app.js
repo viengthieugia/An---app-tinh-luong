@@ -1427,6 +1427,58 @@
     return set;
   }
 
+  function getEmployeePeriodTipStats(emp) {
+    const periodSummary = calc.getActivePeriodSummary(emp, state);
+    const periodTipTotal = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
+    const periodStart = emp.periodStart || '';
+    const periodEnd = emp.periodEnd || '';
+    const paidDateSet = new Set();
+    if (state.empTipPayments && typeof state.empTipPayments === 'object') {
+      Object.keys(state.empTipPayments).forEach(function (ymKey) {
+        const arr = state.empTipPayments[ymKey];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (rec) {
+          if (rec && rec.employeeId === emp.id && Array.isArray(rec.dates)) {
+            rec.dates.forEach(function (d) {
+              if ((!periodStart || d >= periodStart) && (!periodEnd || d <= periodEnd)) {
+                paidDateSet.add(d);
+              }
+            });
+          }
+        });
+      });
+    }
+    const dayRows = (state.dailyEntries || [])
+      .filter(function (e) {
+        return (
+          e.employeeId === emp.id &&
+          e.date &&
+          (!periodStart || e.date >= periodStart) &&
+          (!periodEnd || e.date <= periodEnd) &&
+          e.tip > 0
+        );
+      })
+      .map(function (e) {
+        const amount = Math.trunc(Number(e.tip) || 0);
+        const isPaid = paidDateSet.has(e.date);
+        return { date: e.date, amount: amount, isPaid: isPaid };
+      })
+      .sort(function (a, b) {
+        return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+      });
+    let paid = 0;
+    dayRows.forEach(function (row) {
+      if (row.isPaid) paid += row.amount;
+    });
+    const unpaid = Math.max(0, periodTipTotal - paid);
+    return {
+      total: periodTipTotal,
+      paid: paid,
+      unpaid: unpaid,
+      dayRows: dayRows
+    };
+  }
+
   function renderSalonMonthlyCalendar(selectedDateISO) {
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
@@ -1953,20 +2005,24 @@
       '        <div class="emp-stat-value money">' + utils.formatPLN(estimatedSalary, false) + '</div>' +
       '        <div class="emp-stat-sub">' + (isUsingSplitSalary ? 'Theo 50%' : 'Mốc cứng') + '</div>' +
       '      </div>' +
-      '      <div class="emp-stat-box is-tip" data-emp-stat="tip" title="' +
-      utils.escapeHTML('Tổng tiền tip trong kỳ lương ' + periodFullRange + ' (PLN)') +
+      '<button type="button" class="emp-stat-box is-tip is-clickable" data-emp-stat="tip" data-action="open-emp-tip-detail" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '" title="' +
+      utils.escapeHTML('Bấm để xem chi tiết lịch sử tiền tip trong kỳ lương ' + periodFullRange) +
       '">' +
       '        <div class="emp-stat-label">Tổng tip</div>' +
       '        <div class="emp-stat-value money">' + utils.formatPLN(periodTip, false) + '</div>' +
       '        <div class="emp-stat-sub">' + utils.escapeHTML(periodShortRange) + '</div>' +
-      '      </div>' +
-      '      <div class="emp-stat-box is-advance" data-emp-stat="advance" title="' +
-      utils.escapeHTML('Tổng tiền tạm ứng trong kỳ lương ' + periodFullRange + ' (PLN)') +
+      '      </button>' +
+      '<button type="button" class="emp-stat-box is-advance is-clickable" data-emp-stat="advance" data-action="open-emp-advance-history" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '" title="' +
+      utils.escapeHTML('Bấm để xem lịch sử tạm ứng trong kỳ lương ' + periodFullRange) +
       '">' +
       '        <div class="emp-stat-label">Tổng ứng</div>' +
       '        <div class="emp-stat-value money">' + utils.formatPLN(periodAdvance, false) + '</div>' +
       '        <div class="emp-stat-sub">' + utils.escapeHTML(periodShortRange) + '</div>' +
-      '      </div>' +
+      '      </button>' +
       '    </div>' +
 
       '    <div class="emp-entry-section">' +
@@ -2186,32 +2242,9 @@
     const selectedEntry = entryMap[selectedDateISO];
     const selectedIsOff = selectedEntry && selectedEntry.isOffDay === true;
 
-    const periodSummary = calc.getActivePeriodSummary(emp, state);
-    const periodTipTotal = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
-    const periodStart = emp.periodStart || '';
-    const periodEnd = emp.periodEnd || '';
-    const periodPaidDateSet = new Set();
-    if (state.empTipPayments && typeof state.empTipPayments === 'object') {
-      Object.keys(state.empTipPayments).forEach(function (ymKey) {
-        const arr = state.empTipPayments[ymKey];
-        if (!Array.isArray(arr)) return;
-        arr.forEach(function (rec) {
-          if (rec && rec.employeeId === emp.id && Array.isArray(rec.dates)) {
-            rec.dates.forEach(function (d) {
-              if ((!periodStart || d >= periodStart) && (!periodEnd || d <= periodEnd)) {
-                periodPaidDateSet.add(d);
-              }
-            });
-          }
-        });
-      });
-    }
-    let periodTipPaid = 0;
-    (state.dailyEntries || []).forEach(function (e) {
-      if (e.employeeId === emp.id && e.date && periodPaidDateSet.has(e.date) && e.tip > 0) {
-        periodTipPaid += Math.trunc(Number(e.tip) || 0);
-      }
-    });
+    const tipStats = getEmployeePeriodTipStats(emp);
+    const periodTipPaid = tipStats.paid;
+    const periodTipUnpaid = tipStats.unpaid;
 
     const tipPayBarHTML = isTipPayMode
       ? '<div class="salon-cash-collect-bar">' +
@@ -2248,10 +2281,14 @@
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '    <div class="emp-tip-bar-right">' +
-      '      <span class="emp-tip-summary-pill" title="Tổng tiền tip kỳ lương / Tổng tiền tip đã trả">' +
-      utils.formatPLN(periodTipTotal, false) +
-      ' / ' +
+      '      <span class="emp-tip-summary-pill" title="Tiền tip kỳ lương: Đã trả / Chưa trả">' +
+      '<span class="emp-tip-paid-amt">' +
       utils.formatPLN(periodTipPaid, false) +
+      '</span>' +
+      ' / ' +
+      '<span class="emp-tip-unpaid-amt">' +
+      utils.formatPLN(periodTipUnpaid, false) +
+      '</span>' +
       '</span>' +
       '      <button type="button" class="btn btn-xs btn-cash-collect btn-tip-pay' +
       (isTipPayMode ? ' active' : '') +
@@ -5866,6 +5903,129 @@
           await deleteTipPaymentRecord(ym, recId, empId, true);
         });
       }
+    });
+  }
+
+  function openEmpAdvanceHistoryModal(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const periodStart = emp.periodStart || '';
+    const periodEnd = emp.periodEnd || '';
+    const periodRange = utils.formatDateVN(periodStart) + ' – ' + utils.formatDateVN(periodEnd);
+
+    const byDate = {};
+    (state.advances || []).forEach(function (a) {
+      if (
+        a.employeeId === emp.id &&
+        a.date &&
+        (!periodStart || a.date >= periodStart) &&
+        (!periodEnd || a.date <= periodEnd)
+      ) {
+        const amt = Math.trunc(Number(a.amount) || 0);
+        if (!byDate[a.date]) byDate[a.date] = { date: a.date, amount: 0, notes: [] };
+        byDate[a.date].amount += amt;
+        if (a.note) byDate[a.date].notes.push(a.note);
+      }
+    });
+
+    const rows = Object.keys(byDate)
+      .sort()
+      .map(function (d) { return byDate[d]; });
+
+    const totalAdvance = rows.reduce(function (s, r) { return s + r.amount; }, 0);
+
+    const listHTML = rows.length
+      ? '<div class="cash-history-list">' +
+        rows
+          .map(function (r, idx) {
+            const noteStr = r.notes.length ? ' · ' + r.notes.join(', ') : '';
+            return (
+              '<div class="cash-history-item">' +
+              '  <div class="cash-history-main">' +
+              '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+              '    <span class="cash-history-text">' +
+              utils.escapeHTML(utils.formatDateVN(r.date) + noteStr) +
+              '</span>' +
+              '  </div>' +
+              '  <strong class="money text-warning">' + utils.formatPLN(r.amount, true) + '</strong>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<div class="empty-state" style="padding:18px 12px">Chưa có khoản tạm ứng nào trong kỳ lương này.</div>';
+
+    openModal({
+      title: '💸 Lịch sử ứng tiền — ' + utils.escapeHTML(emp.name),
+      bodyHTML:
+        '<div class="small text-muted" style="margin-bottom:6px">Kỳ lương: <strong>' +
+        utils.escapeHTML(periodRange) +
+        '</strong></div>' +
+        listHTML +
+        '<div class="payslip-summary-box" style="margin-top:8px">' +
+        '  <div class="summary-line"><span>Số ngày đã ứng</span><strong>' +
+        rows.length +
+        ' ngày</strong></div>' +
+        '  <div class="summary-line"><span>Tổng cộng tạm ứng</span><strong class="money text-warning" style="font-size:15px">' +
+        utils.formatPLN(totalAdvance, true) +
+        '</strong></div>' +
+        '</div>',
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+    });
+  }
+
+  function openEmpTipDetailModal(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const periodRange = utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd);
+    const stats = getEmployeePeriodTipStats(emp);
+
+    const listHTML = stats.dayRows.length
+      ? '<div class="cash-history-list">' +
+        stats.dayRows
+          .map(function (r, idx) {
+            return (
+              '<div class="cash-history-item">' +
+              '  <div class="cash-history-main">' +
+              '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+              '    <span class="cash-history-text">' +
+              utils.escapeHTML(utils.formatDateVN(r.date)) +
+              '</span>' +
+              (r.isPaid
+                ? '<span class="badge badge-paid" style="font-size:10px;padding:1px 5px">Đã trả</span>'
+                : '<span class="badge badge-neutral" style="font-size:10px;padding:1px 5px">Chưa trả</span>') +
+              '  </div>' +
+              '  <strong class="money' +
+              (r.isPaid ? ' emp-tip-paid-amt' : ' text-success') +
+              '">' +
+              utils.formatPLN(r.amount, true) +
+              '</strong>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<div class="empty-state" style="padding:18px 12px">Chưa có tiền tip nào trong kỳ lương này.</div>';
+
+    openModal({
+      title: '🪙 Lịch sử tiền tip — ' + utils.escapeHTML(emp.name),
+      bodyHTML:
+        '<div class="small text-muted" style="margin-bottom:6px">Kỳ lương: <strong>' +
+        utils.escapeHTML(periodRange) +
+        '</strong></div>' +
+        listHTML +
+        '<div class="payslip-summary-box" style="margin-top:8px">' +
+        '  <div class="summary-line"><span>Tổng tiền tip</span><strong class="money">' +
+        utils.formatPLN(stats.total, true) +
+        '</strong></div>' +
+        '  <div class="summary-line"><span>Đã trả</span><strong class="money emp-tip-paid-amt">' +
+        utils.formatPLN(stats.paid, true) +
+        '</strong></div>' +
+        '  <div class="summary-line"><span>Còn chưa trả</span><strong class="money text-success" style="font-size:15px">' +
+        utils.formatPLN(stats.unpaid, true) +
+        '</strong></div>' +
+        '</div>',
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }]
     });
   }
 
@@ -9558,6 +9718,14 @@
         }
         if (action === 'cancel-tip-pay') {
           handleCancelTipPay();
+          return;
+        }
+        if (action === 'open-emp-advance-history') {
+          openEmpAdvanceHistoryModal(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'open-emp-tip-detail') {
+          openEmpTipDetailModal(actEl.getAttribute('data-emp-id'));
           return;
         }
         if (action === 'salon-prev-month') {

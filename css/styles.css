@@ -578,6 +578,7 @@ html, body {
 .emp-tip-summary-pill {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--surface-alt);
@@ -587,6 +588,17 @@ html, body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.emp-tip-paid-amt {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: #64748b;
+}
+
+.emp-tip-unpaid-amt {
+  color: #111827;
+  font-weight: 800;
 }
 
 .salon-swipe-hint {
@@ -1983,6 +1995,24 @@ table.data-table {
   min-width: 0;
   overflow: hidden;
   text-align: center;
+}
+
+button.emp-stat-box.is-clickable {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+  width: 100%;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+button.emp-stat-box.is-clickable:hover {
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+button.emp-stat-box.is-clickable:active {
+  transform: translateY(0);
 }
 
 .emp-stat-box.is-total {
