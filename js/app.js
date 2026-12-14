@@ -1543,11 +1543,11 @@
         const line1 =
           '<span class="salon-cal-line is-cash' +
           (hasCash && isCashCollected ? ' is-collected' : '') +
-          '">TM : ' +
+          '">' +
           (hasCash ? utils.formatPLN(fin.cash, false) : '0') +
           '</span>';
         const line2 =
-          '<span class="salon-cal-line is-card">Thẻ : ' +
+          '<span class="salon-cal-line is-card">' +
           (hasCard ? utils.formatPLN(fin.card, false) : '0') +
           '</span>';
         const line3 =
@@ -1577,7 +1577,6 @@
         salonStarHTML +
         (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +
-        (isToday ? '<span class="emp-cal-today-tag">Hôm nay</span>' : '') +
         linesHTML +
         '</button>';
     }
@@ -1633,11 +1632,11 @@
       cellsHTML +
       '  </div>' +
       '  <div class="salon-cal-legend">' +
-      '    <span><strong>D1:</strong> TM</span>' +
+      '    <span class="salon-legend-cash"><strong>D1:</strong> tiền mặt</span>' +
       '    <span>·</span>' +
-      '    <span><strong>D2:</strong> Thẻ</span>' +
+      '    <span class="salon-legend-card"><strong>D2:</strong> thẻ</span>' +
       '    <span>·</span>' +
-      '    <span class="text-danger"><strong>D3:</strong> Tổng NV</span>' +
+      '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng NV</span>' +
       '    <span>·</span>' +
       '    <span class="text-light">Giữ 1s ngày để sửa TM/Thẻ · Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
       '  </div>' +
