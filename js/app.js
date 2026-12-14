@@ -1089,6 +1089,7 @@
           : '') +
         '<div class="summary-line"><span>Tip chưa trả / Tổng tip</span><strong class="money text-success">' + utils.formatPLN(unpaidTip, false) + ' / ' + utils.formatPLN(totTip, false) + ' PLN</strong></div>' +
         '<div class="summary-line"><span>Tạm ứng</span><strong class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</strong></div>' +
+        '<div class="summary-line"><span>ZUS (chi hộ)</span><strong class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</strong></div>' +
         '<div class="summary-line total"><span>Thực lãnh</span><strong class="money text-danger">' + utils.formatPLN(s.netPay || 0, true) + '</strong></div>'
       );
     };
@@ -1287,6 +1288,7 @@
       '          <th class="text-right">Lương DT</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Lương cứng</th>' +
+      '          <th class="text-right">ZUS</th>' +
       '          <th class="text-right">Đánh giá xấu</th>' +
       '        </tr>' +
       '      </thead>' +
@@ -1317,6 +1319,7 @@
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
+            '  <td class="text-right money ' + ((s.totalZus || 0) > 0 ? 'text-warning fw-600' : 'text-muted') + '">' + ((s.totalZus || 0) > 0 ? '-' + utils.formatPLN(s.totalZus, true) : '0 PLN') + '</td>' +
             '  <td class="text-right num">' + badRatingHTML + '</td>' +
             '</tr>'
           );
@@ -3504,6 +3507,7 @@
     'unpaidTip',
     'review',
     'advance',
+    'zus',
     'bonus',
     'ownerRemaining',
     'actions',
@@ -3646,6 +3650,7 @@
       unpaidTip: { cls: 'text-right', label: 'Tip chưa trả' },
       review: { cls: 'text-right', label: 'Thưởng/Phạt ĐG' },
       advance: { cls: 'text-right', label: 'Tạm ứng' },
+      zus: { cls: 'text-right', label: 'ZUS' },
       bonus: { cls: 'text-right', label: 'Tiền thưởng' },
       ownerRemaining: { cls: 'text-right', label: 'Chủ còn lại' },
       actions: { cls: 'text-right', label: 'Thao tác' },
@@ -3728,6 +3733,16 @@
           const m2BadCnt = s.mode2BadRatingCount || 0;
           const bonusVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
           const bonusSub = formatBonusSubTags(s.bonuses);
+          const zusVal = Math.max(0, Math.trunc(Number(s.totalZus) || 0));
+
+          const zusCellHTML = s.isSnapshot
+            ? '<div class="' + (zusVal > 0 ? 'text-warning fw-600' : 'text-muted') + '">' +
+              (zusVal > 0 ? '-' + utils.formatPLN(zusVal, true) : '0') +
+              '</div>'
+            : '<button type="button" class="payroll-edit-cell-btn' + (zusVal > 0 ? ' has-val is-zus' : '') + '" data-action="edit-emp-zus" data-emp-id="' + utils.escapeHTML(s.employeeId) + '" data-start="' + utils.escapeHTML(s.startDate) + '" data-end="' + utils.escapeHTML(s.endDate) + '" title="Nhập / sửa tiền ZUS chi hộ trong kỳ">' +
+              '  <span class="payroll-edit-val money">' + (zusVal > 0 ? '-' + utils.formatPLN(zusVal, false) : '0') + '</span>' +
+              '  <span class="payroll-edit-icon" aria-hidden="true">✏️</span>' +
+              '</button>';
 
           const bonusCellHTML = s.isSnapshot
             ? '<div class="' + (bonusVal > 0 ? 'text-success fw-600' : 'text-muted') + '">' +
@@ -3848,6 +3863,10 @@
             advance: {
               cls: 'text-right money text-warning',
               html: '-' + utils.formatPLN(s.totalAdvance)
+            },
+            zus: {
+              cls: 'text-right money payroll-edit-cell',
+              html: zusCellHTML
             },
             bonus: {
               cls: 'text-right money payroll-edit-cell',
@@ -4028,6 +4047,8 @@
             {
               totalTip: 0,
               totalBonus: 0,
+              totalZus: 0,
+              zusEntries: [],
               reviewEnabled: calc.isReviewFeatureEnabled(state),
               reviewBonus: rbSnap,
               reviewPenalty: rpSnap,
@@ -4392,6 +4413,7 @@
         ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (' + utils.escapeHTML(rbNoteText) + ')</span><span class="money fw-600 ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') + '</span></div>'
         : '') +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
+      '      <div class="summary-line"><span>ZUS (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
       '    </div>' +
 
@@ -4405,7 +4427,7 @@
       '      <div class="summary-line"><span>Tổng chi lương quán trả (Lương DT + Thưởng' + (showReview ? ' + ĐG' : '') + ')</span><span class="money">' + utils.formatPLN(shopCostVal, true) + '</span></div>' +
       '      <div class="summary-line"><span>Doanh thu còn lại của chủ</span><span class="money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</span></div>' +
       '      <div class="summary-line"><span>Tiền mặt thực tế còn lại sau thanh toán lương</span><span class="money fw-bold">' + utils.formatPLN(s.cashAfterSettlement, true) + '</span></div>' +
-      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tiền thưởng' + (showReview ? ' và thưởng/phạt đánh giá sao' : '') + ' được đồng bộ vào chi phí chủ. Tạm ứng chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
+      '      <p class="small text-muted mt-2 mb-1">Tiền tip của khách được cộng thẳng 100% cho nhân viên, tách biệt khỏi doanh thu của chủ. Tiền thưởng' + (showReview ? ' và thưởng/phạt đánh giá sao' : '') + ' được đồng bộ vào chi phí chủ. Tạm ứng &amp; ZUS chỉ trừ ở Thực lãnh, không trừ 2 lần.</p>' +
       '    </div>' +
       '  </div>' +
 
@@ -4475,6 +4497,9 @@
     }
     if (s.advances && s.advances.length) {
       boxes.push(adjustmentListBox('Chi tiết Tạm ứng', s.advances, '-', 'text-warning'));
+    }
+    if (s.zusEntries && s.zusEntries.length) {
+      boxes.push(adjustmentListBox('Chi tiết ZUS (chi hộ)', s.zusEntries, '-', 'text-warning'));
     }
     if (!boxes.length) return '';
 
@@ -8375,6 +8400,121 @@
     });
   }
 
+  async function handleEditEmployeeZusModal(empId, startDate, endDate) {
+    const emp = getEmployee(empId);
+    if (!emp || !startDate || !endDate) return;
+
+    const lockedSnap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+    if (lockedSnap) {
+      utils.showToast('Kỳ lương này đã chốt. Hãy mở khóa kỳ lương trước khi chỉnh sửa ZUS.', 'warning');
+      return;
+    }
+
+    const periodKey = startDate + '|' + endDate;
+    const periodZus = (state.zus || []).filter(function (z) {
+      return z.employeeId === emp.id && utils.isDateInRange(z.date, startDate, endDate);
+    });
+    const oldTotal = periodZus.reduce(function (s, z) {
+      return s + Math.max(0, Math.trunc(Number(z.amount) || 0));
+    }, 0);
+    const firstNote = periodZus.find(function (z) { return z.note; });
+
+    openModal({
+      title: '🏥 ZUS (Chi hộ) — ' + emp.name,
+      bodyHTML:
+        '<div class="small text-muted">Kỳ lương: <strong>' +
+        utils.formatDateVN(startDate) +
+        ' – ' +
+        utils.formatDateVN(endDate) +
+        '</strong> · Khoản ZUS công ty chi hộ sẽ được trừ vào Thực lãnh của nhân viên và không cộng vào doanh thu hay thu nhập của Salon.</div>' +
+        '<div class="form-group mt-2">' +
+        '  <label class="form-label">Số tiền ZUS (PLN)</label>' +
+        '  <div class="salon-expense-amount-wrap">' +
+        '    <input id="zus-modal-amount" class="input input-money" type="text" inputmode="numeric" value="' + (oldTotal > 0 ? utils.formatPLN(oldTotal) : '') + '" placeholder="0" />' +
+        '    <span class="salon-expense-unit">PLN</span>' +
+        '  </div>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label">Ghi chú (tùy chọn)</label>' +
+        '  <input id="zus-modal-note" class="input" type="text" value="' + utils.escapeHTML(firstNote ? firstNote.note : '') + '" placeholder="Ví dụ: Đóng ZUS tháng..." />' +
+        '</div>' +
+        '<div id="zus-modal-err" class="small text-danger hidden"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu ZUS',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const errEl = bodyEl.querySelector('#zus-modal-err');
+            const amtInp = bodyEl.querySelector('#zus-modal-amount');
+            const noteInp = bodyEl.querySelector('#zus-modal-note');
+            const rawAmt = amtInp ? amtInp.value.trim() : '';
+            const amt = rawAmt === '' ? 0 : utils.parsePLN(rawAmt, false);
+            if (rawAmt !== '' && (isNaN(amt) || amt < 0)) {
+              errEl.textContent = 'Số tiền ZUS phải là số nguyên PLN không âm.';
+              errEl.classList.remove('hidden');
+              if (amtInp) amtInp.focus();
+              return;
+            }
+            const note = noteInp ? noteInp.value.trim() : '';
+
+            const unlocked = await ensureDateUnlocked(emp.id, endDate);
+            if (!unlocked) return;
+
+            const oldIds = new Set(periodZus.map(function (z) { return z.id; }));
+
+            storage.commitMutation(state, {
+              action: 'EDIT',
+              entityType: 'zus',
+              entityId: emp.id + '_' + periodKey,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              date: endDate,
+              oldValue: { totalZus: oldTotal },
+              newValue: { totalZus: amt, note: note },
+              reason: 'Cập nhật ZUS kỳ ' + utils.formatDateVN(startDate) + ' - ' + utils.formatDateVN(endDate),
+              description: 'Cập nhật ZUS ' + emp.name + ': ' + utils.formatPLN(amt, true),
+              mutate: function (st) {
+                st.zus = (st.zus || []).filter(function (z) {
+                  if (oldIds.has(z.id)) return false;
+                  if (z.employeeId === emp.id && utils.isDateInRange(z.date, startDate, endDate)) {
+                    return false;
+                  }
+                  return true;
+                });
+                if (amt > 0) {
+                  st.zus.push({
+                    id: utils.genId('zus'),
+                    employeeId: emp.id,
+                    date: endDate,
+                    amount: amt,
+                    reason: 'ZUS',
+                    note: note,
+                    periodKey: periodKey
+                  });
+                }
+              }
+            });
+
+            close();
+            utils.showToast(
+              amt > 0
+                ? 'Đã lưu ZUS cho ' + emp.name + ': ' + utils.formatPLN(amt, true)
+                : 'Đã cập nhật ZUS về 0 PLN cho ' + emp.name,
+              'success'
+            );
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const amtInp = bodyEl.querySelector('#zus-modal-amount');
+        if (amtInp) setTimeout(function () { amtInp.focus(); }, 40);
+      }
+    });
+  }
+
   /* =========================================================
      PAYROLL LOCK / PAY / UNLOCK / PERIOD ADVANCE
      ========================================================= */
@@ -10463,6 +10603,7 @@
         bonuses: payload.bonuses,
         penalties: payload.penalties,
         advances: payload.advances,
+        zus: Array.isArray(payload.zus) ? payload.zus : [],
         ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
         salonClosedDays: Array.isArray(payload.salonClosedDays) ? payload.salonClosedDays : [],
         salonClosedOverrides:
@@ -11715,6 +11856,14 @@
         }
         if (action === 'edit-emp-bonus') {
           await handleEditEmployeeBonusModal(
+            actEl.getAttribute('data-emp-id'),
+            actEl.getAttribute('data-start'),
+            actEl.getAttribute('data-end')
+          );
+          return;
+        }
+        if (action === 'edit-emp-zus') {
+          await handleEditEmployeeZusModal(
             actEl.getAttribute('data-emp-id'),
             actEl.getAttribute('data-start'),
             actEl.getAttribute('data-end')

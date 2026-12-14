@@ -1804,6 +1804,13 @@ table.data-table {
   color: var(--success);
 }
 
+.payroll-edit-cell-btn.has-val.is-zus {
+  border-style: solid;
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: var(--warning);
+}
+
 .payroll-edit-icon {
   font-size: 10px;
   opacity: 0.7;

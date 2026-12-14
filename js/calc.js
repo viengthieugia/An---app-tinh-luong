@@ -209,6 +209,14 @@
         return a.date.localeCompare(b.date);
       });
 
+    const zusEntries = (state.zus || [])
+      .filter(function (z) {
+        return z.employeeId === employee.id && utils.isDateInRange(z.date, startDate, endDate);
+      })
+      .sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+
     let totalRevenue = 0;
     let totalTip = 0;
     let paidTip = 0;
@@ -292,6 +300,9 @@
     const totalAdvance = advances.reduce(function (s, x) {
       return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
+    const totalZus = zusEntries.reduce(function (s, x) {
+      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
+    }, 0);
 
     let badRatingCount = 0;
     let goodRatingCount = 0;
@@ -370,14 +381,15 @@
 
     // Tip belongs 100% to employee, never split, never included in owner revenue share.
     // Only unpaidTip is added to netPay; shop salary cost counts Revenue Salary + Custom/Other Bonuses + net Review adjustment.
+    // ZUS (paid by company on employee's behalf) is deducted from netPay like advances, and never added to company revenue/income.
     const netPay =
-      revenueSalary + unpaidTip + totalBonus + reviewNet - totalPenalty - totalAdvance;
+      revenueSalary + unpaidTip + totalBonus + reviewNet - totalPenalty - totalAdvance - totalZus;
     const shopSalaryCost = revenueSalary + totalBonus + reviewNet;
     const ownerRemaining = totalRevenue - shopSalaryCost;
 
-    // Cashflow distinction (Tạm ứng không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
-    const shopPayBeforeTip = shopSalaryCost - totalAdvance;
-    const cashBeforeSettlement = totalRevenue - totalAdvance;
+    // Cashflow distinction (Tạm ứng & ZUS không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
+    const shopPayBeforeTip = shopSalaryCost - totalAdvance - totalZus;
+    const cashBeforeSettlement = totalRevenue - totalAdvance - totalZus;
     const cashAfterSettlement = cashBeforeSettlement - shopPayBeforeTip; // == ownerRemaining
 
     return {
@@ -414,6 +426,7 @@
       reviewMode2: mode2,
       totalPenalty: totalPenalty,
       totalAdvance: totalAdvance,
+      totalZus: totalZus,
       netPay: netPay,
       ownerRemaining: ownerRemaining,
       shopSalaryCost: shopSalaryCost,
@@ -427,6 +440,7 @@
       bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
       penalties: penalties.map(function (p) { return Object.assign({}, p); }),
       advances: advances.map(function (a) { return Object.assign({}, a); }),
+      zusEntries: zusEntries.map(function (z) { return Object.assign({}, z); }),
       ratings: reviewEnabled ? ratings.map(function (r) { return Object.assign({}, r); }) : [],
       dailyBreakdown: dailyBreakdown,
       lockedAt: null,
@@ -535,6 +549,7 @@
     if ((state.bonuses || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if ((state.penalties || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if ((state.advances || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
+    if ((state.zus || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if ((state.ratings || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if (
       (state.closedPeriods || []).some(function (p) {
@@ -581,6 +596,11 @@
     (state.advances || []).forEach(function (a) {
       if (a.employeeId && validEmpIds.has(a.employeeId) && a.date && a.date.length >= 7) {
         monthSet.add(a.date.slice(0, 7));
+      }
+    });
+    (state.zus || []).forEach(function (z) {
+      if (z.employeeId && validEmpIds.has(z.employeeId) && z.date && z.date.length >= 7) {
+        monthSet.add(z.date.slice(0, 7));
       }
     });
     (state.closedPeriods || []).forEach(function (c) {
@@ -632,6 +652,7 @@
       let totalReviewNet = 0;
       let totalPenalty = 0;
       let totalAdvance = 0;
+      let totalZus = 0;
       let totalNetPay = 0;
       let totalOwnerRemaining = 0;
 
@@ -648,7 +669,8 @@
                 reviewBonus: 0,
                 reviewPenalty: 0,
                 totalPenalty: 0,
-                totalAdvance: 0
+                totalAdvance: 0,
+                totalZus: 0
               },
               snap
             )
@@ -665,6 +687,7 @@
         totalReviewNet += rNet;
         totalPenalty += summary.totalPenalty || 0;
         totalAdvance += summary.totalAdvance || 0;
+        totalZus += summary.totalZus || 0;
         totalNetPay += summary.netPay;
         totalOwnerRemaining += summary.ownerRemaining;
       });
@@ -695,6 +718,7 @@
         totalEmployeeCost: totalEmployeeCost,
         totalPenalty: totalPenalty,
         totalAdvance: totalAdvance,
+        totalZus: totalZus,
         totalNetPay: totalNetPay,
         totalOwnerRemaining: totalOwnerRemaining,
         totalOperatingExpenses: totalOperatingExpenses,
@@ -750,6 +774,9 @@
       if (!Array.isArray(payload[k])) {
         return { valid: false, error: 'Thiếu hoặc sai định dạng mảng dữ liệu: ' + k };
       }
+    }
+    if (payload.zus !== undefined && !Array.isArray(payload.zus)) {
+      return { valid: false, error: 'Sai định dạng mảng dữ liệu: zus' };
     }
 
     for (let i = 0; i < payload.dailyEntries.length; i++) {

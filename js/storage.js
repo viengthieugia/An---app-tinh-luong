@@ -52,6 +52,7 @@
       bonuses: [],
       penalties: [],
       advances: [],
+      zus: [],
       ratings: [],
       salonClosedDays: [],
       salonClosedOverrides: {},
@@ -80,6 +81,7 @@
         bonuses: state.bonuses,
         penalties: state.penalties,
         advances: state.advances,
+        zus: state.zus || [],
         ratings: state.ratings || [],
         salonClosedDays: state.salonClosedDays || [],
         salonClosedOverrides: state.salonClosedOverrides || {},
@@ -264,6 +266,7 @@
       parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
       parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
+      parsed.zus = Array.isArray(parsed.zus) ? parsed.zus : [];
       parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
       parsed.salonClosedDays = Array.isArray(parsed.salonClosedDays) ? parsed.salonClosedDays : [];
       parsed.salonClosedOverrides =
@@ -327,6 +330,7 @@
       'bonuses',
       'penalties',
       'advances',
+      'zus',
       'ratings',
       'closedPeriods'
     ];
@@ -513,6 +517,7 @@
     state.bonuses = before.bonuses;
     state.penalties = before.penalties;
     state.advances = before.advances;
+    state.zus = before.zus || [];
     state.ratings = before.ratings || [];
     state.salonClosedDays = before.salonClosedDays || [];
     state.salonClosedOverrides = before.salonClosedOverrides || {};
@@ -579,6 +584,7 @@
       (state.bonuses && state.bonuses.length > 0) ||
       (state.penalties && state.penalties.length > 0) ||
       (state.advances && state.advances.length > 0) ||
+      (state.zus && state.zus.length > 0) ||
       (state.ratings && state.ratings.length > 0) ||
       (state.salonClosedDays && state.salonClosedDays.length > 0) ||
       (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||

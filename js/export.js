@@ -126,6 +126,7 @@
         );
       });
     }
+    lines.push('• ZUS (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
     lines.push('--------------------------------');
     lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
     return lines.join('\n');
@@ -156,6 +157,7 @@
       'Số lần bị phạt sao',
       'Tổng phạt (PLN)',
       'Tổng tạm ứng (PLN)',
+      'ZUS (PLN)',
       'Thực lãnh (PLN)',
       'Doanh thu còn lại của chủ (PLN)',
       'Từ ngày',
@@ -181,6 +183,7 @@
         s.badRatingCount || 0,
         s.totalPenalty,
         s.totalAdvance,
+        s.totalZus || 0,
         s.netPay,
         s.ownerRemaining,
         utils.formatDateVN(s.startDate),
@@ -291,7 +294,7 @@
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
     const W = 820;
-    const H = Math.max(588, 438 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const H = Math.max(612, 462 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -403,6 +406,7 @@
       );
     }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
+    drawLineRow('ZUS (chi hộ) (-)', '-' + utils.formatPLN(s.totalZus || 0, true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';
     ctx.fillRect(34, y - 4, W - 68, 40);
@@ -616,6 +620,7 @@
       bonuses: state.bonuses,
       penalties: state.penalties,
       advances: state.advances,
+      zus: state.zus || [],
       ratings: state.ratings || [],
       salonClosedDays: state.salonClosedDays || [],
       salonClosedOverrides: state.salonClosedOverrides || {},
