@@ -75,6 +75,7 @@
     empTipPayModeEmpId: '',
     empTipPaySelectedDates: [],
     payrollColEditMode: false,
+    salonExpenseEditMode: false,
     auditLogExpanded: false
   };
 
@@ -4016,6 +4017,7 @@
   }
 
   function handleAddSalonExpense() {
+    if (!uiState.salonExpenseEditMode) return;
     const ym = getSalonMonthKey();
     const newId = utils.genId('exp');
     storage.commitMutation(state, {
@@ -4050,6 +4052,7 @@
   }
 
   function handleDeleteSalonExpense(expId) {
+    if (!uiState.salonExpenseEditMode) return;
     const ym = getSalonMonthKey();
     const currentList = calc.getSalonExpensesForMonth(state, ym);
     const target = currentList.find(function (it) { return it.id === expId; });
@@ -4617,37 +4620,56 @@
       '  </div>' +
       '</div>' +
 
-      // Section 3: Operating Expenses (Customizable & Auto-saved per month)
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">3. Chi phí vận hành của salon (Tháng ' + monthLabel + ')</h3>' +
-      '      <div class="small text-muted">Đổi tên tùy ý, nhập số nguyên PLN (tự động lưu theo tháng/năm và xuất kèm file JSON)</div>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
-      '      <span id="salon-exp-total-badge" class="badge badge-open money">Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true) + '</span>' +
-      '      <button type="button" class="btn btn-primary btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
-      '    </div>' +
-      '  </div>' +
-      (s.expenses.length === 0
-        ? '<p class="small text-muted mb-1">Chưa có khoản chi phí vận hành nào cho tháng ' + monthLabel + '. Bấm <strong>+ Thêm khoản chi</strong> để thêm mới.</p>'
-        : '<div class="salon-expense-list">' +
-          s.expenses
-            .map(function (item) {
-              return (
-                '<div class="salon-expense-row" data-salon-exp-row="' + utils.escapeHTML(item.id) + '">' +
-                '  <input class="input" type="text" data-salon-exp-name="' + utils.escapeHTML(item.id) + '" placeholder="Tên khoản chi (VD: Tiền điện nước, thuế...)" value="' + utils.escapeHTML(item.name) + '" />' +
-                '  <div class="salon-expense-amount-wrap">' +
-                '    <input class="input input-money" type="text" inputmode="numeric" data-salon-exp-amount="' + utils.escapeHTML(item.id) + '" placeholder="0" value="' + (item.amount > 0 ? utils.formatPLN(item.amount) : '') + '" />' +
-                '    <span class="salon-expense-unit">PLN</span>' +
-                '  </div>' +
-                '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này">✕</button>' +
-                '</div>'
-              );
-            })
-            .join('') +
-          '</div>') +
-      '</div>' +
+      // Section 3: Operating Expenses (Customizable & Locked unless Editing)
+      (function () {
+        const isExpEdit = Boolean(uiState.salonExpenseEditMode);
+        const lockAttrs = isExpEdit ? '' : ' disabled readonly tabindex="-1"';
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">3. Chi phí vận hành của salon (Tháng ' + monthLabel + ')</h3>' +
+          '      <div class="small text-muted">' +
+          (isExpEdit
+            ? 'Đang mở khóa chỉnh sửa · Nhập xong bấm Lưu để khóa lại'
+            : 'Đã khóa bảo vệ số liệu · Bấm "Chỉnh sửa" để thay đổi') +
+          '</div>' +
+          '    </div>' +
+          '    <div class="btn-group">' +
+          '      <span id="salon-exp-total-badge" class="badge badge-open money">Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true) + '</span>' +
+          (isExpEdit
+            ? '<button type="button" class="btn btn-outline btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">💾 Lưu</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">✏️ Chỉnh sửa</button>') +
+          '    </div>' +
+          '  </div>' +
+          (s.expenses.length === 0
+            ? '<p class="small text-muted mb-1">Chưa có khoản chi phí vận hành nào cho tháng ' +
+              monthLabel +
+              '.' +
+              (isExpEdit ? ' Bấm <strong>+ Thêm khoản chi</strong> để thêm mới.' : ' Bấm <strong>Chỉnh sửa</strong> để thêm khoản chi.') +
+              '</p>'
+            : '<div class="salon-expense-list' +
+              (isExpEdit ? '' : ' is-locked') +
+              '">' +
+              s.expenses
+                .map(function (item) {
+                  return (
+                    '<div class="salon-expense-row" data-salon-exp-row="' + utils.escapeHTML(item.id) + '">' +
+                    '  <input class="input" type="text" data-salon-exp-name="' + utils.escapeHTML(item.id) + '" placeholder="Tên khoản chi (VD: Tiền điện nước, thuế...)" value="' + utils.escapeHTML(item.name) + '"' + lockAttrs + ' />' +
+                    '  <div class="salon-expense-amount-wrap">' +
+                    '    <input class="input input-money" type="text" inputmode="numeric" data-salon-exp-amount="' + utils.escapeHTML(item.id) + '" placeholder="0" value="' + (item.amount > 0 ? utils.formatPLN(item.amount) : '') + '"' + lockAttrs + ' />' +
+                    '    <span class="salon-expense-unit">PLN</span>' +
+                    '  </div>' +
+                    '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này"' + (isExpEdit ? '' : ' disabled') + '>✕</button>' +
+                    '</div>'
+                  );
+                })
+                .join('') +
+              '</div>') +
+          '</div>'
+        );
+      })() +
 
       // Section 4: Prominent Final Monthly Net Profit / Loss Card
       '<div id="salon-net-hero" class="salon-net-hero mb-3 ' + (isProfit ? 'is-profit' : 'is-loss') + '">' +
@@ -10790,6 +10812,18 @@
             renderSalon();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
+          return;
+        }
+        if (action === 'edit-salon-expenses') {
+          uiState.salonExpenseEditMode = true;
+          renderSalon();
+          return;
+        }
+        if (action === 'save-salon-expenses') {
+          storage.saveStateRaw(state);
+          uiState.salonExpenseEditMode = false;
+          renderSalon();
+          utils.showToast('Đã lưu chi phí vận hành salon!', 'success');
           return;
         }
         if (action === 'add-salon-expense') {

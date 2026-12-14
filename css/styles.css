@@ -2865,6 +2865,21 @@ button.emp-stat-box.is-clickable:active {
   pointer-events: none;
 }
 
+.salon-expense-list.is-locked .input[disabled],
+.salon-expense-list.is-locked .input[readonly] {
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: var(--border);
+  opacity: 0.92;
+  cursor: default;
+  pointer-events: none;
+}
+
+.salon-expense-list.is-locked button[disabled] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
 .kpi-card.profit-card {
   border-color: #86efac;
   background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
