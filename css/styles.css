@@ -1281,6 +1281,47 @@ html, body {
   color: var(--danger);
 }
 
+/* Overview KPI Long-Press Drag Reorder */
+.overview-kpi-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  min-height: 22px;
+}
+
+#overview-kpi-grid .kpi-card[data-kpi-key] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+#overview-kpi-grid.is-kpi-grid-dragging {
+  touch-action: none;
+}
+
+#overview-kpi-grid .kpi-card.is-kpi-placeholder {
+  opacity: 0.35;
+  border: 2px dashed var(--primary);
+  box-shadow: none;
+}
+
+.kpi-card-ghost {
+  position: fixed;
+  margin: 0;
+  z-index: 9999;
+  pointer-events: none;
+  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.22), 0 0 0 2px var(--primary);
+  transition: none !important;
+}
+
+body.kpi-drag-lock {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
 /* Badges */
 .badge {
   display: inline-flex;

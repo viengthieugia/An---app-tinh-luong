@@ -780,6 +780,65 @@
     const allMonthlyData = calc.calculateMonthlyAggregates(state);
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
 
+    const kpiCardsMap = {
+      revenue: kpiCard(
+        'Tổng doanh thu (' + activeEmps.length + ' NV)',
+        utils.formatPLN(totals.revenue, true),
+        totals.workingDays + ' ngày làm thực tế',
+        'highlight',
+        'revenue'
+      ),
+      tip: kpiCard(
+        'Tổng tiền tip (100% NV)',
+        '+' + utils.formatPLN(totals.tip, true),
+        'Cộng thẳng, không chia đôi',
+        'highlight',
+        'tip'
+      ),
+      revenueSalary: kpiCard(
+        'Tổng lương theo DT',
+        '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true),
+        'Chi phí trả NV theo mốc 50/50',
+        'cost-card',
+        'revenueSalary'
+      ),
+      bonus: kpiCard(
+        'Tiền thưởng NV',
+        '-' + utils.formatPLN(Math.max(0, totals.bonus), true),
+        'Chi phí chủ · Thưởng tùy chỉnh / khác',
+        'cost-card',
+        'bonus'
+      ),
+      review: showReview
+        ? kpiCard(
+            'Thưởng/Phạt đánh giá sao',
+            totals.reviewNet !== 0 ? utils.formatSignedPLN(-totals.reviewNet, true) : '0 PLN',
+            totals.reviewNet < 0 ? 'Tiền phạt sao giảm chi phí chủ' : 'Chi phí chủ theo quy tắc sao',
+            totals.reviewNet < 0 ? 'highlight' : 'cost-card',
+            'review'
+          )
+        : '',
+      advance: kpiCard(
+        'Tổng tạm ứng',
+        utils.formatPLN(totals.advance, true),
+        'Đã thanh toán trước',
+        '',
+        'advance'
+      ),
+      ownerRemaining: kpiCard(
+        'Doanh thu còn lại của chủ',
+        utils.formatPLN(totals.ownerRemaining, true),
+        'DT − Lương DT − Thưởng' + (showReview ? ' − ĐG' : '') + ' (tách Tip)',
+        'owner-card',
+        'ownerRemaining'
+      )
+    };
+    const kpiOrder = getOverviewKPIOrder();
+    const hasCustomKPIOrder = isOverviewKPIOrderCustomized(kpiOrder);
+    const orderedKPICardsHTML = kpiOrder
+      .map(function (key) { return kpiCardsMap[key] || ''; })
+      .join('');
+
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
@@ -792,21 +851,14 @@
       '  </div>' +
       '</div>' +
 
-      '<div class="grid kpi-grid mb-3">' +
-      kpiCard('Tổng doanh thu (' + activeEmps.length + ' NV)', utils.formatPLN(totals.revenue, true), totals.workingDays + ' ngày làm thực tế', 'highlight') +
-      kpiCard('Tổng tiền tip (100% NV)', '+' + utils.formatPLN(totals.tip, true), 'Cộng thẳng, không chia đôi', 'highlight') +
-      kpiCard('Tổng lương theo DT', '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true), 'Chi phí trả NV theo mốc 50/50', 'cost-card') +
-      kpiCard('Tiền thưởng NV', '-' + utils.formatPLN(Math.max(0, totals.bonus), true), 'Chi phí chủ · Thưởng tùy chỉnh / khác', 'cost-card') +
-      (showReview
-        ? kpiCard(
-            'Thưởng/Phạt đánh giá sao',
-            totals.reviewNet !== 0 ? utils.formatSignedPLN(-totals.reviewNet, true) : '0 PLN',
-            totals.reviewNet < 0 ? 'Tiền phạt sao giảm chi phí chủ' : 'Chi phí chủ theo quy tắc sao',
-            totals.reviewNet < 0 ? 'highlight' : 'cost-card'
-          )
+      '<div class="overview-kpi-toolbar">' +
+      '  <span class="small text-light">Giữ lì ô để kéo đổi vị trí</span>' +
+      (hasCustomKPIOrder
+        ? '  <button type="button" class="btn btn-xs btn-outline" data-action="reset-overview-kpi-order">↺ Đặt lại thứ tự</button>'
         : '') +
-      kpiCard('Tổng tạm ứng', utils.formatPLN(totals.advance, true), 'Đã thanh toán trước', '') +
-      kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng' + (showReview ? ' − ĐG' : '') + ' (tách Tip)', 'owner-card') +
+      '</div>' +
+      '<div id="overview-kpi-grid" class="grid kpi-grid mb-3">' +
+      orderedKPICardsHTML +
       '</div>' +
 
       '<div id="overview-monthly-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
@@ -994,11 +1046,60 @@
     requestAnimationFrame(drawOverviewEmployeeCharts);
   }
 
-  function kpiCard(label, value, sub, extraClass) {
+  const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
+  const DEFAULT_OVERVIEW_KPI_ORDER = [
+    'revenue',
+    'tip',
+    'revenueSalary',
+    'bonus',
+    'review',
+    'advance',
+    'ownerRemaining'
+  ];
+
+  function getOverviewKPIOrder() {
+    try {
+      const raw = localStorage.getItem(OVERVIEW_KPI_ORDER_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = [];
+          parsed.forEach(function (k) {
+            if (DEFAULT_OVERVIEW_KPI_ORDER.indexOf(k) !== -1 && valid.indexOf(k) === -1) {
+              valid.push(k);
+            }
+          });
+          DEFAULT_OVERVIEW_KPI_ORDER.forEach(function (k) {
+            if (valid.indexOf(k) === -1) valid.push(k);
+          });
+          return valid;
+        }
+      }
+    } catch (err) { /* ignore */ }
+    return DEFAULT_OVERVIEW_KPI_ORDER.slice();
+  }
+
+  function saveOverviewKPIOrder(order) {
+    try {
+      localStorage.setItem(OVERVIEW_KPI_ORDER_KEY, JSON.stringify(order));
+    } catch (err) { /* ignore */ }
+  }
+
+  function isOverviewKPIOrderCustomized(order) {
+    if (!Array.isArray(order) || order.length !== DEFAULT_OVERVIEW_KPI_ORDER.length) return false;
+    for (let i = 0; i < DEFAULT_OVERVIEW_KPI_ORDER.length; i++) {
+      if (order[i] !== DEFAULT_OVERVIEW_KPI_ORDER[i]) return true;
+    }
+    return false;
+  }
+
+  function kpiCard(label, value, sub, extraClass, kpiKey) {
     return (
       '<div class="kpi-card ' +
       (extraClass || '') +
-      '">' +
+      '"' +
+      (kpiKey ? ' data-kpi-key="' + utils.escapeHTML(kpiKey) + '"' : '') +
+      '>' +
       '<div class="kpi-label">' +
       utils.escapeHTML(label) +
       '</div>' +
@@ -9498,11 +9599,170 @@
       if (
         e.target &&
         e.target.closest &&
-        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"]')
+        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key]')
       ) {
         e.preventDefault();
       }
     });
+
+    // Long-press + drag-to-reorder for Overview KPI cards
+    (function setupOverviewKPIDragReorder() {
+      const KPI_LONG_PRESS_MS = 280;
+      let kpiDrag = null;
+
+      function cleanupKPIDrag(saveOrder) {
+        if (!kpiDrag) return;
+        if (kpiDrag.timer) clearTimeout(kpiDrag.timer);
+        if (kpiDrag.ghostEl && kpiDrag.ghostEl.parentNode) {
+          kpiDrag.ghostEl.parentNode.removeChild(kpiDrag.ghostEl);
+        }
+        if (kpiDrag.cardEl) {
+          kpiDrag.cardEl.classList.remove('is-kpi-placeholder');
+        }
+        if (kpiDrag.gridEl) {
+          kpiDrag.gridEl.classList.remove('is-kpi-grid-dragging');
+        }
+        document.body.classList.remove('kpi-drag-lock');
+
+        if (saveOrder && kpiDrag.active && kpiDrag.gridEl) {
+          const domKeys = Array.from(kpiDrag.gridEl.querySelectorAll('.kpi-card[data-kpi-key]'))
+            .map(function (el) { return el.getAttribute('data-kpi-key'); })
+            .filter(Boolean);
+          const current = getOverviewKPIOrder();
+          const merged = [];
+          domKeys.forEach(function (k) {
+            if (merged.indexOf(k) === -1) merged.push(k);
+          });
+          current.forEach(function (k) {
+            if (merged.indexOf(k) === -1) merged.push(k);
+          });
+          saveOverviewKPIOrder(merged);
+          renderOverview();
+        }
+        kpiDrag = null;
+      }
+
+      function activateKPIDrag() {
+        if (!kpiDrag || kpiDrag.active) return;
+        const cardEl = kpiDrag.cardEl;
+        const gridEl = kpiDrag.gridEl;
+        if (!cardEl || !gridEl) return;
+
+        const rect = cardEl.getBoundingClientRect();
+        const ghostEl = cardEl.cloneNode(true);
+        ghostEl.classList.add('kpi-card-ghost');
+        ghostEl.style.left = rect.left + 'px';
+        ghostEl.style.top = rect.top + 'px';
+        ghostEl.style.width = rect.width + 'px';
+        ghostEl.style.height = rect.height + 'px';
+        document.body.appendChild(ghostEl);
+
+        cardEl.classList.add('is-kpi-placeholder');
+        gridEl.classList.add('is-kpi-grid-dragging');
+        document.body.classList.add('kpi-drag-lock');
+
+        kpiDrag.active = true;
+        kpiDrag.ghostEl = ghostEl;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+        }
+      }
+
+      function startKPIDragCandidate(x, y, target) {
+        cleanupKPIDrag(false);
+        if (!target || !target.closest) return;
+        const cardEl = target.closest('#overview-kpi-grid .kpi-card[data-kpi-key]');
+        if (!cardEl) return;
+        const gridEl = document.getElementById('overview-kpi-grid');
+        if (!gridEl) return;
+
+        const timer = setTimeout(activateKPIDrag, KPI_LONG_PRESS_MS);
+        kpiDrag = {
+          cardEl: cardEl,
+          gridEl: gridEl,
+          ghostEl: null,
+          startX: x,
+          startY: y,
+          active: false,
+          timer: timer
+        };
+      }
+
+      function moveKPIDrag(x, y, ev) {
+        if (!kpiDrag) return;
+        const dx = x - kpiDrag.startX;
+        const dy = y - kpiDrag.startY;
+        if (!kpiDrag.active) {
+          if (Math.hypot(dx, dy) > 10) {
+            cleanupKPIDrag(false);
+          }
+          return;
+        }
+        if (ev && ev.cancelable) ev.preventDefault();
+        if (kpiDrag.ghostEl) {
+          kpiDrag.ghostEl.style.transform = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(1.04)';
+        }
+        const cards = Array.from(kpiDrag.gridEl.querySelectorAll('.kpi-card[data-kpi-key]'));
+        for (let i = 0; i < cards.length; i++) {
+          const other = cards[i];
+          if (other === kpiDrag.cardEl) continue;
+          const r = other.getBoundingClientRect();
+          if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+            const cardIdx = cards.indexOf(kpiDrag.cardEl);
+            if (cardIdx < i) {
+              kpiDrag.gridEl.insertBefore(kpiDrag.cardEl, other.nextSibling);
+            } else {
+              kpiDrag.gridEl.insertBefore(kpiDrag.cardEl, other);
+            }
+            break;
+          }
+        }
+      }
+
+      document.addEventListener(
+        'touchstart',
+        function (e) {
+          if (e.touches && e.touches.length === 1) {
+            const t = e.touches[0];
+            startKPIDragCandidate(t.clientX, t.clientY, e.target);
+          } else if (kpiDrag) {
+            cleanupKPIDrag(false);
+          }
+        },
+        { passive: true }
+      );
+      document.addEventListener(
+        'touchmove',
+        function (e) {
+          if (!kpiDrag) return;
+          if (e.touches && e.touches.length === 1) {
+            const t = e.touches[0];
+            moveKPIDrag(t.clientX, t.clientY, e);
+          }
+        },
+        { passive: false }
+      );
+      document.addEventListener('touchend', function () {
+        cleanupKPIDrag(true);
+      });
+      document.addEventListener('touchcancel', function () {
+        cleanupKPIDrag(false);
+      });
+
+      document.addEventListener('mousedown', function (e) {
+        if (e.button === 0) {
+          startKPIDragCandidate(e.clientX, e.clientY, e.target);
+        }
+      });
+      document.addEventListener('mousemove', function (e) {
+        if (kpiDrag) {
+          moveKPIDrag(e.clientX, e.clientY, e);
+        }
+      });
+      document.addEventListener('mouseup', function () {
+        cleanupKPIDrag(true);
+      });
+    })();
 
     document.addEventListener('click', async function (e) {
       const gotoBtn = e.target.closest('[data-goto-tab]');
@@ -9515,6 +9775,12 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'reset-overview-kpi-order') {
+          try { localStorage.removeItem(OVERVIEW_KPI_ORDER_KEY); } catch (err) { /* ignore */ }
+          renderOverview();
+          utils.showToast('Đã đặt lại thứ tự mặc định của các ô Tổng quan.', 'info');
+          return;
+        }
         if (action === 'quick-select-emp') {
           const empId = actEl.getAttribute('data-emp-id');
           uiState.dailySelectedEmpId = empId;
