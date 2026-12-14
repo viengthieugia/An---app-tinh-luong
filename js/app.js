@@ -76,9 +76,12 @@
     empTipPaySelectedDates: [],
     payrollColEditMode: false,
     salonExpenseEditMode: false,
+    salonCashHistoryExpanded: false,
     pasteJsonOpen: false,
     pendingIconPack: '',
     iconPackExpanded: false,
+    appNameEditMode: false,
+    reviewBonusEditMode: false,
     employeesSelectedInfoId: '',
     empInfoExpandedPastKey: '',
     auditLogExpanded: false
@@ -3779,6 +3782,19 @@
       '  </div>' +
       '</div>' +
 
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">📊 Biểu đồ so sánh doanh thu giữa các nhân viên</h3>' +
+      '      <div class="small text-muted">Doanh thu kỳ hiện tại của từng nhân viên (PLN)</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="chart-container">' +
+      '    <canvas id="chart-payroll-emp-rev"></canvas>' +
+      '    <div id="tooltip-payroll-emp-rev" class="chart-tooltip hidden"></div>' +
+      '  </div>' +
+      '</div>' +
+
       '<div id="payroll-payslips-section" class="mb-3"></div>' +
 
       '<div class="card">' +
@@ -3842,6 +3858,15 @@
       '</div>';
 
     renderPayslips();
+    requestAnimationFrame(function () {
+      const c = document.getElementById('chart-payroll-emp-rev');
+      const tt = document.getElementById('tooltip-payroll-emp-rev');
+      if (c) {
+        charts.renderEmployeeRevenueChart(c, tt, summaries, {
+          emptyText: 'Chưa có doanh thu trong kỳ hiện tại'
+        });
+      }
+    });
   }
 
   /* =========================================================
@@ -4873,21 +4898,30 @@
       '  </div>' +
       '</div>' +
 
-      // Cash Collection History for the selected month
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel + '</h3>' +
-      '      <div class="small text-muted">Đồng bộ với các lần thu tiền mặt đã ghi nhận ở lịch salon trong tháng ' + monthLabel + '</div>' +
-      '    </div>' +
-      '    <span class="badge badge-paid money">Đã thu: ' + utils.formatPLN(fin.totalCashCollected, true) + '</span>' +
-      '  </div>' +
-      cashHistoryHTML +
-      '  <div class="payslip-summary-box" style="margin-top:10px">' +
-      '    <div class="summary-line"><span>Số lần thu trong tháng ' + monthLabel + '</span><strong>' + fin.cashCollectionCount + ' lần</strong></div>' +
-      '    <div class="summary-line"><span>Tổng tiền mặt đã thu tháng ' + monthLabel + '</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(fin.totalCashCollected, true) + '</strong></div>' +
-      '  </div>' +
-      '</div>' +
+      // Cash Collection History for the selected month (collapsible)
+      (function () {
+        const isHistOpen = Boolean(uiState.salonCashHistoryExpanded);
+        return (
+          '<div class="card mb-3">' +
+          '  <button type="button" class="icon-pack-accordion-btn" data-action="toggle-salon-cash-history" aria-expanded="' + (isHistOpen ? 'true' : 'false') + '">' +
+          '    <span class="icon-pack-acc-left">' +
+          '      <span class="fw-bold">💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel + '</span>' +
+          '      <span class="badge badge-paid money">Đã thu: ' + utils.formatPLN(fin.totalCashCollected, true) + '</span>' +
+          '    </span>' +
+          '    <span class="small text-muted">' + (isHistOpen ? '▲ Thu gọn' : '▼ Xem chi tiết (' + fin.cashCollectionCount + ')') + '</span>' +
+          '  </button>' +
+          (isHistOpen
+            ? '<div class="icon-pack-body">' +
+              cashHistoryHTML +
+              '  <div class="payslip-summary-box" style="margin-top:10px">' +
+              '    <div class="summary-line"><span>Số lần thu trong tháng ' + monthLabel + '</span><strong>' + fin.cashCollectionCount + ' lần</strong></div>' +
+              '    <div class="summary-line"><span>Tổng tiền mặt đã thu tháng ' + monthLabel + '</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(fin.totalCashCollected, true) + '</strong></div>' +
+              '  </div>' +
+              '</div>'
+            : '') +
+          '</div>'
+        );
+      })() +
 
       // Section 1: Raw Revenue by Employee
       '<div class="card mb-3">' +
@@ -5199,14 +5233,33 @@
       '  </div>' +
       '</div>' +
 
-      // App Name
-      '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">🏷️ Tên ứng dụng</h3></div>' +
-      '  <div class="form-group" style="max-width:460px">' +
-      '    <label class="form-label">Tên hiển thị (lưu tự động khi nhập)</label>' +
-      '    <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Số lương" />' +
-      '  </div>' +
-      '</div>' +
+      // App Name (collapsible edit mode)
+      (function () {
+        const isEditingName = Boolean(uiState.appNameEditMode);
+        const curName = getAppName();
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🏷️ Tên ứng dụng</h3>' +
+          (!isEditingName
+            ? '<div class="small text-muted">Đang hiển thị: <strong>' + utils.escapeHTML(curName) + '</strong></div>'
+            : '<div class="small text-muted">Nhập tên mới rồi bấm Lưu</div>') +
+          '    </div>' +
+          '    <div class="btn-group">' +
+          (isEditingName
+            ? '<button type="button" class="btn btn-primary btn-sm" data-action="save-app-name-setting">' + renderAppIcon('save') + ' Lưu</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-app-name-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+          '    </div>' +
+          '  </div>' +
+          (isEditingName
+            ? '<div class="form-group" style="max-width:460px;margin-bottom:0">' +
+              '  <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(curName) + '" placeholder="Sổ Lương" />' +
+              '</div>'
+            : '') +
+          '</div>'
+        );
+      })() +
 
       // Appearance: Collapsible 2-option Icon Pack Selector
       (function () {
@@ -5264,24 +5317,43 @@
         );
       })() +
 
-      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
-      '      <div class="small text-muted">Bật/Tắt chức năng đánh giá sao và thiết lập mức thưởng/phạt cụ thể cho từng mức 1★ – 5★</div>' +
-      '    </div>' +
-      '    <label class="toggle-switch-wrap" for="settings-review-enabled">' +
-      '      <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
-      '      <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
-      '      <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
-      '    </label>' +
-      '  </div>' +
-      (!reviewEnabled
-        ? '<div class="banner banner-info" style="border-radius:8px;margin-bottom:4px">' +
-          '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ và không cộng hay trừ bất kỳ khoản thưởng/phạt sao nào vào lương nhân viên hay thu nhập salon.</span>' +
-          '</div>'
-        : '<div class="review-settings-body">' +
+      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules (collapsible edit mode)
+      (function () {
+        const isEditingReview = Boolean(uiState.reviewBonusEditMode);
+        const summaryLine = reviewEnabled
+          ? 'Đang Bật' + (mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(goodReviewBonus, true) : '')
+          : 'Đang Tắt';
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
+          '      <div class="small text-muted">' +
+          (isEditingReview
+            ? 'Bật/Tắt chức năng đánh giá sao và thiết lập mức thưởng/phạt cụ thể cho từng mức 1★ – 5★'
+            : utils.escapeHTML(summaryLine)) +
+          '</div>' +
+          '    </div>' +
+          '    <div class="btn-group">' +
+          (isEditingReview
+            ? '<label class="toggle-switch-wrap" for="settings-review-enabled">' +
+              '  <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
+              '  <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
+              '  <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
+              '</label>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-review-bonus-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+          '    </div>' +
+          '  </div>' +
+          (!isEditingReview
+            ? ''
+            : !reviewEnabled
+            ? '<div class="banner banner-info" style="border-radius:8px;margin-bottom:8px">' +
+              '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>.</span>' +
+              '</div>' +
+              '<div class="review-settings-footer" style="justify-content:flex-end">' +
+              '  <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus">' + renderAppIcon('save') + ' Lưu</button>' +
+              '</div>'
+            : '<div class="review-settings-body">' +
           '  <div class="banner banner-info mb-3" style="border-radius:8px">' +
           '    <span>Chỉ sử dụng <strong>1 trong 2 chế độ</strong> tại một thời điểm: bật Chế độ 1 sẽ tự động tắt Chế độ 2, và ngược lại.</span>' +
           '  </div>' +
@@ -5352,10 +5424,12 @@
           '  </div>' +
           '  <div class="review-settings-footer">' +
           '    <p class="small text-muted" style="margin:0">Các mức sao chọn <strong>Phạt (-)</strong> hoặc <strong>Thưởng (+)</strong> sẽ được tính theo Chế độ 1 đã chọn (1 lần hay đầy đủ các lần). Chế độ 2 tính độc lập theo dải sao xấu đã cấu hình.</p>' +
-          '    <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu cấu hình đánh giá</button>' +
+          '    <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">' + renderAppIcon('save') + ' Lưu</button>' +
           '  </div>' +
           '</div>') +
       '</div>' +
+        );
+      })() +
 
       '<div class="card mb-3">' +
       '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi PLN</h3></div>' +
@@ -7571,6 +7645,7 @@
         st.settings.reviewStarRules = nextStarRules;
       }
     });
+    uiState.reviewBonusEditMode = false;
     utils.showToast('Đã lưu cấu hình Thưởng đánh giá tốt cuối tháng & mức sao!', 'success');
     renderAll();
   }
@@ -10377,7 +10452,8 @@
 
     document.getElementById('btn-global-undo').addEventListener('click', handleUndoLast);
     document.getElementById('btn-header-apikey').addEventListener('click', openApiKeyModal);
-    document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
+    const editAppNameBtn = document.getElementById('btn-edit-app-name');
+    if (editAppNameBtn) editAppNameBtn.addEventListener('click', openRenameAppModal);
 
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -11035,6 +11111,42 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'toggle-salon-cash-history') {
+          uiState.salonCashHistoryExpanded = !uiState.salonCashHistoryExpanded;
+          renderSalon();
+          return;
+        }
+        if (action === 'edit-app-name-mode') {
+          uiState.appNameEditMode = true;
+          renderSettings();
+          const inp = document.getElementById('settings-app-name');
+          if (inp) setTimeout(function () { inp.focus(); }, 20);
+          return;
+        }
+        if (action === 'save-app-name-setting') {
+          const inp = document.getElementById('settings-app-name');
+          const v = inp ? inp.value.trim() : '';
+          if (!v) {
+            utils.showToast('Vui lòng nhập tên ứng dụng.', 'warning');
+            if (inp) inp.focus();
+            return;
+          }
+          state.settings = state.settings || {};
+          state.settings.appName = v;
+          storage.saveStateRaw(state);
+          const hdr = document.getElementById('header-app-name');
+          if (hdr) hdr.textContent = v;
+          document.title = v + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
+          uiState.appNameEditMode = false;
+          renderSettings();
+          utils.showToast('Đã lưu tên ứng dụng!', 'success');
+          return;
+        }
+        if (action === 'edit-review-bonus-mode') {
+          uiState.reviewBonusEditMode = true;
+          renderSettings();
+          return;
+        }
         if (action === 'select-emp-info-profile') {
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
@@ -11872,7 +11984,7 @@
 
     let resizeTimer = null;
     window.addEventListener('resize', function () {
-      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon' && uiState.activeTab !== 'employees') return;
+      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon' && uiState.activeTab !== 'employees' && uiState.activeTab !== 'payroll') return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
         if (uiState.activeTab === 'salon') {
@@ -11881,6 +11993,10 @@
         }
         if (uiState.activeTab === 'employees') {
           drawOverviewEmployeeCharts();
+          return;
+        }
+        if (uiState.activeTab === 'payroll') {
+          renderPayroll();
           return;
         }
         drawOverviewMonthlyChart();

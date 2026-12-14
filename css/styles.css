@@ -1224,6 +1224,7 @@ html, body {
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
+#overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
 .kpi-card {
   background: var(--surface);
@@ -3626,6 +3627,11 @@ button.emp-stat-box.is-clickable:active {
   }
   .emp-daily-grid { grid-template-columns: minmax(0, 1fr); }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #overview-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
+  #overview-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
+  #overview-kpi-grid .kpi-value { font-size: 13.5px; line-height: 1.2; word-break: break-word; }
+  #overview-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
   .btn { min-height: 40px; }
@@ -3639,7 +3645,10 @@ button.emp-stat-box.is-clickable:active {
   .salon-filter-bar { width: 100%; gap: 6px; }
   .salon-filter-bar .select { flex: 1 1 92px; min-width: 0; }
   #salon-year-input { width: 76px; min-width: 68px; }
-  .salon-finance-kpis { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .salon-finance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .salon-finance-kpis .kpi-card { padding: 10px 8px; }
+  .salon-finance-kpis .kpi-label { font-size: 11px; }
+  .salon-finance-kpis .kpi-value { font-size: 15px; }
   .salon-chart-container { height: 220px; }
   .overview-detail-chart-container { height: 205px; }
   .emp-chart-detail-row { gap: 2px; }
