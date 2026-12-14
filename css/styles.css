@@ -1723,10 +1723,20 @@ table.data-table {
 }
 
 /* Payroll Table Column Long-Press Drag Reorder */
-#payroll-current-table-wrap [data-payroll-col] {
+#payroll-current-table-wrap.is-col-edit-mode {
+  border: 1.5px dashed var(--primary);
+  border-radius: 8px;
+}
+
+#payroll-current-table-wrap.is-col-edit-mode [data-payroll-col] {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  cursor: grab;
+}
+
+#payroll-current-table-wrap.is-col-edit-mode thead th[data-payroll-col] {
+  background: #f0fdfa;
 }
 
 #payroll-current-table-wrap.is-payroll-wrap-dragging {

@@ -74,6 +74,7 @@
     salonCashCollectSelectedDates: [],
     empTipPayModeEmpId: '',
     empTipPaySelectedDates: [],
+    payrollColEditMode: false,
     auditLogExpanded: false
   };
 
@@ -3180,10 +3181,19 @@
       '    <span class="small text-muted">Bấm vào ô Tiền thưởng (gồm CN 1, CN 2, CN 3) để chỉnh · Chốt lương sẽ lưu snapshot cố định</span>' +
       '  </div>' +
       '  <div class="overview-kpi-toolbar">' +
-      '    <span class="small text-light">Giữ lì cột để kéo đổi vị trí</span>' +
-      '    <button type="button" id="payroll-col-reset-btn" class="btn btn-xs btn-outline' +
-      (hasCustomColOrder ? '' : ' hidden') +
-      '" data-action="reset-payroll-col-order">↺ Đặt lại thứ tự cột</button>' +
+      '    <span class="small text-light">' +
+      (uiState.payrollColEditMode
+        ? 'Đang bật sửa cột: giữ lì cột để kéo đổi vị trí, xong bấm Lưu'
+        : 'Bấm "Sửa chữa cột" để sắp xếp lại thứ tự cột') +
+      '</span>' +
+      '    <div class="btn-group">' +
+      (uiState.payrollColEditMode
+        ? (hasCustomColOrder
+            ? '<button type="button" class="btn btn-xs btn-outline" data-action="reset-payroll-col-order">↺ Mặc định</button>'
+            : '') +
+          '<button type="button" class="btn btn-xs btn-primary" data-action="save-payroll-col-order">💾 Lưu</button>'
+        : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-payroll-col-edit">🛠️ Sửa chữa cột</button>') +
+      '    </div>' +
       '  </div>' +
       (pastViewCount > 0
         ? '<div class="payroll-past-banner">' +
@@ -3191,7 +3201,9 @@
           '  <button class="btn btn-xs btn-outline" data-action="reset-all-view-periods">↩️ Về tất cả kỳ hiện tại</button>' +
           '</div>'
         : '') +
-      '  <div id="payroll-current-table-wrap" class="table-wrap payroll-table-wrap">' +
+      '  <div id="payroll-current-table-wrap" class="table-wrap payroll-table-wrap' +
+      (uiState.payrollColEditMode ? ' is-col-edit-mode' : '') +
+      '">' +
       '    <table class="data-table payroll-current-table">' +
       '      <thead>' +
       '        <tr>' +
@@ -10222,6 +10234,7 @@
 
       function startColDragCandidate(x, y, target) {
         cleanupColDrag(false);
+        if (!uiState.payrollColEditMode) return;
         if (!target || !target.closest) return;
         if (target.closest('#payroll-current-table-wrap select, #payroll-current-table-wrap input')) return;
         const cellEl = target.closest('#payroll-current-table-wrap [data-payroll-col]');
@@ -10538,6 +10551,32 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'toggle-payroll-col-edit') {
+          uiState.payrollColEditMode = true;
+          renderPayroll();
+          return;
+        }
+        if (action === 'save-payroll-col-order') {
+          const tableEl = document.querySelector('#payroll-current-table-wrap .payroll-current-table');
+          if (tableEl) {
+            const domCols = Array.from(tableEl.querySelectorAll('thead th[data-payroll-col]'))
+              .map(function (el) { return el.getAttribute('data-payroll-col'); })
+              .filter(Boolean);
+            const current = getPayrollColOrder();
+            const merged = [];
+            domCols.forEach(function (k) {
+              if (merged.indexOf(k) === -1) merged.push(k);
+            });
+            current.forEach(function (k) {
+              if (merged.indexOf(k) === -1) merged.push(k);
+            });
+            savePayrollColOrder(merged);
+          }
+          uiState.payrollColEditMode = false;
+          renderPayroll();
+          utils.showToast('Đã lưu thứ tự cột Bảng lương!', 'success');
+          return;
+        }
         if (action === 'reset-payroll-col-order') {
           payrollColOrderCache = null;
           try { localStorage.removeItem(PAYROLL_COL_ORDER_KEY); } catch (err) { /* ignore */ }
