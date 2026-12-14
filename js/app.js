@@ -5332,43 +5332,37 @@
         );
       })() +
 
-      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules (collapsed by default)
+      // Review Bonus Toggle & Per-Star Bonus/Penalty Rules (collapsed when off or saved; expands when turned on or editing)
       (function () {
         const isEditingReview = Boolean(uiState.reviewBonusEditMode);
+        const showExpandedBody = reviewEnabled && isEditingReview;
         const summaryText = reviewEnabled
           ? 'Đang Bật' + (mode2.enabled ? ' · CĐ2: +' + utils.formatPLN(goodReviewBonus, true) + ' (không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★)' : '')
-          : 'Đang Tắt';
+          : 'Đang Tắt (gạt sang Bật để thiết lập mức thưởng/phạt)';
         return (
           '<div class="card mb-3">' +
           '  <div class="card-header">' +
           '    <div>' +
           '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
           '      <div class="small text-muted">' +
-          (isEditingReview
-            ? 'Bật/Tắt chức năng đánh giá sao và thiết lập mức thưởng/phạt cụ thể cho từng mức 1★ – 5★'
+          (showExpandedBody
+            ? 'Thiết lập chế độ và mức thưởng/phạt cho từng mức 1★ – 5★ rồi bấm Lưu'
             : utils.escapeHTML(summaryText)) +
           '</div>' +
           '    </div>' +
           '    <div class="btn-group">' +
-          (isEditingReview
-            ? '<label class="toggle-switch-wrap" for="settings-review-enabled">' +
-              '  <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
-              '  <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
-              '  <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
-              '</label>'
-            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-review-bonus-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+          '      <label class="toggle-switch-wrap" for="settings-review-enabled">' +
+          '        <input id="settings-review-enabled" class="toggle-switch-input" type="checkbox"' + (reviewEnabled ? ' checked' : '') + ' />' +
+          '        <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
+          '        <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
+          '      </label>' +
+          (reviewEnabled && !isEditingReview
+            ? '<button type="button" class="btn btn-outline btn-xs" data-action="edit-review-bonus-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>'
+            : '') +
           '    </div>' +
           '  </div>' +
-          (!isEditingReview
+          (!showExpandedBody
             ? ''
-            : !reviewEnabled
-            ? '<div class="banner banner-info" style="border-radius:8px;margin-bottom:8px">' +
-              '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ.</span>' +
-              '</div>' +
-              '<div class="review-settings-footer" style="justify-content:flex-end;gap:6px">' +
-              '  <button type="button" class="btn btn-outline btn-sm" data-action="cancel-review-bonus-mode">Hủy</button>' +
-              '  <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus">' + renderAppIcon('save') + ' Lưu</button>' +
-              '</div>'
             : '<div class="review-settings-body">' +
           '  <div class="banner banner-info mb-3" style="border-radius:8px">' +
           '    <span>Chỉ sử dụng <strong>1 trong 2 chế độ</strong> tại một thời điểm: bật Chế độ 1 sẽ tự động tắt Chế độ 2, và ngược lại.</span>' +
@@ -7393,6 +7387,7 @@
         st.settings.reviewBonusEnabled = nextEnabled;
       }
     });
+    uiState.reviewBonusEditMode = nextEnabled;
     utils.showToast(
       nextEnabled
         ? 'Đã BẬT chức năng Thưởng đánh giá tốt cuối tháng.'
