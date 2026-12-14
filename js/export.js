@@ -39,7 +39,7 @@
    */
   function formatPayslipShareText(s, appName) {
     const lines = [];
-    lines.push('🧾 ' + (appName || 'Số lương') + ' — PHIẾU LƯƠNG: ' + s.employeeName.toUpperCase());
+    lines.push('🧾 ' + (appName || 'Sổ Lương') + ' — PHIẾU LƯƠNG: ' + s.employeeName.toUpperCase());
     lines.push(
       '📅 Kỳ lương: ' + utils.formatDateVN(s.startDate) + ' - ' + utils.formatDateVN(s.endDate)
     );
@@ -561,7 +561,7 @@
     ctx.fillStyle = '#64748b';
     ctx.font = '400 11px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(
-      'Xuất từ ' + (appName || 'Số lương') + ' lúc ' + utils.formatDateTimeVN(new Date().toISOString()),
+      'Xuất từ ' + (appName || 'Sổ Lương') + ' lúc ' + utils.formatDateTimeVN(new Date().toISOString()),
       36,
       H - 28
     );
@@ -595,7 +595,7 @@
 
   function exportBackupJSON(state) {
     const payload = {
-      app: (state.settings && state.settings.appName) || 'Số lương',
+      app: (state.settings && state.settings.appName) || 'Sổ Lương',
       version: state.version || 2,
       exportedAt: new Date().toISOString(),
       settings: state.settings,

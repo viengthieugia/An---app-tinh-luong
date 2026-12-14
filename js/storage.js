@@ -4,7 +4,7 @@
   const App = (root.App = root.App || {});
   const utils = App.utils;
 
-  const DEFAULT_APP_NAME = 'Số lương';
+  const DEFAULT_APP_NAME = 'Sổ Lương';
   const STORAGE_KEY = 'so_luong_5nv_pln_v1';
   const AI_KEY_STORAGE = 'so_luong_5nv_ai_v1';
   const UNDO_KEY = 'so_luong_5nv_undo_v1';
@@ -160,13 +160,19 @@
       let needsSave = false;
       if (!parsed.settings.appName) {
         parsed.settings.appName = DEFAULT_APP_NAME;
+        parsed.meta.migratedSoLuong = true;
         needsSave = true;
-      } else if (!parsed.meta.migratedDefaultAppName && parsed.settings.appName === 'Sổ lương 5N') {
+      } else if (
+        (!parsed.meta.migratedDefaultAppName && parsed.settings.appName === 'Sổ lương 5N') ||
+        (!parsed.meta.migratedSoLuong && parsed.settings.appName === 'Số lương')
+      ) {
         parsed.settings.appName = DEFAULT_APP_NAME;
         parsed.meta.migratedDefaultAppName = true;
+        parsed.meta.migratedSoLuong = true;
         needsSave = true;
-      } else if (!parsed.meta.migratedDefaultAppName) {
+      } else if (!parsed.meta.migratedDefaultAppName || !parsed.meta.migratedSoLuong) {
         parsed.meta.migratedDefaultAppName = true;
+        parsed.meta.migratedSoLuong = true;
         needsSave = true;
       }
       if (!parsed.settings.roundingMode) parsed.settings.roundingMode = 'floor';

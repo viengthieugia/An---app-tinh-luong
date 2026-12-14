@@ -238,7 +238,7 @@
   }
 
   function getAppName() {
-    return (state.settings && state.settings.appName) || 'Số lương';
+    return (state.settings && state.settings.appName) || 'Sổ Lương';
   }
 
   function statusBadgeHTML(status) {
@@ -320,7 +320,7 @@
         '  <label class="form-label">Tên ứng dụng (tự động lưu)</label>' +
         '  <input id="modal-app-name-input" class="input" type="text" value="' +
         utils.escapeHTML(getAppName()) +
-        '" placeholder="Ví dụ: Số lương" />' +
+        '" placeholder="Ví dụ: Sổ Lương" />' +
         '</div>' +
         '<p class="small text-muted" style="margin:0">Tên ứng dụng được lưu tự động và hiển thị trên tiêu đề cũng như phiếu lương.</p>',
       buttons: [
@@ -4193,7 +4193,7 @@
       '  </div>' +
       '</div>' +
 
-      '<div class="card">' +
+      '<div class="card mb-3">' +
       '  <div class="card-header" style="' + (uiState.auditLogExpanded ? '' : 'margin-bottom:0;padding-bottom:0;border-bottom:none') + '">' +
       '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer" data-action="toggle-audit-log">' +
       '      <h3 class="card-title">📜 Lịch sử chỉnh sửa (Audit Log)</h3>' +
@@ -4209,6 +4209,22 @@
       '    </div>' +
       '  </div>' +
       (uiState.auditLogExpanded ? renderAuditLogTableHTML(state.auditLogs) : '') +
+      '</div>' +
+
+      '<div class="card" id="settings-author-contact">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">📬 Liên lạc / Góp ý với tác giả</h3>' +
+      '      <div class="small text-muted">Mọi góp ý, báo lỗi hoặc yêu cầu tính năng mới xin gửi về email bên dưới</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+      '    <div class="fw-bold" style="font-size:15px">✉️ <a href="mailto:viengthieugia@gmail.com">viengthieugia@gmail.com</a></div>' +
+      '    <div class="btn-group">' +
+      '      <button type="button" class="btn btn-outline btn-sm" data-action="copy-author-email">📋 Sao chép email</button>' +
+      '      <a class="btn btn-primary btn-sm" href="mailto:viengthieugia@gmail.com">📧 Gửi Email</a>' +
+      '    </div>' +
+      '  </div>' +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -8372,7 +8388,7 @@
         version: payload.version || 2,
         settings: Object.assign(
           {
-            appName: 'Số lương',
+            appName: 'Sổ Lương',
             roundingMode: 'floor',
             reviewBonusEnabled: true,
             reviewPenaltyCountMode: 'all',
@@ -8931,6 +8947,14 @@
         }
         if (action === 'rate-employee-day') {
           await handleRateEmployeeDayModal(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'copy-author-email') {
+          const ok = await utils.copyText('viengthieugia@gmail.com');
+          utils.showToast(
+            ok ? 'Đã sao chép email: viengthieugia@gmail.com' : 'Không thể sao chép tự động.',
+            ok ? 'success' : 'error'
+          );
           return;
         }
         if (action === 'quick-backup-json') {
