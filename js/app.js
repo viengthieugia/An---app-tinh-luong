@@ -904,6 +904,18 @@
     const allMonthlyData = calc.calculateMonthlyAggregates(state);
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
 
+    const todayParts = utils.todayISO().split('-');
+    const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+    const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+    let salonMonthSum = { totalOperatingExpenses: 0, salonNetIncome: 0, totalSalonRevenue: 0, totalEmployeeCost: 0, expenses: [] };
+    try {
+      if (typeof calc.calculateSalonMonthlySummary === 'function') {
+        salonMonthSum = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || salonMonthSum;
+      }
+    } catch (err) { /* safe fallback */ }
+    const opExpVal = Math.max(0, Math.trunc(Number(salonMonthSum.totalOperatingExpenses) || 0));
+    const salonNetVal = Math.trunc(Number(salonMonthSum.salonNetIncome) || 0);
+
     const kpiCardsMap = {
       revenue: kpiCard(
         'Tổng doanh thu (' + activeEmps.length + ' NV)',
@@ -955,6 +967,20 @@
         'DT − Lương DT − Thưởng' + (showReview ? ' − ĐG' : '') + ' (tách Tip)',
         'owner-card',
         'ownerRemaining'
+      ),
+      salonExpenses: kpiCard(
+        'Chi phí vận hành salon (T' + ovMonth + ')',
+        '-' + utils.formatPLN(opExpVal, true),
+        'Tháng ' + ovMonth + '/' + ovYear,
+        'cost-card',
+        'salonExpenses'
+      ),
+      salonNetIncome: kpiCard(
+        'Thu nhập tháng của salon (T' + ovMonth + ')',
+        utils.formatSignedPLN(salonNetVal, true),
+        salonNetVal >= 0 ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)',
+        salonNetVal >= 0 ? 'profit-card' : 'loss-card',
+        'salonNetIncome'
       )
     };
     const kpiOrder = getOverviewKPIOrder();
@@ -1413,7 +1439,9 @@
     'bonus',
     'review',
     'advance',
-    'ownerRemaining'
+    'ownerRemaining',
+    'salonExpenses',
+    'salonNetIncome'
   ];
   let overviewKPIOrderCache = null;
 
@@ -1824,6 +1852,103 @@
           '  <div class="summary-line"><span>Ảnh hưởng chi phí chủ</span><strong class="money ' + (sumReviewNet > 0 ? 'text-danger' : 'text-success') + '" style="font-size:15px">' + (sumReviewNet !== 0 ? utils.formatSignedPLN(-sumReviewNet, true) : '0 PLN') + '</strong></div>' +
           '</div>',
         buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'salonExpenses') {
+      const todayParts = utils.todayISO().split('-');
+      const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+      const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+      let sMonth = { totalOperatingExpenses: 0, expenses: [] };
+      try {
+        sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
+      } catch (err) { /* safe fallback */ }
+      const expList = Array.isArray(sMonth.expenses) ? sMonth.expenses : [];
+      const rowsHTML = expList
+        .map(function (it, idx) {
+          const amt = Math.max(0, Math.trunc(Number(it && it.amount) || 0));
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <span class="fw-600">' + utils.escapeHTML((it && it.name) || 'Khoản chi') + '</span>' +
+            '  </div>' +
+            '  <strong class="money ' + (amt > 0 ? 'text-danger' : 'text-muted') + '">' +
+            (amt > 0 ? '-' + utils.formatPLN(amt, true) : '0 PLN') +
+            '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '🧾 Chi phí vận hành salon (Tháng ' + ovMonth + '/' + ovYear + ')',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có khoản chi phí vận hành nào.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Tổng chi phí vận hành</span><strong class="money text-danger" style="font-size:15px">-' +
+          utils.formatPLN(Math.max(0, Math.trunc(Number(sMonth.totalOperatingExpenses) || 0)), true) +
+          '</strong></div>' +
+          '</div>',
+        buttons: [
+          {
+            label: '🏪 Mở tab Salon',
+            className: 'btn-outline',
+            onClick: function (close) {
+              close();
+              switchTab('salon');
+            }
+          },
+          { label: 'Đóng', className: 'btn-primary' }
+        ]
+      });
+      return;
+    }
+
+    if (kpiKey === 'salonNetIncome') {
+      const todayParts = utils.todayISO().split('-');
+      const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+      const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+      let sMonth = {
+        totalSalonRevenue: 0,
+        totalEmployeeRevenueSalary: 0,
+        totalEmployeeBonus: 0,
+        totalEmployeeReviewNet: 0,
+        totalOperatingExpenses: 0,
+        salonNetIncome: 0
+      };
+      try {
+        sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
+      } catch (err) { /* safe fallback */ }
+      const netVal = Math.trunc(Number(sMonth.salonNetIncome) || 0);
+      const bonusAndReview =
+        Math.trunc(Number(sMonth.totalEmployeeBonus) || 0) +
+        Math.trunc(Number(sMonth.totalEmployeeReviewNet) || 0);
+
+      openModal({
+        title: '🏪 Thu nhập tháng của salon (Tháng ' + ovMonth + '/' + ovYear + ')',
+        bodyHTML:
+          '<div class="payslip-summary-box">' +
+          '  <div class="summary-line"><span>Tổng doanh thu làm được</span><strong class="money text-primary">+' + utils.formatPLN(sMonth.totalSalonRevenue || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Trừ: Lương theo DT nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(sMonth.totalEmployeeRevenueSalary || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Thưởng &amp; ĐG sao nhân viên</span><strong class="money ' + (bonusAndReview > 0 ? 'text-danger' : bonusAndReview < 0 ? 'text-success' : 'text-muted') + '">' + (bonusAndReview !== 0 ? utils.formatSignedPLN(-bonusAndReview, true) : '0 PLN') + '</strong></div>' +
+          '  <div class="summary-line"><span>Trừ: Chi phí vận hành salon</span><strong class="money text-danger">-' + utils.formatPLN(sMonth.totalOperatingExpenses || 0, true) + '</strong></div>' +
+          '  <div class="summary-line total"><span>THU NHẬP THÁNG CỦA SALON</span><strong class="money ' + (netVal >= 0 ? 'text-success' : 'text-danger') + '">' + utils.formatSignedPLN(netVal, true) + '</strong></div>' +
+          '</div>',
+        buttons: [
+          {
+            label: '🏪 Mở tab Salon',
+            className: 'btn-outline',
+            onClick: function (close) {
+              close();
+              switchTab('salon');
+            }
+          },
+          { label: 'Đóng', className: 'btn-primary' }
+        ]
       });
     }
   }
