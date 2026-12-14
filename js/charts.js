@@ -632,6 +632,38 @@
       if (isNarrow && !isSelected && !isPeak) return;
 
       const pt = points[idx];
+      if (cfg.verticalBottomLabels) {
+        const valText = utils.formatPLN(val);
+        const fontStr = (isSelected ? '800 ' : '700 ') + '10.5px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.save();
+        ctx.font = fontStr;
+        const textW = ctx.measureText(valText).width;
+        const bottomPad = 5;
+        const barH = (val / maxVal) * plotH;
+        const fitsInsideBar = barH >= textW + bottomPad + 5;
+
+        ctx.translate(pt.cx, padT + plotH - bottomPad);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        if (isSelected && fitsInsideBar) {
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.55)';
+          ctx.shadowBlur = 2;
+          ctx.fillStyle = '#ffffff';
+        } else {
+          // Light pill backdrop when bar is short or light-colored for crisp contrast
+          if (!fitsInsideBar) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+            ctx.fillRect(-2, -7, textW + 4, 14);
+          }
+          ctx.fillStyle = isSelected ? primaryColor : '#0f172a';
+        }
+        ctx.fillText(valText, 0, 0);
+        ctx.restore();
+        return;
+      }
+
       ctx.fillStyle = isSelected ? primaryColor : '#0f172a';
       ctx.font = (isSelected ? '800 ' : '700 ') + (isNarrow ? '9.5px' : '10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
@@ -682,6 +714,7 @@
       data: yearMonthsData,
       selectedMonth: selectedMonth,
       onSelectMonth: onSelectMonth,
+      verticalBottomLabels: true,
       noDataText: 'Chưa có dữ liệu doanh thu theo tháng.',
       emptyText:
         yearMonthsData && yearMonthsData[0]
@@ -721,6 +754,7 @@
       data: yearlyData,
       selectedMonth: selectedMonth,
       onSelectMonth: onSelectMonth,
+      verticalBottomLabels: true,
       primaryColor: isRevenueMetric ? '#0f766e' : '#4338ca',
       secondaryColor: isRevenueMetric ? '#99f6e4' : '#c7d2fe',
       secondaryBorder: isRevenueMetric ? '#14b8a6' : '#6366f1',

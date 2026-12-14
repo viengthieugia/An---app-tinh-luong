@@ -3189,12 +3189,14 @@ table.data-table {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
   scrollbar-width: thin;
   border-radius: 8px;
 }
 
 .emp-yearly-chart-inner {
   min-width: 100%;
+  max-width: none;
   height: 245px;
   min-height: 245px;
 }

@@ -8596,6 +8596,10 @@
     }
 
     function startCalSwipe(x, y, target) {
+      if (target && target.closest && target.closest('.emp-yearly-scroll-wrap')) {
+        calSwipeStart = null;
+        return;
+      }
       const calEl = target && target.closest ? target.closest('.cal-swipeable') : null;
       if (!calEl) {
         calSwipeStart = null;
