@@ -408,16 +408,21 @@
   }
 
   function clearUndoStack() {
-    localStorage.removeItem(UNDO_KEY);
+    try {
+      localStorage.removeItem(UNDO_KEY);
+    } catch (e) {
+      // Ignore
+    }
   }
 
   function loadAIConfig() {
     try {
       const raw = localStorage.getItem(AI_KEY_STORAGE);
       const parsed = raw ? JSON.parse(raw) : {};
+      const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
       return {
-        apiKey: parsed.apiKey || '',
-        model: parsed.model || 'gemini-2.5-flash'
+        apiKey: typeof obj.apiKey === 'string' ? obj.apiKey : '',
+        model: typeof obj.model === 'string' && obj.model ? obj.model : 'gemini-2.5-flash'
       };
     } catch (e) {
       return { apiKey: '', model: 'gemini-2.5-flash' };
@@ -425,13 +430,17 @@
   }
 
   function saveAIConfig(cfg) {
-    localStorage.setItem(
-      AI_KEY_STORAGE,
-      JSON.stringify({
-        apiKey: (cfg.apiKey || '').trim(),
-        model: cfg.model || 'gemini-2.5-flash'
-      })
-    );
+    try {
+      localStorage.setItem(
+        AI_KEY_STORAGE,
+        JSON.stringify({
+          apiKey: (cfg && cfg.apiKey ? cfg.apiKey : '').trim(),
+          model: (cfg && cfg.model) || 'gemini-2.5-flash'
+        })
+      );
+    } catch (e) {
+      // Ignore
+    }
   }
 
   function commitMutation(state, options) {
