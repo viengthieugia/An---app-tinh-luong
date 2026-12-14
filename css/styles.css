@@ -3014,6 +3014,36 @@ button.emp-stat-box.is-clickable:active {
   flex-wrap: wrap;
 }
 
+.emp-info-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.emp-info-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.emp-info-pill:hover {
+  border-color: var(--primary);
+}
+
+.emp-info-pill.is-selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
 .kpi-card.profit-card {
   border-color: #86efac;
   background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
