@@ -2883,6 +2883,34 @@ button.emp-stat-box.is-clickable:active {
   display: none;
 }
 
+.paste-json-panel {
+  padding: 12px 14px;
+}
+
+.paste-json-textarea {
+  width: 100%;
+  min-height: 120px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  resize: vertical;
+}
+
+.paste-json-error {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .kpi-card.profit-card {
   border-color: #86efac;
   background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);

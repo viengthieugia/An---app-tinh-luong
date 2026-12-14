@@ -76,6 +76,7 @@
     empTipPaySelectedDates: [],
     payrollColEditMode: false,
     salonExpenseEditMode: false,
+    pasteJsonOpen: false,
     auditLogExpanded: false
   };
 
@@ -2236,8 +2237,27 @@
       '      🖼️ Tải ảnh sổ' +
       '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
       '    </label>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">📋 Nhập / Dán JSON</button>' +
       '  </div>' +
       '</div>' +
+      (uiState.pasteJsonOpen
+        ? '<div id="daily-paste-json-panel" class="card mb-3 paste-json-panel">' +
+          '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
+          '    <div class="fw-bold small">📋 Nhập / Dán JSON dự phòng (tự động bỏ <code>```json</code> và <code>```</code>)</div>' +
+          '    <label class="btn btn-xs btn-outline" style="cursor:pointer">' +
+          '      📁 Chọn file .json' +
+          '      <input id="daily-json-file-input" type="file" accept=".json,application/json" class="hidden" />' +
+          '    </label>' +
+          '  </div>' +
+          '  <textarea id="daily-paste-json-textarea" class="paste-json-textarea" rows="5" placeholder=\'Dán đoạn JSON từ Gemini vào đây...\'></textarea>' +
+          '  <div id="daily-paste-json-error" class="paste-json-error hidden"></div>' +
+          '  <div class="btn-group mt-2">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="apply-paste-json">✅ Áp dụng JSON</button>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="clear-paste-json">🗑️ Xóa ô nhập</button>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">Đóng</button>' +
+          '  </div>' +
+          '</div>'
+        : '') +
 
       // 7-Column Salon Monthly Calendar
       renderSalonMonthlyCalendar(d) +
@@ -10606,6 +10626,49 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'toggle-paste-json-box') {
+          uiState.pasteJsonOpen = !uiState.pasteJsonOpen;
+          renderDaily();
+          if (uiState.pasteJsonOpen) {
+            const ta = document.getElementById('daily-paste-json-textarea');
+            if (ta) setTimeout(function () { ta.focus(); }, 20);
+          }
+          return;
+        }
+        if (action === 'clear-paste-json') {
+          const ta = document.getElementById('daily-paste-json-textarea');
+          const errEl = document.getElementById('daily-paste-json-error');
+          const fi = document.getElementById('daily-json-file-input');
+          if (ta) {
+            ta.value = '';
+            ta.focus();
+          }
+          if (fi) fi.value = '';
+          if (errEl) {
+            errEl.textContent = '';
+            errEl.classList.add('hidden');
+          }
+          return;
+        }
+        if (action === 'apply-paste-json') {
+          const ta = document.getElementById('daily-paste-json-textarea');
+          const errEl = document.getElementById('daily-paste-json-error');
+          const raw = ta ? ta.value : '';
+          if (errEl) {
+            errEl.textContent = '';
+            errEl.classList.add('hidden');
+          }
+          try {
+            const scanResult = ai.parseLedgerJsonText(raw, state.employees, uiState.dailyDate);
+            openAIPreviewModal(scanResult);
+          } catch (err) {
+            if (errEl) {
+              errEl.textContent = err && err.message ? err.message : 'JSON không hợp lệ. Vui lòng kiểm tra lại.';
+              errEl.classList.remove('hidden');
+            }
+          }
+          return;
+        }
         if (action === 'scroll-to-payslips') {
           const sec = document.getElementById('payroll-payslips-section');
           if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -11185,6 +11248,26 @@
           }
         }
         renderPayroll();
+      } else if (t.id === 'daily-json-file-input') {
+        const f = t.files && t.files[0];
+        if (!f) return;
+        const ta = document.getElementById('daily-paste-json-textarea');
+        const errEl = document.getElementById('daily-paste-json-error');
+        const reader = new FileReader();
+        reader.onload = function () {
+          if (ta) ta.value = String(reader.result || '');
+          if (errEl) {
+            errEl.textContent = '';
+            errEl.classList.add('hidden');
+          }
+        };
+        reader.onerror = function () {
+          if (errEl) {
+            errEl.textContent = 'Không đọc được tệp .json đã chọn.';
+            errEl.classList.remove('hidden');
+          }
+        };
+        reader.readAsText(f);
       } else if (t.id === 'ai-camera-input' || t.id === 'ai-file-input') {
         const file = t.files && t.files[0];
         t.value = '';

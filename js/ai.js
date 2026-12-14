@@ -978,6 +978,42 @@
     return true;
   }
 
+  function parseLedgerJsonText(rawText, employees, defaultDate) {
+    if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
+      throw new Error('Vui lòng dán nội dung JSON hoặc chọn tệp .json trước khi áp dụng.');
+    }
+    let clean = rawText.trim();
+    // Strip common markdown code fences from Gemini (e.g. ```json ... ```)
+    clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+    let parsed;
+    try {
+      parsed = extractJsonFromText(clean);
+    } catch (err) {
+      throw new Error('JSON sai cú pháp. Vui lòng kiểm tra lại dấu ngoặc { }, [ ] hoặc dấu phẩy.');
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Dữ liệu JSON phải là một đối tượng { ... } hợp lệ.');
+    }
+    const hasLedgerFields =
+      Array.isArray(parsed.days) ||
+      Array.isArray(parsed.staff) ||
+      Array.isArray(parsed.items) ||
+      (parsed.salon && typeof parsed.salon === 'object') ||
+      parsed.salonCash !== undefined ||
+      parsed.salonCard !== undefined;
+    if (!hasLedgerFields) {
+      throw new Error(
+        'JSON không đúng cấu trúc dữ liệu sổ (cần có "days", hoặc "staff"/"items", hoặc "salon").'
+      );
+    }
+    try {
+      return normalizeScanResult(parsed, employees || [], defaultDate, null);
+    } catch (normErr) {
+      throw new Error('Không thể đọc dữ liệu sổ từ JSON: ' + (normErr && normErr.message ? normErr.message : 'Lỗi cấu trúc.'));
+    }
+  }
+
   App.ai = {
     DEFAULT_MAX_IMAGE_DIM: DEFAULT_MAX_IMAGE_DIM,
     DEFAULT_JPEG_QUALITY: DEFAULT_JPEG_QUALITY,
@@ -989,6 +1025,8 @@
     normalizeSalonFinanceFromParsed: normalizeSalonFinanceFromParsed,
     normalizeScannedDay: normalizeScannedDay,
     normalizeScanResult: normalizeScanResult,
+    extractJsonFromText: extractJsonFromText,
+    parseLedgerJsonText: parseLedgerJsonText,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey
   };
