@@ -2313,11 +2313,15 @@
     );
     const periodSummary = calc.getActivePeriodSummary(emp, state);
     const periodTip = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
+    const periodUnpaidTip =
+      periodSummary && periodSummary.unpaidTip !== undefined
+        ? Math.max(0, Math.trunc(Number(periodSummary.unpaidTip) || 0))
+        : periodTip;
     const periodAdvance = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalAdvance) || 0));
     const empBaseSalary = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
     const splitOrBaseSalary = Math.max(monthAccum.halfRevenue, empBaseSalary);
     const isUsingSplitSalary = monthAccum.halfRevenue >= empBaseSalary;
-    const estimatedSalary = splitOrBaseSalary + periodTip - periodAdvance;
+    const estimatedSalary = splitOrBaseSalary + periodUnpaidTip - periodAdvance;
     const formatShortPeriod = function (startISO, endISO) {
       const ms = typeof startISO === 'string' && startISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       const me = typeof endISO === 'string' && endISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -2451,8 +2455,8 @@
           utils.formatPLN(monthAccum.halfRevenue, false) +
           ', Lương cứng ' +
           utils.formatPLN(empBaseSalary, false) +
-          ') + Tip ' +
-          utils.formatPLN(periodTip, false) +
+          ') + Tip chưa trả ' +
+          utils.formatPLN(periodUnpaidTip, false) +
           ' - Ứng ' +
           utils.formatPLN(periodAdvance, false) +
           ' (PLN)'
