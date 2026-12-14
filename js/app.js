@@ -82,6 +82,29 @@
   /* =========================================================
      MODAL SYSTEM
      ========================================================= */
+  function iosIcon(name) {
+    const paths = {
+      pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+      camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/>',
+      photo: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/>',
+      code: '<path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m14 5-4 14"/>',
+      back: '<path d="m15 18-6-6 6-6"/>',
+      wallet: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/>',
+      receipt: '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+      sparkles: '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7Z"/>',
+      check: '<path d="M20 6 9 17l-5-5"/>',
+      save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
+      refresh: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
+    };
+    const inner = paths[name] || '';
+    if (!inner) return '';
+    return (
+      '<svg class="ios-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      inner +
+      '</svg>'
+    );
+  }
+
   function closeModal() {
     const overlay = document.getElementById('modal-overlay');
     if (overlay) overlay.classList.add('hidden');
@@ -848,8 +871,8 @@
       '    <p class="page-desc">Đang theo dõi ' + activeEmps.length + ' nhân viên · Đơn vị: số nguyên PLN · ' + calc.roundingModeLabel(roundingMode) + '</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">📝 Ghi sổ hôm nay</button>' +
-      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">💰 Xem bảng lương</button>' +
+      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">' + iosIcon('pencil') + ' Ghi sổ hôm nay</button>' +
+      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">' + iosIcon('wallet') + ' Xem bảng lương</button>' +
       '  </div>' +
       '</div>' +
 
@@ -2217,25 +2240,26 @@
       '    <h2 class="page-title">Thu nhập hàng ngày</h2>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-goto-tab="overview">← Quay lại Tổng quan</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-goto-tab="overview">' + iosIcon('back') + ' Quay lại Tổng quan</button>' +
       '  </div>' +
       '</div>' +
 
       // AI Scan Banner Box (API Key setting only lives in Settings tab)
       '<div class="ai-scan-box mb-3">' +
       '  <div class="ai-scan-info">' +
-      '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
+      '    <div class="fw-bold">' + iosIcon('sparkles') + ' Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
       '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
       '  </div>' +
       '  <div class="btn-group ai-scan-actions">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
-      '      📷 Chụp ảnh sổ' +
+      '      ' + iosIcon('camera') + ' Chụp ảnh sổ' +
       '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
       '    </label>' +
       '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
-      '      🖼️ Tải ảnh sổ' +
+      '      ' + iosIcon('photo') + ' Tải ảnh sổ' +
       '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
       '    </label>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="open-paste-json-modal">' + iosIcon('code') + ' Dán JSON</button>' +
       '  </div>' +
       '</div>' +
 
@@ -3177,7 +3201,7 @@
       '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled && mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="scroll-to-payslips">🧾 Xuống Phiếu lương</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="scroll-to-payslips">' + iosIcon('receipt') + ' Xuống Phiếu lương</button>' +
       '  </div>' +
       '</div>' +
 
@@ -3192,13 +3216,13 @@
         ? 'Đang bật sửa cột: giữ lì cột để kéo đổi vị trí, xong bấm Lưu'
         : 'Bấm "Sửa chữa cột" để sắp xếp lại thứ tự cột') +
       '</span>' +
-      '    <div class="btn-group">' +
+      '      '    <div class="btn-group">' +
       (uiState.payrollColEditMode
         ? (hasCustomColOrder
-            ? '<button type="button" class="btn btn-xs btn-outline" data-action="reset-payroll-col-order">↺ Mặc định</button>'
+            ? '<button type="button" class="btn btn-xs btn-outline" data-action="reset-payroll-col-order">' + iosIcon('refresh') + ' Mặc định</button>'
             : '') +
-          '<button type="button" class="btn btn-xs btn-primary" data-action="save-payroll-col-order">💾 Lưu</button>'
-        : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-payroll-col-edit">🛠️ Sửa chữa cột</button>') +
+          '<button type="button" class="btn btn-xs btn-primary" data-action="save-payroll-col-order">' + iosIcon('save') + ' Lưu</button>'
+        : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-payroll-col-edit">' + iosIcon('pencil') + ' Sửa chữa cột</button>') +
       '    </div>' +
       '  </div>' +
       (pastViewCount > 0
@@ -4639,8 +4663,8 @@
           '      <span id="salon-exp-total-badge" class="badge badge-open money">Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true) + '</span>' +
           (isExpEdit
             ? '<button type="button" class="btn btn-outline btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">💾 Lưu</button>'
-            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">✏️ Chỉnh sửa</button>') +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">' + iosIcon('save') + ' Lưu</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">' + iosIcon('pencil') + ' Chỉnh sửa</button>') +
           '    </div>' +
           '  </div>' +
           (s.expenses.length === 0
@@ -8453,6 +8477,76 @@
     });
   }
 
+  function openPasteLedgerJsonModal() {
+    openModal({
+      title: iosIcon('code') + ' Nhập / Dán JSON dữ liệu sổ',
+      bodyHTML:
+        '<p class="small text-muted" style="margin-top:0">Dán trực tiếp JSON do Gemini trích xuất từ ảnh sổ hoặc chọn tệp <code>.json</code>. Hệ thống sẽ kiểm tra và mở bảng xem trước để bạn xác nhận trước khi lưu.</p>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
+        '  <label class="form-label" style="margin:0">Nội dung JSON</label>' +
+        '  <label class="btn btn-xs btn-outline" style="cursor:pointer">' +
+        '    ' + iosIcon('photo') + ' Chọn tệp .json' +
+        '    <input id="paste-json-file-input" type="file" accept=".json,application/json" class="hidden" />' +
+        '  </label>' +
+        '</div>' +
+        '<textarea id="paste-json-textarea" class="paste-json-textarea" placeholder=\'{"days":[{"date":"2026-12-14","salon":{"cash":500,"card":300},"staff":[{"name":"An","revenue":400,"tip":20}]}]}\'></textarea>' +
+        '<div id="paste-json-error" class="paste-json-error hidden"></div>',
+      buttons: [
+        { label: 'Đóng', className: 'btn-outline' },
+        {
+          label: 'Áp dụng JSON',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const ta = bodyEl.querySelector('#paste-json-textarea');
+            const errEl = bodyEl.querySelector('#paste-json-error');
+            const raw = ta ? ta.value : '';
+            if (errEl) {
+              errEl.textContent = '';
+              errEl.classList.add('hidden');
+            }
+            try {
+              const scanResult = ai.parseLedgerJsonText(raw, state.employees, uiState.dailyDate);
+              close();
+              openAIPreviewModal(scanResult);
+            } catch (err) {
+              if (errEl) {
+                errEl.textContent = err && err.message ? err.message : 'Không thể phân tích JSON.';
+                errEl.classList.remove('hidden');
+              }
+            }
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        const ta = bodyEl.querySelector('#paste-json-textarea');
+        const fileInp = bodyEl.querySelector('#paste-json-file-input');
+        const errEl = bodyEl.querySelector('#paste-json-error');
+        if (fileInp && ta) {
+          fileInp.addEventListener('change', function () {
+            const f = fileInp.files && fileInp.files[0];
+            if (!f) return;
+            const reader = new FileReader();
+            reader.onload = function () {
+              ta.value = String(reader.result || '');
+              if (errEl) {
+                errEl.textContent = '';
+                errEl.classList.add('hidden');
+              }
+            };
+            reader.onerror = function () {
+              if (errEl) {
+                errEl.textContent = 'Không đọc được tệp .json đã chọn.';
+                errEl.classList.remove('hidden');
+              }
+            };
+            reader.readAsText(f);
+          });
+        }
+        if (ta) setTimeout(function () { ta.focus(); }, 30);
+      }
+    });
+  }
+
   async function handleAIScanFile(file) {
     if (!file) return;
     const cfg = storage.loadAIConfig();
@@ -10606,6 +10700,10 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'open-paste-json-modal') {
+          openPasteLedgerJsonModal();
+          return;
+        }
         if (action === 'scroll-to-payslips') {
           const sec = document.getElementById('payroll-payslips-section');
           if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
