@@ -2911,6 +2911,109 @@ button.emp-stat-box.is-clickable:active {
   font-weight: 600;
 }
 
+/* App Icon Packs & Settings Selector */
+.app-svg-icon {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
+.nav-icon .app-svg-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+
+.icon-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.icon-pack-option {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.icon-pack-option:hover {
+  border-color: var(--primary);
+}
+
+.icon-pack-option.is-selected {
+  border-color: var(--primary);
+  background: #f0fdfa;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.icon-pack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.icon-pack-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.icon-pack-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--border);
+  color: transparent;
+}
+
+.icon-pack-option.is-selected .icon-pack-check {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.icon-pack-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.icon-pack-preview .app-svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-pack-footer {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .kpi-card.profit-card {
   border-color: #86efac;
   background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);

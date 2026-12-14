@@ -15,7 +15,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:4px">
             <h1 id="header-app-name" class="brand-title">Sổ Lương</h1>
-            <button id="btn-edit-app-name" class="brand-edit-btn" type="button" title="Đổi tên ứng dụng">✏️</button>
+            <button id="btn-edit-app-name" class="brand-edit-btn" type="button" title="Đổi tên ứng dụng"><span class="app-icon-slot" data-app-icon="edit">✏️</span></button>
           </div>
           <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên PLN</p>
         </div>
@@ -23,28 +23,28 @@
 
       <nav class="desktop-nav" aria-label="Điều hướng chính">
         <button class="nav-btn active" data-tab="overview">
-          <span class="nav-icon">📊</span><span>Tổng quan</span>
+          <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
         </button>
         <button class="nav-btn" data-tab="payroll">
-          <span class="nav-icon">💰</span><span>Bảng lương</span>
+          <span class="nav-icon" data-app-icon="payroll">💰</span><span>Bảng lương</span>
         </button>
         <button class="nav-btn" data-tab="salon">
-          <span class="nav-icon">🏪</span><span>Salon</span>
+          <span class="nav-icon" data-app-icon="salon">🏪</span><span>Salon</span>
         </button>
         <button class="nav-btn" data-tab="employees">
-          <span class="nav-icon">👥</span><span>Nhân viên</span>
+          <span class="nav-icon" data-app-icon="employees">👥</span><span>Nhân viên</span>
         </button>
         <button class="nav-btn" data-tab="settings">
-          <span class="nav-icon">⚙️</span><span>Cài đặt</span>
+          <span class="nav-icon" data-app-icon="settings">⚙️</span><span>Cài đặt</span>
         </button>
       </nav>
 
       <div class="header-actions">
         <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>
-          ↩️ <span class="hide-sm">Hoàn tác</span>
+          <span class="app-icon-slot" data-app-icon="undo">↩️</span> <span class="hide-sm">Hoàn tác</span>
         </button>
         <button id="btn-header-apikey" class="btn btn-sm btn-outline" title="Cài đặt Gemini API Key">
-          🔑 <span class="hide-sm">API Key</span>
+          <span class="app-icon-slot" data-app-icon="key">🔑</span> <span class="hide-sm">API Key</span>
         </button>
       </div>
     </div>
@@ -66,19 +66,19 @@
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav no-print" aria-label="Điều hướng di động">
     <button class="nav-btn active" data-tab="overview">
-      <span class="nav-icon">📊</span><span>Tổng quan</span>
+      <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
     </button>
     <button class="nav-btn" data-tab="payroll">
-      <span class="nav-icon">💰</span><span>Bảng lương</span>
+      <span class="nav-icon" data-app-icon="payroll">💰</span><span>Bảng lương</span>
     </button>
     <button class="nav-btn" data-tab="salon">
-      <span class="nav-icon">🏪</span><span>Salon</span>
+      <span class="nav-icon" data-app-icon="salon">🏪</span><span>Salon</span>
     </button>
     <button class="nav-btn" data-tab="employees">
-      <span class="nav-icon">👥</span><span>Nhân viên</span>
+      <span class="nav-icon" data-app-icon="employees">👥</span><span>Nhân viên</span>
     </button>
     <button class="nav-btn" data-tab="settings">
-      <span class="nav-icon">⚙️</span><span>Cài đặt</span>
+      <span class="nav-icon" data-app-icon="settings">⚙️</span><span>Cài đặt</span>
     </button>
   </nav>
 

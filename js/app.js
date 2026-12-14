@@ -77,12 +77,130 @@
     payrollColEditMode: false,
     salonExpenseEditMode: false,
     pasteJsonOpen: false,
+    pendingIconPack: '',
     auditLogExpanded: false
   };
 
   /* =========================================================
      MODAL SYSTEM
      ========================================================= */
+  const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
+  const APP_ICON_PACKS = [
+    { id: 'default', name: 'Mặc định (Hiện tại)', desc: 'Giữ nguyên bộ icon gốc của ứng dụng' },
+    { id: 'ios-thin', name: 'iPhone / iOS nét mảnh', desc: 'Nét mảnh 1.5px, bo tròn đầu nét tối giản' },
+    { id: 'bold-modern', name: 'Nét đậm hiện đại', desc: 'Nét dày 2.2px, rõ nét trên màn hình nhỏ' },
+    { id: 'duotone', name: 'Hai tông màu (Duotone)', desc: 'Mảng nền mờ nhẹ kết hợp viền sắc nét' },
+    { id: 'rounded', name: 'Bo tròn mềm mại (Rounded)', desc: 'Khối bo góc mềm mại, thân thiện' }
+  ];
+
+  function getSavedIconPack() {
+    try {
+      const val = localStorage.getItem(APP_ICON_PACK_KEY);
+      if (val && APP_ICON_PACKS.some(function (p) { return p.id === val; })) {
+        return val;
+      }
+    } catch (err) { /* ignore */ }
+    return 'default';
+  }
+
+  function saveIconPack(packId) {
+    try {
+      localStorage.setItem(APP_ICON_PACK_KEY, packId);
+    } catch (err) { /* ignore */ }
+  }
+
+  function renderAppIcon(iconKey, packOverride) {
+    const pack = packOverride || getSavedIconPack();
+    const defaultEmojis = {
+      overview: '📊',
+      payroll: '💰',
+      salon: '🏪',
+      employees: '👥',
+      settings: '⚙️',
+      undo: '↩️',
+      key: '🔑',
+      edit: '✏️',
+      daily: '📝',
+      camera: '📷',
+      photo: '🖼️',
+      json: '📋',
+      save: '💾',
+      refresh: '↺',
+      back: '←',
+      receipt: '🧾',
+      sparkles: '🤖'
+    };
+    if (pack === 'default') {
+      return defaultEmojis[iconKey] || '';
+    }
+
+    const strokeW = pack === 'ios-thin' ? '1.5' : pack === 'bold-modern' ? '2.2' : pack === 'rounded' ? '2' : '1.75';
+    const isDuotone = pack === 'duotone';
+    const isRounded = pack === 'rounded';
+
+    const svgDefs = {
+      overview:
+        (isDuotone || isRounded ? '<rect x="3" y="3" width="18" height="18" rx="' + (isRounded ? '6' : '3') + '" fill="currentColor" fill-opacity="' + (isRounded ? '0.12' : '0.15') + '" stroke="none"/>' : '') +
+        '<path d="M4 20h16"/><path d="M7 17v-5"/><path d="M12 17V8"/><path d="M17 17v-9"/>',
+      payroll:
+        (isDuotone || isRounded ? '<rect x="2" y="5" width="20" height="14" rx="' + (isRounded ? '5' : '3') + '" fill="currentColor" fill-opacity="0.16" stroke="none"/>' : '') +
+        '<rect x="2" y="5" width="20" height="14" rx="' + (isRounded ? '5' : '3') + '"/><path d="M2 10h20"/>',
+      salon:
+        (isDuotone || isRounded ? '<path d="M4 10v10h16V10H4Z" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
+        '<path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/>',
+      employees:
+        (isDuotone || isRounded ? '<circle cx="9" cy="7" r="3.5" fill="currentColor" fill-opacity="0.18" stroke="none"/>' : '') +
+        '<circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2.5 4.5 5.5"/>',
+      settings:
+        (isDuotone || isRounded ? '<circle cx="12" cy="12" r="7" fill="currentColor" fill-opacity="0.14" stroke="none"/>' : '') +
+        '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+      undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+      key:
+        (isDuotone || isRounded ? '<circle cx="7.5" cy="15.5" r="4.5" fill="currentColor" fill-opacity="0.16" stroke="none"/>' : '') +
+        '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+      daily:
+        (isDuotone || isRounded ? '<rect x="4" y="3" width="16" height="18" rx="4" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
+        '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/>',
+      camera:
+        (isDuotone || isRounded ? '<rect x="2" y="7" width="20" height="13" rx="4" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
+        '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/>',
+      photo:
+        (isDuotone || isRounded ? '<rect x="3" y="4" width="18" height="16" rx="4" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
+        '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/>',
+      json: '<path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m14 5-4 14"/>',
+      save:
+        (isDuotone || isRounded ? '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
+        '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
+      refresh: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+      back: '<path d="m15 18-6-6 6-6"/>',
+      receipt:
+        (isDuotone || isRounded ? '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
+        '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+      sparkles: '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7Z"/>'
+    };
+
+    const body = svgDefs[iconKey];
+    if (!body) return defaultEmojis[iconKey] || '';
+    return (
+      '<svg class="app-svg-icon is-pack-' +
+      pack +
+      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+      strokeW +
+      '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      body +
+      '</svg>'
+    );
+  }
+
+  function applyAppIconPackToChrome() {
+    const pack = getSavedIconPack();
+    document.querySelectorAll('[data-app-icon]').forEach(function (el) {
+      const key = el.getAttribute('data-app-icon');
+      if (key) el.innerHTML = renderAppIcon(key, pack);
+    });
+  }
+
   function closeModal() {
     const overlay = document.getElementById('modal-overlay');
     if (overlay) overlay.classList.add('hidden');
@@ -849,8 +967,8 @@
       '    <p class="page-desc">Đang theo dõi ' + activeEmps.length + ' nhân viên · Đơn vị: số nguyên PLN · ' + calc.roundingModeLabel(roundingMode) + '</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">📝 Ghi sổ hôm nay</button>' +
-      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">💰 Xem bảng lương</button>' +
+      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">' + renderAppIcon('daily') + ' Ghi sổ hôm nay</button>' +
+      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">' + renderAppIcon('payroll') + ' Xem bảng lương</button>' +
       '  </div>' +
       '</div>' +
 
@@ -2218,26 +2336,26 @@
       '    <h2 class="page-title">Thu nhập hàng ngày</h2>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-goto-tab="overview">← Quay lại Tổng quan</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-goto-tab="overview">' + renderAppIcon('back') + ' Quay lại Tổng quan</button>' +
       '  </div>' +
       '</div>' +
 
       // AI Scan Banner Box (API Key setting only lives in Settings tab)
       '<div class="ai-scan-box mb-3">' +
       '  <div class="ai-scan-info">' +
-      '    <div class="fw-bold">🤖 Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
+      '    <div class="fw-bold">' + renderAppIcon('sparkles') + ' Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
       '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
       '  </div>' +
       '  <div class="btn-group ai-scan-actions">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
-      '      📷 Chụp ảnh sổ' +
+      '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
       '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
       '    </label>' +
       '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
-      '      🖼️ Tải ảnh sổ' +
+      '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
       '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
       '    </label>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">📋 Nhập / Dán JSON</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>' +
       '  </div>' +
       '</div>' +
       (uiState.pasteJsonOpen
@@ -3197,7 +3315,7 @@
       '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled && mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="scroll-to-payslips">🧾 Xuống Phiếu lương</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="scroll-to-payslips">' + renderAppIcon('receipt') + ' Xuống Phiếu lương</button>' +
       '  </div>' +
       '</div>' +
 
@@ -4659,8 +4777,8 @@
           '      <span id="salon-exp-total-badge" class="badge badge-open money">Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true) + '</span>' +
           (isExpEdit
             ? '<button type="button" class="btn btn-outline btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">💾 Lưu</button>'
-            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">✏️ Chỉnh sửa</button>') +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">' + renderAppIcon('save') + ' Lưu</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
           '    </div>' +
           '  </div>' +
           (s.expenses.length === 0
@@ -4854,6 +4972,53 @@
       '    <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(getAppName()) + '" placeholder="Số lương" />' +
       '  </div>' +
       '</div>' +
+
+      // Appearance: 5 Icon Packs Selector
+      (function () {
+        const savedPack = getSavedIconPack();
+        const selectedPack = uiState.pendingIconPack || savedPack;
+        const previewKeys = ['overview', 'payroll', 'salon', 'employees', 'settings'];
+        const optionsHTML = APP_ICON_PACKS.map(function (p) {
+          const isSel = selectedPack === p.id;
+          const previewHTML = previewKeys
+            .map(function (k) {
+              return '<span>' + renderAppIcon(k, p.id) + '</span>';
+            })
+            .join('');
+          return (
+            '<button type="button" class="icon-pack-option' +
+            (isSel ? ' is-selected' : '') +
+            '" data-action="select-icon-pack" data-pack-id="' +
+            p.id +
+            '">' +
+            '  <div class="icon-pack-head">' +
+            '    <span class="icon-pack-title">' + utils.escapeHTML(p.name) + '</span>' +
+            '    <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
+            '  </div>' +
+            '  <div class="small text-muted">' + utils.escapeHTML(p.desc) + '</div>' +
+            '  <div class="icon-pack-preview">' + previewHTML + '</div>' +
+            '</button>'
+          );
+        }).join('');
+        const activePackObj = APP_ICON_PACKS.find(function (p) { return p.id === savedPack; }) || APP_ICON_PACKS[0];
+        return (
+          '<div class="card mb-3">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🎨 Giao diện (Bộ icon)</h3>' +
+          '      <div class="small text-muted">Chọn 1 trong 5 bộ icon rồi bấm Lưu để áp dụng cho toàn bộ thanh menu và các nút chức năng chính</div>' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="icon-pack-grid">' +
+          optionsHTML +
+          '  </div>' +
+          '  <div class="icon-pack-footer">' +
+          '    <span class="small text-muted">Đang áp dụng: <strong>' + utils.escapeHTML(activePackObj.name) + '</strong></span>' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="save-icon-pack">' + renderAppIcon('save') + ' Lưu</button>' +
+          '  </div>' +
+          '</div>'
+        );
+      })() +
 
       // Review Bonus Toggle & Per-Star Bonus/Penalty Rules
       '<div class="card mb-3">' +
@@ -10626,6 +10791,23 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'select-icon-pack') {
+          const packId = actEl.getAttribute('data-pack-id');
+          if (packId) {
+            uiState.pendingIconPack = packId;
+            renderSettings();
+          }
+          return;
+        }
+        if (action === 'save-icon-pack') {
+          const packToSave = uiState.pendingIconPack || getSavedIconPack();
+          saveIconPack(packToSave);
+          applyAppIconPackToChrome();
+          renderSettings();
+          const packObj = APP_ICON_PACKS.find(function (p) { return p.id === packToSave; });
+          utils.showToast('Đã lưu bộ icon "' + (packObj ? packObj.name : packToSave) + '"!', 'success');
+          return;
+        }
         if (action === 'toggle-paste-json-box') {
           uiState.pasteJsonOpen = !uiState.pasteJsonOpen;
           renderDaily();
@@ -11442,6 +11624,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     bindGlobalEvents();
     renderSystemChrome();
+    applyAppIconPackToChrome();
     switchTab(uiState.activeTab);
   });
 })(typeof window !== 'undefined' ? window : globalThis);
