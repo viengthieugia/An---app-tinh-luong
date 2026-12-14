@@ -853,9 +853,9 @@
 
       '<div class="overview-kpi-toolbar">' +
       '  <span class="small text-light">Chạm xem chi tiết · Giữ lì để kéo đổi vị trí</span>' +
-      (hasCustomKPIOrder
-        ? '  <button type="button" class="btn btn-xs btn-outline" data-action="reset-overview-kpi-order">↺ Đặt lại thứ tự</button>'
-        : '') +
+      '  <button type="button" id="overview-kpi-reset-btn" class="btn btn-xs btn-outline' +
+      (hasCustomKPIOrder ? '' : ' hidden') +
+      '" data-action="reset-overview-kpi-order">↺ Đặt lại thứ tự</button>' +
       '</div>' +
       '<div id="overview-kpi-grid" class="grid kpi-grid mb-3">' +
       orderedKPICardsHTML +
@@ -1056,6 +1056,7 @@
     'advance',
     'ownerRemaining'
   ];
+  let overviewKPIOrderCache = null;
 
   function getOverviewKPIOrder() {
     try {
@@ -1072,14 +1073,19 @@
           DEFAULT_OVERVIEW_KPI_ORDER.forEach(function (k) {
             if (valid.indexOf(k) === -1) valid.push(k);
           });
+          overviewKPIOrderCache = valid.slice();
           return valid;
         }
       }
     } catch (err) { /* ignore */ }
+    if (Array.isArray(overviewKPIOrderCache)) {
+      return overviewKPIOrderCache.slice();
+    }
     return DEFAULT_OVERVIEW_KPI_ORDER.slice();
   }
 
   function saveOverviewKPIOrder(order) {
+    overviewKPIOrderCache = Array.isArray(order) ? order.slice() : null;
     try {
       localStorage.setItem(OVERVIEW_KPI_ORDER_KEY, JSON.stringify(order));
     } catch (err) { /* ignore */ }
@@ -1333,6 +1339,130 @@
           '</div>' +
           '<div class="payslip-summary-box" style="margin-top:8px">' +
           '  <div class="summary-line"><span>Tổng tạm ứng</span><strong class="money text-warning" style="font-size:15px">' + utils.formatPLN(sumAdv, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'review') {
+      let sumReviewBonus = 0;
+      let sumReviewPenalty = 0;
+      let sumReviewNet = 0;
+      let rewardedCount = 0;
+
+      const formatStarSummary = function (ratingsArr) {
+        if (!Array.isArray(ratingsArr) || !ratingsArr.length) return '';
+        const counts = {};
+        ratingsArr.forEach(function (r) {
+          const st = Math.trunc(Number(r && r.stars) || 0);
+          if (st >= 1 && st <= 5) counts[st] = (counts[st] || 0) + 1;
+        });
+        return [5, 4, 3, 2, 1]
+          .filter(function (st) { return counts[st] > 0; })
+          .map(function (st) { return st + '★×' + counts[st]; })
+          .join(', ');
+      };
+
+      const itemRows = summaries.map(function (s) {
+        const rBonus = Math.max(0, Math.trunc(Number(s.reviewBonus) || 0));
+        const rPenalty = Math.max(0, Math.trunc(Number(s.reviewPenalty) || 0));
+        const rNet = s.reviewNet !== undefined ? Math.trunc(Number(s.reviewNet) || 0) : rBonus - rPenalty;
+        const starSummary = formatStarSummary(s.ratings);
+        const ratingCount = Array.isArray(s.ratings) ? s.ratings.length : 0;
+
+        sumReviewBonus += rBonus;
+        sumReviewPenalty += rPenalty;
+        sumReviewNet += rNet;
+        if (rBonus > 0 && rNet > 0) rewardedCount++;
+
+        let badgeHTML = '';
+        let reasonText = '';
+        let rightHTML = '';
+        let sortGroup = 1;
+
+        if (rBonus > 0 && rPenalty === 0) {
+          sortGroup = 0;
+          badgeHTML = '<span class="badge badge-paid" style="font-size:10px;padding:1px 6px">Được thưởng</span>';
+          reasonText = starSummary ? 'Đánh giá: ' + starSummary : 'Không dính sao xấu trong kỳ';
+          rightHTML = '<strong class="money text-success">+' + utils.formatPLN(rBonus, true) + '</strong>';
+        } else if (rPenalty > 0 && rBonus === 0) {
+          sortGroup = 2;
+          badgeHTML = '<span class="badge badge-danger" style="font-size:10px;padding:1px 6px">Bị phạt</span>';
+          reasonText =
+            (s.badRatingCount ? s.badRatingCount + ' lần sao phạt' : 'Bị phạt đánh giá sao') +
+            (starSummary ? ' · ' + starSummary : '');
+          rightHTML = '<strong class="money text-danger">-' + utils.formatPLN(rPenalty, true) + '</strong>';
+        } else if (rBonus > 0 && rPenalty > 0) {
+          sortGroup = rNet > 0 ? 0 : 2;
+          badgeHTML =
+            rNet > 0
+              ? '<span class="badge badge-paid" style="font-size:10px;padding:1px 6px">Được thưởng</span>'
+              : '<span class="badge badge-danger" style="font-size:10px;padding:1px 6px">Không được thưởng</span>';
+          reasonText =
+            'Thưởng +' +
+            utils.formatPLN(rBonus, false) +
+            ' / Phạt -' +
+            utils.formatPLN(rPenalty, false) +
+            (starSummary ? ' · ' + starSummary : '');
+          rightHTML =
+            '<strong class="money ' +
+            (rNet >= 0 ? 'text-success' : 'text-danger') +
+            '">' +
+            utils.formatSignedPLN(rNet, true) +
+            '</strong>';
+        } else {
+          sortGroup = 1;
+          badgeHTML = '<span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">Không được thưởng</span>';
+          if (s.mode2BadRatingCount > 0) {
+            reasonText = 'Dính ' + s.mode2BadRatingCount + ' lần sao xấu' + (starSummary ? ' (' + starSummary + ')' : '');
+          } else if (ratingCount === 0) {
+            reasonText = 'Chưa có đánh giá sao trong kỳ';
+          } else {
+            reasonText = 'Ghi nhận: ' + starSummary + ' (chưa đạt mức thưởng)';
+          }
+          rightHTML = '<strong class="money text-muted">0 PLN</strong>';
+        }
+
+        return {
+          sortGroup: sortGroup,
+          html:
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <div>' +
+            '      <div class="fw-600" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+            utils.escapeHTML(s.employeeName) +
+            ' ' +
+            badgeHTML +
+            '      </div>' +
+            '      <div class="small text-light">' + utils.escapeHTML(reasonText) + '</div>' +
+            '    </div>' +
+            '  </div>' +
+            '  ' +
+            rightHTML +
+            '</div>'
+        };
+      });
+
+      itemRows.sort(function (a, b) {
+        return a.sortGroup - b.sortGroup;
+      });
+
+      const rowsHTML = itemRows.map(function (r) { return r.html; }).join('');
+
+      openModal({
+        title: '⭐ Chi tiết Thưởng/Phạt đánh giá sao',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Nhân viên được thưởng</span><strong>' + rewardedCount + ' / ' + summaries.length + ' NV</strong></div>' +
+          '  <div class="summary-line"><span>Tổng thưởng đánh giá sao</span><strong class="money text-success">+' + utils.formatPLN(sumReviewBonus, true) + '</strong></div>' +
+          (sumReviewPenalty > 0
+            ? '  <div class="summary-line"><span>Tổng phạt đánh giá sao</span><strong class="money text-danger">-' + utils.formatPLN(sumReviewPenalty, true) + '</strong></div>'
+            : '') +
+          '  <div class="summary-line"><span>Ảnh hưởng chi phí chủ</span><strong class="money ' + (sumReviewNet > 0 ? 'text-danger' : 'text-success') + '" style="font-size:15px">' + (sumReviewNet !== 0 ? utils.formatSignedPLN(-sumReviewNet, true) : '0 PLN') + '</strong></div>' +
           '</div>',
         buttons: [{ label: 'Đóng', className: 'btn-primary' }]
       });
@@ -9833,14 +9963,18 @@
 
     // Long-press + drag-to-reorder for Overview KPI cards
     let lastKPIDragEndTs = 0;
+    let lastKPITouchTs = 0;
     (function setupOverviewKPIDragReorder() {
       const KPI_LONG_PRESS_MS = 280;
       let kpiDrag = null;
 
-      function cleanupKPIDrag(saveOrder) {
+      function cleanupKPIDrag(saveOrder, ev) {
         if (!kpiDrag) return;
         const wasActive = Boolean(kpiDrag.active);
-        if (wasActive) lastKPIDragEndTs = Date.now();
+        if (wasActive) {
+          lastKPIDragEndTs = Date.now();
+          if (ev && ev.cancelable) ev.preventDefault();
+        }
         if (kpiDrag.timer) clearTimeout(kpiDrag.timer);
         if (kpiDrag.ghostEl && kpiDrag.ghostEl.parentNode) {
           kpiDrag.ghostEl.parentNode.removeChild(kpiDrag.ghostEl);
@@ -9853,7 +9987,7 @@
         }
         document.body.classList.remove('kpi-drag-lock');
 
-        if (saveOrder && kpiDrag.active && kpiDrag.gridEl) {
+        if (saveOrder && wasActive && kpiDrag.gridEl) {
           const domKeys = Array.from(kpiDrag.gridEl.querySelectorAll('.kpi-card[data-kpi-key]'))
             .map(function (el) { return el.getAttribute('data-kpi-key'); })
             .filter(Boolean);
@@ -9866,7 +10000,11 @@
             if (merged.indexOf(k) === -1) merged.push(k);
           });
           saveOverviewKPIOrder(merged);
-          renderOverview();
+          const resetBtn = document.getElementById('overview-kpi-reset-btn');
+          if (resetBtn) {
+            if (isOverviewKPIOrderCustomized(merged)) resetBtn.classList.remove('hidden');
+            else resetBtn.classList.add('hidden');
+          }
         }
         kpiDrag = null;
       }
@@ -9951,6 +10089,7 @@
       document.addEventListener(
         'touchstart',
         function (e) {
+          lastKPITouchTs = Date.now();
           if (e.touches && e.touches.length === 1) {
             const t = e.touches[0];
             startKPIDragCandidate(t.clientX, t.clientY, e.target);
@@ -9971,14 +10110,21 @@
         },
         { passive: false }
       );
-      document.addEventListener('touchend', function () {
-        cleanupKPIDrag(true);
-      });
+      document.addEventListener(
+        'touchend',
+        function (e) {
+          lastKPITouchTs = Date.now();
+          cleanupKPIDrag(true, e);
+        },
+        { passive: false }
+      );
       document.addEventListener('touchcancel', function () {
+        lastKPITouchTs = Date.now();
         cleanupKPIDrag(false);
       });
 
       document.addEventListener('mousedown', function (e) {
+        if (Date.now() - lastKPITouchTs < 700) return;
         if (e.button === 0) {
           startKPIDragCandidate(e.clientX, e.clientY, e.target);
         }
@@ -9988,8 +10134,8 @@
           moveKPIDrag(e.clientX, e.clientY, e);
         }
       });
-      document.addEventListener('mouseup', function () {
-        cleanupKPIDrag(true);
+      document.addEventListener('mouseup', function (e) {
+        cleanupKPIDrag(true, e);
       });
     })();
 
@@ -10013,6 +10159,7 @@
         const action = actEl.getAttribute('data-action');
 
         if (action === 'reset-overview-kpi-order') {
+          overviewKPIOrderCache = null;
           try { localStorage.removeItem(OVERVIEW_KPI_ORDER_KEY); } catch (err) { /* ignore */ }
           renderOverview();
           utils.showToast('Đã đặt lại thứ tự mặc định của các ô Tổng quan.', 'info');
