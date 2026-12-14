@@ -58,6 +58,7 @@
     payslipEmployeeFilter: 'all',
     payslipSnapshotId: 'active',
     payslipCustomPeriod: null,
+    expandedPayslips: {},
     payrollViewPeriod: {},
     overviewChartYear: parseInt(_todayParts[0], 10),
     overviewChartMonth: parseInt(_todayParts[1], 10),
@@ -2690,7 +2691,9 @@
           '</div>'
         : '') +
 
-      '<div class="card mb-3">' +
+      summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('') +
+
+      '<div class="card mb-3 no-print">' +
       '  <div class="form-row">' +
       '    <div class="form-group">' +
       '      <label class="form-label">Chọn nhân viên (Kỳ hiện tại)</label>' +
@@ -2787,7 +2790,6 @@
       '  </div>' +
       '</div>' +
 
-      summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('') +
       renderPayslipArchiveSectionHTML(closedList);
   }
 
@@ -2909,10 +2911,11 @@
 
     const cardEmp = getEmployee(s.employeeId);
     const isCardResigned = Boolean(cardEmp && cardEmp.isHidden);
+    const isExpanded = !withActions || Boolean(uiState.expandedPayslips && uiState.expandedPayslips[key]);
 
     return (
-      '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
-      '  <div class="payslip-top">' +
+      '<article class="payslip-sheet' + (isExpanded ? '' : ' is-collapsed') + '" data-payslip-key="' + utils.escapeHTML(key) + '">' +
+      '  <div class="payslip-top"' + (isExpanded ? '' : ' style="margin-bottom:0;padding-bottom:0;border-bottom:none"') + '>' +
       '    <div>' +
       '      <div class="small fw-600 text-muted">' + utils.escapeHTML(getAppName()) + '</div>' +
       '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(s.employeeName.toUpperCase()) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
@@ -2920,13 +2923,17 @@
       '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
       '        · Trạng thái: ' + statusBadgeHTML(s.status) +
       (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
+      (!isExpanded ? ' · Thực lãnh: <strong class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</strong>' : '') +
       '      </div>' +
-      '      <div class="small text-muted mt-1">' +
-      '        Ngày làm thực tế: <strong>' + s.workingDays + '</strong> · Ngày nghỉ: <strong>' + s.offDays + '</strong> · Ngày chưa có dữ liệu: <strong>' + s.noDataDays + '</strong> (Tổng ' + s.totalPeriodDays + ' ngày trong kỳ)' +
-      '      </div>' +
+      (isExpanded
+        ? '      <div class="small text-muted mt-1">' +
+          '        Ngày làm thực tế: <strong>' + s.workingDays + '</strong> · Ngày nghỉ: <strong>' + s.offDays + '</strong> · Ngày chưa có dữ liệu: <strong>' + s.noDataDays + '</strong> (Tổng ' + s.totalPeriodDays + ' ngày trong kỳ)' +
+          '      </div>'
+        : '') +
       '    </div>' +
       (withActions
         ? '<div class="btn-group no-print">' +
+          '  <button class="btn btn-xs ' + (isExpanded ? 'btn-outline' : 'btn-primary') + '" data-action="toggle-payslip-expand" data-key="' + utils.escapeHTML(key) + '">' + (isExpanded ? '▲ Rút gọn' : '▼ Xem toàn bộ') + '</button>' +
           (!s.isSnapshot
             ? '  <button class="btn btn-xs btn-warning" data-action="payslip-save-snapshot" data-key="' + utils.escapeHTML(key) + '">💾 Lưu / Chốt phiếu</button>'
             : '') +
@@ -2939,7 +2946,8 @@
         : '') +
       '  </div>' +
 
-      '  <div class="grid grid-2 mb-2">' +
+      (isExpanded
+        ? '  <div class="grid grid-2 mb-2">' +
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">Chi tiết tính lương nhân viên (PLN)</div>' +
       '      <div class="summary-line"><span>Lương cứng tối thiểu</span><span class="money fw-600">' + utils.formatPLN(s.baseSalary, true) + '</span></div>' +
@@ -3019,7 +3027,8 @@
             })
             .join('') +
           '</div>') +
-      '</div>' +
+      '</div>'
+        : '') +
       '</article>'
     );
   }
@@ -9015,11 +9024,22 @@
           renderSettings();
           return;
         }
+        if (action === 'toggle-payslip-expand') {
+          const key = actEl.getAttribute('data-key');
+          if (key) {
+            uiState.expandedPayslips = uiState.expandedPayslips || {};
+            uiState.expandedPayslips[key] = !uiState.expandedPayslips[key];
+            renderPayslips();
+          }
+          return;
+        }
         if (action === 'view-archive-payslip') {
           const snapId = actEl.getAttribute('data-snapshot-id');
           if (snapId) {
             uiState.payslipSnapshotId = snapId;
             uiState.payslipCustomPeriod = null;
+            uiState.expandedPayslips = uiState.expandedPayslips || {};
+            uiState.expandedPayslips[snapId] = true;
             renderPayslips();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
