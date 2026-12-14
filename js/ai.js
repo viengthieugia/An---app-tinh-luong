@@ -176,7 +176,7 @@
     return null;
   }
 
-  const DEFAULT_MAX_IMAGE_DIM = 1600;
+  const DEFAULT_MAX_IMAGE_DIM = 1500;
   const DEFAULT_JPEG_QUALITY = 0.85;
 
   /**
@@ -475,12 +475,12 @@
 
   function normalizeScannedItem(it, activeEmps) {
     const src = it && typeof it === 'object' ? it : {};
-    const matchedEmp = fuzzyMatchEmployee(src.rawNameInImage, src.employeeId, activeEmps || []);
+    const rawName = src.name !== undefined ? src.name : src.rawNameInImage;
+    const matchedEmp = fuzzyMatchEmployee(rawName, src.employeeId, activeEmps || []);
     const isOff = Boolean(src.isOffDay);
 
     const circledAmounts = sanitizeAmountList(src.circledAmounts, true);
     let circledRevenue = null;
-    let usedFallbackRevenue = false;
     if (!isOff) {
       if (circledAmounts.length > 0) {
         circledRevenue = sumAmounts(circledAmounts);
@@ -491,8 +491,7 @@
           circledRevenue = directCircled;
         } else if (legacyRev !== null && legacyRev > 0) {
           circledRevenue = legacyRev;
-          usedFallbackRevenue = true;
-        } else if (directCircled === 0 && !Array.isArray(src.circledAmounts)) {
+        } else if (directCircled === 0 || legacyRev === 0) {
           circledRevenue = 0;
         }
       }
@@ -501,8 +500,10 @@
     const circledBreakdown =
       !isOff && circledAmounts.length > 1
         ? 'Ô khoanh: ' + formatAmountList(circledAmounts) + ' = ' + utils.formatPLN(circledRevenue)
-        : !isOff && usedFallbackRevenue
-        ? 'Doanh thu đọc được: ' + utils.formatPLN(circledRevenue)
+        : !isOff && circledAmounts.length === 1
+        ? 'Ô khoanh: ' + utils.formatPLN(circledAmounts[0])
+        : !isOff && circledRevenue > 0
+        ? 'Ô khoanh: ' + utils.formatPLN(circledRevenue)
         : '';
 
     const tipAmounts = sanitizeAmountList(src.tipAmounts, false);
@@ -517,7 +518,7 @@
         : tipAmounts.length === 1
         ? 'Khung vuông: ' + utils.formatPLN(tipAmounts[0])
         : tip > 0
-        ? 'Tip đọc được: ' + utils.formatPLN(tip)
+        ? 'Khung vuông / Tip: ' + utils.formatPLN(tip)
         : '';
 
     const revenue = isOff ? null : circledRevenue !== null ? circledRevenue : 0;
@@ -526,7 +527,7 @@
     return {
       checked: Boolean(empId),
       employeeId: empId,
-      rawNameInImage: String(src.rawNameInImage || '').trim(),
+      rawNameInImage: String(rawName || '').trim(),
       isOffDay: isOff,
       circledAmounts: circledAmounts,
       circledRevenue: circledRevenue,
@@ -568,18 +569,27 @@
 
   function normalizeSalonFinanceFromParsed(parsed) {
     const src = parsed && typeof parsed === 'object' ? parsed : {};
-    const cashAmounts = sanitizeAmountList(src.salonCashCircledAmounts, false);
-    const cardAmounts = sanitizeAmountList(src.salonCardCircledAmounts, false);
+    const salonObj = src.salon && typeof src.salon === 'object' ? src.salon : {};
+    const rawCashArr =
+      salonObj.cashCircledAmounts !== undefined
+        ? salonObj.cashCircledAmounts
+        : src.salonCashCircledAmounts;
+    const rawCardArr =
+      salonObj.cardCircledAmounts !== undefined
+        ? salonObj.cardCircledAmounts
+        : src.salonCardCircledAmounts;
+
+    const cashAmounts = sanitizeAmountList(rawCashArr, false);
+    const cardAmounts = sanitizeAmountList(rawCardArr, false);
 
     let salonCash = 0;
     if (cashAmounts.length > 0) {
       salonCash = sumAmounts(cashAmounts);
-    } else if (Array.isArray(src.salonCashCircledAmounts) && src.salonCashCircledAmounts.length === 0) {
-      const directCash = parseOptionalInt(src.salonCash);
-      salonCash = directCash !== null && directCash > 0 ? directCash : 0;
     } else {
       const rawCash = parseOptionalInt(
-        src.salonCash !== undefined
+        salonObj.cash !== undefined
+          ? salonObj.cash
+          : src.salonCash !== undefined
           ? src.salonCash
           : src.tm !== undefined
           ? src.tm
@@ -591,12 +601,11 @@
     let salonCard = 0;
     if (cardAmounts.length > 0) {
       salonCard = sumAmounts(cardAmounts);
-    } else if (Array.isArray(src.salonCardCircledAmounts) && src.salonCardCircledAmounts.length === 0) {
-      const directCard = parseOptionalInt(src.salonCard);
-      salonCard = directCard !== null && directCard > 0 ? directCard : 0;
     } else {
       const rawCard = parseOptionalInt(
-        src.salonCard !== undefined
+        salonObj.card !== undefined
+          ? salonObj.card
+          : src.salonCard !== undefined
           ? src.salonCard
           : src.card !== undefined
           ? src.card
@@ -682,14 +691,38 @@
     return merged;
   }
 
+  function parseFlexibleDate(dateStr, rawDateText, defaultDate) {
+    const candidates = [dateStr, rawDateText];
+    const defaultYear = String(defaultDate || '2026-01-01').slice(0, 4);
+    for (let i = 0; i < candidates.length; i++) {
+      const s = String(candidates[i] || '').trim();
+      if (!s) continue;
+      if (utils.parseISODate(s)) return s;
+      const dmy = s.match(/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?:\s*[\/.\-]\s*(\d{2,4}))?/);
+      if (dmy) {
+        const day = parseInt(dmy[1], 10);
+        const month = parseInt(dmy[2], 10);
+        let year = dmy[3] ? parseInt(dmy[3], 10) : parseInt(defaultYear, 10);
+        if (year < 100) year += 2000;
+        const iso =
+          year +
+          '-' +
+          (month < 10 ? '0' + month : String(month)) +
+          '-' +
+          (day < 10 ? '0' + day : String(day));
+        if (utils.parseISODate(iso)) return iso;
+      }
+    }
+    return defaultDate;
+  }
+
   function normalizeScannedDay(rawDay, activeEmps, fallbackDate) {
     const src = rawDay && typeof rawDay === 'object' ? rawDay : {};
-    const detectedDate =
-      src.detectedDate && utils.parseISODate(src.detectedDate)
-        ? src.detectedDate
-        : fallbackDate;
+    const rawDateCandidate = src.date !== undefined ? src.date : src.detectedDate;
+    const detectedDate = parseFlexibleDate(rawDateCandidate, src.rawDateText, fallbackDate);
     const salonFin = normalizeSalonFinanceFromParsed(src);
-    const items = normalizeScannedItems(src.items, activeEmps);
+    const rawStaffList = Array.isArray(src.staff) ? src.staff : src.items;
+    const items = normalizeScannedItems(rawStaffList, activeEmps);
 
     return {
       detectedDate: detectedDate,
@@ -793,63 +826,80 @@
       empListText +
       '\n\nNgày mặc định đang chọn trên sổ: ' +
       defaultDate +
-      '\n\nXỬ LÝ HƯỚNG ẢNH & NHIỀU NGÀY (BẮT BUỘC):\n' +
-      '- ẢNH CÓ THỂ BỊ XOAY 90°, 180°, 270°, NẰM NGANG, NGƯỢC ĐẦU HOẶC NGHIÊNG. Hãy tự nhận diện chiều chữ viết tay để đọc đúng hướng thẳng đứng từ trên xuống dưới, trái sang phải — tuyệt đối không bỏ sót cột/dòng hay ghép nhầm số giữa các nhân viên.\n' +
-      '- TRÊN CÙNG MỘT ẢNH SỔ CÓ THỂ CÓ NHIỀU NGÀY KHÁC NHAU (ví dụ nửa trên/trái là khối ngày 13/12, nửa dưới/phải là khối ngày 14/12, hoặc 2 trang sổ chụp chung). Phải quét TOÀN BỘ ảnh và tách riêng TỪNG NGÀY vào mảng "days". Mỗi ngày giữ riêng "detectedDate", "salonCash", "salonCard" và "items" nhân viên của đúng ngày đó — tuyệt đối không bỏ sót ngày nào và không gộp dữ liệu ngày này sang ngày khác.\n' +
-      '\nNGUYÊN TẮC ĐỌC SỐ CHO TỪNG NGÀY:\n' +
-      '1. DOANH THU NHÂN VIÊN (cột/dòng của từng nhân viên, ví dụ: Linh, Anna, Sara, Dawid...):\n' +
-      '   - Ưu tiên tuyệt đối lấy các con số nằm trong NÉT KHOANH TRÒN / OVAL / ELIP / GẦN TRÒN (kể cả nét khoanh viết tay hơi méo hoặc chưa khép kín hoàn toàn) của từng nhân viên -> đưa vào "circledAmounts" và "circledRevenue".\n' +
-      '   - BỎ QUA danh sách tiền từng khách lẻ viết thành cột, phép tính nháp, ghi chú, số nằm trong khung vuông/chữ nhật.\n' +
-      '   - Nếu một nhân viên có nhiều số được khoanh tròn trong cùng ngày, liệt kê tất cả vào "circledAmounts" và cộng tổng vào "circledRevenue".\n' +
-      '   - Nếu nhân viên chỉ ghi 1 số tổng doanh thu rõ ràng ở cột/dòng của họ (không phải danh sách khách lẻ) mà nét khoanh mờ hoặc không khoanh, vẫn ghi nhận số tổng đó vào "circledRevenue" (và "circledAmounts": []). Nếu thực sự không có doanh thu -> "circledAmounts": [], "circledRevenue": 0.\n' +
-      '2. TIỀN TIP CỦA NHÂN VIÊN:\n' +
-      '   - Lấy các con số nằm trong KHUNG VUÔNG HOẶC KHUNG CHỮ NHẬT (có cạnh thẳng / 4 góc đóng khung quanh con số, ví dụ [20]) HOẶC số ghi tách riêng kèm chú thích tip ("tip", "bo", "T:", "t:") thuộc nhân viên tương ứng -> đưa vào "tipAmounts" và "tip".\n' +
-      '   - Tiền tip cộng thẳng 100% cho nhân viên đó, KHÔNG cộng vào doanh thu ("circledAmounts"/"circledRevenue").\n' +
-      '   - Phân biệt rõ: nét khoanh tròn/oval = Doanh thu; khung vuông/chữ nhật hoặc số chú thích tip = Tip. Nếu có nhiều số tip thì liệt kê vào "tipAmounts" và cộng tổng vào "tip". Nếu không có -> "tipAmounts": [], "tip": 0.\n' +
-      '3. CỘT SALON CỦA TỪNG NGÀY (đưa vào Dòng 1 TM và Dòng 2 Thẻ trên lịch salon — CHỈ LẤY SỐ ĐƯỢC KHOANH):\n' +
-      '   - Tìm cột/vùng "Salon" (hoặc vùng ghi TM / Thẻ của tiệm trong đúng ngày đó).\n' +
-      '   - TIỀN MẶT ("salonCashCircledAmounts" & "salonCash"): CHỈ lấy số TM (TM / tiền mặt / cash / gotówka) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon.\n' +
-      '   - TIỀN THẺ ("salonCardCircledAmounts" & "salonCard"): CHỈ lấy số Thẻ (Thẻ / tiền thẻ / card / karta) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon.\n' +
-      '   - TUYỆT ĐỐI BỎ QUA mọi dòng TM / Thẻ KHÔNG CÓ NÉT KHOANH ở cột Salon (ví dụ dòng "TM : 400 - 200 mua đồ" không khoanh thì bỏ qua, chỉ lấy dòng có khoanh).\n' +
-      '   - Nếu ngày đó KHÔNG có số TM hoặc Thẻ nào được khoanh ở cột Salon -> đặt mảng rỗng [] và giá trị 0.\n' +
-      '   - KHÔNG đưa cột "Salon" vào mảng "items" và KHÔNG bỏ trống mảng "items" nếu trên ngày đó có ghi tên và số của nhân viên.\n\n' +
-      'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
-      '1. Đối chiếu tên nhân viên với "Danh sách nhân viên hiện có" (không phân biệt hoa/thường hoặc dấu cơ bản, kể cả viết tắt rõ ràng) và điền "employeeId" tương ứng. Nếu trên ảnh có tên nhân viên mà không khớp ai trong danh sách thì vẫn giữ "rawNameInImage" và đặt "employeeId": null.\n' +
-      '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 200 -> 200). Không dùng số thập phân.\n' +
-      '3. Bỏ qua hoàn toàn các số bị gạch xóa, số giờ hẹn (vd 10:30, 14h), số thứ tự hoặc ngày tháng — không nhầm với tiền.\n' +
-      '4. Nếu nhân viên ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true, circledAmounts = [] và circledRevenue = null.\n' +
-      '5. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") thì điền vào "advance" (không đưa vào doanh thu). KHÔNG đọc hay xuất mục thưởng/phạt.\n' +
-      '6. Với mỗi ngày tìm thấy trên ảnh (ví dụ 13/12, 14/12), điền "detectedDate" theo định dạng YYYY-MM-DD (năm mặc định ' +
+      '\n\nXỬ LÝ HƯỚNG ẢNH & ĐỌC ĐỦ TẤT CẢ CÁC NGÀY (BẮT BUỘC):\n' +
+      '- ẢNH CÓ THỂ BỊ XOAY 0°, 90°, 180°, 270°, NẰM NGANG, NGƯỢC ĐẦU HOẶC NGHIÊNG. Hãy tự nhận diện chiều chữ viết tay để đọc đúng hướng thẳng đứng từ trên xuống dưới, trái sang phải — tuyệt đối không bỏ sót cột/dòng hay ghép nhầm số giữa các nhân viên.\n' +
+      '- ẢNH SỔ CÓ BAO NHIÊU NGÀY THÌ TRÍCH XUẤT ĐỦ BẤY NHIÊU NGÀY vào mảng "days" (không giới hạn 1 ngày, không cắt bớt ngày, không gộp dữ liệu ngày này sang ngày khác). Mỗi ngày giữ riêng "date", "salon" (cash, card) và danh sách "staff" (name, revenue, tip) của đúng ngày đó.\n' +
+      '\nNGUYÊN TẮC BẮT BUỘC — CHỈ NHẬN DIỆN CÁC CON SỐ / DÒNG CHỮ SỐ ĐƯỢC KHOANH TRÒN, HÌNH VUÔNG/CHỮ NHẬT HOẶC NÉT KHOANH GẦN TRÒN (HƠI MÉO):\n' +
+      '- CHỈ lấy các con số / dòng chữ số nằm bên trong vòng tròn, hình vuông, hình chữ nhật hoặc nét khoanh tay gần tròn/oval/hơi méo. BỎ QUA hoàn toàn mọi số viết rời không khoanh/không đóng khung (như danh sách tiền khách lẻ viết thành cột, phép tính nháp, giờ hẹn 10:30/14h, số thứ tự, số bị gạch xóa).\n' +
+      '- TUYỆT ĐỐI KHÔNG NHẦM NÉT VẼ VÒNG TRÒN / HÌNH VUÔNG THÀNH SỐ "0" HOẶC NÉT THỪA: chỉ đọc giá trị con số bên trong nét khoanh/khung (ví dụ: số 200 được khoanh tròn là 200, không đọc thành 2000 hay 0200; số [20] trong khung vuông là 20, không đọc thành 200).\n' +
+      '1. DOANH THU NHÂN VIÊN (staff[].circledAmounts & staff[].revenue):\n' +
+      '   - Chỉ lấy các con số / dòng chữ số nằm trong NÉT KHOANH TRÒN / OVAL / GẦN TRÒN (kể cả nét khoanh tay hơi méo hoặc chưa khép kín hoàn toàn) của từng nhân viên -> đưa vào "circledAmounts" và cộng tổng vào "revenue".\n' +
+      '   - Không lấy số trong khung vuông/chữ nhật làm doanh thu. Nếu nhân viên không có số nào được khoanh tròn -> "circledAmounts": [], "revenue": 0.\n' +
+      '2. TIỀN TIP CỦA NHÂN VIÊN (staff[].tipAmounts & staff[].tip):\n' +
+      '   - Lấy các con số nằm trong KHUNG VUÔNG HOẶC KHUNG CHỮ NHẬT (có cạnh thẳng / 4 góc đóng khung quanh con số, ví dụ [20]) HOẶC số được khoanh/tách riêng kèm chú thích tip ("tip", "bo", "T:") thuộc nhân viên tương ứng -> đưa vào "tipAmounts" và cộng tổng vào "tip".\n' +
+      '   - Tiền tip cộng thẳng 100% cho nhân viên đó, KHÔNG cộng vào doanh thu.\n' +
+      '3. CỘT SALON CỦA TỪNG NGÀY (salon.cash & salon.card):\n' +
+      '   - Tìm cột/vùng "Salon" của đúng ngày đó.\n' +
+      '   - "cashCircledAmounts" & "cash": CHỈ lấy số TM (TM / tiền mặt / cash / gotówka) được KHOANH TRÒN / GẦN TRÒN ở cột Salon.\n' +
+      '   - "cardCircledAmounts" & "card": CHỈ lấy số Thẻ (Thẻ / tiền thẻ / card / karta) được KHOANH TRÒN / GẦN TRÒN ở cột Salon.\n' +
+      '   - BỎ QUA mọi dòng TM / Thẻ không có nét khoanh. Nếu không có số khoanh -> [] và 0.\n' +
+      '   - KHÔNG đưa cột "Salon" vào mảng "staff", và KHÔNG bỏ trống mảng "staff" khi ngày đó có nhân viên.\n\n' +
+      'QUY TẮC BỔ SUNG:\n' +
+      '1. Đối chiếu tên nhân viên với "Danh sách nhân viên hiện có" để điền "employeeId" và "name" (tên đọc được trên ảnh). Nếu không khớp ai trong danh sách thì đặt "employeeId": null.\n' +
+      '2. Tất cả số tiền là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250). Không dùng số thập phân.\n' +
+      '3. Nếu nhân viên ghi "nghỉ", "off", "vắng", "không làm" -> isOffDay = true, circledAmounts = [], revenue = null.\n' +
+      '4. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") -> điền vào "advance".\n' +
+      '5. Với mỗi ngày tìm thấy trên ảnh (vd 13/12, 14/12), điền "date" theo định dạng YYYY-MM-DD (năm mặc định ' +
       defaultDate.slice(0, 4) +
-      ') và "rawDateText" là chữ ngày đọc được (vd "13/12"). Nếu không thấy ngày thì để null.\n' +
-      '7. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
-      '{\n' +
-      '  "summaryNote": "tóm tắt các ngày đã nhận diện trên ảnh",\n' +
-      '  "days": [\n' +
-      '    {\n' +
-      '      "detectedDate": "YYYY-MM-DD hoặc null",\n' +
-      '      "rawDateText": "13/12",\n' +
-      '      "salonCashCircledAmounts": [200],\n' +
-      '      "salonCash": 200,\n' +
-      '      "salonCardCircledAmounts": [400],\n' +
-      '      "salonCard": 400,\n' +
-      '      "summaryNote": "ghi chú ngắn gọn cho ngày này",\n' +
-      '      "items": [\n' +
-      '        {\n' +
-      '          "employeeId": "emp_1 hoặc null",\n' +
-      '          "rawNameInImage": "tên đọc được trong ảnh",\n' +
-      '          "isOffDay": false,\n' +
-      '          "circledAmounts": [200],\n' +
-      '          "circledRevenue": 200,\n' +
-      '          "tipAmounts": [20],\n' +
-      '          "tip": 20,\n' +
-      '          "advance": 0,\n' +
-      '          "note": ""\n' +
-      '        }\n' +
-      '      ]\n' +
-      '    }\n' +
-      '  ]\n' +
-      '}';
+      ') và "rawDateText" là chữ ngày đọc được.';
+
+    const responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        summaryNote: { type: 'STRING' },
+        days: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              date: { type: 'STRING', nullable: true },
+              rawDateText: { type: 'STRING' },
+              summaryNote: { type: 'STRING' },
+              salon: {
+                type: 'OBJECT',
+                properties: {
+                  cashCircledAmounts: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                  cash: { type: 'INTEGER' },
+                  cardCircledAmounts: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                  card: { type: 'INTEGER' }
+                },
+                required: ['cashCircledAmounts', 'cash', 'cardCircledAmounts', 'card']
+              },
+              staff: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    employeeId: { type: 'STRING', nullable: true },
+                    name: { type: 'STRING' },
+                    isOffDay: { type: 'BOOLEAN' },
+                    circledAmounts: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                    revenue: { type: 'INTEGER', nullable: true },
+                    tipAmounts: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                    tip: { type: 'INTEGER' },
+                    advance: { type: 'INTEGER' },
+                    note: { type: 'STRING' }
+                  },
+                  required: ['name', 'isOffDay', 'circledAmounts', 'revenue', 'tipAmounts', 'tip', 'advance']
+                }
+              }
+            },
+            required: ['rawDateText', 'salon', 'staff']
+          }
+        }
+      },
+      required: ['days']
+    };
 
     const endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
@@ -876,7 +926,8 @@
         ],
         generationConfig: {
           temperature: 0.0,
-          responseMimeType: 'application/json'
+          responseMimeType: 'application/json',
+          responseSchema: responseSchema
         }
       })
     });
