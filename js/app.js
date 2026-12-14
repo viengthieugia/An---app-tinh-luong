@@ -19,7 +19,7 @@
   }
 
   const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
-  const VALID_TABS = ['overview', 'daily', 'payroll', 'payslips', 'salon', 'settings'];
+  const VALID_TABS = ['overview', 'daily', 'payroll', 'payslips', 'salon', 'employees', 'settings'];
 
   function loadSavedActiveTab() {
     try {
@@ -790,56 +790,76 @@
       kpiCard('Doanh thu còn lại của chủ', utils.formatPLN(totals.ownerRemaining, true), 'DT − Lương DT − Thưởng' + (showReview ? ' − ĐG' : '') + ' (tách Tip)', 'owner-card') +
       '</div>' +
 
+      '<div id="overview-monthly-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
+      buildOverviewMonthlyChartInnerHTML(allMonthlyData) +
+      '</div>';
+
+    requestAnimationFrame(function () {
+      drawOverviewMonthlyChart();
+    });
+  }
+
+  function renderEmployees() {
+    const rootEl = document.getElementById('view-employees');
+    if (!rootEl) return;
+
+    const workingEmps = getActiveEmployees();
+    const resignedEmps = (state.employees || []).filter(function (e) { return Boolean(e.isHidden); });
+    const summaries = workingEmps.map(function (emp) {
+      return calc.getActivePeriodSummary(emp, state);
+    });
+
+    rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">👥 Nhân viên</h2>' +
+      '    <p class="page-desc">So sánh doanh thu, tình hình kỳ lương hiện tại và quản lý nhân sự (' + workingEmps.length + ' đang làm' + (resignedEmps.length ? ' · ' + resignedEmps.length + ' nghỉ việc' : '') + ')</p>' +
+      '  </div>' +
+      '</div>' +
+
+      // Khối 1: Biểu đồ so sánh doanh thu giữa các nhân viên trong tháng
+      '<div id="overview-emp-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-emp-chart">' +
+      buildOverviewEmployeeChartInnerHTML(workingEmps) +
+      '</div>' +
+
+      // Khối 2: Tình hình kỳ lương hiện tại
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
-      '    <h3 class="card-title">Tình hình kỳ lương hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
-      '    <span class="small text-muted">Tip của khách cộng thẳng 100% cho nhân viên, tách biệt với doanh thu của chủ</span>' +
+      '    <div>' +
+      '      <h3 class="card-title">Tình hình kỳ lương hiện tại (' + workingEmps.length + ' nhân viên)</h3>' +
+      '      <div class="small text-muted">Tổng hợp doanh thu, lương theo DT, lương cứng và tổng số sao đánh giá trong tháng</div>' +
+      '    </div>' +
       '  </div>' +
       '  <div class="table-wrap">' +
       '    <table class="data-table">' +
       '      <thead>' +
       '        <tr>' +
-      '          <th>Nhân viên</th>' +
-      '          <th class="text-right">Tiền thưởng</th>' +
+      '          <th>Tên nhân viên</th>' +
+      '          <th class="text-right">Lương DT</th>' +
       '          <th class="text-right">Lương cứng</th>' +
       '          <th class="text-right">Doanh thu</th>' +
-      '          <th class="text-right">Tip (100%)</th>' +
-      '          <th class="text-right">Lương DT</th>' +
-      (showReview ? '          <th class="text-right">ĐG sao</th>' : '') +
-      '          <th class="text-right">Thực lãnh</th>' +
-      '          <th class="text-right">Còn lại của chủ</th>' +
-      '          <th>Kỳ tính lương</th>' +
-      '          <th class="text-right">Ngày nghỉ</th>' +
-      '          <th>Trạng thái</th>' +
+      '          <th class="text-right">Tổng số sao trong tháng</th>' +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
       summaries
         .map(function (s) {
-          const rNet = s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
-          const bVal = s.totalBonus || 0;
-          const rbHTML =
-            rNet > 0
-              ? '<span class="text-success fw-600">+' + utils.formatPLN(rNet, true) + '</span>'
-              : rNet < 0
-              ? '<span class="text-danger fw-600">-' + utils.formatPLN(Math.abs(rNet), true) + '</span>'
-              : (s.badRatingCount || 0) > 0
-              ? '<span class="text-danger">0 PLN</span>'
-              : '<span class="text-muted">0 PLN</span>';
+          const empRatings = (state.ratings || []).filter(function (r) {
+            return r && r.employeeId === s.employeeId && r.date && utils.isDateInRange(r.date, s.startDate, s.endDate);
+          });
+          const totalStars = empRatings.reduce(function (sum, r) {
+            return sum + Math.max(0, Math.trunc(Number(r.stars) || 0));
+          }, 0);
+          const starsHTML = empRatings.length > 0
+            ? '<span class="fw-bold text-warning">⭐ ' + totalStars + '★</span> <span class="small text-muted">(' + empRatings.length + ' lượt)</span>'
+            : '<span class="text-muted">0★</span>';
           return (
             '<tr>' +
             '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + '</td>' +
-            '  <td class="text-right money ' + (bVal > 0 ? 'text-success fw-600' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0') + '</td>' +
+            '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
-            '  <td class="text-right money text-success">+' + utils.formatPLN(s.totalTip || 0, true) + '</td>' +
-            '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
-            (showReview ? '  <td class="text-right money">' + rbHTML + '</td>' : '') +
-            '  <td class="text-right money fw-bold">' + utils.formatPLN(s.netPay, true) + '</td>' +
-            '  <td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(s.ownerRemaining, true) + '</td>' +
-            '  <td class="small">' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</td>' +
-            '  <td class="text-right num">' + s.offDays + '</td>' +
-            '  <td>' + statusBadgeHTML(s.status) + '</td>' +
+            '  <td class="text-right num">' + starsHTML + '</td>' +
             '</tr>'
           );
         })
@@ -849,19 +869,101 @@
       '  </div>' +
       '</div>' +
 
-      '<div class="grid grid-2 mb-3">' +
-      '  <div id="overview-emp-chart-section" class="card cal-swipeable" data-cal-type="overview-emp-chart">' +
-      buildOverviewEmployeeChartInnerHTML(activeEmps) +
+      // Khối 3: Quản lý nhân viên & Nhân viên nghỉ việc
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">👥 Quản lý nhân viên, Lương cứng (PLN) &amp; Kỳ tính lương riêng (' + workingEmps.length + ' người)</h3>' +
+      '      <div class="small text-muted">Có thể thêm/xóa nhân viên (chuyển sang mục Nghỉ việc để bảo toàn số liệu), sắp xếp thứ tự ▲▼, đổi tên, lương cứng và kỳ tính lương.</div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
+      '      <button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (workingEmps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
+      '      <button class="btn btn-primary btn-sm" id="btn-save-employees">💾 Lưu cấu hình nhân viên</button>' +
+      '    </div>' +
       '  </div>' +
-      '  <div id="overview-monthly-chart-section" class="card cal-swipeable" data-cal-type="overview-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
-      buildOverviewMonthlyChartInnerHTML(allMonthlyData) +
+      '  <div class="table-wrap">' +
+      '    <table class="data-table settings-emp-table">' +
+      '      <thead><tr>' +
+      '        <th>#</th>' +
+      '        <th>Tên nhân viên</th>' +
+      '        <th>Lương cứng (PLN)</th>' +
+      '        <th>Từ ngày</th>' +
+      '        <th>Đến ngày</th>' +
+      '      </tr></thead>' +
+      '      <tbody id="settings-emp-tbody">' +
+      workingEmps
+        .map(function (emp, idx) {
+          const isFirst = idx === 0;
+          const isLast = idx === workingEmps.length - 1;
+          return (
+            '<tr data-emp-setting-row="' + utils.escapeHTML(emp.id) + '">' +
+            '  <td class="emp-order-cell">' +
+            '    <div class="emp-order-controls">' +
+            '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
+            '      <div class="emp-order-btns">' +
+            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-up" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển lên" aria-label="Di chuyển lên"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
+            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-down" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển xuống" aria-label="Di chuyển xuống"' + (isLast ? ' disabled' : '') + '>▼</button>' +
+            '      </div>' +
+            '    </div>' +
+            '  </td>' +
+            '  <td><input class="input" data-field="name" type="text" value="' + utils.escapeHTML(emp.name) + '" /></td>' +
+            '  <td><input class="input input-money" data-field="baseSalary" type="text" inputmode="numeric" value="' + utils.formatPLN(emp.baseSalary) + '" /></td>' +
+            '  <td><input class="input" data-field="periodStart" type="date" value="' + utils.escapeHTML(emp.periodStart) + '" /></td>' +
+            '  <td><input class="input" data-field="periodEnd" type="date" value="' + utils.escapeHTML(emp.periodEnd) + '" /></td>' +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '      </tbody>' +
+      '    </table>' +
       '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">🚪 Nhân viên nghỉ việc (' + resignedEmps.length + ' người)</h3>' +
+      '      <div class="small text-muted">Toàn bộ dữ liệu thu chi, doanh thu salon và lịch sử làm việc được giữ nguyên. Mức lương cài đặt bị khóa khi đang nghỉ việc để tránh sai lệch số liệu cũ; bấm <strong>Khôi phục</strong> để mở lại quyền chỉnh sửa.</div>' +
+      '    </div>' +
+      '  </div>' +
+      (resignedEmps.length === 0
+        ? '<p class="text-muted small mb-0">Chưa có nhân viên nào trong danh sách nghỉ việc.</p>'
+        : '<div class="table-wrap">' +
+          '  <table class="data-table settings-emp-table">' +
+          '    <thead><tr>' +
+          '      <th>#</th>' +
+          '      <th>Tên nhân viên</th>' +
+          '      <th>Lương cứng (Đã khóa)</th>' +
+          '      <th>Kỳ lương gần nhất</th>' +
+          '      <th class="text-right">Thao tác</th>' +
+          '    </tr></thead>' +
+          '    <tbody>' +
+          resignedEmps
+            .map(function (emp, idx) {
+              return (
+                '<tr data-resigned-emp-row="' + utils.escapeHTML(emp.id) + '">' +
+                '  <td class="num text-muted">' + (idx + 1) + '</td>' +
+                '  <td><strong>' + utils.escapeHTML(emp.name) + '</strong> <span class="badge badge-neutral">Nghỉ việc</span></td>' +
+                '  <td><input class="input input-money" type="text" value="' + utils.formatPLN(emp.baseSalary) + '" disabled title="Mức lương bị khóa khi nhân viên đang nghỉ việc" /> <span class="small text-muted">🔒 Đã khóa</span></td>' +
+                '  <td class="small text-muted">' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + '</td>' +
+                '  <td class="text-right">' +
+                '    <div class="btn-group" style="justify-content:flex-end">' +
+                '      <button type="button" class="btn btn-xs btn-outline" data-action="restore-resigned-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↩️ Khôi phục</button>' +
+                '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>' +
+                '    </div>' +
+                '  </td>' +
+                '</tr>'
+              );
+            })
+            .join('') +
+          '    </tbody>' +
+          '  </table>' +
+          '</div>') +
       '</div>';
 
-    requestAnimationFrame(function () {
-      drawOverviewEmployeeCharts();
-      drawOverviewMonthlyChart();
-    });
+    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    requestAnimationFrame(drawOverviewEmployeeCharts);
   }
 
   function kpiCard(label, value, sub, extraClass) {
@@ -4005,100 +4107,6 @@
           '    <p class="small text-muted" style="margin:0">Các mức sao chọn <strong>Phạt (-)</strong> hoặc <strong>Thưởng (+)</strong> sẽ được tính theo Chế độ 1 đã chọn (1 lần hay đầy đủ các lần). Chế độ 2 tính độc lập theo dải sao xấu đã cấu hình.</p>' +
           '    <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu cấu hình đánh giá</button>' +
           '  </div>' +
-          '</div>') +
-      '</div>' +
-
-      // Flexible Employees Configuration
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">👥 Quản lý nhân viên, Lương cứng (PLN) &amp; Kỳ tính lương riêng (' + workingEmps.length + ' người)</h3>' +
-      '      <div class="small text-muted">Có thể thêm/xóa nhân viên (chuyển sang mục Nghỉ việc để bảo toàn số liệu), sắp xếp thứ tự ▲▼, đổi tên, lương cứng và kỳ tính lương.</div>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
-      '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
-      '      <button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (workingEmps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
-      '      <button class="btn btn-primary btn-sm" id="btn-save-employees">💾 Lưu cấu hình nhân viên</button>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="table-wrap">' +
-      '    <table class="data-table settings-emp-table">' +
-      '      <thead><tr>' +
-      '        <th>#</th>' +
-      '        <th>Tên nhân viên</th>' +
-      '        <th>Lương cứng (PLN)</th>' +
-      '        <th>Từ ngày</th>' +
-      '        <th>Đến ngày</th>' +
-      '      </tr></thead>' +
-      '      <tbody id="settings-emp-tbody">' +
-      workingEmps
-        .map(function (emp, idx) {
-          const isFirst = idx === 0;
-          const isLast = idx === workingEmps.length - 1;
-          return (
-            '<tr data-emp-setting-row="' + utils.escapeHTML(emp.id) + '">' +
-            '  <td class="emp-order-cell">' +
-            '    <div class="emp-order-controls">' +
-            '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
-            '      <div class="emp-order-btns">' +
-            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-up" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển lên" aria-label="Di chuyển lên"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
-            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-down" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển xuống" aria-label="Di chuyển xuống"' + (isLast ? ' disabled' : '') + '>▼</button>' +
-            '      </div>' +
-            '    </div>' +
-            '  </td>' +
-            '  <td><input class="input" data-field="name" type="text" value="' + utils.escapeHTML(emp.name) + '" /></td>' +
-            '  <td><input class="input input-money" data-field="baseSalary" type="text" inputmode="numeric" value="' + utils.formatPLN(emp.baseSalary) + '" /></td>' +
-            '  <td><input class="input" data-field="periodStart" type="date" value="' + utils.escapeHTML(emp.periodStart) + '" /></td>' +
-            '  <td><input class="input" data-field="periodEnd" type="date" value="' + utils.escapeHTML(emp.periodEnd) + '" /></td>' +
-            '</tr>'
-          );
-        })
-        .join('') +
-      '      </tbody>' +
-      '    </table>' +
-      '  </div>' +
-      '</div>' +
-
-      // Resigned Employees Section (locked salary, restore or permanent delete)
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">🚪 Nhân viên nghỉ việc (' + resignedEmps.length + ' người)</h3>' +
-      '      <div class="small text-muted">Toàn bộ dữ liệu thu chi, doanh thu salon và lịch sử làm việc được giữ nguyên. Mức lương cài đặt bị khóa khi đang nghỉ việc để tránh sai lệch số liệu cũ; bấm <strong>Khôi phục</strong> để mở lại quyền chỉnh sửa.</div>' +
-      '    </div>' +
-      '  </div>' +
-      (resignedEmps.length === 0
-        ? '<p class="text-muted small mb-0">Chưa có nhân viên nào trong danh sách nghỉ việc.</p>'
-        : '<div class="table-wrap">' +
-          '  <table class="data-table settings-emp-table">' +
-          '    <thead><tr>' +
-          '      <th>#</th>' +
-          '      <th>Tên nhân viên</th>' +
-          '      <th>Lương cứng (Đã khóa)</th>' +
-          '      <th>Kỳ lương gần nhất</th>' +
-          '      <th class="text-right">Thao tác</th>' +
-          '    </tr></thead>' +
-          '    <tbody>' +
-          resignedEmps
-            .map(function (emp, idx) {
-              return (
-                '<tr data-resigned-emp-row="' + utils.escapeHTML(emp.id) + '">' +
-                '  <td class="num text-muted">' + (idx + 1) + '</td>' +
-                '  <td><strong>' + utils.escapeHTML(emp.name) + '</strong> <span class="badge badge-neutral">Nghỉ việc</span></td>' +
-                '  <td><input class="input input-money" type="text" value="' + utils.formatPLN(emp.baseSalary) + '" disabled title="Mức lương bị khóa khi nhân viên đang nghỉ việc" /> <span class="small text-muted">🔒 Đã khóa</span></td>' +
-                '  <td class="small text-muted">' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + '</td>' +
-                '  <td class="text-right">' +
-                '    <div class="btn-group" style="justify-content:flex-end">' +
-                '      <button type="button" class="btn btn-xs btn-outline" data-action="restore-resigned-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↩️ Khôi phục</button>' +
-                '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>' +
-                '    </div>' +
-                '  </td>' +
-                '</tr>'
-              );
-            })
-            .join('') +
-          '    </tbody>' +
-          '  </table>' +
           '</div>') +
       '</div>' +
 
@@ -8466,6 +8474,7 @@
     else if (uiState.activeTab === 'payroll') renderPayroll();
     else if (uiState.activeTab === 'payslips') renderPayslips();
     else if (uiState.activeTab === 'salon') renderSalon();
+    else if (uiState.activeTab === 'employees') renderEmployees();
     else if (uiState.activeTab === 'settings') renderSettings();
   }
 
@@ -9343,14 +9352,17 @@
 
     let resizeTimer = null;
     window.addEventListener('resize', function () {
-      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon') return;
+      if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon' && uiState.activeTab !== 'employees') return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
         if (uiState.activeTab === 'salon') {
           drawSalonMonthlyChart();
           return;
         }
-        drawOverviewEmployeeCharts();
+        if (uiState.activeTab === 'employees') {
+          drawOverviewEmployeeCharts();
+          return;
+        }
         drawOverviewMonthlyChart();
       }, 140);
     });
