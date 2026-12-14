@@ -92,20 +92,6 @@
         );
       });
     }
-    lines.push('• Tổng tiền làm thêm (+): +' + utils.formatPLN(s.totalOvertime || 0, true));
-    if (s.overtimes && s.overtimes.length) {
-      s.overtimes.forEach(function (o) {
-        lines.push(
-          '   + ' +
-            utils.formatDateVN(o.date) +
-            ': ' +
-            utils.formatPLN(o.amount, true) +
-            ' — ' +
-            (o.reason || 'Làm thêm') +
-            (o.note ? ' (' + o.note + ')' : '')
-        );
-      });
-    }
     lines.push('• Tổng phạt (-): -' + utils.formatPLN(s.totalPenalty, true));
     if (s.penalties && s.penalties.length) {
       s.penalties.forEach(function (p) {
@@ -153,7 +139,6 @@
     rows.push([
       'Nhân viên',
       'Tiền thưởng (PLN)',
-      'Làm thêm (PLN)',
       'Lương cứng (PLN)',
       'Mốc chia 50/50 (PLN)',
       'Tổng doanh thu (PLN)',
@@ -177,7 +162,6 @@
       rows.push([
         s.employeeName,
         s.totalBonus || 0,
-        s.totalOvertime || 0,
         s.baseSalary,
         s.splitThreshold,
         s.totalRevenue,
@@ -240,18 +224,6 @@
           (b.reason || '') + (b.note ? ' - ' + b.note : '')
         ]);
       });
-      (s.overtimes || []).forEach(function (o) {
-        rows.push([
-          s.employeeName,
-          utils.formatDateVN(o.date),
-          'Làm thêm',
-          '',
-          o.amount,
-          0,
-          '',
-          (o.reason || '') + (o.note ? ' - ' + o.note : '')
-        ]);
-      });
       (s.penalties || []).forEach(function (p) {
         rows.push([
           s.employeeName,
@@ -305,12 +277,11 @@
     const dayRows = allDays.length ? Math.ceil(allDays.length / 3) : 0;
     const daysBlockH = dayRows ? 34 + dayRows * 24 + 22 : 0;
     const bonusBlockH = s.bonuses && s.bonuses.length ? 30 + s.bonuses.length * 22 + 12 : 0;
-    const overtimeBlockH = s.overtimes && s.overtimes.length ? 30 + s.overtimes.length * 22 + 12 : 0;
     const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
     const W = 820;
-    const H = Math.max(588, 438 + daysBlockH + bonusBlockH + overtimeBlockH + penaltyBlockH + advanceBlockH + 56);
+    const H = Math.max(564, 414 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
