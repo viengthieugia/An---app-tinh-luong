@@ -627,6 +627,7 @@ html, body {
 /* Salon Calendar 3-line cells (Line 1: TM black, Line 2: Card black, Line 3: Employee Total red) */
 .salon-cal-cell {
   min-height: 64px;
+  min-width: 0;
   justify-content: flex-start;
   gap: 2px;
   -webkit-touch-callout: none;
@@ -636,6 +637,7 @@ html, body {
 
 .salon-cal-lines {
   width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -648,8 +650,10 @@ html, body {
 .salon-cal-line {
   display: block;
   width: 100%;
+  max-width: 100%;
+  padding: 0 2px;
   text-align: center;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -947,7 +951,7 @@ html, body {
   .emp-cal-grid { gap: 3px; }
   .emp-cal-cell { min-height: 48px; padding: 3px 1px; border-radius: 6px; }
   .salon-cal-cell { min-height: 58px; padding: 3px 1px; }
-  .salon-cal-line { font-size: 8px; line-height: 1.1; }
+  .salon-cal-line { font-size: 7.5px; line-height: 1.15; letter-spacing: -0.02em; padding: 0 1px; }
   .salon-cal-closed-lbl { font-size: 7.5px; }
   .salon-collect-check { width: 12px; height: 12px; font-size: 8px; }
   .salon-cal-legend { font-size: 10px; gap: 4px; }

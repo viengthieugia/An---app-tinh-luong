@@ -1543,11 +1543,11 @@
         const line1 =
           '<span class="salon-cal-line is-cash' +
           (hasCash && isCashCollected ? ' is-collected' : '') +
-          '">' +
+          '">TM : ' +
           (hasCash ? utils.formatPLN(fin.cash, false) : '0') +
           '</span>';
         const line2 =
-          '<span class="salon-cal-line is-card">' +
+          '<span class="salon-cal-line is-card">Thẻ : ' +
           (hasCard ? utils.formatPLN(fin.card, false) : '0') +
           '</span>';
         const line3 =
