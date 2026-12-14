@@ -2152,6 +2152,9 @@
     (state.bonuses || []).forEach(function (b) {
       if (b.employeeId === emp.id && b.date && b.date < emp.periodStart) monthSet.add(b.date.slice(0, 7));
     });
+    (state.penalties || []).forEach(function (p) {
+      if (p.employeeId === emp.id && p.date && p.date < emp.periodStart) monthSet.add(p.date.slice(0, 7));
+    });
     (state.advances || []).forEach(function (a) {
       if (a.employeeId === emp.id && a.date && a.date < emp.periodStart) monthSet.add(a.date.slice(0, 7));
     });
@@ -2717,6 +2720,8 @@
       '        <option value="active"' + (uiState.payslipSnapshotId === 'active' ? ' selected' : '') + '>-- Kỳ hiện tại đang chọn --</option>' +
       closedList
         .map(function (c) {
+          const snapEmp = getEmployee(c.employeeId);
+          const resignedTag = snapEmp && snapEmp.isHidden ? ' (Nghỉ việc)' : '';
           return (
             '<option value="' +
             utils.escapeHTML(c.id) +
@@ -2724,6 +2729,7 @@
             (uiState.payslipSnapshotId === c.id ? ' selected' : '') +
             '>' +
             utils.escapeHTML(c.employeeName) +
+            resignedTag +
             ' (' +
             utils.formatDateVN(c.startDate) +
             ' - ' +
@@ -2744,31 +2750,37 @@
           return o.hasData || o.snapshot;
         });
         const includeActive = !selEmp.isHidden || calc.hasEmployeeDataInPeriod(selEmp.id, selEmp.periodStart, selEmp.periodEnd, state);
-        if (!pastOpts.length && !includeActive) return '';
-        if (!pastOpts.length && !selEmp.isHidden) return '';
         const currentSummary = summaries[0];
         const curStart = currentSummary ? currentSummary.startDate : selEmp.periodStart;
         const curEnd = currentSummary ? currentSummary.endDate : selEmp.periodEnd;
         const activeKey = selEmp.periodStart + '|' + selEmp.periodEnd;
         const selectedKey = curStart + '|' + curEnd;
+        const curMonthVal = curStart && curStart.length >= 7 ? curStart.slice(0, 7) : '';
+        const hasPeriodSelect = pastOpts.length > 0 || includeActive;
         return (
-          '    <div class="form-group">' +
-          '      <label class="form-label">Kỳ lương của ' + utils.escapeHTML(selEmp.name) + '</label>' +
-          '      <select id="payslip-period-select" class="select" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
-          (!selEmp.isHidden || calc.hasEmployeeDataInPeriod(selEmp.id, selEmp.periodStart, selEmp.periodEnd, state)
-            ? '<option value="' + utils.escapeHTML(activeKey) + '"' + (selectedKey === activeKey ? ' selected' : '') + '>Kỳ hiện tại (' + utils.formatDateVN(selEmp.periodStart) + ' – ' + utils.formatDateVN(selEmp.periodEnd) + ')</option>'
+          (hasPeriodSelect
+            ? '    <div class="form-group">' +
+              '      <label class="form-label">Kỳ lương của ' + utils.escapeHTML(selEmp.name) + '</label>' +
+              '      <select id="payslip-period-select" class="select" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
+              (includeActive
+                ? '<option value="' + utils.escapeHTML(activeKey) + '"' + (selectedKey === activeKey ? ' selected' : '') + '>Kỳ hiện tại (' + utils.formatDateVN(selEmp.periodStart) + ' – ' + utils.formatDateVN(selEmp.periodEnd) + ')</option>'
+                : '') +
+              pastOpts
+                .map(function (o) {
+                  const tag = o.snapshot ? ' [' + exporter.statusLabelVN(o.snapshot.status) + ']' : '';
+                  return (
+                    '<option value="' + utils.escapeHTML(o.key) + '"' + (selectedKey === o.key ? ' selected' : '') + '>' +
+                    utils.formatDateVN(o.startDate) + ' – ' + utils.formatDateVN(o.endDate) + tag +
+                    '</option>'
+                  );
+                })
+                .join('') +
+              '      </select>' +
+              '    </div>'
             : '') +
-          pastOpts
-            .map(function (o) {
-              const tag = o.snapshot ? ' [' + exporter.statusLabelVN(o.snapshot.status) + ']' : '';
-              return (
-                '<option value="' + utils.escapeHTML(o.key) + '"' + (selectedKey === o.key ? ' selected' : '') + '>' +
-                utils.formatDateVN(o.startDate) + ' – ' + utils.formatDateVN(o.endDate) + tag +
-                '</option>'
-              );
-            })
-            .join('') +
-          '      </select>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label">Hoặc chọn tháng bất kỳ</label>' +
+          '      <input id="payslip-month-picker" class="input" type="month" data-emp-id="' + utils.escapeHTML(selEmp.id) + '" value="' + utils.escapeHTML(curMonthVal) + '" />' +
           '    </div>'
         );
       })() +
@@ -2817,12 +2829,15 @@
         ? s.shopSalaryCost
         : s.revenueSalary + rNet + bonusVal;
 
+    const cardEmp = getEmployee(s.employeeId);
+    const isCardResigned = Boolean(cardEmp && cardEmp.isHidden);
+
     return (
       '<article class="payslip-sheet" data-payslip-key="' + utils.escapeHTML(key) + '">' +
       '  <div class="payslip-top">' +
       '    <div>' +
       '      <div class="small fw-600 text-muted">' + utils.escapeHTML(getAppName()) + '</div>' +
-      '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(s.employeeName.toUpperCase()) + '</h3>' +
+      '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(s.employeeName.toUpperCase()) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
       '      <div class="small text-muted mt-1">' +
       '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
       '        · Trạng thái: ' + statusBadgeHTML(s.status) +
@@ -2834,6 +2849,9 @@
       '    </div>' +
       (withActions
         ? '<div class="btn-group no-print">' +
+          (!s.isSnapshot
+            ? '  <button class="btn btn-xs btn-warning" data-action="payslip-save-snapshot" data-key="' + utils.escapeHTML(key) + '">💾 Lưu / Chốt phiếu</button>'
+            : '') +
           '  <button class="btn btn-xs btn-primary" data-action="payslip-pdf" data-key="' + utils.escapeHTML(key) + '">🖨️ PDF</button>' +
           '  <button class="btn btn-xs btn-indigo" data-action="payslip-png" data-key="' + utils.escapeHTML(key) + '">🖼️ PNG</button>' +
           '  <button class="btn btn-xs btn-outline" data-action="payslip-csv" data-key="' + utils.escapeHTML(key) + '">📊 CSV</button>' +
@@ -6479,6 +6497,101 @@
     renderAll();
   }
 
+  async function handleSavePayslipSnapshot(target) {
+    if (!target || !target.employeeId || !target.startDate || !target.endDate) return;
+    const emp = getEmployee(target.employeeId);
+    if (!emp) return;
+
+    const exact = calc.findClosedPeriodExact(
+      emp.id,
+      target.startDate,
+      target.endDate,
+      state.closedPeriods
+    );
+    if (exact) {
+      utils.showToast('Phiếu lương kỳ này đã được lưu chốt cố định trước đó.', 'info');
+      return;
+    }
+
+    const overlap = calc.findOverlappingLockedPeriod(
+      emp.id,
+      target.startDate,
+      target.endDate,
+      state.closedPeriods
+    );
+    if (overlap) {
+      utils.showToast(
+        'Khoảng ngày này bị trùng với một kỳ lương đã chốt (' +
+          utils.formatDateVN(overlap.startDate) +
+          ' - ' +
+          utils.formatDateVN(overlap.endDate) +
+          ').',
+        'error',
+        5000
+      );
+      return;
+    }
+
+    const summary = calc.calculateEmployeePayroll(emp, target.startDate, target.endDate, state);
+    const reviewLine =
+      summary.reviewEnabled !== false || (summary.reviewNet || 0) !== 0
+        ? ' · Đánh giá sao: ' +
+          ((summary.reviewNet || 0) !== 0
+            ? utils.formatSignedPLN(summary.reviewNet || 0, true)
+            : '0 PLN')
+        : '';
+    const conf = await askConfirm({
+      title: 'Lưu / Chốt phiếu lương — ' + emp.name,
+      message:
+        'Lưu cố định phiếu lương kỳ ' +
+        utils.formatDateVN(target.startDate) +
+        ' – ' +
+        utils.formatDateVN(target.endDate) +
+        '? Doanh thu: ' +
+        utils.formatPLN(summary.totalRevenue, true) +
+        ' · Tip: ' +
+        utils.formatPLN(summary.totalTip, true) +
+        ' · Tiền thưởng: ' +
+        utils.formatPLN(summary.totalBonus || 0, true) +
+        reviewLine +
+        ' · Thực lãnh: ' +
+        utils.formatPLN(summary.netPay, true) +
+        '. Bản ghi được lưu trữ lâu dài không giới hạn số kỳ.',
+      confirmLabel: '💾 Lưu / Chốt phiếu lương',
+      confirmClass: 'btn-warning'
+    });
+    if (!conf.confirmed) return;
+
+    const snapId = utils.genId('per');
+    const snapshot = Object.assign({}, summary, {
+      id: snapId,
+      snapshotId: snapId,
+      isSnapshot: true,
+      status: 'locked',
+      lockedAt: new Date().toISOString(),
+      paidAt: null
+    });
+
+    storage.commitMutation(state, {
+      action: 'LOCK',
+      entityType: 'period',
+      entityId: snapId,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: target.startDate + ' -> ' + target.endDate,
+      oldValue: { status: 'open' },
+      newValue: { status: 'locked', netPay: snapshot.netPay, totalRevenue: snapshot.totalRevenue },
+      reason: 'Lưu / Chốt phiếu lương lịch sử',
+      description: 'Lưu phiếu lương ' + emp.name + ' (' + utils.formatDateVN(target.startDate) + ' - ' + utils.formatDateVN(target.endDate) + ')',
+      mutate: function (st) {
+        st.closedPeriods.push(snapshot);
+      }
+    });
+
+    utils.showToast('Đã lưu cố định phiếu lương cho ' + emp.name, 'success');
+    renderAll();
+  }
+
   async function handleMarkPaid(snapshotId) {
     const snap = (state.closedPeriods || []).find(function (p) { return p.id === snapshotId; });
     if (!snap) return;
@@ -8772,6 +8885,7 @@
           return;
         }
         if (
+          action === 'payslip-save-snapshot' ||
           action === 'payslip-pdf' ||
           action === 'payslip-png' ||
           action === 'payslip-csv' ||
@@ -8784,7 +8898,9 @@
             return (s.snapshotId || s.employeeId) === key;
           });
           if (!target) return;
-          if (action === 'payslip-pdf') {
+          if (action === 'payslip-save-snapshot') {
+            await handleSavePayslipSnapshot(target);
+          } else if (action === 'payslip-pdf') {
             exporter.printPayslips(buildPayslipCardHTML(target, false));
           } else if (action === 'payslip-png') {
             exporter.exportPayslipPNG(target, getAppName());
@@ -8945,6 +9061,35 @@
             uiState.payslipCustomPeriod = null;
           } else {
             uiState.payslipCustomPeriod = { employeeId: emp.id, startDate: parts[0], endDate: parts[1] };
+          }
+          renderPayslips();
+        }
+      } else if (t.id === 'payslip-month-picker') {
+        const empId = t.getAttribute('data-emp-id');
+        const emp = getEmployee(empId);
+        const ym = t.value;
+        if (emp && /^\d{4}-\d{2}$/.test(ym)) {
+          const parts = ym.split('-');
+          const y = parseInt(parts[0], 10);
+          const m = parseInt(parts[1], 10);
+          const anchor = Math.max(1, Math.min(28, parseInt(emp.cycleDay || 1, 10)));
+          let sDate;
+          let eDate;
+          if (anchor === 1) {
+            const lastDay = new Date(y, m, 0).getDate();
+            sDate = ym + '-01';
+            eDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+          } else {
+            const anchorStr = anchor < 10 ? '0' + anchor : String(anchor);
+            sDate = ym + '-' + anchorStr;
+            const nextStart = new Date(y, m, anchor);
+            nextStart.setDate(nextStart.getDate() - 1);
+            eDate = utils.toISODate(nextStart);
+          }
+          if (sDate === emp.periodStart && eDate === emp.periodEnd) {
+            uiState.payslipCustomPeriod = null;
+          } else {
+            uiState.payslipCustomPeriod = { employeeId: emp.id, startDate: sDate, endDate: eDate };
           }
           renderPayslips();
         }
