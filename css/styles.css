@@ -2926,6 +2926,36 @@ button.emp-stat-box.is-clickable:active {
   vertical-align: middle;
 }
 
+.icon-pack-accordion-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.icon-pack-acc-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.icon-pack-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
 .icon-pack-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));

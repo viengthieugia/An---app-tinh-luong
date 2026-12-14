@@ -78,6 +78,7 @@
     salonExpenseEditMode: false,
     pasteJsonOpen: false,
     pendingIconPack: '',
+    iconPackExpanded: false,
     employeesSelectedInfoId: '',
     auditLogExpanded: false
   };
@@ -87,11 +88,8 @@
      ========================================================= */
   const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
   const APP_ICON_PACKS = [
-    { id: 'default', name: 'Mặc định (Hiện tại)', desc: 'Giữ nguyên bộ icon gốc của ứng dụng' },
-    { id: 'ios-thin', name: 'iPhone / iOS nét mảnh', desc: 'Nét mảnh 1.5px, bo tròn đầu nét tối giản' },
-    { id: 'bold-modern', name: 'Nét đậm hiện đại', desc: 'Nét dày 2.2px, rõ nét trên màn hình nhỏ' },
-    { id: 'duotone', name: 'Hai tông màu (Duotone)', desc: 'Mảng nền mờ nhẹ kết hợp viền sắc nét' },
-    { id: 'rounded', name: 'Bo tròn mềm mại (Rounded)', desc: 'Khối bo góc mềm mại, thân thiện' }
+    { id: 'default', name: 'Mặc định', desc: 'Giữ nguyên bộ icon hiện tại của ứng dụng' },
+    { id: 'ios-thin', name: 'iPhone / iOS', desc: 'Bộ icon nét mảnh 1.5px bo tròn kiểu iOS' }
   ];
 
   function getSavedIconPack() {
@@ -5179,49 +5177,58 @@
       '  </div>' +
       '</div>' +
 
-      // Appearance: 5 Icon Packs Selector
+      // Appearance: Collapsible 2-option Icon Pack Selector
       (function () {
         const savedPack = getSavedIconPack();
         const selectedPack = uiState.pendingIconPack || savedPack;
-        const previewKeys = ['overview', 'payroll', 'salon', 'employees', 'settings'];
-        const optionsHTML = APP_ICON_PACKS.map(function (p) {
-          const isSel = selectedPack === p.id;
-          const previewHTML = previewKeys
-            .map(function (k) {
-              return '<span>' + renderAppIcon(k, p.id) + '</span>';
-            })
-            .join('');
-          return (
-            '<button type="button" class="icon-pack-option' +
-            (isSel ? ' is-selected' : '') +
-            '" data-action="select-icon-pack" data-pack-id="' +
-            p.id +
-            '">' +
-            '  <div class="icon-pack-head">' +
-            '    <span class="icon-pack-title">' + utils.escapeHTML(p.name) + '</span>' +
-            '    <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
-            '  </div>' +
-            '  <div class="small text-muted">' + utils.escapeHTML(p.desc) + '</div>' +
-            '  <div class="icon-pack-preview">' + previewHTML + '</div>' +
-            '</button>'
-          );
-        }).join('');
         const activePackObj = APP_ICON_PACKS.find(function (p) { return p.id === savedPack; }) || APP_ICON_PACKS[0];
+        const isExpanded = Boolean(uiState.iconPackExpanded);
+        const previewKeys = ['overview', 'payroll', 'salon', 'employees', 'settings'];
+        const optionsHTML = isExpanded
+          ? APP_ICON_PACKS.map(function (p) {
+              const isSel = selectedPack === p.id;
+              const previewHTML = previewKeys
+                .map(function (k) {
+                  return '<span>' + renderAppIcon(k, p.id) + '</span>';
+                })
+                .join('');
+              return (
+                '<button type="button" class="icon-pack-option' +
+                (isSel ? ' is-selected' : '') +
+                '" data-action="select-icon-pack" data-pack-id="' +
+                p.id +
+                '">' +
+                '  <div class="icon-pack-head">' +
+                '    <span class="icon-pack-title">' + utils.escapeHTML(p.name) + '</span>' +
+                '    <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
+                '  </div>' +
+                '  <div class="small text-muted">' + utils.escapeHTML(p.desc) + '</div>' +
+                '  <div class="icon-pack-preview">' + previewHTML + '</div>' +
+                '</button>'
+              );
+            }).join('')
+          : '';
+
         return (
           '<div class="card mb-3">' +
-          '  <div class="card-header">' +
-          '    <div>' +
-          '      <h3 class="card-title">🎨 Giao diện (Bộ icon)</h3>' +
-          '      <div class="small text-muted">Chọn 1 trong 5 bộ icon rồi bấm Lưu để áp dụng cho toàn bộ thanh menu và các nút chức năng chính</div>' +
-          '    </div>' +
-          '  </div>' +
-          '  <div class="icon-pack-grid">' +
-          optionsHTML +
-          '  </div>' +
-          '  <div class="icon-pack-footer">' +
-          '    <span class="small text-muted">Đang áp dụng: <strong>' + utils.escapeHTML(activePackObj.name) + '</strong></span>' +
-          '    <button type="button" class="btn btn-primary btn-sm" data-action="save-icon-pack">' + renderAppIcon('save') + ' Lưu</button>' +
-          '  </div>' +
+          '  <button type="button" class="icon-pack-accordion-btn" data-action="toggle-icon-pack-expand" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' +
+          '    <span class="icon-pack-acc-left">' +
+          '      <span class="fw-bold">🎨 Giao diện</span>' +
+          '      <span class="badge badge-neutral">' + utils.escapeHTML(activePackObj.name) + '</span>' +
+          '    </span>' +
+          '    <span class="small text-muted">' + (isExpanded ? '▲ Thu gọn' : '▼ Đổi bộ icon') + '</span>' +
+          '  </button>' +
+          (isExpanded
+            ? '<div class="icon-pack-body">' +
+              '  <div class="icon-pack-grid">' +
+              optionsHTML +
+              '  </div>' +
+              '  <div class="icon-pack-footer">' +
+              '    <span class="small text-muted">Đang áp dụng: <strong>' + utils.escapeHTML(activePackObj.name) + '</strong></span>' +
+              '    <button type="button" class="btn btn-primary btn-sm" data-action="save-icon-pack">' + renderAppIcon('save') + ' Lưu</button>' +
+              '  </div>' +
+              '</div>'
+            : '') +
           '</div>'
         );
       })() +
@@ -11005,6 +11012,14 @@
           }
           return;
         }
+        if (action === 'toggle-icon-pack-expand') {
+          uiState.iconPackExpanded = !uiState.iconPackExpanded;
+          if (uiState.iconPackExpanded) {
+            uiState.pendingIconPack = getSavedIconPack();
+          }
+          renderSettings();
+          return;
+        }
         if (action === 'select-icon-pack') {
           const packId = actEl.getAttribute('data-pack-id');
           if (packId) {
@@ -11017,6 +11032,7 @@
           const packToSave = uiState.pendingIconPack || getSavedIconPack();
           saveIconPack(packToSave);
           applyAppIconPackToChrome();
+          uiState.iconPackExpanded = false;
           renderSettings();
           const packObj = APP_ICON_PACKS.find(function (p) { return p.id === packToSave; });
           utils.showToast('Đã lưu bộ icon "' + (packObj ? packObj.name : packToSave) + '"!', 'success');
