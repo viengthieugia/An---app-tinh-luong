@@ -1068,29 +1068,43 @@
       );
     }
 
-    const buildPeriodDetailLinesHTML = function (s) {
-      const totTip = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
-      const paidTip = Math.max(0, Math.trunc(Number(s.paidTip) || 0));
+    const buildPeriodDetailLinesHTML = function (s, opts) {
+      const safeSum = s || {};
+      const excludeZus = Boolean(opts && opts.excludeZus);
+      const totTip = Math.max(0, Math.trunc(Number(safeSum.totalTip) || 0));
+      const paidTip = Math.max(0, Math.trunc(Number(safeSum.paidTip) || 0));
       const unpaidTip =
-        s.unpaidTip !== undefined
-          ? Math.max(0, Math.trunc(Number(s.unpaidTip) || 0))
+        safeSum.unpaidTip !== undefined
+          ? Math.max(0, Math.trunc(Number(safeSum.unpaidTip) || 0))
           : Math.max(0, totTip - paidTip);
-      const bVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
-      const rNet = s.reviewNet !== undefined ? Math.trunc(Number(s.reviewNet) || 0) : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+      const bVal = Math.max(0, Math.trunc(Number(safeSum.totalBonus) || 0));
+      const rNet =
+        safeSum.reviewNet !== undefined
+          ? Math.trunc(Number(safeSum.reviewNet) || 0)
+          : Math.trunc(Number(safeSum.reviewBonus) || 0) - Math.trunc(Number(safeSum.reviewPenalty) || 0);
       const showRevRow = calc.isReviewFeatureEnabled(state) || rNet !== 0;
+      const revSal = Math.trunc(Number(safeSum.revenueSalary) || 0);
+      const penVal = Math.max(0, Math.trunc(Number(safeSum.totalPenalty) || 0));
+      const advVal = Math.max(0, Math.trunc(Number(safeSum.totalAdvance) || 0));
+      const zusVal = Math.max(0, Math.trunc(Number(safeSum.totalZus) || 0));
+      const displayNetPay = excludeZus
+        ? revSal + unpaidTip + bVal + rNet - penVal - advVal
+        : Math.trunc(Number(safeSum.netPay) || 0);
 
       return (
-        '<div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + ' ' + statusBadgeHTML(s.status || 'open') + '</strong></div>' +
-        '<div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(s.totalRevenue || 0, true) + '</strong></div>' +
-        '<div class="summary-line"><span>Lương theo DT</span><strong class="money text-primary">' + utils.formatPLN(s.revenueSalary || 0, true) + '</strong></div>' +
+        '<div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(safeSum.startDate) + ' – ' + utils.formatDateVN(safeSum.endDate) + ' ' + statusBadgeHTML(safeSum.status || 'open') + '</strong></div>' +
+        '<div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(safeSum.totalRevenue || 0, true) + '</strong></div>' +
+        '<div class="summary-line"><span>Lương theo DT</span><strong class="money text-primary">' + utils.formatPLN(revSal, true) + '</strong></div>' +
         '<div class="summary-line"><span>Tiền thưởng</span><strong class="money ' + (bVal > 0 ? 'text-success' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0 PLN') + '</strong></div>' +
         (showRevRow
           ? '<div class="summary-line"><span>Thưởng/Phạt ĐG sao</span><strong class="money ' + (rNet > 0 ? 'text-success' : rNet < 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') + '</strong></div>'
           : '') +
         '<div class="summary-line"><span>Tip chưa trả / Tổng tip</span><strong class="money text-success">' + utils.formatPLN(unpaidTip, false) + ' / ' + utils.formatPLN(totTip, false) + ' PLN</strong></div>' +
-        '<div class="summary-line"><span>Tạm ứng</span><strong class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</strong></div>' +
-        '<div class="summary-line"><span>ZUS (chi hộ)</span><strong class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</strong></div>' +
-        '<div class="summary-line total"><span>Thực lãnh</span><strong class="money text-danger">' + utils.formatPLN(s.netPay || 0, true) + '</strong></div>'
+        '<div class="summary-line"><span>Tạm ứng</span><strong class="money text-warning">-' + utils.formatPLN(advVal, true) + '</strong></div>' +
+        (!excludeZus
+          ? '<div class="summary-line"><span>ZUS (chi hộ)</span><strong class="money text-warning">-' + utils.formatPLN(zusVal, true) + '</strong></div>'
+          : '') +
+        '<div class="summary-line total"><span>Thực lãnh</span><strong class="money text-danger">' + utils.formatPLN(displayNetPay, true) + '</strong></div>'
       );
     };
 
@@ -1232,8 +1246,8 @@
       '  </div>' +
       '  <div class="grid grid-2">' +
       '    <div class="payslip-summary-box">' +
-      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
-      buildPeriodDetailLinesHTML(activeSum) +
+      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại không ZUS — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
+      buildPeriodDetailLinesHTML(activeSum, { excludeZus: true }) +
       '    </div>' +
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">2. Các kỳ lương trước (' + pastSummaries.length + ')</div>' +
@@ -1288,7 +1302,6 @@
       '          <th class="text-right">Lương DT</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Lương cứng</th>' +
-      '          <th class="text-right">ZUS</th>' +
       '          <th class="text-right">Đánh giá xấu</th>' +
       '        </tr>' +
       '      </thead>' +
@@ -1319,7 +1332,6 @@
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
-            '  <td class="text-right money ' + ((s.totalZus || 0) > 0 ? 'text-warning fw-600' : 'text-muted') + '">' + ((s.totalZus || 0) > 0 ? '-' + utils.formatPLN(s.totalZus, true) : '0 PLN') + '</td>' +
             '  <td class="text-right num">' + badRatingHTML + '</td>' +
             '</tr>'
           );
@@ -3689,7 +3701,7 @@
 
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
-      '    <h3 class="card-title">Bảng lương kỳ hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
+      '    <h3 class="card-title">Bảng lương kỳ hiện tại có ZUS (' + activeEmps.length + ' nhân viên)</h3>' +
       '    <span class="small text-muted">Bấm vào ô Tiền thưởng (gồm CN 1, CN 2, CN 3) để chỉnh · Chốt lương sẽ lưu snapshot cố định</span>' +
       '  </div>' +
       '  <div class="overview-kpi-toolbar">' +
