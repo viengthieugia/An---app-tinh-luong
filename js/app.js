@@ -78,6 +78,7 @@
     salonExpenseEditMode: false,
     salonCashHistoryExpanded: false,
     pasteJsonOpen: false,
+    pasteJsonPromptOpen: false,
     pendingIconPack: '',
     iconPackExpanded: false,
     appNameEditMode: false,
@@ -86,6 +87,47 @@
     empInfoExpandedPastKey: '',
     auditLogExpanded: false
   };
+
+  const LEDGER_JSON_PROMPT_TEMPLATE = [
+    'Hãy đọc ảnh chụp sổ tay doanh thu tiệm salon (đơn vị tiền tệ PLN) và trả về DUY NHẤT một khối mã JSON hợp lệ (không thêm giải thích bên ngoài) theo đúng cấu trúc sau:',
+    '',
+    '{',
+    '  "summaryNote": "",',
+    '  "days": [',
+    '    {',
+    '      "date": "YYYY-MM-DD",',
+    '      "rawDateText": "dd/mm",',
+    '      "summaryNote": "",',
+    '      "salon": {',
+    '        "cashCircledAmounts": [0],',
+    '        "cash": 0,',
+    '        "cardCircledAmounts": [0],',
+    '        "card": 0',
+    '      },',
+    '      "staff": [',
+    '        {',
+    '          "name": "Tên nhân viên",',
+    '          "isOffDay": false,',
+    '          "circledAmounts": [0],',
+    '          "revenue": 0,',
+    '          "tipAmounts": [0],',
+    '          "tip": 0,',
+    '          "advance": 0,',
+    '          "note": ""',
+    '        }',
+    '      ]',
+    '    }',
+    '  ]',
+    '}',
+    '',
+    'Quy tắc đọc ảnh bắt buộc:',
+    '1. Nếu ảnh bị xoay ngang/ngược, tự xoay đúng chiều chữ rồi đọc đủ tất cả các ngày có trong ảnh vào mảng "days". Mỗi ngày điền "date" dạng YYYY-MM-DD (nếu thiếu năm thì lấy năm hiện tại) và "rawDateText" là chữ ngày đọc được trên sổ (vd "14/12").',
+    '2. Doanh thu nhân viên (circledAmounts & revenue): CHỈ lấy các con số được khoanh tròn / oval của từng nhân viên, cộng tổng vào "revenue". Bỏ qua toàn bộ số viết rời không khoanh, phép tính nháp, giờ hẹn, số bị gạch xóa. Không nhầm nét vẽ vòng tròn thành số 0.',
+    '3. Tiền Tip (tipAmounts & tip): CHỈ lấy các con số nằm trong khung vuông / chữ nhật (hoặc ghi rõ tip/bo) của nhân viên đó, cộng tổng vào "tip". Không cộng tip vào doanh thu.',
+    '4. Cột Salon (salon.cash & salon.card): Tìm cột/vùng Salon của từng ngày. Lấy số TM (tiền mặt) được khoanh tròn vào cashCircledAmounts/cash, số Thẻ (card) được khoanh tròn vào cardCircledAmounts/card. Không đưa Salon vào mảng "staff".',
+    '5. Nghỉ / Tạm ứng: Nếu nhân viên ghi "nghỉ", "off", "vắng" -> "isOffDay": true, "circledAmounts": [], "revenue": null. Nếu có ghi ứng/tạm ứng -> điền số nguyên vào "advance".',
+    '6. Mọi số tiền đều là số nguyên PLN (vd 1.500 viết là 1500). Không có số nào thì để mảng [] và tổng 0.'
+  ].join('\n');
 
   /* =========================================================
      MODAL SYSTEM
@@ -2740,15 +2782,27 @@
         ? '<div id="daily-paste-json-panel" class="card mb-3 paste-json-panel">' +
           '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
           '    <div class="fw-bold small">📋 Nhập / Dán JSON dự phòng (tự động bỏ <code>```json</code> và <code>```</code>)</div>' +
-          '    <label class="btn btn-xs btn-outline" style="cursor:pointer">' +
-          '      📁 Chọn file .json' +
-          '      <input id="daily-json-file-input" type="file" accept=".json,application/json" class="hidden" />' +
-          '    </label>' +
+          '    <div class="btn-group">' +
+          '      <button type="button" class="btn btn-xs btn-outline" data-action="paste-clipboard-json" title="Dán nhanh JSON từ clipboard">📋 Dán</button>' +
+          '      <button type="button" class="btn btn-xs btn-outline" data-action="toggle-json-prompt">📝 Prompt lấy JSON</button>' +
+          '      <label class="btn btn-xs btn-outline" style="cursor:pointer">' +
+          '        📁 Chọn file .json' +
+          '        <input id="daily-json-file-input" type="file" accept=".json,application/json" class="hidden" />' +
+          '      </label>' +
+          '    </div>' +
+          '  </div>' +
+          '  <div id="daily-json-prompt-box" class="paste-json-prompt-box' + (uiState.pasteJsonPromptOpen ? '' : ' hidden') + '">' +
+          '    <div class="paste-json-prompt-header">' +
+          '      <span class="small fw-bold">📝 Prompt chuyển ảnh sổ sang JSON (dùng cho Gemini / ChatGPT)</span>' +
+          '      <button type="button" class="btn btn-xs btn-primary" data-action="copy-json-prompt">📋 Copy prompt</button>' +
+          '    </div>' +
+          '    <textarea id="daily-json-prompt-textarea" class="paste-json-textarea paste-json-prompt-textarea" rows="8" readonly>' + utils.escapeHTML(LEDGER_JSON_PROMPT_TEMPLATE) + '</textarea>' +
           '  </div>' +
           '  <textarea id="daily-paste-json-textarea" class="paste-json-textarea" rows="5" placeholder=\'Dán đoạn JSON từ Gemini vào đây...\'></textarea>' +
           '  <div id="daily-paste-json-error" class="paste-json-error hidden"></div>' +
           '  <div class="btn-group mt-2">' +
           '    <button type="button" class="btn btn-primary btn-sm" data-action="apply-paste-json">✅ Áp dụng JSON</button>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="paste-clipboard-json">📋 Dán</button>' +
           '    <button type="button" class="btn btn-outline btn-sm" data-action="clear-paste-json">🗑️ Xóa ô nhập</button>' +
           '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">Đóng</button>' +
           '  </div>' +
@@ -11615,6 +11669,72 @@
           if (uiState.pasteJsonOpen) {
             const ta = document.getElementById('daily-paste-json-textarea');
             if (ta) setTimeout(function () { ta.focus(); }, 20);
+          }
+          return;
+        }
+        if (action === 'toggle-json-prompt') {
+          uiState.pasteJsonPromptOpen = !uiState.pasteJsonPromptOpen;
+          const box = document.getElementById('daily-json-prompt-box');
+          if (box) {
+            box.classList.toggle('hidden', !uiState.pasteJsonPromptOpen);
+          } else {
+            renderDaily();
+          }
+          return;
+        }
+        if (action === 'copy-json-prompt') {
+          const promptTa = document.getElementById('daily-json-prompt-textarea');
+          const textToCopy = promptTa ? promptTa.value : LEDGER_JSON_PROMPT_TEMPLATE;
+          let copied = false;
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              await navigator.clipboard.writeText(textToCopy);
+              copied = true;
+            }
+          } catch (_err) {
+            copied = false;
+          }
+          if (!copied && promptTa) {
+            try {
+              promptTa.focus();
+              promptTa.select();
+              promptTa.setSelectionRange(0, promptTa.value.length);
+              copied = document.execCommand('copy');
+            } catch (_err2) {
+              copied = false;
+            }
+          }
+          if (copied) {
+            utils.showToast('Đã sao chép Prompt lấy JSON!', 'success');
+          } else {
+            utils.showToast('Trình duyệt chặn sao chép tự động. Đã bôi đen sẵn, hãy chạm giữ để Sao chép.', 'warning', 4500);
+          }
+          return;
+        }
+        if (action === 'paste-clipboard-json') {
+          const ta = document.getElementById('daily-paste-json-textarea');
+          const errEl = document.getElementById('daily-paste-json-error');
+          if (errEl) {
+            errEl.textContent = '';
+            errEl.classList.add('hidden');
+          }
+          if (!ta) return;
+          try {
+            if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+              throw new Error('Clipboard API unavailable');
+            }
+            const clipText = await navigator.clipboard.readText();
+            if (!clipText || !clipText.trim()) {
+              utils.showToast('Clipboard đang trống. Hãy sao chép JSON trước.', 'warning');
+              ta.focus();
+              return;
+            }
+            ta.value = clipText;
+            ta.focus();
+            utils.showToast('Đã dán nội dung vào ô JSON.', 'success');
+          } catch (_err) {
+            ta.focus();
+            utils.showToast('Trình duyệt chặn đọc clipboard tự động. Hãy chạm giữ vào ô nhập và chọn Dán.', 'warning', 4500);
           }
           return;
         }

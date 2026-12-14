@@ -2919,6 +2919,29 @@ button.emp-stat-box.is-clickable:active {
   font-weight: 600;
 }
 
+.paste-json-prompt-box {
+  margin: 8px 0 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.paste-json-prompt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.paste-json-prompt-textarea {
+  min-height: 150px;
+  background: var(--surface);
+  font-size: 11.5px;
+}
+
 /* App Icon Packs & Settings Selector */
 .app-svg-icon {
   width: 15px;
