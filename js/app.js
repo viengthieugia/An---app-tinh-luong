@@ -2158,7 +2158,8 @@
     });
 
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
-    const configuredReviewBonus = calc.getGoodReviewBonusSetting(state);
+    const mode2 = calc.getReviewMode2Settings(state);
+    const configuredReviewBonus = mode2.enabled ? mode2.bonusAmount : 0;
 
     const validEmpIds = new Set(
       (state.employees || []).map(function (emp) { return emp.id; })
@@ -2186,7 +2187,7 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (PLN)</h2>' +
-      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled ? ' · Thưởng đánh giá: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
+      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled && mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <button class="btn btn-outline btn-sm" data-goto-tab="payslips">🧾 Mở Phiếu lương</button>' +
@@ -2232,6 +2233,7 @@
           const rpVal = s.reviewPenalty || 0;
           const rNet = s.reviewNet !== undefined ? s.reviewNet : rbVal - rpVal;
           const badCnt = s.badRatingCount || 0;
+          const m2BadCnt = s.mode2BadRatingCount || 0;
           const bonusVal = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
           const bonusSub = formatBonusSubTags(s.bonuses);
 
@@ -2251,8 +2253,8 @@
               ? '<span class="text-success fw-600">+' + utils.formatPLN(rNet, true) + '</span><br><span class="small text-light">' + (rpVal > 0 ? '+' + utils.formatPLN(rbVal) + '/-' + utils.formatPLN(rpVal) : 'Đạt tốt') + '</span>'
               : rNet < 0
               ? '<span class="text-danger fw-600">-' + utils.formatPLN(Math.abs(rNet), true) + '</span><br><span class="small text-danger">' + badCnt + ' lần phạt sao</span>'
-              : badCnt > 0
-              ? '<span class="text-danger fw-600">0 PLN</span><br><span class="small text-danger">' + badCnt + ' lần sao xấu</span>'
+              : badCnt > 0 || m2BadCnt > 0
+              ? '<span class="text-danger fw-600">0 PLN</span><br><span class="small text-danger">' + (badCnt || m2BadCnt) + ' lần sao xấu</span>'
               : '<span class="text-muted">0 PLN</span>';
 
           const pastOpts = empPastOptionsMap[s.employeeId] || [];
@@ -2664,6 +2666,7 @@
     const showReview = s.reviewEnabled !== false || rNet !== 0 || rbVal > 0 || rpVal > 0;
     const bonusVal = s.totalBonus || 0;
     const badCnt = s.badRatingCount || 0;
+    const m2BadCnt = s.mode2BadRatingCount || 0;
     const rbNoteText =
       rbVal > 0 && rpVal > 0
         ? 'Thưởng +' + utils.formatPLN(rbVal) + ' / Phạt -' + utils.formatPLN(rpVal)
@@ -2671,8 +2674,8 @@
         ? 'Có ' + badCnt + ' đánh giá bị phạt'
         : rbVal > 0
         ? 'Đạt thưởng đánh giá'
-        : badCnt > 0
-        ? 'Mất thưởng — Có ' + badCnt + ' đánh giá bị phạt'
+        : badCnt > 0 || m2BadCnt > 0
+        ? 'Mất thưởng — Có ' + (badCnt || m2BadCnt) + ' đánh giá rơi vào sao xấu'
         : '0 PLN';
     const shopCostVal =
       s.shopSalaryCost !== undefined
@@ -3556,8 +3559,68 @@
     const usage = storage.getStorageUsageInfo();
     const roundingMode = (state.settings && state.settings.roundingMode) || 'floor';
     const reviewEnabled = calc.isReviewFeatureEnabled(state);
-    const goodReviewBonus = calc.getGoodReviewBonusSetting(state);
+    const mode1 = calc.getReviewMode1Settings(state);
+    const mode2 = calc.getReviewMode2Settings(state);
+    const goodReviewBonus = mode2.bonusAmount;
     const starRules = calc.getReviewStarRules(state);
+
+    const mode1Options = [
+      {
+        key: 'penalty-once',
+        num: 1,
+        title: 'Lựa chọn 1 — Chỉ tính 1 lần đánh giá tiêu cực trong tháng',
+        note: 'Nếu nhân viên bị đánh giá tiêu cực nhiều lần trong tháng thì chỉ bị tính phạt 1 lần.',
+        active: mode1.penaltyMode === 'once',
+        group: 'Tiêu cực'
+      },
+      {
+        key: 'bonus-once',
+        num: 2,
+        title: 'Lựa chọn 2 — Chỉ tính 1 lần đánh giá tích cực trong tháng',
+        note: 'Nếu nhân viên có nhiều đánh giá tích cực trong tháng thì chỉ tính thưởng 1 lần duy nhất.',
+        active: mode1.bonusMode === 'once',
+        group: 'Tích cực'
+      },
+      {
+        key: 'penalty-all',
+        num: 3,
+        title: 'Lựa chọn 3 — Tính đánh giá tiêu cực đầy đủ các lần',
+        note: 'Tính phạt đầy đủ tất cả các lần nhân viên bị đánh giá tiêu cực trong tháng theo bảng mức phạt sao.',
+        active: mode1.penaltyMode === 'all',
+        group: 'Tiêu cực'
+      },
+      {
+        key: 'bonus-all',
+        num: 4,
+        title: 'Lựa chọn 4 — Tính đánh giá tích cực đầy đủ các lần',
+        note: 'Tính thưởng đầy đủ tất cả các lần nhân viên có đánh giá tích cực trong tháng theo bảng mức thưởng sao.',
+        active: mode1.bonusMode === 'all',
+        group: 'Tích cực'
+      }
+    ];
+
+    const mode1OptionsHTML = mode1Options
+      .map(function (opt) {
+        return (
+          '<button type="button" class="review-mode1-option' + (opt.active ? ' is-selected' : '') + '" data-review-mode1-opt="' + opt.key + '" aria-pressed="' + (opt.active ? 'true' : 'false') + '">' +
+          '  <span class="review-mode1-check" aria-hidden="true">' + (opt.active ? '✓' : '') + '</span>' +
+          '  <span class="review-mode1-content">' +
+          '    <span class="review-mode1-title">' + utils.escapeHTML(opt.title) + '</span>' +
+          '    <span class="review-mode1-note">' + utils.escapeHTML(opt.note) + '</span>' +
+          '  </span>' +
+          '  <span class="review-mode1-tag">' + utils.escapeHTML(opt.group) + '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    const starSelectOptions = function (selectedVal) {
+      return [1, 2, 3, 4, 5]
+        .map(function (n) {
+          return '<option value="' + n + '"' + (n === selectedVal ? ' selected' : '') + '>' + n + ' sao (' + n + '★)</option>';
+        })
+        .join('');
+    };
 
     const starRuleRowsHTML = ['1', '2', '3', '4', '5']
       .map(function (k) {
@@ -3642,24 +3705,68 @@
           '  <span>Chức năng <strong>Thưởng đánh giá tốt cuối tháng</strong> đang <strong>Tắt</strong>. Mục đánh giá sao đã được ẩn khỏi tab Ghi sổ và không cộng hay trừ bất kỳ khoản thưởng/phạt sao nào vào lương nhân viên hay thu nhập salon.</span>' +
           '</div>'
         : '<div class="review-settings-body">' +
-          '  <div class="form-group mb-2">' +
-          '    <label class="form-label" for="settings-review-bonus">Thưởng giữ đánh giá tốt cả kỳ (PLN — cộng cuối tháng nếu không bị sao phạt; đặt 0 nếu chỉ tính theo từng mức sao)</label>' +
-          '    <div class="review-base-input-row">' +
-          '      <div class="salon-expense-amount-wrap" style="max-width:220px">' +
-          '        <input id="settings-review-bonus" class="input input-money" type="text" inputmode="numeric" value="' + (goodReviewBonus > 0 ? utils.formatPLN(goodReviewBonus) : '0') + '" placeholder="200" />' +
-          '        <span class="salon-expense-unit">PLN</span>' +
+          '  <div class="review-mode-box mb-3">' +
+          '    <div class="review-mode-head">' +
+          '      <div>' +
+          '        <div class="review-mode-title">Chế độ 1 — Cách tính đánh giá tiêu cực / tích cực trong tháng</div>' +
+          '        <div class="small text-muted">Chọn cách áp dụng cho nhóm tiêu cực (Lựa chọn 1 hoặc 3) và nhóm tích cực (Lựa chọn 2 hoặc 4). Bấm để lưu ngay.</div>' +
           '      </div>' +
           '    </div>' +
+          '    <div class="review-mode1-list">' +
+          mode1OptionsHTML +
+          '    </div>' +
           '  </div>' +
+
+          '  <div class="review-mode-box mb-3">' +
+          '    <div class="review-mode-head">' +
+          '      <div>' +
+          '        <div class="review-mode-title">Chế độ 2 — Thưởng cuối tháng khi không rơi vào dải sao xấu</div>' +
+          '        <div class="small text-muted">Nếu trong tháng nhân viên không có đánh giá nào thuộc dải sao xấu đã chọn thì được thưởng thêm số tiền cố định.</div>' +
+          '      </div>' +
+          '      <label class="toggle-switch-wrap" for="settings-review-mode2-enabled">' +
+          '        <input id="settings-review-mode2-enabled" class="toggle-switch-input" type="checkbox"' + (mode2.enabled ? ' checked' : '') + ' />' +
+          '        <span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span>' +
+          '        <span class="toggle-switch-label ' + (mode2.enabled ? 'is-on' : 'is-off') + '">' + (mode2.enabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
+          '      </label>' +
+          '    </div>' +
+          '    <div class="review-mode2-grid' + (!mode2.enabled ? ' is-disabled' : '') + '">' +
+          '      <div class="form-group" style="margin:0">' +
+          '        <label class="form-label" for="settings-review-bonus">Số tiền thưởng cố định cuối tháng (PLN)</label>' +
+          '        <div class="salon-expense-amount-wrap">' +
+          '          <input id="settings-review-bonus" class="input input-money" type="text" inputmode="numeric" value="' + (goodReviewBonus > 0 ? utils.formatPLN(goodReviewBonus) : '0') + '" placeholder="200"' + (!mode2.enabled ? ' disabled' : '') + ' />' +
+          '          <span class="salon-expense-unit">PLN</span>' +
+          '        </div>' +
+          '      </div>' +
+          '      <div class="form-group" style="margin:0">' +
+          '        <label class="form-label">Dải mức sao xấu bị loại trừ (không được nhận thưởng Chế độ 2)</label>' +
+          '        <div class="review-mode2-range-row">' +
+          '          <span class="small text-muted">Từ</span>' +
+          '          <select id="settings-review-mode2-min" class="select"' + (!mode2.enabled ? ' disabled' : '') + ' aria-label="Mức sao xấu nhỏ nhất">' +
+          starSelectOptions(mode2.excludeMin) +
+          '          </select>' +
+          '          <span class="small text-muted">đến</span>' +
+          '          <select id="settings-review-mode2-max" class="select"' + (!mode2.enabled ? ' disabled' : '') + ' aria-label="Mức sao xấu lớn nhất">' +
+          starSelectOptions(mode2.excludeMax) +
+          '          </select>' +
+          '        </div>' +
+          '      </div>' +
+          '    </div>' +
+          '    <p class="small text-muted mt-2 mb-0">' +
+          (mode2.enabled
+            ? 'Đang áp dụng: nếu cả tháng <strong>không bị</strong> đánh giá từ <strong>' + mode2.excludeMin + '★ – ' + mode2.excludeMax + '★</strong> thì thưởng thêm <strong>+' + utils.formatPLN(goodReviewBonus, true) + '</strong>; nếu có ít nhất 1 lần rơi vào dải này thì không nhận thưởng Chế độ 2.'
+            : 'Chế độ 2 đang Tắt — không cộng khoản thưởng cuối tháng theo dải sao xấu.') +
+          '</p>' +
+          '  </div>' +
+
           '  <div class="review-star-rules-head">' +
-          '    <span class="form-label" style="margin:0">Cấu hình mức thưởng / phạt theo từng mức sao (mỗi lần bị/được đánh giá)</span>' +
+          '    <span class="form-label" style="margin:0">Cấu hình mức thưởng / phạt theo từng mức sao (áp dụng cho Chế độ 1)</span>' +
           '    <span class="small text-muted">VD: 1★ phạt 200, 2★ phạt 100, 5★ thưởng 100</span>' +
           '  </div>' +
           '  <div class="star-rule-list">' +
           starRuleRowsHTML +
           '  </div>' +
           '  <div class="review-settings-footer">' +
-          '    <p class="small text-muted" style="margin:0">Các mức sao chọn <strong>Phạt (-)</strong> sẽ trừ số tiền đã nhập (và mất thưởng giữ đánh giá tốt cuối kỳ nếu có). Các mức sao chọn <strong>Thưởng (+)</strong> sẽ cộng thêm tiền vào thực lãnh nhân viên và tính vào chi phí salon.</p>' +
+          '    <p class="small text-muted" style="margin:0">Các mức sao chọn <strong>Phạt (-)</strong> hoặc <strong>Thưởng (+)</strong> sẽ được tính theo Chế độ 1 đã chọn (1 lần hay đầy đủ các lần). Chế độ 2 tính độc lập theo dải sao xấu đã cấu hình.</p>' +
           '    <button type="button" class="btn btn-primary btn-sm" id="btn-save-review-bonus" style="flex-shrink:0">💾 Lưu cấu hình đánh giá</button>' +
           '  </div>' +
           '</div>') +
@@ -5014,27 +5121,43 @@
       return r.employeeId === empId && r.date === dateISO;
     });
     let selectedStars = existing ? Math.trunc(Number(existing.stars) || 0) : 0;
-    const configuredBonus = calc.getGoodReviewBonusSetting(state);
+    const mode1 = calc.getReviewMode1Settings(state);
+    const mode2 = calc.getReviewMode2Settings(state);
+    const configuredBonus = mode2.enabled ? mode2.bonusAmount : 0;
     const starRules = calc.getReviewStarRules(state);
 
     const starDefs = [1, 2, 3, 4, 5].map(function (n) {
       const rule = starRules[String(n)] || { type: 'none', amount: 0 };
+      const inMode2BadRange = mode2.enabled && n >= mode2.excludeMin && n <= mode2.excludeMax;
       let tag = '0 PLN';
       let tier = '';
       if (rule.type === 'penalty') {
         tier = 'is-bad-tier';
-        tag = rule.amount > 0 ? 'Phạt -' + utils.formatPLN(rule.amount) : configuredBonus > 0 ? 'Mất thưởng' : '0 PLN';
+        tag = rule.amount > 0 ? 'Phạt -' + utils.formatPLN(rule.amount) : configuredBonus > 0 && inMode2BadRange ? 'Mất thưởng CĐ2' : '0 PLN';
       } else if (rule.type === 'bonus') {
-        tier = 'is-good-tier';
-        tag = rule.amount > 0 ? 'Thưởng +' + utils.formatPLN(rule.amount) : configuredBonus > 0 ? 'Giữ thưởng' : '0 PLN';
+        if (rule.amount > 0) {
+          tier = 'is-good-tier';
+          tag = 'Thưởng +' + utils.formatPLN(rule.amount);
+        } else if (configuredBonus > 0 && inMode2BadRange) {
+          tier = 'is-bad-tier';
+          tag = 'Mất thưởng CĐ2';
+        } else if (configuredBonus > 0 && !inMode2BadRange) {
+          tier = 'is-good-tier';
+          tag = 'Giữ thưởng CĐ2';
+        }
+      } else if (configuredBonus > 0 && inMode2BadRange) {
+        tier = 'is-bad-tier';
+        tag = 'Mất thưởng CĐ2';
       }
       return { n: n, tag: tag, tier: tier, rule: rule };
     });
 
     const ruleSummaryParts = [];
-    if (configuredBonus > 0) {
-      ruleSummaryParts.push('Thưởng giữ đánh giá tốt cuối kỳ: +' + utils.formatPLN(configuredBonus, true));
+    if (mode2.enabled && configuredBonus > 0) {
+      ruleSummaryParts.push('CĐ2 (không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★): +' + utils.formatPLN(configuredBonus, true));
     }
+    if (mode1.penaltyMode === 'once') ruleSummaryParts.push('Tiêu cực: tính 1 lần/tháng');
+    if (mode1.bonusMode === 'once') ruleSummaryParts.push('Tích cực: tính 1 lần/tháng');
     starDefs.forEach(function (sd) {
       if (sd.rule.type === 'penalty' && sd.rule.amount > 0) {
         ruleSummaryParts.push(sd.n + '★: phạt -' + utils.formatPLN(sd.rule.amount, true));
@@ -5239,6 +5362,124 @@
     renderAll();
   }
 
+  function handleSelectReviewMode1Option(optKey) {
+    const oldMode1 = calc.getReviewMode1Settings(state);
+    let nextPenaltyMode = oldMode1.penaltyMode;
+    let nextBonusMode = oldMode1.bonusMode;
+    let label = '';
+    if (optKey === 'penalty-once') {
+      nextPenaltyMode = 'once';
+      label = 'Chỉ tính 1 lần đánh giá tiêu cực trong tháng';
+    } else if (optKey === 'penalty-all') {
+      nextPenaltyMode = 'all';
+      label = 'Tính đánh giá tiêu cực đầy đủ các lần';
+    } else if (optKey === 'bonus-once') {
+      nextBonusMode = 'once';
+      label = 'Chỉ tính 1 lần đánh giá tích cực trong tháng';
+    } else if (optKey === 'bonus-all') {
+      nextBonusMode = 'all';
+      label = 'Tính đánh giá tích cực đầy đủ các lần';
+    } else {
+      return;
+    }
+
+    if (nextPenaltyMode === oldMode1.penaltyMode && nextBonusMode === oldMode1.bonusMode) {
+      return;
+    }
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'settings',
+      entityId: 'reviewMode1',
+      employeeId: '',
+      employeeName: 'Cài đặt hệ thống',
+      date: '',
+      oldValue: oldMode1,
+      newValue: { penaltyMode: nextPenaltyMode, bonusMode: nextBonusMode },
+      reason: 'Cập nhật Chế độ 1 đánh giá sao: ' + label,
+      description: 'Chế độ 1 đánh giá sao: ' + label,
+      mutate: function (st) {
+        st.settings = st.settings || {};
+        st.settings.reviewPenaltyCountMode = nextPenaltyMode;
+        st.settings.reviewBonusCountMode = nextBonusMode;
+      }
+    });
+    utils.showToast('Đã áp dụng & lưu: ' + label, 'success', 2600);
+    renderAll();
+  }
+
+  function handleToggleReviewMode2(enabled) {
+    const nextEnabled = Boolean(enabled);
+    const oldMode2 = calc.getReviewMode2Settings(state);
+    if (nextEnabled === oldMode2.enabled) return;
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'settings',
+      entityId: 'reviewMode2Enabled',
+      employeeId: '',
+      employeeName: 'Cài đặt hệ thống',
+      date: '',
+      oldValue: { reviewMode2Enabled: oldMode2.enabled },
+      newValue: { reviewMode2Enabled: nextEnabled },
+      reason: nextEnabled
+        ? 'Bật Chế độ 2 (Thưởng cuối tháng khi không rơi vào dải sao xấu)'
+        : 'Tắt Chế độ 2 (Thưởng cuối tháng khi không rơi vào dải sao xấu)',
+      description: nextEnabled ? 'Bật Chế độ 2 đánh giá sao' : 'Tắt Chế độ 2 đánh giá sao',
+      mutate: function (st) {
+        st.settings = st.settings || {};
+        st.settings.reviewMode2Enabled = nextEnabled;
+      }
+    });
+    utils.showToast(
+      nextEnabled
+        ? 'Đã BẬT Chế độ 2 — Thưởng cuối tháng theo dải sao xấu.'
+        : 'Đã TẮT Chế độ 2 — Không cộng thưởng cuối tháng theo dải sao xấu.',
+      nextEnabled ? 'success' : 'info',
+      3000
+    );
+    renderAll();
+  }
+
+  function handleChangeReviewMode2Range() {
+    const minEl = document.getElementById('settings-review-mode2-min');
+    const maxEl = document.getElementById('settings-review-mode2-max');
+    if (!minEl || !maxEl) return;
+
+    let minVal = Math.trunc(Number(minEl.value));
+    let maxVal = Math.trunc(Number(maxEl.value));
+    if (!Number.isFinite(minVal) || minVal < 1 || minVal > 5) minVal = 1;
+    if (!Number.isFinite(maxVal) || maxVal < 1 || maxVal > 5) maxVal = 3;
+    if (minVal > maxVal) {
+      const tmp = minVal;
+      minVal = maxVal;
+      maxVal = tmp;
+    }
+
+    const oldMode2 = calc.getReviewMode2Settings(state);
+    if (minVal === oldMode2.excludeMin && maxVal === oldMode2.excludeMax) return;
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'settings',
+      entityId: 'reviewMode2Range',
+      employeeId: '',
+      employeeName: 'Cài đặt hệ thống',
+      date: '',
+      oldValue: { excludeMin: oldMode2.excludeMin, excludeMax: oldMode2.excludeMax },
+      newValue: { excludeMin: minVal, excludeMax: maxVal },
+      reason: 'Cập nhật dải sao xấu Chế độ 2: ' + minVal + '★ – ' + maxVal + '★',
+      description: 'Dải sao xấu Chế độ 2: ' + minVal + '★ – ' + maxVal + '★',
+      mutate: function (st) {
+        st.settings = st.settings || {};
+        st.settings.reviewMode2ExcludeMin = minVal;
+        st.settings.reviewMode2ExcludeMax = maxVal;
+      }
+    });
+    utils.showToast('Đã lưu dải sao xấu Chế độ 2: ' + minVal + '★ – ' + maxVal + '★', 'success', 2600);
+    renderAll();
+  }
+
   function handleSaveGoodReviewBonus() {
     const inp = document.getElementById('settings-review-bonus');
     if (!inp) return;
@@ -5272,6 +5513,21 @@
 
     const toggleEl = document.getElementById('settings-review-enabled');
     const nextEnabled = toggleEl ? Boolean(toggleEl.checked) : calc.isReviewFeatureEnabled(state);
+    const mode2ToggleEl = document.getElementById('settings-review-mode2-enabled');
+    const mode2MinEl = document.getElementById('settings-review-mode2-min');
+    const mode2MaxEl = document.getElementById('settings-review-mode2-max');
+    const oldMode2 = calc.getReviewMode2Settings(state);
+    const nextMode2Enabled = mode2ToggleEl ? Boolean(mode2ToggleEl.checked) : oldMode2.enabled;
+    let nextMin = mode2MinEl ? Math.trunc(Number(mode2MinEl.value)) : oldMode2.excludeMin;
+    let nextMax = mode2MaxEl ? Math.trunc(Number(mode2MaxEl.value)) : oldMode2.excludeMax;
+    if (!Number.isFinite(nextMin) || nextMin < 1 || nextMin > 5) nextMin = 1;
+    if (!Number.isFinite(nextMax) || nextMax < 1 || nextMax > 5) nextMax = 3;
+    if (nextMin > nextMax) {
+      const tmp = nextMin;
+      nextMin = nextMax;
+      nextMax = tmp;
+    }
+
     const oldVal = calc.getGoodReviewBonusSetting(state);
     const oldRules = calc.getReviewStarRules(state);
     const oldEnabled = calc.isReviewFeatureEnabled(state);
@@ -5283,19 +5539,36 @@
       employeeId: '',
       employeeName: 'Cài đặt hệ thống',
       date: '',
-      oldValue: { reviewBonusEnabled: oldEnabled, goodReviewBonus: oldVal, reviewStarRules: oldRules },
-      newValue: { reviewBonusEnabled: nextEnabled, goodReviewBonus: val, reviewStarRules: nextStarRules },
+      oldValue: {
+        reviewBonusEnabled: oldEnabled,
+        reviewMode2Enabled: oldMode2.enabled,
+        goodReviewBonus: oldVal,
+        reviewMode2ExcludeMin: oldMode2.excludeMin,
+        reviewMode2ExcludeMax: oldMode2.excludeMax,
+        reviewStarRules: oldRules
+      },
+      newValue: {
+        reviewBonusEnabled: nextEnabled,
+        reviewMode2Enabled: nextMode2Enabled,
+        goodReviewBonus: val,
+        reviewMode2ExcludeMin: nextMin,
+        reviewMode2ExcludeMax: nextMax,
+        reviewStarRules: nextStarRules
+      },
       reason: 'Cập nhật cấu hình Thưởng đánh giá tốt cuối tháng & mức thưởng/phạt theo sao',
       description:
         'Lưu cấu hình đánh giá sao (' +
         (nextEnabled ? 'Bật' : 'Tắt') +
-        ', thưởng cuối tháng ' +
-        utils.formatPLN(val, true) +
+        ', CĐ2 ' +
+        (nextMode2Enabled ? 'Bật ' + utils.formatPLN(val, true) + ' [' + nextMin + '–' + nextMax + '★]' : 'Tắt') +
         ')',
       mutate: function (st) {
         st.settings = st.settings || {};
         st.settings.reviewBonusEnabled = nextEnabled;
+        st.settings.reviewMode2Enabled = nextMode2Enabled;
         st.settings.goodReviewBonus = val;
+        st.settings.reviewMode2ExcludeMin = nextMin;
+        st.settings.reviewMode2ExcludeMax = nextMax;
         st.settings.reviewStarRules = nextStarRules;
       }
     });
@@ -7526,7 +7799,12 @@
             appName: 'Số lương',
             roundingMode: 'floor',
             reviewBonusEnabled: true,
+            reviewPenaltyCountMode: 'all',
+            reviewBonusCountMode: 'all',
+            reviewMode2Enabled: true,
             goodReviewBonus: 200,
+            reviewMode2ExcludeMin: 1,
+            reviewMode2ExcludeMax: 3,
             reviewStarRules: calc.getDefaultReviewStarRules(),
             bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
           },
@@ -8239,6 +8517,12 @@
         }
       }
 
+      const mode1Btn = e.target.closest('[data-review-mode1-opt]');
+      if (mode1Btn) {
+        handleSelectReviewMode1Option(mode1Btn.getAttribute('data-review-mode1-opt'));
+        return;
+      }
+
       const id = e.target.id;
       if (id === 'btn-clear-search') {
         uiState.searchQuery = '';
@@ -8384,6 +8668,10 @@
         utils.showToast('Đã đổi quy tắc làm tròn: ' + calc.roundingModeLabel(t.value), 'success');
       } else if (t.id === 'settings-review-enabled') {
         handleToggleReviewFeature(Boolean(t.checked));
+      } else if (t.id === 'settings-review-mode2-enabled') {
+        handleToggleReviewMode2(Boolean(t.checked));
+      } else if (t.id === 'settings-review-mode2-min' || t.id === 'settings-review-mode2-max') {
+        handleChangeReviewMode2Range();
       } else if (t.hasAttribute && t.hasAttribute('data-star-rule-type')) {
         const starKey = t.getAttribute('data-star-rule-type');
         const mode = t.value;

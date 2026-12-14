@@ -30,6 +30,35 @@
     return Number.isFinite(n) && n >= 0 ? n : 200;
   }
 
+  function getReviewMode1Settings(state) {
+    const s = (state && state.settings) || {};
+    return {
+      penaltyMode: s.reviewPenaltyCountMode === 'once' ? 'once' : 'all',
+      bonusMode: s.reviewBonusCountMode === 'once' ? 'once' : 'all'
+    };
+  }
+
+  function getReviewMode2Settings(state) {
+    const s = (state && state.settings) || {};
+    const enabled = s.reviewMode2Enabled !== false;
+    const bonusAmount = getGoodReviewBonusSetting(state);
+    let excludeMin = Math.trunc(Number(s.reviewMode2ExcludeMin));
+    let excludeMax = Math.trunc(Number(s.reviewMode2ExcludeMax));
+    if (!Number.isFinite(excludeMin) || excludeMin < 1 || excludeMin > 5) excludeMin = 1;
+    if (!Number.isFinite(excludeMax) || excludeMax < 1 || excludeMax > 5) excludeMax = 3;
+    if (excludeMin > excludeMax) {
+      const tmp = excludeMin;
+      excludeMin = excludeMax;
+      excludeMax = tmp;
+    }
+    return {
+      enabled: enabled,
+      bonusAmount: bonusAmount,
+      excludeMin: excludeMin,
+      excludeMax: excludeMax
+    };
+  }
+
   function getDefaultReviewStarRules() {
     return {
       '1': { type: 'penalty', amount: 0 },
@@ -105,7 +134,9 @@
     const roundingMode =
       (state && state.settings && state.settings.roundingMode) || 'floor';
     const reviewEnabled = isReviewFeatureEnabled(state);
-    const reviewBonusConfig = reviewEnabled ? getGoodReviewBonusSetting(state) : 0;
+    const mode1 = getReviewMode1Settings(state);
+    const mode2 = getReviewMode2Settings(state);
+    const reviewBonusConfig = reviewEnabled && mode2.enabled ? mode2.bonusAmount : 0;
     const starRules = getReviewStarRules(state);
 
     const closedSet = new Set(Array.isArray(state && state.salonClosedDays) ? state.salonClosedDays : []);
@@ -235,26 +266,48 @@
 
     let badRatingCount = 0;
     let goodRatingCount = 0;
+    let mode2BadRatingCount = 0;
     let starBonusTotal = 0;
     let starPenaltyTotal = 0;
     let goodReviewBonusEarned = 0;
     let reviewBonusEligible = false;
 
     if (reviewEnabled) {
+      let appliedPenaltyOnce = false;
+      let appliedBonusOnce = false;
       ratings.forEach(function (r) {
         const s = Math.trunc(Number(r.stars) || 0);
         if (s < 1 || s > 5) return;
         const rule = starRules[String(s)] || { type: 'none', amount: 0 };
         if (rule.type === 'penalty') {
           badRatingCount++;
-          starPenaltyTotal += rule.amount;
+          if (mode1.penaltyMode === 'once') {
+            if (!appliedPenaltyOnce) {
+              starPenaltyTotal += rule.amount;
+              appliedPenaltyOnce = true;
+            }
+          } else {
+            starPenaltyTotal += rule.amount;
+          }
         } else if (rule.type === 'bonus') {
           goodRatingCount++;
-          starBonusTotal += rule.amount;
+          if (mode1.bonusMode === 'once') {
+            if (!appliedBonusOnce) {
+              starBonusTotal += rule.amount;
+              appliedBonusOnce = true;
+            }
+          } else {
+            starBonusTotal += rule.amount;
+          }
+        }
+        if (mode2.enabled && s >= mode2.excludeMin && s <= mode2.excludeMax) {
+          mode2BadRatingCount++;
         }
       });
-      reviewBonusEligible = badRatingCount === 0;
-      goodReviewBonusEarned = reviewBonusEligible ? reviewBonusConfig : 0;
+      if (mode2.enabled) {
+        reviewBonusEligible = mode2BadRatingCount === 0;
+        goodReviewBonusEarned = reviewBonusEligible ? mode2.bonusAmount : 0;
+      }
     }
 
     const reviewBonus = goodReviewBonusEarned + starBonusTotal;
@@ -311,6 +364,9 @@
       reviewBonusEligible: reviewBonusEligible,
       badRatingCount: badRatingCount,
       goodRatingCount: goodRatingCount,
+      mode2BadRatingCount: mode2BadRatingCount,
+      reviewMode1: mode1,
+      reviewMode2: mode2,
       totalPenalty: totalPenalty,
       totalAdvance: totalAdvance,
       netPay: netPay,
@@ -1143,6 +1199,8 @@
     roundingModeLabel: roundingModeLabel,
     isReviewFeatureEnabled: isReviewFeatureEnabled,
     getGoodReviewBonusSetting: getGoodReviewBonusSetting,
+    getReviewMode1Settings: getReviewMode1Settings,
+    getReviewMode2Settings: getReviewMode2Settings,
     getDefaultReviewStarRules: getDefaultReviewStarRules,
     getReviewStarRules: getReviewStarRules,
     getStarRule: getStarRule,

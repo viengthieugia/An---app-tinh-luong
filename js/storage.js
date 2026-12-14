@@ -31,7 +31,12 @@
         appName: DEFAULT_APP_NAME,
         roundingMode: 'floor',
         reviewBonusEnabled: true,
+        reviewPenaltyCountMode: 'all',
+        reviewBonusCountMode: 'all',
+        reviewMode2Enabled: true,
         goodReviewBonus: 200,
+        reviewMode2ExcludeMin: 1,
+        reviewMode2ExcludeMax: 3,
         reviewStarRules: {
           '1': { type: 'penalty', amount: 0 },
           '2': { type: 'penalty', amount: 0 },
@@ -168,6 +173,21 @@
         parsed.settings.reviewBonusEnabled = true;
       }
       if (
+        parsed.settings.reviewPenaltyCountMode !== 'once' &&
+        parsed.settings.reviewPenaltyCountMode !== 'all'
+      ) {
+        parsed.settings.reviewPenaltyCountMode = 'all';
+      }
+      if (
+        parsed.settings.reviewBonusCountMode !== 'once' &&
+        parsed.settings.reviewBonusCountMode !== 'all'
+      ) {
+        parsed.settings.reviewBonusCountMode = 'all';
+      }
+      if (typeof parsed.settings.reviewMode2Enabled !== 'boolean') {
+        parsed.settings.reviewMode2Enabled = true;
+      }
+      if (
         parsed.settings.goodReviewBonus === undefined ||
         parsed.settings.goodReviewBonus === null ||
         !Number.isFinite(Number(parsed.settings.goodReviewBonus)) ||
@@ -177,6 +197,17 @@
       } else {
         parsed.settings.goodReviewBonus = Math.trunc(Number(parsed.settings.goodReviewBonus));
       }
+      let mode2Min = Math.trunc(Number(parsed.settings.reviewMode2ExcludeMin));
+      let mode2Max = Math.trunc(Number(parsed.settings.reviewMode2ExcludeMax));
+      if (!Number.isFinite(mode2Min) || mode2Min < 1 || mode2Min > 5) mode2Min = 1;
+      if (!Number.isFinite(mode2Max) || mode2Max < 1 || mode2Max > 5) mode2Max = 3;
+      if (mode2Min > mode2Max) {
+        const tmp = mode2Min;
+        mode2Min = mode2Max;
+        mode2Max = tmp;
+      }
+      parsed.settings.reviewMode2ExcludeMin = mode2Min;
+      parsed.settings.reviewMode2ExcludeMax = mode2Max;
       const defaultStarRules = {
         '1': { type: 'penalty', amount: 0 },
         '2': { type: 'penalty', amount: 0 },
