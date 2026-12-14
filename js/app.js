@@ -7364,7 +7364,6 @@
           ' bản ghi ngày, ' +
           payload.bonuses.length +
           ' khoản thưởng, ' +
-          (Array.isArray(payload.overtimes) ? payload.overtimes.length + ' khoản làm thêm, ' : '') +
           payload.penalties.length +
           ' khoản phạt, ' +
           payload.advances.length +
@@ -7387,7 +7386,6 @@
         }),
         dailyEntries: payload.dailyEntries,
         bonuses: payload.bonuses,
-        overtimes: Array.isArray(payload.overtimes) ? payload.overtimes : [],
         penalties: payload.penalties,
         advances: payload.advances,
         ratings: Array.isArray(payload.ratings) ? payload.ratings : [],

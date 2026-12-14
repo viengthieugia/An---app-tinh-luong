@@ -1693,13 +1693,6 @@ table.data-table {
   flex-shrink: 0;
 }
 
-.payroll-ot-add-row {
-  display: grid;
-  grid-template-columns: 130px minmax(96px, 1fr) minmax(0, 1.2fr) auto;
-  gap: 6px;
-  align-items: center;
-}
-
 .payroll-past-banner {
   display: flex;
   align-items: center;

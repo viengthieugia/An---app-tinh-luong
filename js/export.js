@@ -405,12 +405,6 @@
       (s.totalBonus || 0) > 0 ? '#15803d' : '#64748b'
     );
     drawLineRow(
-      'Tiền làm thêm (+)',
-      (s.totalOvertime || 0) > 0 ? '+' + utils.formatPLN(s.totalOvertime, true) : '0 PLN',
-      false,
-      (s.totalOvertime || 0) > 0 ? '#0f766e' : '#64748b'
-    );
-    drawLineRow(
       'Thưởng đánh giá tốt cuối kỳ' +
         ((s.badRatingCount || 0) > 0 ? ' (Có ' + s.badRatingCount + ' ngày 1–3★)' : ''),
       (s.reviewBonus || 0) > 0 ? '+' + utils.formatPLN(s.reviewBonus, true) : '0 PLN',
@@ -548,25 +542,6 @@
       y += 8;
     }
 
-    if (s.overtimes && s.overtimes.length) {
-      drawSectionHeader('CHI TIẾT LÀM THÊM');
-      s.overtimes.forEach(function (o) {
-        const txt =
-          utils.formatDateVN(o.date) +
-          ' — ' +
-          (o.reason || 'Làm thêm') +
-          (o.note ? ' (' + o.note + ')' : '');
-        ctx.fillStyle = '#0f766e';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(txt.slice(0, 62), 42, y);
-        ctx.textAlign = 'right';
-        ctx.fillText('+' + utils.formatPLN(o.amount, true), W - 42, y);
-        ctx.textAlign = 'left';
-        y += 22;
-      });
-      y += 8;
-    }
-
     if (s.penalties && s.penalties.length) {
       drawSectionHeader('CHI TIẾT CÁC KHOẢN PHẠT');
       s.penalties.forEach(function (p) {
@@ -648,7 +623,6 @@
       employees: state.employees,
       dailyEntries: state.dailyEntries,
       bonuses: state.bonuses,
-      overtimes: state.overtimes || [],
       penalties: state.penalties,
       advances: state.advances,
       ratings: state.ratings || [],

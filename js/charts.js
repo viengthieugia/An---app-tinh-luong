@@ -204,9 +204,6 @@
           ((s.totalBonus || 0) > 0
             ? 'Tiền thưởng: <b>+' + utils.formatPLN(s.totalBonus, true) + '</b><br/>'
             : '') +
-          ((s.totalOvertime || 0) > 0
-            ? 'Làm thêm: <b>+' + utils.formatPLN(s.totalOvertime, true) + '</b><br/>'
-            : '') +
           'Thưởng đánh giá: <b>' +
           ((s.reviewBonus || 0) > 0 ? '+' + utils.formatPLN(s.reviewBonus, true) : '0 PLN') +
           '</b><br/>' +
