@@ -2778,11 +2778,10 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Phiếu lương chi tiết (PLN)</h2>' +
-      '    <p class="page-desc">Xuất PDF chuẩn tiếng Việt, ảnh PNG, bảng CSV, gửi nhanh Zalo hoặc Messenger</p>' +
+      '    <p class="page-desc">Xem rút gọn / toàn bộ, chốt phiếu vào Lưu trữ và xuất PDF / ảnh PNG</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
       '    <button class="btn btn-primary btn-sm" id="btn-print-all-payslips">🖨️ Xuất PDF / In (' + summaries.length + ')</button>' +
-      '    <button class="btn btn-outline btn-sm" id="btn-csv-all-payslips">📊 Xuất CSV (' + summaries.length + ')</button>' +
       '  </div>' +
       '</div>' +
 
@@ -2794,6 +2793,8 @@
         : '') +
 
       summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('') +
+
+      renderPayslipArchiveSectionHTML(closedList) +
 
       '<div class="card mb-3 no-print">' +
       '  <div class="form-row">' +
@@ -2890,9 +2891,7 @@
         );
       })() +
       '  </div>' +
-      '</div>' +
-
-      renderPayslipArchiveSectionHTML(closedList);
+      '</div>';
   }
 
   function renderPayslipArchiveSectionHTML(closedList) {
@@ -2958,7 +2957,7 @@
       .join('');
 
     return (
-      '<div class="card payslip-archive-card no-print" id="payslip-archive-section">' +
+      '<div class="card payslip-archive-card mb-3 no-print" id="payslip-archive-section">' +
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">📦 Lưu trữ (' + list.length + ' phiếu)</h3>' +
@@ -3034,16 +3033,13 @@
         : '') +
       '    </div>' +
       (withActions
-        ? '<div class="btn-group no-print">' +
+        ? '<div class="payslip-actions-row no-print">' +
           '  <button class="btn btn-xs ' + (isExpanded ? 'btn-outline' : 'btn-primary') + '" data-action="toggle-payslip-expand" data-key="' + utils.escapeHTML(key) + '">' + (isExpanded ? '▲ Rút gọn' : '▼ Xem toàn bộ') + '</button>' +
           (!s.isSnapshot
-            ? '  <button class="btn btn-xs btn-warning" data-action="payslip-save-snapshot" data-key="' + utils.escapeHTML(key) + '">💾 Lưu / Chốt phiếu</button>'
+            ? '  <button class="btn btn-xs btn-warning" data-action="payslip-save-snapshot" data-key="' + utils.escapeHTML(key) + '">💾 Chốt phiếu</button>'
             : '') +
-          '  <button class="btn btn-xs btn-primary" data-action="payslip-pdf" data-key="' + utils.escapeHTML(key) + '">🖨️ PDF</button>' +
+          '  <button class="btn btn-xs btn-primary" data-action="payslip-pdf" data-key="' + utils.escapeHTML(key) + '">🖨️ In PDF</button>' +
           '  <button class="btn btn-xs btn-indigo" data-action="payslip-png" data-key="' + utils.escapeHTML(key) + '">🖼️ PNG</button>' +
-          '  <button class="btn btn-xs btn-outline" data-action="payslip-csv" data-key="' + utils.escapeHTML(key) + '">📊 CSV</button>' +
-          '  <button class="btn btn-xs btn-success" data-action="payslip-zalo" data-key="' + utils.escapeHTML(key) + '">💬 Gửi Zalo</button>' +
-          '  <button class="btn btn-xs btn-indigo" data-action="payslip-messenger" data-key="' + utils.escapeHTML(key) + '">💙 Gửi Messenger</button>' +
           '</div>'
         : '') +
       '  </div>' +
