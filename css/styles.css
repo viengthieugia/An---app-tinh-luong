@@ -2511,6 +2511,42 @@ table.data-table {
   min-width: 130px;
 }
 
+.ai-day-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-day-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ai-day-tab:hover {
+  border-color: var(--primary);
+}
+
+.ai-day-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.ai-day-tab.active .badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
 /* Audit Diff Pills */
 .diff-box {
   background: var(--surface-alt);

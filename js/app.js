@@ -7302,39 +7302,83 @@
   function openAIPreviewModal(scanResult) {
     const activeEmps = getActiveEmployees();
     const activeEmpIdSet = new Set(activeEmps.map(function (e) { return e.id; }));
-    const draftRows = (scanResult.items || [])
-      .filter(function (it) {
-        return Boolean(it && it.employeeId && activeEmpIdSet.has(it.employeeId));
-      })
-      .map(function (it) {
-      const circledVal =
-        it.circledRevenue !== undefined && it.circledRevenue !== null
-          ? Math.max(0, Math.trunc(Number(it.circledRevenue) || 0))
-          : null;
-      const isOff = Boolean(it.isOffDay);
-      let rev = null;
-      if (!isOff) {
-        if (circledVal !== null) rev = circledVal;
-        else if (it.revenue !== null && it.revenue !== undefined) rev = Math.max(0, Math.trunc(Number(it.revenue) || 0));
-        else rev = 0;
-      }
+
+    function mapItemsToDraftRows(items) {
+      return (items || [])
+        .map(function (it) {
+          if (!it) return null;
+          const hasValidEmp = Boolean(it.employeeId && activeEmpIdSet.has(it.employeeId));
+          const circledVal =
+            it.circledRevenue !== undefined && it.circledRevenue !== null
+              ? Math.max(0, Math.trunc(Number(it.circledRevenue) || 0))
+              : null;
+          const isOff = Boolean(it.isOffDay);
+          let rev = null;
+          if (!isOff) {
+            if (circledVal !== null) rev = circledVal;
+            else if (it.revenue !== null && it.revenue !== undefined) {
+              rev = Math.max(0, Math.trunc(Number(it.revenue) || 0));
+            } else {
+              rev = 0;
+            }
+          }
+          const tipVal = Math.max(0, Math.trunc(Number(it.tip) || 0));
+          const advVal = Math.max(0, Math.trunc(Number(it.advance) || 0));
+          return {
+            checked: hasValidEmp ? it.checked !== false : false,
+            employeeId: hasValidEmp ? it.employeeId : '',
+            rawNameInImage: it.rawNameInImage || '',
+            isOffDay: isOff,
+            circledRevenue: circledVal,
+            circledBreakdown: it.circledBreakdown || '',
+            revenue: rev,
+            revRaw: isOff ? '' : utils.formatPLN(rev || 0),
+            tip: tipVal,
+            tipRaw: utils.formatPLN(tipVal),
+            tipBreakdown: it.tipBreakdown || '',
+            advance: advVal,
+            advRaw: utils.formatPLN(advVal),
+            note: it.note || ''
+          };
+        })
+        .filter(Boolean);
+    }
+
+    const rawDays =
+      Array.isArray(scanResult.days) && scanResult.days.length > 0
+        ? scanResult.days
+        : [scanResult];
+
+    const dayDrafts = rawDays.map(function (d) {
+      const initCash = Math.max(0, Math.trunc(Number(d.salonCash) || 0));
+      const initCard = Math.max(0, Math.trunc(Number(d.salonCard) || 0));
       return {
-        checked: it.checked !== false,
-        employeeId: it.employeeId || '',
-        rawNameInImage: it.rawNameInImage || '',
-        isOffDay: isOff,
-        circledRevenue: circledVal,
-        circledBreakdown: it.circledBreakdown || '',
-        revenue: rev,
-        tip: Math.max(0, Math.trunc(Number(it.tip) || 0)),
-        tipBreakdown: it.tipBreakdown || '',
-        advance: Math.max(0, Math.trunc(Number(it.advance) || 0)),
-        note: it.note || ''
+        date: d.detectedDate || uiState.dailyDate,
+        rawDateText: d.rawDateText || '',
+        salonCash: initCash,
+        salonCard: initCard,
+        salonCashRaw: utils.formatPLN(initCash),
+        salonCardRaw: utils.formatPLN(initCard),
+        salonCashBreakdown: d.salonCashBreakdown || '',
+        salonCardBreakdown: d.salonCardBreakdown || '',
+        cashUserEdited: false,
+        cardUserEdited: false,
+        summaryNote: d.summaryNote || '',
+        rows: mapItemsToDraftRows(d.items)
       };
     });
 
-    function buildEmpWarningsHTML(empId, targetDate) {
-      if (!empId) return '';
+    let activeDayIdx = 0;
+    function activeDay() {
+      return dayDrafts[activeDayIdx] || dayDrafts[0];
+    }
+
+    function buildEmpWarningsHTML(empId, targetDate, rawName) {
+      if (!empId) {
+        return rawName
+          ? '<div class="small text-warning fw-bold">⚠️ Chưa khớp tên NV — chọn tên để lưu</div>'
+          : '';
+      }
       const existingRev = state.dailyEntries.find(function (e) {
         return (
           e.employeeId === empId &&
@@ -7359,9 +7403,11 @@
       return html;
     }
 
-    function buildRowsHTML(targetDate) {
+    function buildRowsHTML(day) {
+      const targetDate = day.date;
+      const draftRows = day.rows;
       if (!draftRows.length) {
-        return '<tr><td colspan="7" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
+        return '<tr><td colspan="7" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào cho ngày này. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
       }
       return draftRows
         .map(function (it, idx) {
@@ -7394,29 +7440,63 @@
               })
               .join('') +
             '    </select>' +
-            '    <div class="ai-emp-warnings">' + buildEmpWarningsHTML(it.employeeId, targetDate) + '</div>' +
+            '    <div class="ai-emp-warnings">' + buildEmpWarningsHTML(it.employeeId, targetDate, it.rawNameInImage) + '</div>' +
             '  </td>' +
             '  <td class="text-center"><input type="checkbox" class="ai-off"' + (it.isOffDay ? ' checked' : '') + ' /></td>' +
             '  <td class="ai-col-rev">' +
             '    <input class="input input-money ai-rev" type="text" inputmode="numeric" value="' +
-            (it.isOffDay ? '' : utils.formatPLN(it.revenue || 0)) +
+            (it.isOffDay ? '' : utils.escapeHTML(it.revRaw)) +
             '"' +
             (it.isOffDay ? ' disabled placeholder="Ngày nghỉ"' : ' placeholder="0"') +
             ' />' +
             revSub +
             '  </td>' +
             '  <td class="ai-col-tip">' +
-            '    <input class="input input-money ai-tip" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(it.tip || 0) + '" />' +
+            '    <input class="input input-money ai-tip" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(it.tipRaw) + '" />' +
             (it.tipBreakdown
               ? '<div class="small text-muted mt-1">' + utils.escapeHTML(it.tipBreakdown) + '</div>'
               : '') +
             '  </td>' +
-            '  <td class="ai-col-adv"><input class="input input-money ai-adv" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(it.advance || 0) + '" /></td>' +
+            '  <td class="ai-col-adv"><input class="input input-money ai-adv" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(it.advRaw) + '" /></td>' +
             '  <td class="ai-col-note"><input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" placeholder="Ghi chú..." /></td>' +
             '</tr>'
           );
         })
         .join('');
+    }
+
+    function buildDayTabsHTML() {
+      if (dayDrafts.length <= 1) return '';
+      return (
+        '<div id="ai-day-tabs" class="ai-day-tabs mb-2">' +
+        dayDrafts
+          .map(function (d, idx) {
+            const checkedCount = d.rows.filter(function (r) { return r.checked && r.employeeId; }).length;
+            const dateLabel = utils.parseISODate(d.date) ? utils.formatDateVN(d.date) : d.rawDateText || 'Ngày ' + (idx + 1);
+            return (
+              '<button type="button" class="ai-day-tab' +
+              (idx === activeDayIdx ? ' active' : '') +
+              '" data-ai-day-idx="' +
+              idx +
+              '">' +
+              '📅 ' +
+              utils.escapeHTML(dateLabel) +
+              ' <span class="badge badge-neutral">' +
+              checkedCount +
+              ' NV</span>' +
+              '</button>'
+            );
+          })
+          .join('') +
+        '</div>'
+      );
+    }
+
+    function getFinanceSubNoteHTML(breakdown, val) {
+      if (breakdown) {
+        return utils.escapeHTML(breakdown);
+      }
+      return val === 0 ? 'Không có số khoanh tròn → 0' : '';
     }
 
     function refreshRowUI(tr, row) {
@@ -7426,13 +7506,24 @@
         revInput.placeholder = row.isOffDay ? 'Ngày nghỉ' : '0';
         if (row.isOffDay) {
           revInput.value = '';
+          row.revRaw = '';
         } else if (document.activeElement !== revInput) {
-          revInput.value = utils.formatPLN(row.revenue || 0);
+          row.revRaw = utils.formatPLN(row.revenue || 0);
+          revInput.value = row.revRaw;
         }
       }
     }
 
+    function refreshDayTabsUI(bodyEl) {
+      const tabsWrap = bodyEl.querySelector('#ai-day-tabs');
+      if (!tabsWrap) return;
+      tabsWrap.outerHTML = buildDayTabsHTML();
+      bindDayTabEvents(bodyEl);
+    }
+
     function bindTableEvents(bodyEl) {
+      const day = activeDay();
+      const draftRows = day.rows;
       const tbody = bodyEl.querySelector('#ai-preview-tbody');
       const dateInp = bodyEl.querySelector('#ai-preview-date');
       if (!tbody) return;
@@ -7454,15 +7545,21 @@
         if (chkEl) {
           chkEl.addEventListener('change', function () {
             row.checked = chkEl.checked;
+            refreshDayTabsUI(bodyEl);
           });
         }
 
         if (empEl) {
           empEl.addEventListener('change', function () {
             row.employeeId = empEl.value;
+            if (row.employeeId && !row.checked) {
+              row.checked = true;
+              if (chkEl) chkEl.checked = true;
+            }
             const warnEl = tr.querySelector('.ai-emp-warnings');
-            const targetDate = dateInp ? dateInp.value : scanResult.detectedDate;
-            if (warnEl) warnEl.innerHTML = buildEmpWarningsHTML(row.employeeId, targetDate);
+            const targetDate = dateInp ? dateInp.value : day.date;
+            if (warnEl) warnEl.innerHTML = buildEmpWarningsHTML(row.employeeId, targetDate, row.rawNameInImage);
+            refreshDayTabsUI(bodyEl);
           });
         }
 
@@ -7481,6 +7578,7 @@
         if (revEl) {
           revEl.addEventListener('input', function () {
             if (row.isOffDay) return;
+            row.revRaw = revEl.value;
             const raw = revEl.value.trim();
             const parsed = raw === '' ? 0 : utils.parsePLN(raw, false);
             row.revenue = isNaN(parsed) ? 0 : parsed;
@@ -7489,6 +7587,7 @@
 
         if (tipEl) {
           tipEl.addEventListener('input', function () {
+            row.tipRaw = tipEl.value;
             const raw = tipEl.value.trim();
             const parsed = raw === '' ? 0 : utils.parsePLN(raw, false);
             row.tip = isNaN(parsed) ? 0 : parsed;
@@ -7497,6 +7596,7 @@
 
         if (advEl) {
           advEl.addEventListener('input', function () {
+            row.advRaw = advEl.value;
             const raw = advEl.value.trim();
             const parsed = raw === '' ? 0 : utils.parsePLN(raw, false);
             row.advance = isNaN(parsed) ? 0 : parsed;
@@ -7511,25 +7611,57 @@
       });
     }
 
-    let cashUserEdited = false;
-    let cardUserEdited = false;
-    const initSalonCash = Math.max(0, Math.trunc(Number(scanResult.salonCash) || 0));
-    const initSalonCard = Math.max(0, Math.trunc(Number(scanResult.salonCard) || 0));
-    const cashSubNote = scanResult.salonCashBreakdown
-      ? '<div class="small text-muted mt-1">' + utils.escapeHTML(scanResult.salonCashBreakdown) + '</div>'
-      : initSalonCash === 0
-      ? '<div class="small text-muted mt-1">Không có số khoanh tròn → 0</div>'
-      : '';
-    const cardSubNote = scanResult.salonCardBreakdown
-      ? '<div class="small text-muted mt-1">' + utils.escapeHTML(scanResult.salonCardBreakdown) + '</div>'
-      : initSalonCard === 0
-      ? '<div class="small text-muted mt-1">Không có số khoanh tròn → 0</div>'
-      : '';
+    function switchDayTab(idx, bodyEl) {
+      if (idx < 0 || idx >= dayDrafts.length) return;
+      activeDayIdx = idx;
+      const day = activeDay();
+
+      const dateInp = bodyEl.querySelector('#ai-preview-date');
+      const cashInp = bodyEl.querySelector('#ai-preview-cash');
+      const cardInp = bodyEl.querySelector('#ai-preview-card');
+      const cashNoteEl = bodyEl.querySelector('#ai-preview-cash-note');
+      const cardNoteEl = bodyEl.querySelector('#ai-preview-card-note');
+      const tbody = bodyEl.querySelector('#ai-preview-tbody');
+
+      if (dateInp) dateInp.value = day.date;
+      if (cashInp) cashInp.value = day.salonCashRaw;
+      if (cardInp) cardInp.value = day.salonCardRaw;
+      if (cashNoteEl) cashNoteEl.innerHTML = getFinanceSubNoteHTML(day.salonCashBreakdown, day.salonCash);
+      if (cardNoteEl) cardNoteEl.innerHTML = getFinanceSubNoteHTML(day.salonCardBreakdown, day.salonCard);
+      if (tbody) {
+        tbody.innerHTML = buildRowsHTML(day);
+        bindTableEvents(bodyEl);
+      }
+      refreshDayTabsUI(bodyEl);
+    }
+
+    function bindDayTabEvents(bodyEl) {
+      bodyEl.querySelectorAll('[data-ai-day-idx]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const idx = parseInt(btn.getAttribute('data-ai-day-idx'), 10);
+          if (!isNaN(idx) && idx !== activeDayIdx) {
+            switchDayTab(idx, bodyEl);
+          }
+        });
+      });
+    }
+
+    const firstDay = activeDay();
+    const multiDayBannerHTML =
+      dayDrafts.length > 1
+        ? '<div class="banner banner-info mb-2" style="border-radius:8px">' +
+          '  <span>📅 Phát hiện <strong>' +
+          dayDrafts.length +
+          ' ngày</strong> trên cùng ảnh sổ. Bấm từng tab ngày bên dưới để kiểm tra/sửa; khi bấm <strong>Xác nhận &amp; Lưu</strong>, toàn bộ các ngày sẽ được lưu đúng vào từng ngày tương ứng.</span>' +
+          '</div>'
+        : '';
 
     openModal({
       title: '📋 Bảng xem trước kết quả quét ảnh sổ (Kiểm tra trước khi lưu)',
       xlarge: true,
       bodyHTML:
+        multiDayBannerHTML +
+        buildDayTabsHTML() +
         '<div class="grid grid-2">' +
         '  <div>' +
         '    <img src="' + scanResult.previewUrl + '" alt="Ảnh sổ đã quét" class="ai-thumb ai-thumb-zoomable" title="Bấm để phóng to / thu nhỏ ảnh sổ" />' +
@@ -7542,22 +7674,26 @@
         '  <div>' +
         '    <div class="form-group mb-2">' +
         '      <label class="form-label">Ngày áp dụng khi lưu *</label>' +
-        '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(scanResult.detectedDate) + '" />' +
+        '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(firstDay.date) + '" />' +
         '    </div>' +
         '    <div class="grid grid-2 mb-2" style="gap:8px">' +
         '      <div class="form-group">' +
         '        <label class="form-label" for="ai-preview-cash">💵 Tiền mặt — TM (⭕ Cột Salon · Dòng 1)</label>' +
         '        <input id="ai-preview-cash" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
-        utils.formatPLN(initSalonCash) +
+        utils.escapeHTML(firstDay.salonCashRaw) +
         '" />' +
-        cashSubNote +
+        '        <div id="ai-preview-cash-note" class="small text-muted mt-1">' +
+        getFinanceSubNoteHTML(firstDay.salonCashBreakdown, firstDay.salonCash) +
+        '</div>' +
         '      </div>' +
         '      <div class="form-group">' +
         '        <label class="form-label" for="ai-preview-card">💳 Tiền thẻ — Thẻ (⭕ Cột Salon · Dòng 2)</label>' +
         '        <input id="ai-preview-card" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
-        utils.formatPLN(initSalonCard) +
+        utils.escapeHTML(firstDay.salonCardRaw) +
         '" />' +
-        cardSubNote +
+        '        <div id="ai-preview-card-note" class="small text-muted mt-1">' +
+        getFinanceSubNoteHTML(firstDay.salonCardBreakdown, firstDay.salonCard) +
+        '</div>' +
         '      </div>' +
         '    </div>' +
         '    <div class="banner banner-info" style="border-radius:8px">' +
@@ -7577,7 +7713,7 @@
         '      <th>Ghi chú</th>' +
         '    </tr></thead>' +
         '    <tbody id="ai-preview-tbody">' +
-        buildRowsHTML(scanResult.detectedDate) +
+        buildRowsHTML(firstDay) +
         '    </tbody>' +
         '  </table>' +
         '</div>',
@@ -7587,109 +7723,144 @@
           label: '✅ Xác nhận & Lưu',
           className: 'btn-primary',
           onClick: async function (close, bodyEl) {
-            const targetDate = bodyEl.querySelector('#ai-preview-date').value;
-            if (!utils.parseISODate(targetDate)) {
-              utils.showToast('Ngày áp dụng không hợp lệ.', 'warning');
-              return;
-            }
-            const cashInp = bodyEl.querySelector('#ai-preview-cash');
-            const cardInp = bodyEl.querySelector('#ai-preview-card');
-            const cashRaw = cashInp ? cashInp.value.trim() : '';
-            const cardRaw = cardInp ? cardInp.value.trim() : '';
+            const preparedDays = [];
+            let hasAnyDataToSave = false;
 
-            let salonCash = null;
-            if (cashRaw !== '') {
-              const pCash = utils.parsePLN(cashRaw, false);
-              if (isNaN(pCash)) {
-                utils.showToast('Tiền mặt (TM) không hợp lệ.', 'warning');
-                if (cashInp) cashInp.focus();
+            for (let dIdx = 0; dIdx < dayDrafts.length; dIdx++) {
+              const d = dayDrafts[dIdx];
+              if (!utils.parseISODate(d.date)) {
+                switchDayTab(dIdx, bodyEl);
+                utils.showToast('Ngày áp dụng không hợp lệ.', 'warning');
                 return;
               }
-              salonCash = pCash > 0 ? pCash : null;
+
+              const cashRaw = String(d.salonCashRaw || '').trim();
+              const cardRaw = String(d.salonCardRaw || '').trim();
+
+              let salonCash = null;
+              if (cashRaw !== '') {
+                const pCash = utils.parsePLN(cashRaw, false);
+                if (isNaN(pCash)) {
+                  switchDayTab(dIdx, bodyEl);
+                  const cashInp = bodyEl.querySelector('#ai-preview-cash');
+                  utils.showToast('Tiền mặt (TM) không hợp lệ.', 'warning');
+                  if (cashInp) cashInp.focus();
+                  return;
+                }
+                salonCash = pCash > 0 ? pCash : null;
+              }
+
+              let salonCard = null;
+              if (cardRaw !== '') {
+                const pCard = utils.parsePLN(cardRaw, false);
+                if (isNaN(pCard)) {
+                  switchDayTab(dIdx, bodyEl);
+                  const cardInp = bodyEl.querySelector('#ai-preview-card');
+                  utils.showToast('Tiền thẻ (Thẻ) không hợp lệ.', 'warning');
+                  if (cardInp) cardInp.focus();
+                  return;
+                }
+                salonCard = pCard > 0 ? pCard : null;
+              }
+
+              const selected = [];
+              for (let rIdx = 0; rIdx < d.rows.length; rIdx++) {
+                const r = d.rows[rIdx];
+                if (!r.checked) continue;
+                if (!r.employeeId) {
+                  switchDayTab(dIdx, bodyEl);
+                  utils.showToast('Có dòng đã chọn nhưng chưa khớp nhân viên. Hãy chọn tên nhân viên hoặc bỏ tick.', 'warning');
+                  return;
+                }
+                const empObj = getEmployee(r.employeeId);
+                const empName = empObj ? empObj.name : r.rawNameInImage || '';
+                const revRaw = String(r.revRaw || '').trim();
+                const revVal = r.isOffDay ? null : revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
+                if (!r.isOffDay && revRaw !== '' && isNaN(revVal)) {
+                  switchDayTab(dIdx, bodyEl);
+                  utils.showToast('Doanh thu không hợp lệ ở dòng nhân viên ' + empName, 'warning');
+                  return;
+                }
+                const tipRaw = String(r.tipRaw || '').trim();
+                const tipVal = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+                if (tipRaw !== '' && isNaN(tipVal)) {
+                  switchDayTab(dIdx, bodyEl);
+                  utils.showToast('Tiền tip không hợp lệ ở dòng nhân viên ' + empName, 'warning');
+                  return;
+                }
+                const advRaw = String(r.advRaw || '').trim();
+                const advVal = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
+                if (advRaw !== '' && isNaN(advVal)) {
+                  switchDayTab(dIdx, bodyEl);
+                  utils.showToast('Tạm ứng không hợp lệ ở dòng nhân viên ' + empName, 'warning');
+                  return;
+                }
+                selected.push({
+                  employeeId: r.employeeId,
+                  isOffDay: r.isOffDay,
+                  revenue: revVal,
+                  tip: tipVal,
+                  advance: advVal,
+                  note: String(r.note || '').trim()
+                });
+              }
+
+              const dayHasData =
+                selected.length > 0 ||
+                salonCash !== null ||
+                salonCard !== null ||
+                d.cashUserEdited ||
+                d.cardUserEdited;
+
+              if (dayHasData) {
+                hasAnyDataToSave = true;
+                preparedDays.push({
+                  targetDate: d.date,
+                  selected: selected,
+                  salonFinance: {
+                    cash: salonCash,
+                    card: salonCard,
+                    cashExplicit: salonCash !== null || d.cashUserEdited,
+                    cardExplicit: salonCard !== null || d.cardUserEdited
+                  }
+                });
+              }
             }
 
-            let salonCard = null;
-            if (cardRaw !== '') {
-              const pCard = utils.parsePLN(cardRaw, false);
-              if (isNaN(pCard)) {
-                utils.showToast('Tiền thẻ (Thẻ) không hợp lệ.', 'warning');
-                if (cardInp) cardInp.focus();
-                return;
-              }
-              salonCard = pCard > 0 ? pCard : null;
-            }
-
-            const rows = Array.from(bodyEl.querySelectorAll('#ai-preview-tbody tr[data-ai-row]'));
-            const selected = [];
-            for (let i = 0; i < rows.length; i++) {
-              const r = rows[i];
-              if (!r.querySelector('.ai-chk').checked) continue;
-              const empId = r.querySelector('.ai-emp').value;
-              if (!empId) {
-                utils.showToast('Có dòng đã chọn nhưng chưa khớp nhân viên. Hãy chọn tên nhân viên hoặc bỏ tick.', 'warning');
-                return;
-              }
-              const isOff = r.querySelector('.ai-off').checked;
-              const revRaw = r.querySelector('.ai-rev').value.trim();
-              const revVal = isOff ? null : revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
-              if (!isOff && revRaw !== '' && isNaN(revVal)) {
-                utils.showToast('Doanh thu không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
-                return;
-              }
-              const tipRaw = r.querySelector('.ai-tip').value.trim();
-              const tipVal = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
-              if (tipRaw !== '' && isNaN(tipVal)) {
-                utils.showToast('Tiền tip không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
-                return;
-              }
-              const advRaw = r.querySelector('.ai-adv').value.trim();
-              const advVal = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
-              if (advRaw !== '' && isNaN(advVal)) {
-                utils.showToast('Tạm ứng không hợp lệ ở dòng nhân viên ' + getEmployee(empId).name, 'warning');
-                return;
-              }
-              selected.push({
-                employeeId: empId,
-                isOffDay: isOff,
-                revenue: revVal,
-                tip: tipVal,
-                advance: advVal,
-                note: r.querySelector('.ai-note').value.trim()
-              });
-            }
-
-            if (
-              !selected.length &&
-              salonCash === null &&
-              salonCard === null &&
-              !cashUserEdited &&
-              !cardUserEdited
-            ) {
+            if (!hasAnyDataToSave) {
               utils.showToast('Chưa chọn dòng nào hoặc nhập TM/Thẻ để lưu.', 'warning');
               return;
             }
 
             close();
-            await commitAIImportedRows(targetDate, selected, {
-              cash: salonCash,
-              card: salonCard,
-              cashExplicit: salonCash !== null || cashUserEdited,
-              cardExplicit: salonCard !== null || cardUserEdited
-            });
+            await commitAIImportedDays(preparedDays);
           }
         }
       ],
       onMount: function (bodyEl) {
+        bindDayTabEvents(bodyEl);
         bindTableEvents(bodyEl);
         const cashInp = bodyEl.querySelector('#ai-preview-cash');
         const cardInp = bodyEl.querySelector('#ai-preview-card');
         if (cashInp) {
           utils.attachMoneyInputBehavior(cashInp);
-          cashInp.addEventListener('input', function () { cashUserEdited = true; });
+          cashInp.addEventListener('input', function () {
+            const day = activeDay();
+            day.cashUserEdited = true;
+            day.salonCashRaw = cashInp.value;
+            const p = utils.parsePLN(cashInp.value.trim(), false);
+            if (!isNaN(p)) day.salonCash = p;
+          });
         }
         if (cardInp) {
           utils.attachMoneyInputBehavior(cardInp);
-          cardInp.addEventListener('input', function () { cardUserEdited = true; });
+          cardInp.addEventListener('input', function () {
+            const day = activeDay();
+            day.cardUserEdited = true;
+            day.salonCardRaw = cardInp.value;
+            const p = utils.parsePLN(cardInp.value.trim(), false);
+            if (!isNaN(p)) day.salonCard = p;
+          });
         }
 
         const thumbEl = bodyEl.querySelector('.ai-thumb-zoomable');
@@ -7703,9 +7874,12 @@
         const tbody = bodyEl.querySelector('#ai-preview-tbody');
         if (dateInp && tbody) {
           dateInp.addEventListener('change', function () {
+            const day = activeDay();
+            day.date = dateInp.value;
             if (utils.parseISODate(dateInp.value)) {
-              tbody.innerHTML = buildRowsHTML(dateInp.value);
+              tbody.innerHTML = buildRowsHTML(day);
               bindTableEvents(bodyEl);
+              refreshDayTabsUI(bodyEl);
             }
           });
         }
@@ -7713,7 +7887,51 @@
     });
   }
 
-  async function commitAIImportedRows(targetDate, rows, salonFinance) {
+  async function commitAIImportedDays(preparedDays) {
+    if (!Array.isArray(preparedDays) || !preparedDays.length) return;
+    if (preparedDays.length === 1) {
+      const only = preparedDays[0];
+      await commitAIImportedRows(only.targetDate, only.selected, only.salonFinance);
+      return;
+    }
+
+    let totalRows = 0;
+    let totalFinanceDays = 0;
+    const savedDates = [];
+
+    for (let i = 0; i < preparedDays.length; i++) {
+      const item = preparedDays[i];
+      const res = await commitAIImportedRows(item.targetDate, item.selected, item.salonFinance, {
+        skipRender: true,
+        silentToast: true
+      });
+      if (res && (res.savedCount > 0 || res.financeSaved)) {
+        totalRows += res.savedCount || 0;
+        if (res.financeSaved) totalFinanceDays++;
+        savedDates.push(item.targetDate);
+      }
+    }
+
+    if (savedDates.length > 0) {
+      uiState.dailyDate = savedDates[savedDates.length - 1];
+      const dateLabels = savedDates.map(function (d) { return utils.formatDateVN(d); }).join(', ');
+      utils.showToast(
+        'Đã lưu ' +
+          savedDates.length +
+          ' ngày (' +
+          dateLabels +
+          '): ' +
+          totalRows +
+          ' dòng nhân viên' +
+          (totalFinanceDays > 0 ? ' & TM/Thẻ Salon.' : '.'),
+        'success'
+      );
+    }
+    renderAll();
+  }
+
+  async function commitAIImportedRows(targetDate, rows, salonFinance, opts) {
+    const options = opts && typeof opts === 'object' ? opts : {};
     const activeEmpIdSet = new Set(getActiveEmployees().map(function (e) { return e.id; }));
     let savedCount = 0;
     for (let i = 0; i < rows.length; i++) {
@@ -7887,18 +8105,23 @@
       }
     }
 
-    uiState.dailyDate = targetDate;
-    if (savedCount > 0 && financeSaved) {
-      utils.showToast(
-        'Đã lưu ' + savedCount + ' dòng nhân viên & cập nhật TM/Thẻ ngày ' + utils.formatDateVN(targetDate),
-        'success'
-      );
-    } else if (savedCount > 0) {
-      utils.showToast('Đã lưu ' + savedCount + ' dòng từ ảnh sổ vào ngày ' + utils.formatDateVN(targetDate), 'success');
-    } else if (financeSaved) {
-      utils.showToast('Đã cập nhật TM/Thẻ ngày ' + utils.formatDateVN(targetDate) + ' từ ảnh sổ.', 'success');
+    if (!options.silentToast) {
+      uiState.dailyDate = targetDate;
+      if (savedCount > 0 && financeSaved) {
+        utils.showToast(
+          'Đã lưu ' + savedCount + ' dòng nhân viên & cập nhật TM/Thẻ ngày ' + utils.formatDateVN(targetDate),
+          'success'
+        );
+      } else if (savedCount > 0) {
+        utils.showToast('Đã lưu ' + savedCount + ' dòng từ ảnh sổ vào ngày ' + utils.formatDateVN(targetDate), 'success');
+      } else if (financeSaved) {
+        utils.showToast('Đã cập nhật TM/Thẻ ngày ' + utils.formatDateVN(targetDate) + ' từ ảnh sổ.', 'success');
+      }
     }
-    renderAll();
+    if (!options.skipRender) {
+      renderAll();
+    }
+    return { savedCount: savedCount, financeSaved: financeSaved };
   }
 
   /* =========================================================

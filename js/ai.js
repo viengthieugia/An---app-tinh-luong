@@ -16,40 +16,80 @@
       .trim();
   }
 
+  function stripCommonNamePrefixes(normStr) {
+    return String(normStr || '')
+      .replace(/^(?:\d+\s+|(?:nv|nhan vien|so|chi|anh|em|be|co|chu)\s+)+/g, '')
+      .trim();
+  }
+
+  function levenshtein(a, b) {
+    const m = a.length;
+    const n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    const dp = new Array(n + 1);
+    for (let j = 0; j <= n; j++) dp[j] = j;
+    for (let i = 1; i <= m; i++) {
+      let prev = dp[0];
+      dp[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const tmp = dp[j];
+        dp[j] =
+          a.charAt(i - 1) === b.charAt(j - 1)
+            ? prev
+            : 1 + Math.min(prev, dp[j], dp[j - 1]);
+        prev = tmp;
+      }
+    }
+    return dp[n];
+  }
+
   function isHintPlausibleForName(normRaw, empName) {
     if (!normRaw) return true;
+    const cleanedRaw = stripCommonNamePrefixes(normRaw) || normRaw;
     const normEmp = normalizeForMatch(empName);
     if (!normEmp) return false;
-    if (normEmp === normRaw) return true;
-    const rawCompact = normRaw.replace(/\s/g, '');
+    if (normEmp === normRaw || normEmp === cleanedRaw) return true;
+    const rawCompact = cleanedRaw.replace(/\s/g, '');
     const empCompact = normEmp.replace(/\s/g, '');
     if (empCompact === rawCompact) return true;
     const empTokens = normEmp.split(' ');
-    if (empTokens.indexOf(normRaw) !== -1) return true;
-    const rawTokens = normRaw.split(' ');
+    if (empTokens.indexOf(cleanedRaw) !== -1) return true;
+    const rawTokens = cleanedRaw.split(' ');
     if (normEmp.length >= 2 && rawTokens.indexOf(normEmp) !== -1) return true;
+    if (
+      empTokens.some(function (et) {
+        return et.length >= 2 && rawTokens.indexOf(et) !== -1;
+      })
+    ) {
+      return true;
+    }
     if (empTokens.length >= 2) {
       const initials = empTokens.map(function (t) { return t.charAt(0); }).join('');
       if (initials === rawCompact) return true;
     }
     if (rawCompact.length <= 1) return false;
-    if (normEmp.indexOf(normRaw) === 0 || normRaw.indexOf(normEmp) === 0) return true;
+    if (normEmp.indexOf(cleanedRaw) === 0 || cleanedRaw.indexOf(normEmp) === 0) return true;
     if (
       empTokens.some(function (t) {
-        return t.length >= 2 && (t.indexOf(normRaw) === 0 || normRaw.indexOf(t) === 0);
+        return t.length >= 2 && (t.indexOf(cleanedRaw) === 0 || cleanedRaw.indexOf(t) === 0);
       })
     ) {
+      return true;
+    }
+    if (rawCompact.length >= 2 && empCompact.length >= 2 && levenshtein(rawCompact, empCompact) <= 1) {
       return true;
     }
     return false;
   }
 
   /**
-   * Match raw handwritten name against active employees (handles exact, accentless, token, initials)
+   * Match raw handwritten name against active employees (handles exact, accentless, token, initials, minor OCR typos)
    */
   function fuzzyMatchEmployee(rawName, employeeIdHint, employees) {
-    const normRaw = normalizeForMatch(rawName);
-    if (normRaw === 'salon') return null;
+    const normRawFull = normalizeForMatch(rawName);
+    const normRaw = stripCommonNamePrefixes(normRawFull) || normRawFull;
+    if (normRaw === 'salon' || normRawFull === 'salon') return null;
 
     // 1. Exact accentless & case-insensitive match
     if (normRaw) {
@@ -65,7 +105,7 @@
     // 2. Validate AI employeeIdHint against active employees and rawName
     if (employeeIdHint) {
       const byId = employees.find(function (e) { return e.id === employeeIdHint; });
-      if (byId && isHintPlausibleForName(normRaw, byId.name)) {
+      if (byId && isHintPlausibleForName(normRawFull, byId.name)) {
         return byId;
       }
     }
@@ -93,8 +133,42 @@
       }
     }
 
-    // 4. Number shortcut ("nv 1", "nhan vien 2", "so 2")
-    const numMatch = normRaw.match(/^(?:nv|nhan vien|so)\s*(\d+)$/);
+    // 4. Unique token overlap (e.g., "Chi Linh" -> "My Linh")
+    const tokenMatches = [];
+    for (let i = 0; i < employees.length; i++) {
+      const empTokens = normalizeForMatch(employees[i].name).split(' ');
+      const hasShared = empTokens.some(function (et) {
+        return et.length >= 2 && rawTokens.indexOf(et) !== -1;
+      });
+      if (hasShared) tokenMatches.push(employees[i]);
+    }
+    if (tokenMatches.length === 1) return tokenMatches[0];
+
+    // 5. Unique 1-char OCR typo tolerance (e.g., "Linhh" -> "Linh", "Vi" -> "Vy")
+    if (rawCompact.length >= 2) {
+      const fuzzyMatches = [];
+      for (let i = 0; i < employees.length; i++) {
+        const normEmp = normalizeForMatch(employees[i].name);
+        const empCompact = normEmp.replace(/\s/g, '');
+        const empTokens = normEmp.split(' ');
+        if (levenshtein(rawCompact, empCompact) <= 1) {
+          fuzzyMatches.push(employees[i]);
+          continue;
+        }
+        if (
+          rawCompact.length >= 3 &&
+          empTokens.some(function (et) {
+            return et.length >= 3 && levenshtein(rawCompact, et) <= 1;
+          })
+        ) {
+          fuzzyMatches.push(employees[i]);
+        }
+      }
+      if (fuzzyMatches.length === 1) return fuzzyMatches[0];
+    }
+
+    // 6. Number shortcut ("nv 1", "nhan vien 2", "so 2")
+    const numMatch = normRawFull.match(/^(?:nv|nhan vien|so)\s*(\d+)$/);
     if (numMatch) {
       const idx = parseInt(numMatch[1], 10) - 1;
       if (idx >= 0 && idx < employees.length) return employees[idx];
@@ -105,17 +179,187 @@
   const DEFAULT_MAX_IMAGE_DIM = 1600;
   const DEFAULT_JPEG_QUALITY = 0.85;
 
-  function fileToResizedBase64(file, maxDim, quality) {
+  /**
+   * Read JPEG EXIF Orientation tag (1..8). Returns 1 if unavailable or non-JPEG.
+   */
+  async function readExifOrientation(file) {
+    if (!file || typeof file.slice !== 'function') return 1;
+    try {
+      const slice = file.slice(0, 131072);
+      if (!slice || typeof slice.arrayBuffer !== 'function') return 1;
+      const buf = await slice.arrayBuffer();
+      const view = new DataView(buf);
+      if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) return 1;
+
+      let offset = 2;
+      const len = view.byteLength;
+      while (offset + 4 <= len) {
+        const marker = view.getUint16(offset, false);
+        offset += 2;
+        if (marker === 0xffe1) {
+          if (offset + 8 > len) return 1;
+          // Check "Exif\0\0"
+          if (view.getUint32(offset + 2, false) !== 0x45786966 || view.getUint16(offset + 6, false) !== 0x0000) {
+            offset += view.getUint16(offset, false);
+            continue;
+          }
+          const tiffStart = offset + 8;
+          if (tiffStart + 8 > len) return 1;
+          const byteOrder = view.getUint16(tiffStart, false);
+          const little = byteOrder === 0x4949;
+          if (!little && byteOrder !== 0x4d4d) return 1;
+          const ifdOffset = view.getUint32(tiffStart + 4, little);
+          const dirStart = tiffStart + ifdOffset;
+          if (dirStart + 2 > len) return 1;
+          const entries = view.getUint16(dirStart, little);
+          for (let i = 0; i < entries; i++) {
+            const entryOff = dirStart + 2 + i * 12;
+            if (entryOff + 12 > len) break;
+            if (view.getUint16(entryOff, little) === 0x0112) {
+              const val = view.getUint16(entryOff + 8, little);
+              return val >= 1 && val <= 8 ? val : 1;
+            }
+          }
+          return 1;
+        }
+        if ((marker & 0xff00) !== 0xff00) break;
+        if (marker === 0xffda || marker === 0xffd9) break;
+        const segLen = view.getUint16(offset, false);
+        if (segLen < 2) break;
+        offset += segLen;
+      }
+    } catch (e) {
+      // Ignore EXIF parse errors and fall back to orientation 1
+    }
+    return 1;
+  }
+
+  function drawOrientedSourceToCanvas(source, origW, origH, orientation, limit, jpegQuality) {
+    const swapDims = orientation >= 5 && orientation <= 8;
+    const orientedOrigW = swapDims ? origH : origW;
+    const orientedOrigH = swapDims ? origW : origH;
+
+    let outW = orientedOrigW;
+    let outH = orientedOrigH;
+    if (outW > limit || outH > limit) {
+      if (outW >= outH) {
+        outH = Math.max(1, Math.round((outH * limit) / outW));
+        outW = limit;
+      } else {
+        outW = Math.max(1, Math.round((outW * limit) / outH));
+        outH = limit;
+      }
+    }
+
+    const drawW = swapDims ? outH : outW;
+    const drawH = swapDims ? outW : outH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Trình duyệt không hỗ trợ HTML5 Canvas 2D.');
+    }
+
+    // White backdrop ensures transparent PNG/WebP areas stay legible in JPEG output.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outW, outH);
+
+    ctx.save();
+    switch (orientation) {
+      case 2:
+        ctx.translate(outW, 0);
+        ctx.scale(-1, 1);
+        break;
+      case 3:
+        ctx.translate(outW, outH);
+        ctx.rotate(Math.PI);
+        break;
+      case 4:
+        ctx.translate(0, outH);
+        ctx.scale(1, -1);
+        break;
+      case 5:
+        ctx.rotate(0.5 * Math.PI);
+        ctx.scale(1, -1);
+        break;
+      case 6:
+        ctx.rotate(0.5 * Math.PI);
+        ctx.translate(0, -outW);
+        break;
+      case 7:
+        ctx.rotate(0.5 * Math.PI);
+        ctx.translate(outH, -outW);
+        ctx.scale(-1, 1);
+        break;
+      case 8:
+        ctx.rotate(-0.5 * Math.PI);
+        ctx.translate(-outH, 0);
+        break;
+      default:
+        break;
+    }
+    ctx.drawImage(source, 0, 0, drawW, drawH);
+    ctx.restore();
+
+    const outDataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+    const base64 = outDataUrl.split(',')[1] || '';
+    const compressedBytes = Math.round((base64.length * 3) / 4);
+    return {
+      base64: base64,
+      mimeType: 'image/jpeg',
+      previewUrl: outDataUrl,
+      width: outW,
+      height: outH,
+      originalWidth: orientedOrigW,
+      originalHeight: orientedOrigH,
+      exifOrientation: orientation,
+      quality: jpegQuality,
+      compressedSize: compressedBytes
+    };
+  }
+
+  async function fileToResizedBase64(file, maxDim, quality) {
     const limit = typeof maxDim === 'number' && maxDim > 0 ? maxDim : DEFAULT_MAX_IMAGE_DIM;
     const jpegQuality =
       typeof quality === 'number' && quality > 0 && quality <= 1 ? quality : DEFAULT_JPEG_QUALITY;
 
-    return new Promise(function (resolve, reject) {
-      if (!file) {
-        reject(new Error('Không tìm thấy tệp ảnh đầu vào.'));
-        return;
-      }
+    if (!file) {
+      throw new Error('Không tìm thấy tệp ảnh đầu vào.');
+    }
 
+    const exifOrientation = await readExifOrientation(file);
+
+    // Prefer createImageBitmap with imageOrientation:'none' + explicit EXIF transform to avoid double-rotation
+    if (typeof createImageBitmap === 'function') {
+      let bitmap = null;
+      try {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'none' });
+        const result = drawOrientedSourceToCanvas(
+          bitmap,
+          bitmap.width,
+          bitmap.height,
+          exifOrientation,
+          limit,
+          jpegQuality
+        );
+        result.originalSize = file.size || 0;
+        return result;
+      } catch (e) {
+        // Fallback to HTMLImageElement below if browser rejects imageOrientation option
+      } finally {
+        if (bitmap && typeof bitmap.close === 'function') {
+          try {
+            bitmap.close();
+          } catch (e) {
+            // ignore close error
+          }
+        }
+      }
+    }
+
+    return new Promise(function (resolve, reject) {
       const canUseObjectUrl =
         typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
       let objectUrl = null;
@@ -141,48 +385,12 @@
           try {
             const origW = img.naturalWidth || img.width;
             const origH = img.naturalHeight || img.height;
-            let w = origW;
-            let h = origH;
-
-            // Keep aspect ratio; shrink longest edge to at most limit (1600px), keep original if smaller.
-            if (w > limit || h > limit) {
-              if (w >= h) {
-                h = Math.max(1, Math.round((h * limit) / w));
-                w = limit;
-              } else {
-                w = Math.max(1, Math.round((w * limit) / h));
-                h = limit;
-              }
-            }
-
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              throw new Error('Trình duyệt không hỗ trợ HTML5 Canvas 2D.');
-            }
-            // White backdrop ensures transparent PNG/WebP areas stay legible in JPEG output.
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
-
-            const outDataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
-            const base64 = outDataUrl.split(',')[1] || '';
-            const compressedBytes = Math.round((base64.length * 3) / 4);
+            // Modern browsers auto-orient <img> via CSS image-orientation: from-image; pass 1 to avoid double-rotation
+            const result = drawOrientedSourceToCanvas(img, origW, origH, 1, limit, jpegQuality);
+            result.exifOrientation = exifOrientation;
+            result.originalSize = file.size || 0;
             cleanup();
-            resolve({
-              base64: base64,
-              mimeType: 'image/jpeg',
-              previewUrl: outDataUrl,
-              width: w,
-              height: h,
-              originalWidth: origW,
-              originalHeight: origH,
-              quality: jpegQuality,
-              originalSize: file.size || 0,
-              compressedSize: compressedBytes
-            });
+            resolve(result);
           } catch (err) {
             cleanup();
             reject(err);
@@ -266,26 +474,26 @@
   }
 
   function normalizeScannedItem(it, activeEmps) {
-    const matchedEmp = fuzzyMatchEmployee(it.rawNameInImage, it.employeeId, activeEmps);
-    const isOff = Boolean(it.isOffDay);
+    const src = it && typeof it === 'object' ? it : {};
+    const matchedEmp = fuzzyMatchEmployee(src.rawNameInImage, src.employeeId, activeEmps || []);
+    const isOff = Boolean(src.isOffDay);
 
-    const circledAmounts = sanitizeAmountList(it.circledAmounts, true);
+    const circledAmounts = sanitizeAmountList(src.circledAmounts, true);
     let circledRevenue = null;
+    let usedFallbackRevenue = false;
     if (!isOff) {
       if (circledAmounts.length > 0) {
         circledRevenue = sumAmounts(circledAmounts);
-      } else if (Array.isArray(it.circledAmounts) && it.circledAmounts.length === 0) {
-        const directCircled = parseOptionalInt(it.circledRevenue);
+      } else {
+        const directCircled = parseOptionalInt(src.circledRevenue);
+        const legacyRev = parseOptionalInt(src.revenue);
         if (directCircled !== null && directCircled > 0) {
           circledRevenue = directCircled;
-        }
-      } else {
-        const directCircled = parseOptionalInt(it.circledRevenue);
-        if (directCircled !== null) {
-          circledRevenue = directCircled;
-        } else {
-          const legacyRev = parseOptionalInt(it.revenue);
-          if (legacyRev !== null) circledRevenue = legacyRev;
+        } else if (legacyRev !== null && legacyRev > 0) {
+          circledRevenue = legacyRev;
+          usedFallbackRevenue = true;
+        } else if (directCircled === 0 && !Array.isArray(src.circledAmounts)) {
+          circledRevenue = 0;
         }
       }
     }
@@ -293,31 +501,32 @@
     const circledBreakdown =
       !isOff && circledAmounts.length > 1
         ? 'Ô khoanh: ' + formatAmountList(circledAmounts) + ' = ' + utils.formatPLN(circledRevenue)
+        : !isOff && usedFallbackRevenue
+        ? 'Doanh thu đọc được: ' + utils.formatPLN(circledRevenue)
         : '';
 
-    const tipAmounts = sanitizeAmountList(it.tipAmounts, false);
-    const parsedTip = parseOptionalInt(it.tip);
+    const tipAmounts = sanitizeAmountList(src.tipAmounts, false);
+    const parsedTip = parseOptionalInt(src.tip);
     const tip =
       tipAmounts.length > 0
         ? sumAmounts(tipAmounts)
-        : Array.isArray(it.tipAmounts) &&
-          it.tipAmounts.length === 0 &&
-          (parsedTip === null || parsedTip === 0)
-        ? 0
         : Math.max(0, parsedTip || 0);
     const tipBreakdown =
       tipAmounts.length > 1
         ? 'Khung vuông: ' + formatAmountList(tipAmounts)
         : tipAmounts.length === 1
         ? 'Khung vuông: ' + utils.formatPLN(tipAmounts[0])
+        : tip > 0
+        ? 'Tip đọc được: ' + utils.formatPLN(tip)
         : '';
 
     const revenue = isOff ? null : circledRevenue !== null ? circledRevenue : 0;
+    const empId = matchedEmp ? matchedEmp.id : '';
 
     return {
-      checked: true,
-      employeeId: matchedEmp ? matchedEmp.id : '',
-      rawNameInImage: String(it.rawNameInImage || '').trim(),
+      checked: Boolean(empId),
+      employeeId: empId,
+      rawNameInImage: String(src.rawNameInImage || '').trim(),
       isOffDay: isOff,
       circledAmounts: circledAmounts,
       circledRevenue: circledRevenue,
@@ -326,8 +535,8 @@
       tipAmounts: tipAmounts,
       tip: tip,
       tipBreakdown: tipBreakdown,
-      advance: Math.max(0, parseOptionalInt(it.advance) || 0),
-      note: String(it.note || '').trim()
+      advance: Math.max(0, parseOptionalInt(src.advance) || 0),
+      note: String(src.note || '').trim()
     };
   }
 
@@ -339,9 +548,18 @@
     const out = [];
     for (let i = 0; i < rawItems.length; i++) {
       const normalized = normalizeScannedItem(rawItems[i], activeEmps);
-      // Only keep employees present in the app's active employee list; discard unknown names & "Salon"
+      const normRaw = normalizeForMatch(normalized.rawNameInImage);
+      // Discard "Salon" rows or completely empty unrecognized rows
+      if (normRaw === 'salon') continue;
       if (!normalized.employeeId || !validEmpIds.has(normalized.employeeId)) {
-        continue;
+        const hasAnyValue =
+          normalized.isOffDay ||
+          (normalized.revenue || 0) > 0 ||
+          (normalized.tip || 0) > 0 ||
+          (normalized.advance || 0) > 0;
+        if (!normalized.rawNameInImage || !hasAnyValue) continue;
+        normalized.employeeId = '';
+        normalized.checked = false;
       }
       out.push(normalized);
     }
@@ -415,6 +633,145 @@
     };
   }
 
+  function mergeItemsByEmployee(existingItems, incomingItems) {
+    const merged = existingItems.slice();
+    for (let i = 0; i < incomingItems.length; i++) {
+      const inc = incomingItems[i];
+      if (!inc.employeeId) {
+        merged.push(inc);
+        continue;
+      }
+      const prevIdx = merged.findIndex(function (x) { return x.employeeId === inc.employeeId; });
+      if (prevIdx === -1) {
+        merged.push(inc);
+      } else {
+        const prev = merged[prevIdx];
+        const prevRev = prev.isOffDay ? 0 : prev.revenue || 0;
+        const incRev = inc.isOffDay ? 0 : inc.revenue || 0;
+        const combinedRev = prevRev + incRev;
+        const combinedTip = (prev.tip || 0) + (inc.tip || 0);
+        const combinedAdv = (prev.advance || 0) + (inc.advance || 0);
+        const combinedCircles = (prev.circledAmounts || []).concat(inc.circledAmounts || []);
+        const combinedTips = (prev.tipAmounts || []).concat(inc.tipAmounts || []);
+        merged[prevIdx] = {
+          checked: prev.checked || inc.checked,
+          employeeId: prev.employeeId,
+          rawNameInImage:
+            prev.rawNameInImage === inc.rawNameInImage
+              ? prev.rawNameInImage
+              : [prev.rawNameInImage, inc.rawNameInImage].filter(Boolean).join(' / '),
+          isOffDay: prev.isOffDay && inc.isOffDay,
+          circledAmounts: combinedCircles,
+          circledRevenue: prev.isOffDay && inc.isOffDay ? null : combinedRev,
+          circledBreakdown:
+            combinedCircles.length > 1
+              ? 'Ô khoanh: ' + formatAmountList(combinedCircles) + ' = ' + utils.formatPLN(combinedRev)
+              : prev.circledBreakdown || inc.circledBreakdown,
+          revenue: prev.isOffDay && inc.isOffDay ? null : combinedRev,
+          tipAmounts: combinedTips,
+          tip: combinedTip,
+          tipBreakdown:
+            combinedTips.length > 1
+              ? 'Khung vuông: ' + formatAmountList(combinedTips)
+              : prev.tipBreakdown || inc.tipBreakdown,
+          advance: combinedAdv,
+          note: [prev.note, inc.note].filter(Boolean).join('; ')
+        };
+      }
+    }
+    return merged;
+  }
+
+  function normalizeScannedDay(rawDay, activeEmps, fallbackDate) {
+    const src = rawDay && typeof rawDay === 'object' ? rawDay : {};
+    const detectedDate =
+      src.detectedDate && utils.parseISODate(src.detectedDate)
+        ? src.detectedDate
+        : fallbackDate;
+    const salonFin = normalizeSalonFinanceFromParsed(src);
+    const items = normalizeScannedItems(src.items, activeEmps);
+
+    return {
+      detectedDate: detectedDate,
+      rawDateText: String(src.rawDateText || '').trim(),
+      salonCash: salonFin.salonCash,
+      salonCard: salonFin.salonCard,
+      salonCashCircledAmounts: salonFin.salonCashCircledAmounts,
+      salonCardCircledAmounts: salonFin.salonCardCircledAmounts,
+      salonCashBreakdown: salonFin.salonCashBreakdown,
+      salonCardBreakdown: salonFin.salonCardBreakdown,
+      summaryNote: String(src.summaryNote || '').trim(),
+      items: items
+    };
+  }
+
+  function normalizeScanResult(parsed, activeEmps, defaultDate, imgData) {
+    const src = parsed && typeof parsed === 'object' ? parsed : {};
+    const rawDays =
+      Array.isArray(src.days) && src.days.length > 0
+        ? src.days
+        : [src];
+
+    const normalizedList = rawDays.map(function (d) {
+      return normalizeScannedDay(d, activeEmps, defaultDate);
+    });
+
+    // Merge blocks that resolved to the exact same ISO date so saving never overwrites earlier blocks
+    const byDate = new Map();
+    for (let i = 0; i < normalizedList.length; i++) {
+      const dayObj = normalizedList[i];
+      const key = dayObj.detectedDate || defaultDate;
+      if (!byDate.has(key)) {
+        byDate.set(key, dayObj);
+      } else {
+        const prev = byDate.get(key);
+        const cashList = prev.salonCashCircledAmounts.concat(dayObj.salonCashCircledAmounts);
+        const cardList = prev.salonCardCircledAmounts.concat(dayObj.salonCardCircledAmounts);
+        const totalCash = prev.salonCash + dayObj.salonCash;
+        const totalCard = prev.salonCard + dayObj.salonCard;
+        byDate.set(key, {
+          detectedDate: key,
+          rawDateText: prev.rawDateText || dayObj.rawDateText,
+          salonCash: totalCash,
+          salonCard: totalCard,
+          salonCashCircledAmounts: cashList,
+          salonCardCircledAmounts: cardList,
+          salonCashBreakdown:
+            cashList.length > 1
+              ? 'Ô khoanh: ' + formatAmountList(cashList) + ' = ' + utils.formatPLN(totalCash)
+              : prev.salonCashBreakdown || dayObj.salonCashBreakdown,
+          salonCardBreakdown:
+            cardList.length > 1
+              ? 'Ô khoanh: ' + formatAmountList(cardList) + ' = ' + utils.formatPLN(totalCard)
+              : prev.salonCardBreakdown || dayObj.salonCardBreakdown,
+          summaryNote: [prev.summaryNote, dayObj.summaryNote].filter(Boolean).join(' · '),
+          items: mergeItemsByEmployee(prev.items, dayObj.items)
+        });
+      }
+    }
+
+    const days = Array.from(byDate.values()).sort(function (a, b) {
+      return String(a.detectedDate || '').localeCompare(String(b.detectedDate || ''));
+    });
+    const first = days[0];
+
+    return {
+      previewUrl: imgData ? imgData.previewUrl : '',
+      exifOrientation: imgData ? imgData.exifOrientation || 1 : 1,
+      summaryNote: String(src.summaryNote || '').trim() || (first ? first.summaryNote : ''),
+      days: days,
+      // Top-level compatibility fields from first day
+      detectedDate: first ? first.detectedDate : defaultDate,
+      salonCash: first ? first.salonCash : 0,
+      salonCard: first ? first.salonCard : 0,
+      salonCashCircledAmounts: first ? first.salonCashCircledAmounts : [],
+      salonCardCircledAmounts: first ? first.salonCardCircledAmounts : [],
+      salonCashBreakdown: first ? first.salonCashBreakdown : '',
+      salonCardBreakdown: first ? first.salonCardBreakdown : '',
+      items: first ? first.items : []
+    };
+  }
+
   async function scanLedgerImage(file, employees, defaultDate, aiConfig) {
     const apiKey = (aiConfig && aiConfig.apiKey ? aiConfig.apiKey : '').trim();
     const model = (aiConfig && aiConfig.model) || 'gemini-2.5-flash';
@@ -436,53 +793,60 @@
       empListText +
       '\n\nNgày mặc định đang chọn trên sổ: ' +
       defaultDate +
-      '\n\nNGUYÊN TẮC BẮT BUỘC — CHỈ LẤY CON SỐ CÓ NÉT KHOANH TRÒN / OVAL / GẦN TRÒN HOẶC KHUNG VUÔNG / CHỮ NHẬT. MỌI CON SỐ KHÔNG CÓ NÉT KHOANH/KHUNG ĐỀU PHẢI BỎ QUA:\n' +
-      '1. TIỀN NHÂN VIÊN LÀM (cột/vùng của từng nhân viên, ví dụ: Linh, Anna, Sara, Dawid...):\n' +
-      '   - CHỈ lấy các con số nằm trong NÉT KHOANH TRÒN / OVAL / ELIP / GẦN TRÒN (kể cả nét khoanh viết tay hơi méo hoặc chưa khép kín hoàn toàn) của từng nhân viên -> đưa vào "circledAmounts" và "circledRevenue".\n' +
-      '   - TUYỆT ĐỐI BỎ QUA mọi con số KHÔNG có nét khoanh tròn (như danh sách tiền từng khách lẻ viết thành cột, phép tính nháp, ghi chú, số nằm trong khung vuông/chữ nhật).\n' +
-      '   - Ví dụ minh họa: nếu cột Linh có nhiều số lẻ nhưng chỉ số 200 được khoanh tròn thì chỉ lấy 200 (tương tự Anna 300, Sara 100, Dawid 400).\n' +
-      '   - Nếu một nhân viên có nhiều số được khoanh tròn, liệt kê tất cả vào "circledAmounts" và cộng tổng vào "circledRevenue".\n' +
-      '   - Nếu nhân viên không có số nào khoanh tròn, đặt "circledAmounts": [] và "circledRevenue": 0.\n' +
+      '\n\nXỬ LÝ HƯỚNG ẢNH & NHIỀU NGÀY (BẮT BUỘC):\n' +
+      '- ẢNH CÓ THỂ BỊ XOAY 90°, 180°, 270°, NẰM NGANG, NGƯỢC ĐẦU HOẶC NGHIÊNG. Hãy tự nhận diện chiều chữ viết tay để đọc đúng hướng thẳng đứng từ trên xuống dưới, trái sang phải — tuyệt đối không bỏ sót cột/dòng hay ghép nhầm số giữa các nhân viên.\n' +
+      '- TRÊN CÙNG MỘT ẢNH SỔ CÓ THỂ CÓ NHIỀU NGÀY KHÁC NHAU (ví dụ nửa trên/trái là khối ngày 13/12, nửa dưới/phải là khối ngày 14/12, hoặc 2 trang sổ chụp chung). Phải quét TOÀN BỘ ảnh và tách riêng TỪNG NGÀY vào mảng "days". Mỗi ngày giữ riêng "detectedDate", "salonCash", "salonCard" và "items" nhân viên của đúng ngày đó — tuyệt đối không bỏ sót ngày nào và không gộp dữ liệu ngày này sang ngày khác.\n' +
+      '\nNGUYÊN TẮC ĐỌC SỐ CHO TỪNG NGÀY:\n' +
+      '1. DOANH THU NHÂN VIÊN (cột/dòng của từng nhân viên, ví dụ: Linh, Anna, Sara, Dawid...):\n' +
+      '   - Ưu tiên tuyệt đối lấy các con số nằm trong NÉT KHOANH TRÒN / OVAL / ELIP / GẦN TRÒN (kể cả nét khoanh viết tay hơi méo hoặc chưa khép kín hoàn toàn) của từng nhân viên -> đưa vào "circledAmounts" và "circledRevenue".\n' +
+      '   - BỎ QUA danh sách tiền từng khách lẻ viết thành cột, phép tính nháp, ghi chú, số nằm trong khung vuông/chữ nhật.\n' +
+      '   - Nếu một nhân viên có nhiều số được khoanh tròn trong cùng ngày, liệt kê tất cả vào "circledAmounts" và cộng tổng vào "circledRevenue".\n' +
+      '   - Nếu nhân viên chỉ ghi 1 số tổng doanh thu rõ ràng ở cột/dòng của họ (không phải danh sách khách lẻ) mà nét khoanh mờ hoặc không khoanh, vẫn ghi nhận số tổng đó vào "circledRevenue" (và "circledAmounts": []). Nếu thực sự không có doanh thu -> "circledAmounts": [], "circledRevenue": 0.\n' +
       '2. TIỀN TIP CỦA NHÂN VIÊN:\n' +
-      '   - CHỈ lấy các con số nằm trong KHUNG VUÔNG HOẶC KHUNG CHỮ NHẬT (có cạnh thẳng / 4 góc đóng khung quanh con số, ví dụ [20]) thuộc nhân viên tương ứng -> đưa vào "tipAmounts" và "tip".\n' +
+      '   - Lấy các con số nằm trong KHUNG VUÔNG HOẶC KHUNG CHỮ NHẬT (có cạnh thẳng / 4 góc đóng khung quanh con số, ví dụ [20]) HOẶC số ghi tách riêng kèm chú thích tip ("tip", "bo", "T:", "t:") thuộc nhân viên tương ứng -> đưa vào "tipAmounts" và "tip".\n' +
       '   - Tiền tip cộng thẳng 100% cho nhân viên đó, KHÔNG cộng vào doanh thu ("circledAmounts"/"circledRevenue").\n' +
-      '   - Phân biệt rõ: nét khoanh tròn/oval = Doanh thu; khung vuông/chữ nhật = Tip. Nếu nhân viên có nhiều khung vuông/chữ nhật thì liệt kê vào "tipAmounts" và cộng tổng vào "tip". Nếu không có -> "tipAmounts": [], "tip": 0.\n' +
-      '3. CỘT SALON (đưa vào Dòng 1 TM và Dòng 2 Thẻ trên lịch salon — CHỈ LẤY SỐ ĐƯỢC KHOANH):\n' +
-      '   - Tìm cột/vùng "Salon" (hoặc vùng ghi TM / Thẻ của tiệm trong ngày).\n' +
-      '   - TIỀN MẶT ("salonCashCircledAmounts" & "salonCash"): CHỈ lấy số TM (TM / tiền mặt / cash / gotówka) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon (nét khoanh có thể bao quanh riêng con số hoặc bao quanh cả cụm "TM : 200").\n' +
-      '   - TIỀN THẺ ("salonCardCircledAmounts" & "salonCard"): CHỈ lấy số Thẻ (Thẻ / tiền thẻ / card / karta) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon (nét khoanh có thể bao quanh riêng con số hoặc bao quanh cả cụm "Thẻ 400").\n' +
-      '   - TUYỆT ĐỐI BỎ QUA mọi dòng TM / Thẻ KHÔNG CÓ NÉT KHOANH ở cột Salon. Ví dụ: nếu cột Salon ghi dòng "TM : 400 - 200 mua đồ" KHÔNG khoanh, và bên dưới ghi "TM : 200" ĐƯỢC KHOANH cùng "Thẻ 400" ĐƯỢC KHOANH -> chỉ lấy salonCash = 200 và salonCard = 400, bỏ qua hoàn toàn dòng "TM : 400 - 200 mua đồ".\n' +
-      '   - Nếu ngày đó KHÔNG có số TM nào được khoanh ở cột Salon -> đặt "salonCashCircledAmounts": [] và "salonCash": 0.\n' +
-      '   - Nếu ngày đó KHÔNG có số Thẻ nào được khoanh ở cột Salon -> đặt "salonCardCircledAmounts": [] và "salonCard": 0.\n' +
-      '   - KHÔNG đưa cột "Salon" vào mảng "items" và KHÔNG trộn TM / Thẻ vào doanh thu từng nhân viên.\n\n' +
+      '   - Phân biệt rõ: nét khoanh tròn/oval = Doanh thu; khung vuông/chữ nhật hoặc số chú thích tip = Tip. Nếu có nhiều số tip thì liệt kê vào "tipAmounts" và cộng tổng vào "tip". Nếu không có -> "tipAmounts": [], "tip": 0.\n' +
+      '3. CỘT SALON CỦA TỪNG NGÀY (đưa vào Dòng 1 TM và Dòng 2 Thẻ trên lịch salon — CHỈ LẤY SỐ ĐƯỢC KHOANH):\n' +
+      '   - Tìm cột/vùng "Salon" (hoặc vùng ghi TM / Thẻ của tiệm trong đúng ngày đó).\n' +
+      '   - TIỀN MẶT ("salonCashCircledAmounts" & "salonCash"): CHỈ lấy số TM (TM / tiền mặt / cash / gotówka) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon.\n' +
+      '   - TIỀN THẺ ("salonCardCircledAmounts" & "salonCard"): CHỈ lấy số Thẻ (Thẻ / tiền thẻ / card / karta) có NÉT KHOANH TRÒN / OVAL / GẦN TRÒN / HÌNH KHOANH TƯƠNG TỰ bao quanh ở cột Salon.\n' +
+      '   - TUYỆT ĐỐI BỎ QUA mọi dòng TM / Thẻ KHÔNG CÓ NÉT KHOANH ở cột Salon (ví dụ dòng "TM : 400 - 200 mua đồ" không khoanh thì bỏ qua, chỉ lấy dòng có khoanh).\n' +
+      '   - Nếu ngày đó KHÔNG có số TM hoặc Thẻ nào được khoanh ở cột Salon -> đặt mảng rỗng [] và giá trị 0.\n' +
+      '   - KHÔNG đưa cột "Salon" vào mảng "items" và KHÔNG bỏ trống mảng "items" nếu trên ngày đó có ghi tên và số của nhân viên.\n\n' +
       'QUY TẮC BỔ SUNG QUAN TRỌNG:\n' +
-      '1. CHỈ trích xuất vào "items" những nhân viên CÓ TRONG "Danh sách nhân viên hiện có" ở trên (đối chiếu không phân biệt hoa/thường hoặc dấu cơ bản, kể cả viết tắt rõ ràng của người đó). Nếu trên ảnh có người KHÔNG nằm trong danh sách nhân viên hiện có (người lạ), HÃY BỎ QUA HOÀN TOÀN người đó — không ghép nhầm sang nhân viên khác và không đưa vào "items" (hoặc đặt employeeId = null).\n' +
+      '1. Đối chiếu tên nhân viên với "Danh sách nhân viên hiện có" (không phân biệt hoa/thường hoặc dấu cơ bản, kể cả viết tắt rõ ràng) và điền "employeeId" tương ứng. Nếu trên ảnh có tên nhân viên mà không khớp ai trong danh sách thì vẫn giữ "rawNameInImage" và đặt "employeeId": null.\n' +
       '2. Tất cả số tiền phải là số nguyên PLN (ví dụ: 6.000 -> 6000, 1.250 -> 1250, 200 -> 200). Không dùng số thập phân.\n' +
       '3. Bỏ qua hoàn toàn các số bị gạch xóa, số giờ hẹn (vd 10:30, 14h), số thứ tự hoặc ngày tháng — không nhầm với tiền.\n' +
       '4. Nếu nhân viên ghi "nghỉ", "off", "vắng", "không làm" thì isOffDay = true, circledAmounts = [] và circledRevenue = null.\n' +
       '5. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") thì điền vào "advance" (không đưa vào doanh thu). KHÔNG đọc hay xuất mục thưởng/phạt.\n' +
-      '6. Nếu thấy ngày tháng rõ ràng trên trang sổ (ví dụ 13/12, 14/12), điền detectedDate theo định dạng YYYY-MM-DD (năm mặc định ' +
+      '6. Với mỗi ngày tìm thấy trên ảnh (ví dụ 13/12, 14/12), điền "detectedDate" theo định dạng YYYY-MM-DD (năm mặc định ' +
       defaultDate.slice(0, 4) +
-      '), nếu không thấy thì để null.\n' +
+      ') và "rawDateText" là chữ ngày đọc được (vd "13/12"). Nếu không thấy ngày thì để null.\n' +
       '7. Trả về DUY NHẤT JSON đúng cấu trúc sau:\n' +
       '{\n' +
-      '  "detectedDate": "YYYY-MM-DD hoặc null",\n' +
-      '  "salonCashCircledAmounts": [200],\n' +
-      '  "salonCash": 200,\n' +
-      '  "salonCardCircledAmounts": [400],\n' +
-      '  "salonCard": 400,\n' +
-      '  "summaryNote": "ghi chú ngắn gọn: các số khoanh tròn của từng NV, khung vuông tip, và TM/Thẻ được khoanh ở cột Salon",\n' +
-      '  "items": [\n' +
+      '  "summaryNote": "tóm tắt các ngày đã nhận diện trên ảnh",\n' +
+      '  "days": [\n' +
       '    {\n' +
-      '      "employeeId": "emp_1 hoặc null",\n' +
-      '      "rawNameInImage": "tên đọc được trong ảnh",\n' +
-      '      "isOffDay": false,\n' +
-      '      "circledAmounts": [200],\n' +
-      '      "circledRevenue": 200,\n' +
-      '      "tipAmounts": [20],\n' +
-      '      "tip": 20,\n' +
-      '      "advance": 0,\n' +
-      '      "note": ""\n' +
+      '      "detectedDate": "YYYY-MM-DD hoặc null",\n' +
+      '      "rawDateText": "13/12",\n' +
+      '      "salonCashCircledAmounts": [200],\n' +
+      '      "salonCash": 200,\n' +
+      '      "salonCardCircledAmounts": [400],\n' +
+      '      "salonCard": 400,\n' +
+      '      "summaryNote": "ghi chú ngắn gọn cho ngày này",\n' +
+      '      "items": [\n' +
+      '        {\n' +
+      '          "employeeId": "emp_1 hoặc null",\n' +
+      '          "rawNameInImage": "tên đọc được trong ảnh",\n' +
+      '          "isOffDay": false,\n' +
+      '          "circledAmounts": [200],\n' +
+      '          "circledRevenue": 200,\n' +
+      '          "tipAmounts": [20],\n' +
+      '          "tip": 20,\n' +
+      '          "advance": 0,\n' +
+      '          "note": ""\n' +
+      '        }\n' +
+      '      ]\n' +
       '    }\n' +
       '  ]\n' +
       '}';
@@ -535,26 +899,7 @@
       json.candidates[0].content.parts[0].text;
 
     const parsed = extractJsonFromText(candidateText);
-    const detectedDate =
-      parsed.detectedDate && utils.parseISODate(parsed.detectedDate)
-        ? parsed.detectedDate
-        : defaultDate;
-
-    const salonFin = normalizeSalonFinanceFromParsed(parsed);
-    const normalizedItems = normalizeScannedItems(parsed.items, activeEmps);
-
-    return {
-      previewUrl: imgData.previewUrl,
-      detectedDate: detectedDate,
-      salonCash: salonFin.salonCash,
-      salonCard: salonFin.salonCard,
-      salonCashCircledAmounts: salonFin.salonCashCircledAmounts,
-      salonCardCircledAmounts: salonFin.salonCardCircledAmounts,
-      salonCashBreakdown: salonFin.salonCashBreakdown,
-      salonCardBreakdown: salonFin.salonCardBreakdown,
-      summaryNote: parsed.summaryNote || '',
-      items: normalizedItems
-    };
+    return normalizeScanResult(parsed, activeEmps, defaultDate, imgData);
   }
 
   async function testGeminiApiKey(apiKey, model) {
@@ -585,11 +930,14 @@
   App.ai = {
     DEFAULT_MAX_IMAGE_DIM: DEFAULT_MAX_IMAGE_DIM,
     DEFAULT_JPEG_QUALITY: DEFAULT_JPEG_QUALITY,
+    readExifOrientation: readExifOrientation,
     fileToResizedBase64: fileToResizedBase64,
     fuzzyMatchEmployee: fuzzyMatchEmployee,
     normalizeScannedItem: normalizeScannedItem,
     normalizeScannedItems: normalizeScannedItems,
     normalizeSalonFinanceFromParsed: normalizeSalonFinanceFromParsed,
+    normalizeScannedDay: normalizeScannedDay,
+    normalizeScanResult: normalizeScanResult,
     scanLedgerImage: scanLedgerImage,
     testGeminiApiKey: testGeminiApiKey
   };
