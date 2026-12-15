@@ -557,6 +557,10 @@
         .eq('email', email)
         .maybeSingle();
 
+      if (staffRes && staffRes.error) {
+        console.error('staff_access query error:', staffRes.error);
+      }
+
       if (staffRes && staffRes.data) {
         const staffRow = staffRes.data;
         authState.mode = 'staff';
@@ -565,9 +569,13 @@
         authState.forcedLogoutMessage = '';
 
         const curState = getStateFn ? getStateFn() : storage.loadState();
-        const cloudRes = await fetchCloudStateForOwner(staffRow.salon_owner_id, curState);
-        if (typeof authState.onStateReplaced === 'function') {
-          authState.onStateReplaced(cloudRes.state);
+        try {
+          const cloudRes = await fetchCloudStateForOwner(staffRow.salon_owner_id, curState);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(cloudRes.state);
+          }
+        } catch (cloudErr) {
+          console.error('staff fetchCloudStateForOwner error:', cloudErr);
         }
         subscribeOwnerDataRealtime(staffRow.salon_owner_id, getStateFn);
         subscribeStaffAccessRealtime(staffRow);
@@ -575,10 +583,10 @@
         return;
       }
     } catch (err) {
-      console.error('staff_access lookup error:', err);
+      console.error('staff_access lookup exception:', err);
     }
 
-    // 2. Otherwise check profiles
+    // 2. Otherwise check profiles (by id first, then fallback by email)
     try {
       let profRes = await client
         .from('profiles')
@@ -586,26 +594,54 @@
         .eq('id', session.user.id)
         .maybeSingle();
 
-      let profile = profRes ? profRes.data : null;
-      if (!profile) {
+      if (profRes && profRes.error) {
+        console.error('profiles query by id error:', profRes.error);
+      }
+
+      let profile = profRes && profRes.data ? profRes.data : null;
+
+      if (!profile && email) {
+        const emailProfRes = await client
+          .from('profiles')
+          .select('*')
+          .eq('email', email)
+          .maybeSingle();
+
+        if (emailProfRes && emailProfRes.error) {
+          console.error('profiles query by email fallback error:', emailProfRes.error);
+        }
+        if (emailProfRes && emailProfRes.data) {
+          profile = emailProfRes.data;
+        } else if (profRes && profRes.error) {
+          authState.errorMessage = profRes.error.message || 'Lỗi truy vấn bảng profiles.';
+        }
+      }
+
+      if (!profile && !(profRes && profRes.error)) {
         const fullName =
           (session.user.user_metadata &&
             (session.user.user_metadata.full_name || session.user.user_metadata.name)) ||
           '';
-        await client.from('profiles').upsert({
+        const insRes = await client.from('profiles').upsert({
           id: session.user.id,
           email: email,
           full_name: fullName
         }, { onConflict: 'id' });
-        profRes = await client.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
-        profile = profRes ? profRes.data : { id: session.user.id, email: email, is_approved: false, role: 'user' };
+        if (insRes && insRes.error) {
+          console.error('profiles upsert error:', insRes.error);
+        }
+        const reRes = await client.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+        if (reRes && reRes.error) {
+          console.error('profiles re-fetch error:', reRes.error);
+        }
+        profile = (reRes && reRes.data) || { id: session.user.id, email: email, is_approved: false, role: 'user' };
       }
 
       authState.profile = profile;
-      authState.isAdmin = profile && profile.role === 'admin';
+      authState.isAdmin = Boolean(profile && profile.role === 'admin');
       authState.forcedLogoutMessage = '';
 
-      if (!profile || profile.is_approved !== true) {
+      if (!profile || Boolean(profile.is_approved) !== true) {
         authState.mode = 'pending';
         if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
         return;
@@ -613,17 +649,21 @@
 
       authState.mode = 'owner';
       const curState = getStateFn ? getStateFn() : storage.loadState();
-      const cloudRes = await fetchCloudStateForOwner(session.user.id, curState);
-      if (cloudRes.hasCloudData) {
-        markCloudMigratedForUser(session.user.id);
-        if (typeof authState.onStateReplaced === 'function') {
-          authState.onStateReplaced(cloudRes.state);
+      try {
+        const cloudRes = await fetchCloudStateForOwner(session.user.id, curState);
+        if (cloudRes.hasCloudData) {
+          markCloudMigratedForUser(session.user.id);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(cloudRes.state);
+          }
         }
+      } catch (cloudErr) {
+        console.error('owner fetchCloudStateForOwner error:', cloudErr);
       }
       subscribeOwnerDataRealtime(session.user.id, getStateFn);
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
     } catch (err) {
-      console.error('profiles lookup error:', err);
+      console.error('profiles lookup exception:', err);
       authState.mode = 'pending';
       authState.errorMessage = err && err.message ? err.message : 'Không thể xác thực hồ sơ.';
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
@@ -805,8 +845,17 @@
     signInWithGoogle: signInWithGoogle,
     signInStaffWithCode: signInStaffWithCode,
     signOut: signOut,
-    refreshAuthStatus: function (getStateFn) {
-      return resolveAuthenticatedSession(authState.session, getStateFn);
+    refreshAuthStatus: async function (getStateFn) {
+      const client = getClient();
+      if (!client) return resolveAuthenticatedSession(authState.session, getStateFn);
+      try {
+        const sessRes = await client.auth.getSession();
+        const freshSession = sessRes && sessRes.data ? sessRes.data.session : authState.session;
+        return await resolveAuthenticatedSession(freshSession, getStateFn);
+      } catch (err) {
+        console.error('refreshAuthStatus getSession error:', err);
+        return resolveAuthenticatedSession(authState.session, getStateFn);
+      }
     },
     scheduleSyncFromLocalSave: scheduleSyncFromLocalSave,
     pushLocalStateToCloud: pushLocalStateToCloud,
