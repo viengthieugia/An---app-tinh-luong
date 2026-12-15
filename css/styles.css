@@ -1666,11 +1666,60 @@ table.data-table {
 }
 
 .payroll-actions-group {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  min-width: 215px;
+  white-space: nowrap;
+}
+
+.payroll-actions-group .btn-xs {
+  padding: 3px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.payroll-accordion {
+  padding: 0;
+  overflow: hidden;
+}
+
+.payroll-accordion-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  user-select: none;
+}
+
+.payroll-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.payroll-accordion-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.payroll-accordion-arrow {
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.payroll-accordion[open] > .payroll-accordion-summary .payroll-accordion-arrow {
+  transform: rotate(180deg);
+}
+
+.payroll-accordion-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--border);
 }
 
 .payroll-period-select:focus {

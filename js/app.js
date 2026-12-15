@@ -4101,14 +4101,18 @@
 
       '<div id="payroll-payslips-section" class="mb-3"></div>' +
 
-      '<div class="card">' +
-      '  <div class="card-header">' +
+      '<details class="card payroll-accordion">' +
+      '  <summary class="payroll-accordion-summary">' +
       '    <h3 class="card-title">Lịch sử tất cả kỳ lương đã chốt (Snapshot cố định)</h3>' +
-      '    <span class="small text-muted">' + closedAll.length + ' kỳ đã lưu</span>' +
-      '  </div>' +
+      '    <span class="payroll-accordion-meta">' +
+      '      <span class="small text-muted">' + closedAll.length + ' kỳ đã lưu</span>' +
+      '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+      '    </span>' +
+      '  </summary>' +
+      '  <div class="payroll-accordion-body">' +
       (closedAll.length === 0
-        ? '<p class="text-muted">Chưa có kỳ lương nào được chốt. Bấm "Chốt lương" ở bảng trên để lưu snapshot kỳ lương.</p>'
-        : '<div class="table-wrap"><table class="data-table">' +
+        ? '<p class="text-muted mt-2 mb-0">Chưa có kỳ lương nào được chốt. Bấm "Chốt lương" ở bảng trên để lưu snapshot kỳ lương.</p>'
+        : '<div class="table-wrap mt-2"><table class="data-table">' +
           '<thead><tr>' +
           '<th>Nhân viên</th>' +
           '<th class="text-right">Tiền thưởng</th>' +
@@ -4141,7 +4145,7 @@
                   : '') +
                 '<td class="text-right money fw-bold text-primary">' + utils.formatPLN(c.netPay, true) + '</td>' +
                 '<td class="text-right money fw-bold" style="color:var(--indigo)">' + utils.formatPLN(c.ownerRemaining, true) + '</td>' +
-                '<td class="text-right"><div class="btn-group" style="justify-content:flex-end">' +
+                '<td class="text-right"><div class="payroll-actions-group">' +
                 '<button class="btn btn-xs btn-outline" data-action="view-snapshot-payslip" data-snapshot-id="' + utils.escapeHTML(c.id) + '">🧾 Phiếu</button>' +
                 (c.status === 'locked'
                   ? '<button class="btn btn-xs btn-success" data-action="mark-paid" data-snapshot-id="' + utils.escapeHTML(c.id) + '">✅ Đã trả</button>'
@@ -4159,7 +4163,8 @@
             })
             .join('') +
           '</tbody></table></div>') +
-      '</div>';
+      '  </div>' +
+      '</details>';
 
     renderPayslips();
     requestAnimationFrame(function () {
@@ -4284,104 +4289,7 @@
 
       summaries.map(function (s) { return buildPayslipCardHTML(s, true); }).join('') +
 
-      renderPayslipArchiveSectionHTML(closedList) +
-
-      '<div class="card mb-3 no-print">' +
-      '  <div class="form-row">' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Chọn nhân viên (Kỳ hiện tại)</label>' +
-      '      <select id="payslip-emp-select" class="select">' +
-      '        <option value="all"' + (uiState.payslipEmployeeFilter === 'all' ? ' selected' : '') + '>Tất cả nhân viên đang hoạt động (' + activeEmps.length + ')</option>' +
-      state.employees
-        .map(function (e) {
-          return (
-            '<option value="' +
-            utils.escapeHTML(e.id) +
-            '"' +
-            (uiState.payslipEmployeeFilter === e.id && uiState.payslipSnapshotId === 'active'
-              ? ' selected'
-              : '') +
-            '>' +
-            utils.escapeHTML(e.name) +
-            (e.isHidden ? ' (Nghỉ việc)' : '') +
-            '</option>'
-          );
-        })
-        .join('') +
-      '      </select>' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label">Hoặc xem lại kỳ đã chốt (Snapshot)</label>' +
-      '      <select id="payslip-snap-select" class="select">' +
-      '        <option value="active"' + (uiState.payslipSnapshotId === 'active' ? ' selected' : '') + '>-- Kỳ hiện tại đang chọn --</option>' +
-      closedList
-        .map(function (c) {
-          const snapEmp = getEmployee(c.employeeId);
-          const resignedTag = snapEmp && snapEmp.isHidden ? ' (Nghỉ việc)' : '';
-          return (
-            '<option value="' +
-            utils.escapeHTML(c.id) +
-            '"' +
-            (uiState.payslipSnapshotId === c.id ? ' selected' : '') +
-            '>' +
-            utils.escapeHTML(c.employeeName) +
-            resignedTag +
-            ' (' +
-            utils.formatDateVN(c.startDate) +
-            ' - ' +
-            utils.formatDateVN(c.endDate) +
-            ') [' +
-            exporter.statusLabelVN(c.status) +
-            ']</option>'
-          );
-        })
-        .join('') +
-      '      </select>' +
-      '    </div>' +
-      (function () {
-        if (uiState.payslipSnapshotId !== 'active' || uiState.payslipEmployeeFilter === 'all') return '';
-        const selEmp = getEmployee(uiState.payslipEmployeeFilter);
-        if (!selEmp) return '';
-        const pastOpts = buildEmployeePastPeriodOptions(selEmp).filter(function (o) {
-          return o.hasData || o.snapshot;
-        });
-        const includeActive = !selEmp.isHidden || calc.hasEmployeeDataInPeriod(selEmp.id, selEmp.periodStart, selEmp.periodEnd, state);
-        const currentSummary = summaries[0];
-        const curStart = currentSummary ? currentSummary.startDate : selEmp.periodStart;
-        const curEnd = currentSummary ? currentSummary.endDate : selEmp.periodEnd;
-        const activeKey = selEmp.periodStart + '|' + selEmp.periodEnd;
-        const selectedKey = curStart + '|' + curEnd;
-        const curMonthVal = curStart && curStart.length >= 7 ? curStart.slice(0, 7) : '';
-        const hasPeriodSelect = pastOpts.length > 0 || includeActive;
-        return (
-          (hasPeriodSelect
-            ? '    <div class="form-group">' +
-              '      <label class="form-label">Kỳ lương của ' + utils.escapeHTML(selEmp.name) + '</label>' +
-              '      <select id="payslip-period-select" class="select" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
-              (includeActive
-                ? '<option value="' + utils.escapeHTML(activeKey) + '"' + (selectedKey === activeKey ? ' selected' : '') + '>Kỳ hiện tại (' + utils.formatDateVN(selEmp.periodStart) + ' – ' + utils.formatDateVN(selEmp.periodEnd) + ')</option>'
-                : '') +
-              pastOpts
-                .map(function (o) {
-                  const tag = o.snapshot ? ' [' + exporter.statusLabelVN(o.snapshot.status) + ']' : '';
-                  return (
-                    '<option value="' + utils.escapeHTML(o.key) + '"' + (selectedKey === o.key ? ' selected' : '') + '>' +
-                    utils.formatDateVN(o.startDate) + ' – ' + utils.formatDateVN(o.endDate) + tag +
-                    '</option>'
-                  );
-                })
-                .join('') +
-              '      </select>' +
-              '    </div>'
-            : '') +
-          '    <div class="form-group">' +
-          '      <label class="form-label">Hoặc chọn tháng bất kỳ</label>' +
-          '      <input id="payslip-month-picker" class="input" type="month" data-emp-id="' + utils.escapeHTML(selEmp.id) + '" value="' + utils.escapeHTML(curMonthVal) + '" />' +
-          '    </div>'
-        );
-      })() +
-      '  </div>' +
-      '</div>';
+      renderPayslipArchiveSectionHTML(closedList);
   }
 
   function renderPayslipArchiveSectionHTML(closedList) {
@@ -4447,17 +4355,20 @@
       .join('');
 
     return (
-      '<div class="card payslip-archive-card mb-3 no-print" id="payslip-archive-section">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">📦 Lưu trữ (' + list.length + ' phiếu)</h3>' +
-      '      <div class="small text-muted">Tự động lưu cố định khi chốt / hoàn thành phiếu lương · Bấm vào phiếu để xem lại chi tiết</div>' +
-      '    </div>' +
-      '  </div>' +
+      '<details class="card payslip-archive-card mb-3 no-print payroll-accordion" id="payslip-archive-section">' +
+      '  <summary class="payroll-accordion-summary">' +
+      '    <h3 class="card-title">📦 Lưu trữ (' + list.length + ' phiếu)</h3>' +
+      '    <span class="payroll-accordion-meta">' +
+      '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+      '    </span>' +
+      '  </summary>' +
+      '  <div class="payroll-accordion-body">' +
+      '    <div class="small text-muted mt-2 mb-2">Tự động lưu cố định khi chốt / hoàn thành phiếu lương · Bấm vào phiếu để xem lại chi tiết</div>' +
       (list.length === 0
         ? '<p class="text-muted small mb-0">Chưa có phiếu lương nào trong Lưu trữ. Khi bấm chốt lương hoặc "Lưu / Chốt phiếu", bản ghi sẽ tự động lưu tại đây.</p>'
         : groupsHTML) +
-      '</div>'
+      '  </div>' +
+      '</details>'
     );
   }
 
