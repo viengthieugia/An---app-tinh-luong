@@ -121,13 +121,11 @@
     '}',
     '',
     'Quy tắc đọc ảnh bắt buộc:',
-    '1. Nếu ảnh bị xoay ngang/ngược, tự xoay đúng chiều chữ rồi đọc đủ tất cả các ngày có trong ảnh vào mảng "days". Mỗi ngày điền "date" dạng YYYY-MM-DD (nếu thiếu năm thì lấy năm hiện tại) và "rawDateText" là chữ ngày đọc được trên sổ (vd "14/12").',
-    '2. Doanh thu nhân viên (circledAmounts & revenue): CHỈ lấy các con số được khoanh tròn / oval của từng nhân viên, cộng tổng vào "revenue". Bỏ qua toàn bộ số viết rời không khoanh, phép tính nháp, giờ hẹn, số bị gạch xóa. Không nhầm nét vẽ vòng tròn thành số 0.',
-    '3. Tiền Tip (tipAmounts & tip): CHỈ lấy các con số nằm trong khung vuông / chữ nhật (hoặc ghi rõ tip/bo) của nhân viên đó, cộng tổng vào "tip". Không cộng tip vào doanh thu.',
-    '4. Cột Salon (salon.cash & salon.card): Tìm cột/vùng Salon của từng ngày. Lấy số TM (tiền mặt) được khoanh tròn vào cashCircledAmounts/cash, số Thẻ (card) được khoanh tròn vào cardCircledAmounts/card. Không đưa Salon vào mảng "staff".',
-    '5. Nghỉ / Tạm ứng: Nếu nhân viên ghi "nghỉ", "off", "vắng" -> "isOffDay": true, "circledAmounts": [], "revenue": null. Nếu có ghi ứng/tạm ứng -> điền số nguyên vào "advance".',
-    '6. Mọi số tiền đều là số nguyên PLN (vd 1.500 viết là 1500). Không có số nào thì để mảng [] và tổng 0.',
-    '7. Luôn đặt toàn bộ kết quả JSON bên trong khối mã ```json ... ``` để có nút Copy tiện sao chép ngay từ ảnh sang JSON.'
+    '1. Đọc đúng chiều & đủ ngày: Nếu ảnh bị xoay ngang/ngược, tự xoay đúng chiều chữ rồi đọc đủ tất cả các ngày có trong ảnh vào mảng "days". Mỗi ngày điền "date" dạng YYYY-MM-DD (nếu thiếu năm thì lấy năm hiện tại) và "rawDateText" là chữ ngày đọc được trên sổ (vd "14/12").',
+    '2. Khoanh tròn / gần tròn (Doanh thu & Salon): CHỈ lấy các con số có nét khoanh tròn / oval / gần tròn làm Doanh thu — cộng vào "circledAmounts" & "revenue" của từng nhân viên, và lấy số TM (tiền mặt) / Thẻ được khoanh tròn ở cột/vùng Salon vào "salon.cashCircledAmounts"/"cash" và "salon.cardCircledAmounts"/"card" (không đưa Salon vào mảng "staff"). Bỏ qua toàn bộ số viết rời không khoanh, số bị gạch xóa, phép tính nháp, giờ hẹn; tuyệt đối không nhầm nét vẽ vòng tròn thành số 0.',
+    '3. Khung vuông / chữ nhật (Tiền Tip): CHỈ lấy các con số nằm trong khung vuông / chữ nhật (hoặc ghi rõ tip/bo) làm Tiền Tip của nhân viên đó ("tipAmounts" & "tip"), không cộng tip vào doanh thu.',
+    '4. Nghỉ / Tạm ứng: Nếu nhân viên ghi "nghỉ", "off", "vắng" -> "isOffDay": true, "circledAmounts": [], "revenue": null. Nếu có ghi ứng/tạm ứng -> điền số nguyên vào "advance".',
+    '5. Đơn vị & định dạng: Tất cả số tiền là số nguyên PLN (vd 1.500 -> 1500), để mảng rỗng [] và tổng 0 nếu không có số. Luôn đặt toàn bộ kết quả JSON bên trong khối mã ```json ... ``` để có nút Copy tiện sao chép.'
   ].join('\n');
 
   /* =========================================================
