@@ -12811,13 +12811,26 @@
           if (!App.supabaseSync) return;
           const emailInp = document.getElementById('auth-owner-email');
           const pwInp = document.getElementById('auth-owner-password');
+          const confirmGroup = document.getElementById('auth-owner-confirm-group');
           const confirmInp = document.getElementById('auth-owner-password-confirm');
+          const confirmToggle = document.getElementById('auth-owner-confirm-toggle');
           const rememberChk = document.getElementById('auth-owner-remember');
           const msgEl = document.getElementById('auth-owner-msg');
           const email = emailInp ? emailInp.value.trim() : '';
           const password = pwInp ? pwInp.value : '';
-          const confirmPassword = confirmInp ? confirmInp.value : '';
           const isSignup = action === 'supabase-signup-owner-pw';
+          if (isSignup && confirmInp && confirmInp.disabled) {
+            confirmInp.disabled = false;
+            if (confirmToggle) confirmToggle.disabled = false;
+            if (confirmGroup) confirmGroup.classList.remove('is-locked');
+            if (msgEl) {
+              msgEl.className = 'small text-primary mb-2';
+              msgEl.textContent = 'Vui lòng nhập lại mật khẩu để xác nhận, sau đó bấm "Đăng ký mới" để tạo tài khoản.';
+            }
+            confirmInp.focus();
+            return;
+          }
+          const confirmPassword = confirmInp ? confirmInp.value : '';
           if (!email || email.indexOf('@') === -1 || password.length < 6) {
             if (msgEl) {
               msgEl.className = 'small text-danger mb-2';
@@ -12828,7 +12841,7 @@
           if (isSignup && (!confirmPassword || password !== confirmPassword)) {
             if (msgEl) {
               msgEl.className = 'small text-danger mb-2';
-              msgEl.textContent = 'Mật khẩu và Xác nhận mật khẩu không khớp. Vui lòng kiểm tra lại.';
+              msgEl.textContent = 'Mật khẩu và Nhập lại mật khẩu không khớp. Vui lòng kiểm tra lại.';
             }
             return;
           }
@@ -14499,11 +14512,11 @@
       '            <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-owner-password" aria-label="Hiện hoặc ẩn mật khẩu">Hiện</button>' +
       '          </div>' +
       '        </div>' +
-      '        <div class="form-group">' +
-      '          <label class="form-label" for="auth-owner-password-confirm">Xác nhận mật khẩu</label>' +
+      '        <div class="form-group auth-confirm-group is-locked" id="auth-owner-confirm-group">' +
+      '          <label class="form-label" for="auth-owner-password-confirm">Nhập lại mật khẩu</label>' +
       '          <div class="auth-pw-wrap">' +
-      '            <input id="auth-owner-password-confirm" type="password" class="input" placeholder="Nhập lại mật khẩu (khi đăng ký mới)" autocomplete="new-password" />' +
-      '            <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-owner-password-confirm" aria-label="Hiện hoặc ẩn xác nhận mật khẩu">Hiện</button>' +
+      '            <input id="auth-owner-password-confirm" type="password" class="input" placeholder="Nhập lại mật khẩu (bấm Đăng ký mới để mở)" autocomplete="new-password" disabled />' +
+      '            <button type="button" id="auth-owner-confirm-toggle" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-owner-password-confirm" aria-label="Hiện hoặc ẩn nhập lại mật khẩu" disabled>Hiện</button>' +
       '          </div>' +
       '        </div>' +
       '        <label class="auth-remember-row">' +

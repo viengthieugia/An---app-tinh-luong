@@ -4605,6 +4605,21 @@ body.is-auth-gated .mobile-nav {
   align-items: center;
 }
 
+.auth-confirm-group.is-locked {
+  opacity: 0.58;
+}
+
+.auth-confirm-group.is-locked .input {
+  background: #e2e8f0;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.auth-confirm-group.is-locked .auth-pw-toggle {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
 .auth-pw-wrap .input {
   padding-right: 54px;
 }
