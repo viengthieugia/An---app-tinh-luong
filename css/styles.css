@@ -1075,6 +1075,7 @@ html, body {
 
 
 .brand-edit-btn {
+  display: none;
   border: none;
   background: transparent;
   cursor: pointer;
