@@ -85,6 +85,7 @@ html, body {
   top: 0;
   z-index: 40;
   background: var(--surface);
+  padding-top: env(safe-area-inset-top, 0px);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
 }
@@ -1101,7 +1102,7 @@ html, body {
   z-index: 45;
   background: var(--surface);
   border-top: 1px solid var(--border);
-  padding: 4px 4px env(safe-area-inset-bottom, 6px);
+  padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
 }
 

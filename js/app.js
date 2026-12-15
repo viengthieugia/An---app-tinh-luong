@@ -268,6 +268,24 @@
     );
   }
 
+  function syncThemeColorMeta() {
+    try {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const isDash = document.body && document.body.classList.contains('is-admin-dashboard');
+      const cssVar = isDash ? '--bg' : '--surface';
+      const resolved = (rootStyle.getPropertyValue(cssVar) || '').trim() || (isDash ? '#f1f5f9' : '#ffffff');
+      let meta = document.querySelector('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.setAttribute('name', 'theme-color');
+        document.head.appendChild(meta);
+      }
+      if (meta.getAttribute('content') !== resolved) {
+        meta.setAttribute('content', resolved);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function applyAppIconPackToChrome() {
     const pack = getSavedIconPack();
     document.body.classList.toggle('is-large-icon-pack', isLargeIconPack(pack));
@@ -275,6 +293,7 @@
       const key = el.getAttribute('data-app-icon');
       if (key) el.innerHTML = renderAppIcon(key, pack);
     });
+    syncThemeColorMeta();
   }
 
   function closeModal() {
@@ -12009,6 +12028,7 @@
   function renderActiveTab() {
     const adminDash = isAdminDashboardActive();
     document.body.classList.toggle('is-admin-dashboard', adminDash);
+    syncThemeColorMeta();
     if (adminDash) {
       document.body.classList.remove('is-employee-portal');
       document.querySelectorAll('.tab-view').forEach(function (v) {
