@@ -129,6 +129,9 @@
     lines.push('• ZUS (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
     lines.push('--------------------------------');
     lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
+    if (s.payslipNote && String(s.payslipNote).trim()) {
+      lines.push('📝 Ghi chú: ' + String(s.payslipNote).trim());
+    }
     return lines.join('\n');
   }
 
@@ -165,7 +168,8 @@
       'Trạng thái',
       'Ngày làm thực tế',
       'Ngày nghỉ',
-      'Ngày chưa có dữ liệu'
+      'Ngày chưa có dữ liệu',
+      'Ghi chú phiếu lương'
     ]);
 
     summaries.forEach(function (s) {
@@ -191,7 +195,8 @@
         statusLabelVN(s.status),
         s.workingDays,
         s.offDays,
-        s.noDataDays
+        s.noDataDays,
+        s.payslipNote || ''
       ]);
     });
 
@@ -293,8 +298,32 @@
     const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
+    const noteStr = s.payslipNote && String(s.payslipNote).trim() ? String(s.payslipNote).trim() : '';
     const W = 820;
-    const H = Math.max(612, 462 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const tempCanvas = document.createElement('canvas');
+    const tempCtx = tempCanvas.getContext('2d');
+    tempCtx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+    const noteLines = [];
+    if (noteStr) {
+      const maxNoteW = W - 96;
+      noteStr.split(/\r?\n/).forEach(function (para) {
+        const words = para.split(/\s+/);
+        let cur = '';
+        words.forEach(function (w) {
+          const test = cur ? cur + ' ' + w : w;
+          if (tempCtx.measureText(test).width > maxNoteW && cur) {
+            noteLines.push(cur);
+            cur = w;
+          } else {
+            cur = test;
+          }
+        });
+        if (cur) noteLines.push(cur);
+      });
+    }
+    const noteBlockH = noteLines.length ? 30 + noteLines.length * 18 + 14 : 0;
+
+    const H = Math.max(612, 462 + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -420,6 +449,24 @@
     ctx.fillText(utils.formatPLN(s.netPay, true), W - 48, y + 22);
     ctx.textAlign = 'left';
     y += 56;
+
+    if (noteLines.length) {
+      const nBoxH = 26 + noteLines.length * 18 + 8;
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(34, y - 8, W - 68, nBoxH);
+      ctx.strokeStyle = '#fcd34d';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(34, y - 8, W - 68, nBoxH);
+      ctx.fillStyle = '#92400e';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Ghi chú:', 46, y + 10);
+      ctx.fillStyle = '#78350f';
+      ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      noteLines.forEach(function (ln, li) {
+        ctx.fillText(ln, 46, y + 28 + li * 18);
+      });
+      y += nBoxH + 10;
+    }
 
     function drawSectionHeader(title, rightLegend, rightColor) {
       ctx.fillStyle = '#e2e8f0';

@@ -4456,6 +4456,46 @@
     );
   }
 
+  function getPayslipNoteKey(employeeId, startDate, endDate) {
+    return String(employeeId || '') + '|' + String(startDate || '') + '|' + String(endDate || '');
+  }
+
+  function getPayslipNote(s) {
+    if (!s) return '';
+    const map = state.settings && state.settings.payslipNotes;
+    const key = getPayslipNoteKey(s.employeeId, s.startDate, s.endDate);
+    if (map && typeof map[key] === 'string' && map[key].trim()) {
+      return map[key].trim();
+    }
+    if (typeof s.payslipNote === 'string' && s.payslipNote.trim()) {
+      return s.payslipNote.trim();
+    }
+    return '';
+  }
+
+  function getPortalPayslipNote(empId, startDate, endDate, summary) {
+    const exact = getPayslipNote(summary);
+    if (exact) return exact;
+    const map = state.settings && state.settings.payslipNotes;
+    if (map && typeof map === 'object') {
+      const prefix = String(empId || '') + '|';
+      const keys = Object.keys(map);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (!k.startsWith(prefix)) continue;
+        const val = typeof map[k] === 'string' ? map[k].trim() : '';
+        if (!val) continue;
+        const parts = k.split('|');
+        const kStart = parts[1] || '';
+        const kEnd = parts[2] || '';
+        if (kStart && kEnd && kStart <= endDate && kEnd >= startDate) {
+          return val;
+        }
+      }
+    }
+    return '';
+  }
+
   function buildPayslipCardHTML(s, withActions) {
     const allDays = s.dailyBreakdown || [];
     const formatCompactDM = function (iso) {
@@ -4498,6 +4538,7 @@
     const cardEmp = getEmployee(s.employeeId);
     const isCardResigned = Boolean(cardEmp && cardEmp.isHidden);
     const isExpanded = !withActions || Boolean(uiState.expandedPayslips && uiState.expandedPayslips[key]);
+    const payslipNoteText = getPayslipNote(s);
 
     return (
       '<article class="payslip-sheet' + (isExpanded ? '' : ' is-collapsed') + '" data-payslip-key="' + utils.escapeHTML(key) + '">' +
@@ -4560,6 +4601,20 @@
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
       '      <div class="summary-line"><span>ZUS (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
+      (withActions
+        ? '      <div class="payslip-note-editor no-print">' +
+          '        <div class="payslip-note-editor-head">' +
+          '          <label class="small fw-600 text-muted" for="payslip-note-input-' + utils.escapeHTML(key) + '">📝 Ghi chú phiếu lương</label>' +
+          '          <button type="button" class="btn btn-xs btn-primary" data-action="save-payslip-note" data-key="' + utils.escapeHTML(key) + '">💾 Lưu ghi chú</button>' +
+          '        </div>' +
+          '        <textarea id="payslip-note-input-' + utils.escapeHTML(key) + '" class="input payslip-note-input" data-payslip-note-input="' + utils.escapeHTML(key) + '" rows="2" placeholder="Nhập ghi chú gửi nhân viên...">' + utils.escapeHTML(payslipNoteText) + '</textarea>' +
+          '      </div>' +
+          (payslipNoteText
+            ? '      <div class="payslip-note-readonly print-only"><strong>📝 Ghi chú:</strong> ' + utils.escapeHTML(payslipNoteText) + '</div>'
+            : '')
+        : payslipNoteText
+        ? '      <div class="payslip-note-readonly"><strong>📝 Ghi chú:</strong> ' + utils.escapeHTML(payslipNoteText) + '</div>'
+        : '') +
       '    </div>' +
 
       '    <div class="payslip-summary-box">' +
@@ -5239,7 +5294,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">1. Tổng doanh thu làm được của salon (Tháng ' + monthLabel + ')</h3>' +
+      '      <h3 class="card-title">1. Tổng doanh thu (Tháng ' + monthLabel + ')</h3>' +
       '      <div class="small text-muted">Chỉ tính tổng doanh thu gốc làm được của các nhân viên — không cộng tiền tip, không trừ/cộng tạm ứng, không cộng thưởng</div>' +
       '    </div>' +
       '    <span class="badge badge-primary money">' + utils.formatPLN(s.totalSalonRevenue, true) + '</span>' +
@@ -5265,7 +5320,7 @@
         .join('') +
       '      </tbody>' +
       '      <tfoot><tr>' +
-      '        <td>Tổng thu nhập làm được của salon</td>' +
+      '        <td>Tổng</td>' +
       '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalSalonRevenue, true) + '</td>' +
       '        <td></td>' +
       '      </tr></tfoot>' +
@@ -5395,19 +5450,19 @@
       // Section 4: Prominent Final Monthly Net Profit / Loss Card
       '<div id="salon-net-hero" class="salon-net-hero mb-3 ' + (isProfit ? 'is-profit' : 'is-loss') + '">' +
       '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-      '    <h3 class="card-title" style="font-size:16px">4. Tổng kết Thu nhập tháng ' + monthLabel + ' của salon (Lợi nhuận ròng)</h3>' +
+      '    <h3 class="card-title" style="font-size:16px">4. Tổng kết (Tháng ' + monthLabel + ')</h3>' +
       '    <span id="salon-net-status-badge" class="badge ' + (isProfit ? 'badge-paid' : 'badge-danger') + '">' + (isProfit ? '📈 Dương / Lãi' : '📉 Âm / Lỗ') + '</span>' +
       '  </div>' +
       '  <div class="salon-net-breakdown">' +
-      '    <div class="summary-line"><span>Tổng thu nhập làm được của salon</span><strong class="money text-primary">+' + utils.formatPLN(s.totalSalonRevenue, true) + '</strong></div>' +
-      '    <div class="summary-line"><span>Trừ: Tổng lương theo doanh thu của các nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</strong></div>' +
-      '    <div class="summary-line"><span>' + bonusCostLineLabel + '</span><strong class="money ' + bonusImpactCls + '">' + bonusImpactText + '</strong></div>' +
-      '    <div class="summary-line"><span>Trừ: Tổng chi phí vận hành của salon</span><strong id="salon-bd-expenses" class="money text-danger">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Tổng thu nhập làm được</span><strong class="money text-primary">+' + utils.formatPLN(s.totalSalonRevenue, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Tổng lương</span><strong class="money text-danger">-' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</strong></div>' +
+      '    <div class="summary-line"><span>Thưởng &amp; đánh giá</span><strong class="money ' + bonusImpactCls + '">' + bonusImpactText + '</strong></div>' +
+      '    <div class="summary-line"><span>Tổng chi phí vận hành</span><strong id="salon-bd-expenses" class="money text-danger">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</strong></div>' +
       '  </div>' +
       '  <div class="salon-net-final">' +
       '    <div>' +
-      '      <div class="salon-net-title">THU NHẬP THÁNG ' + monthLabel + ' CỦA SALON</div>' +
-      '      <div class="small text-muted">Doanh thu làm được − Lương DT NV − Thưởng' + (showReviewCol ? '/ĐG' : '') + ' NV − Chi phí vận hành</div>' +
+      '      <div class="salon-net-title">THU NHẬP THÁNG ' + monthLabel + '</div>' +
+      '      <div class="small text-muted">Doanh thu - Lương - Thưởng - Chi phí</div>' +
       '    </div>' +
       '    <div id="salon-net-amount" class="salon-net-amount">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
       '  </div>' +
@@ -8942,13 +8997,15 @@
     if (!conf.confirmed) return;
 
     const snapId = utils.genId('per');
+    const existingNote = getPayslipNote(summary);
     const snapshot = Object.assign({}, summary, {
       id: snapId,
       snapshotId: snapId,
       isSnapshot: true,
       status: 'locked',
       lockedAt: new Date().toISOString(),
-      paidAt: null
+      paidAt: null,
+      payslipNote: existingNote
     });
 
     storage.commitMutation(state, {
@@ -9044,13 +9101,15 @@
     if (!conf.confirmed) return;
 
     const snapId = utils.genId('per');
+    const existingNote = getPayslipNote(summary);
     const snapshot = Object.assign({}, summary, {
       id: snapId,
       snapshotId: snapId,
       isSnapshot: true,
       status: 'locked',
       lockedAt: new Date().toISOString(),
-      paidAt: null
+      paidAt: null,
+      payslipNote: existingNote
     });
 
     storage.commitMutation(state, {
@@ -11450,6 +11509,8 @@
           '  </select>' +
           '</div>';
 
+      const portalPayslipNote = getPortalPayslipNote(emp.id, monthInfo.startDate, monthInfo.endDate, summary);
+
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
@@ -11478,6 +11539,9 @@
         '  <div class="emp-portal-net-amount">' + utils.formatPLN(summary.netPay || 0, true) + '</div>' +
         '  <div class="emp-portal-net-sub">Từ ' + utils.formatDateVN(monthInfo.startDate) + ' đến ' + utils.formatDateVN(monthInfo.endDate) + ' · Chỉ xem</div>' +
         '</div>' +
+        (portalPayslipNote
+          ? '<div class="emp-portal-payslip-note"><strong>📝 Ghi chú phiếu lương:</strong> ' + utils.escapeHTML(portalPayslipNote) + '</div>'
+          : '') +
 
         '<div class="emp-portal-summary-grid">' +
         '  <div class="emp-portal-stat">' +
@@ -14112,6 +14176,62 @@
           switchTab('payslips');
           return;
         }
+        if (action === 'save-payslip-note') {
+          const key = actEl.getAttribute('data-key');
+          const summaries = getPayslipSummariesToDisplay();
+          const target = summaries.find(function (s) {
+            return (s.snapshotId || s.employeeId) === key;
+          });
+          if (!target) return;
+          const cardEl = actEl.closest('.payslip-sheet');
+          const inputEl = cardEl ? cardEl.querySelector('[data-payslip-note-input]') : null;
+          const trimmed = inputEl ? String(inputEl.value || '').trim() : '';
+          const noteKey = getPayslipNoteKey(target.employeeId, target.startDate, target.endDate);
+          const prevNote = getPayslipNote(target);
+
+          storage.commitMutation(state, {
+            action: 'EDIT',
+            entityType: 'payslipNote',
+            entityId: noteKey,
+            employeeId: target.employeeId,
+            employeeName: target.employeeName,
+            date: target.startDate + ' -> ' + target.endDate,
+            oldValue: { payslipNote: prevNote },
+            newValue: { payslipNote: trimmed },
+            reason: 'Cập nhật ghi chú phiếu lương',
+            description: 'Lưu ghi chú phiếu lương ' + target.employeeName,
+            mutate: function (st) {
+              st.settings = st.settings || {};
+              st.settings.payslipNotes = Object.assign({}, st.settings.payslipNotes || {});
+              if (trimmed) {
+                st.settings.payslipNotes[noteKey] = trimmed;
+              } else {
+                delete st.settings.payslipNotes[noteKey];
+              }
+              if (Array.isArray(st.closedPeriods)) {
+                st.closedPeriods.forEach(function (cp) {
+                  if (
+                    cp &&
+                    cp.employeeId === target.employeeId &&
+                    cp.startDate === target.startDate &&
+                    cp.endDate === target.endDate
+                  ) {
+                    if (trimmed) cp.payslipNote = trimmed;
+                    else delete cp.payslipNote;
+                  }
+                });
+              }
+            }
+          });
+          utils.showToast(
+            trimmed
+              ? 'Đã lưu ghi chú phiếu lương cho ' + target.employeeName
+              : 'Đã xóa ghi chú phiếu lương của ' + target.employeeName,
+            'success'
+          );
+          renderAll();
+          return;
+        }
         if (
           action === 'payslip-save-snapshot' ||
           action === 'payslip-pdf' ||
@@ -14126,28 +14246,31 @@
             return (s.snapshotId || s.employeeId) === key;
           });
           if (!target) return;
+          const exportTarget = Object.assign({}, target, {
+            payslipNote: getPayslipNote(target)
+          });
           if (action === 'payslip-save-snapshot') {
-            await handleSavePayslipSnapshot(target);
+            await handleSavePayslipSnapshot(exportTarget);
           } else if (action === 'payslip-pdf') {
-            exporter.printPayslips(buildPayslipCardHTML(target, false));
+            exporter.printPayslips(buildPayslipCardHTML(exportTarget, false));
           } else if (action === 'payslip-png') {
-            exporter.exportPayslipPNG(target, getAppName());
+            exporter.exportPayslipPNG(exportTarget, getAppName());
           } else if (action === 'payslip-csv') {
-            exporter.exportPayslipCSV([target], 'phieu-luong-' + target.employeeId);
-            utils.showToast('Đã xuất file CSV cho ' + target.employeeName, 'success');
+            exporter.exportPayslipCSV([exportTarget], 'phieu-luong-' + exportTarget.employeeId);
+            utils.showToast('Đã xuất file CSV cho ' + exportTarget.employeeName, 'success');
           } else if (action === 'payslip-zalo') {
-            const text = exporter.formatPayslipShareText(target, getAppName());
+            const text = exporter.formatPayslipShareText(exportTarget, getAppName());
             const ok = await utils.copyText(text);
             utils.showToast(
-              ok ? 'Đã sao chép phiếu lương & mở Zalo cho ' + target.employeeName : 'Không thể sao chép tự động.',
+              ok ? 'Đã sao chép phiếu lương & mở Zalo cho ' + exportTarget.employeeName : 'Không thể sao chép tự động.',
               ok ? 'success' : 'error'
             );
             window.open('https://zalo.me', '_blank', 'noopener');
           } else if (action === 'payslip-messenger') {
-            const text = exporter.formatPayslipShareText(target, getAppName());
+            const text = exporter.formatPayslipShareText(exportTarget, getAppName());
             const ok = await utils.copyText(text);
             utils.showToast(
-              ok ? 'Đã sao chép phiếu lương & mở Messenger cho ' + target.employeeName : 'Không thể sao chép tự động.',
+              ok ? 'Đã sao chép phiếu lương & mở Messenger cho ' + exportTarget.employeeName : 'Không thể sao chép tự động.',
               ok ? 'success' : 'error'
             );
             window.open('https://www.messenger.com', '_blank', 'noopener');
@@ -14177,7 +14300,9 @@
           sums.map(function (s) { return buildPayslipCardHTML(s, false); }).join('')
         );
       } else if (id === 'btn-csv-all-payslips') {
-        const sums = getPayslipSummariesToDisplay();
+        const sums = getPayslipSummariesToDisplay().map(function (s) {
+          return Object.assign({}, s, { payslipNote: getPayslipNote(s) });
+        });
         exporter.exportPayslipCSV(sums, 'bang-phieu-luong');
         utils.showToast('Đã xuất tệp CSV phiếu lương!', 'success');
       } else if (id === 'btn-add-employee') {
