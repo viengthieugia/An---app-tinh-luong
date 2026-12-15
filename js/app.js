@@ -1044,40 +1044,49 @@
     const opExpVal = Math.max(0, Math.trunc(Number(salonMonthSum.totalOperatingExpenses) || 0));
     const salonNetVal = Math.trunc(Number(salonMonthSum.salonNetIncome) || 0);
 
+    const mode1 = calc.getReviewMode1Settings(state);
+    const mode2 = calc.getReviewMode2Settings(state);
+    const reviewModeSub =
+      reviewEnabled && mode1.enabled
+        ? 'Tính theo chế độ 1'
+        : reviewEnabled && mode2.enabled
+        ? 'Tính theo chế độ 2'
+        : 'Chưa bật chế độ';
+
     const kpiCardsMap = {
       revenue: kpiCard(
         'Tổng doanh thu',
         utils.formatPLN(totals.revenue, true),
-        'tháng hiện tại',
+        'Tháng hiện',
         'highlight kpi-value-black',
         'revenue'
       ),
       tip: kpiCard(
         'Tổng tiền tip',
         '+' + utils.formatPLN(totals.tip, true),
-        'Cộng thẳng, không chia đôi',
+        'Không chia đôi',
         'highlight kpi-value-black',
         'tip'
       ),
       revenueSalary: kpiCard(
         'Tổng tiền lương',
         '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true),
-        'tháng hiện tại',
+        'Tháng hiện tại',
         'cost-card',
         'revenueSalary'
       ),
       bonus: kpiCard(
         'Tiền thưởng',
         '-' + utils.formatPLN(Math.max(0, totals.bonus), true),
-        'tiền thưởng, làm thêm...',
+        'Tiền thưởng, làm thêm...',
         'cost-card',
         'bonus'
       ),
       review: showReview
         ? kpiCard(
-            'Thưởng/Phạt đánh giá sao',
+            'Thưởng đánh giá',
             totals.reviewNet !== 0 ? utils.formatSignedPLN(-totals.reviewNet, true) : '0 zł',
-            totals.reviewNet < 0 ? 'Tiền phạt sao giảm chi phí chủ' : 'Chi phí chủ theo quy tắc sao',
+            reviewModeSub,
             totals.reviewNet < 0 ? 'highlight' : 'cost-card',
             'review'
           )
