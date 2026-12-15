@@ -1,8 +1,8 @@
-const CACHE_NAME = 'salon-pln-pwa-v22';
+const CACHE_NAME = 'salon-pln-pwa-v23';
 const CORE_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json?v=12',
+  '/manifest.json?v=13',
   '/icon-192.png?v=10',
   '/icon-512.png?v=10'
 ];
