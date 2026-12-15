@@ -21,8 +21,22 @@
   const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
   const VALID_TABS = ['overview', 'daily', 'payroll', 'salon', 'employees', 'settings'];
 
+  function getActiveTabSalonSuffix() {
+    try {
+      const sid = localStorage.getItem('active_salon_id') || '';
+      return sid ? '_' + sid : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   function loadSavedActiveTab() {
     try {
+      const suffix = getActiveTabSalonSuffix();
+      const scoped = suffix ? localStorage.getItem(ACTIVE_TAB_STORAGE_KEY + suffix) : '';
+      if (scoped && VALID_TABS.indexOf(scoped) !== -1) {
+        return scoped;
+      }
       const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
       if (saved && VALID_TABS.indexOf(saved) !== -1) {
         return saved;
@@ -37,6 +51,10 @@
     if (VALID_TABS.indexOf(tabName) === -1) return;
     try {
       localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tabName);
+      const suffix = getActiveTabSalonSuffix();
+      if (suffix) {
+        localStorage.setItem(ACTIVE_TAB_STORAGE_KEY + suffix, tabName);
+      }
     } catch (e) {
       // ignore storage write errors
     }
@@ -136,9 +154,17 @@
      ========================================================= */
   const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
   const APP_ICON_PACKS = [
-    { id: 'default', name: 'Mặc định', desc: 'Giữ nguyên bộ icon hiện tại của ứng dụng' },
-    { id: 'ios-thin', name: 'iPhone / iOS', desc: 'Bộ icon nét mảnh 1.5px bo tròn kiểu iOS' }
+    { id: 'default', name: 'Mặc định', desc: 'Giữ nguyên bộ icon hiện tại của ứng dụng', isLarge: false },
+    { id: 'ios-thin', name: 'iPhone / iOS', desc: 'Bộ icon nét mảnh 1.5px bo tròn kiểu iOS', isLarge: false },
+    { id: 'bold-modern', name: 'Hiện đại (Icon lớn)', desc: 'Bộ icon nét đậm 2.2px sắc nét, kích thước lớn dễ nhìn', isLarge: true },
+    { id: 'duotone', name: 'Hai tông màu (Icon lớn)', desc: 'Bộ icon phủ nền hai lớp nổi bật, kích thước lớn', isLarge: true },
+    { id: 'rounded', name: 'Bo tròn mềm (Icon lớn)', desc: 'Bộ icon bo góc mềm mại thân thiện, kích thước lớn', isLarge: true }
   ];
+
+  function isLargeIconPack(packId) {
+    const found = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
+    return Boolean(found && found.isLarge);
+  }
 
   function getSavedIconPack() {
     try {
@@ -229,9 +255,11 @@
 
     const body = svgDefs[iconKey];
     if (!body) return defaultEmojis[iconKey] || '';
+    const sizeCls = isLargeIconPack(pack) ? ' is-large-icon' : '';
     return (
       '<svg class="app-svg-icon is-pack-' +
       pack +
+      sizeCls +
       '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
       strokeW +
       '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -242,6 +270,7 @@
 
   function applyAppIconPackToChrome() {
     const pack = getSavedIconPack();
+    document.body.classList.toggle('is-large-icon-pack', isLargeIconPack(pack));
     document.querySelectorAll('[data-app-icon]').forEach(function (el) {
       const key = el.getAttribute('data-app-icon');
       if (key) el.innerHTML = renderAppIcon(key, pack);
@@ -4032,8 +4061,14 @@
               html: '<div class="payroll-actions-group">' + actionBtns + '</div>'
             },
             period: {
-              cls: 'small',
-              html: utils.formatDateVN(s.startDate) + '<br>→ ' + utils.formatDateVN(s.endDate) + periodSelectHTML
+              cls: 'small payroll-period-cell',
+              html:
+                '<div class="payroll-period-dates">' +
+                utils.formatDateVN(s.startDate) +
+                ' → ' +
+                utils.formatDateVN(s.endDate) +
+                '</div>' +
+                periodSelectHTML
             },
             status: {
               cls: '',
@@ -5497,7 +5532,7 @@
         );
       })() +
 
-      // Appearance: Collapsible 2-option Icon Pack Selector
+      // Appearance: Collapsible Icon Pack Selector
       (function () {
         const savedPack = getSavedIconPack();
         const selectedPack = uiState.pendingIconPack || savedPack;
@@ -5507,6 +5542,7 @@
         const optionsHTML = isExpanded
           ? APP_ICON_PACKS.map(function (p) {
               const isSel = selectedPack === p.id;
+              const isLarge = Boolean(p.isLarge);
               const previewHTML = previewKeys
                 .map(function (k) {
                   return '<span>' + renderAppIcon(k, p.id) + '</span>';
@@ -5515,6 +5551,7 @@
               return (
                 '<button type="button" class="icon-pack-option' +
                 (isSel ? ' is-selected' : '') +
+                (isLarge ? ' is-large-icons' : '') +
                 '" data-action="select-icon-pack" data-pack-id="' +
                 p.id +
                 '">' +
@@ -5523,7 +5560,7 @@
                 '    <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
                 '  </div>' +
                 '  <div class="small text-muted">' + utils.escapeHTML(p.desc) + '</div>' +
-                '  <div class="icon-pack-preview">' + previewHTML + '</div>' +
+                '  <div class="icon-pack-preview' + (isLarge ? ' is-large-preview' : '') + '">' + previewHTML + '</div>' +
                 '</button>'
               );
             }).join('')
@@ -11988,6 +12025,9 @@
       renderEmployeePortal();
       return;
     }
+    document.querySelectorAll('.nav-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);
+    });
     document.querySelectorAll('.tab-view').forEach(function (v) {
       v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
     });

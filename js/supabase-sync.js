@@ -103,6 +103,8 @@
           k &&
           (/^sb-.*-auth-token/i.test(k) ||
             /^supabase\.auth\./i.test(k) ||
+            k === 'salon_app_icon_pack_v1' ||
+            (!o.clearLastUid && /^so_luong_5nv_active_tab_v1/i.test(k)) ||
             (!o.clearSalonNames && k === SALON_NAME_CACHE_KEY))
         ) {
           preserved[k] = localStorage.getItem(k);
