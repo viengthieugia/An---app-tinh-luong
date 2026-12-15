@@ -128,6 +128,7 @@
     adminStaffAccounts: [],
     adminLoading: false,
     ownerStaffByEmpId: {},
+    ownerStaffList: [],
     realtimeChannel: null,
     staffChannel: null,
     applyingRemote: false,
@@ -873,22 +874,7 @@
       authState.adminSalons = [];
       setActiveSalonId(DEFAULT_SALON_ID);
 
-      authState.ownerStaffByEmpId = {};
-      try {
-        const ownStaffRes = await client
-          .from('staff_access')
-          .select('employee_id, email, salon_id')
-          .eq('salon_owner_id', session.user.id);
-        if (ownStaffRes && Array.isArray(ownStaffRes.data)) {
-          ownStaffRes.data.forEach(function (row) {
-            if (row && row.employee_id && row.email && (row.salon_id || DEFAULT_SALON_ID) === DEFAULT_SALON_ID) {
-              authState.ownerStaffByEmpId[row.employee_id] = normalizeEmail(row.email);
-            }
-          });
-        }
-      } catch (ownStaffErr) {
-        console.error('owner staff_access lookup error:', ownStaffErr);
-      }
+      await loadOwnerStaffAccounts();
       const curState = getStateFn ? getStateFn() : storage.loadState();
       try {
         const cloudRes = await fetchCloudStateForOwner(session.user.id, curState, DEFAULT_SALON_ID);
@@ -1084,22 +1070,7 @@
     setActiveSalonId(sid);
     clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId, nextSalonId: sid });
 
-    authState.ownerStaffByEmpId = {};
-    try {
-      const ownStaffRes = await client
-        .from('staff_access')
-        .select('employee_id, email, salon_id')
-        .eq('salon_owner_id', adminId);
-      if (ownStaffRes && Array.isArray(ownStaffRes.data)) {
-        ownStaffRes.data.forEach(function (row) {
-          if (row && row.employee_id && row.email && (row.salon_id || DEFAULT_SALON_ID) === sid) {
-            authState.ownerStaffByEmpId[row.employee_id] = normalizeEmail(row.email);
-          }
-        });
-      }
-    } catch (ownStaffErr) {
-      console.error('openAdminSalon staff_access lookup error:', ownStaffErr);
-    }
+    await loadOwnerStaffAccounts();
 
     const curState = typeof storage.createDefaultState === 'function'
       ? storage.createDefaultState()
@@ -1292,6 +1263,48 @@
     }
   }
 
+  async function loadOwnerStaffAccounts() {
+    const client = getClient();
+    const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+    if (!client || !ownerId || authState.mode !== 'owner') {
+      authState.ownerStaffByEmpId = {};
+      authState.ownerStaffList = [];
+      return [];
+    }
+    try {
+      const res = await client
+        .from('staff_access')
+        .select('id, employee_id, email, salon_id, updated_at')
+        .eq('salon_owner_id', ownerId)
+        .order('updated_at', { ascending: false });
+      const map = {};
+      const list = [];
+      if (res && !res.error && Array.isArray(res.data)) {
+        res.data.forEach(function (row) {
+          if (!row || !row.email) return;
+          const rowSid = row.salon_id || DEFAULT_SALON_ID;
+          if (rowSid !== salonId) return;
+          const em = normalizeEmail(row.email);
+          if (row.employee_id) map[row.employee_id] = em;
+          list.push({
+            id: row.id,
+            employee_id: row.employee_id || '',
+            email: em,
+            salon_id: rowSid,
+            updated_at: row.updated_at || ''
+          });
+        });
+      }
+      authState.ownerStaffByEmpId = map;
+      authState.ownerStaffList = list;
+      return list;
+    } catch (err) {
+      console.error('loadOwnerStaffAccounts error:', err);
+      return authState.ownerStaffList || [];
+    }
+  }
+
   async function loadAdminProfiles() {
     const client = getClient();
     if (!client || !authState.isAdmin) return [];
@@ -1453,6 +1466,9 @@
           delete authState.ownerStaffByEmpId[empIdKey];
         }
       });
+      authState.ownerStaffList = (authState.ownerStaffList || []).filter(function (row) {
+        return row && normalizeEmail(row.email) !== normEmail;
+      });
       if (authState.isAdmin) {
         await loadAdminProfiles();
       }
@@ -1525,6 +1541,7 @@
 
       authState.ownerStaffByEmpId = authState.ownerStaffByEmpId || {};
       authState.ownerStaffByEmpId[emp.id] = email;
+      await loadOwnerStaffAccounts();
       return { ok: true, codeVersion: nextVersion, email: email, code: code };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -1602,6 +1619,7 @@
     hasLocalBusinessData: hasLocalBusinessData,
     isCloudMigratedForUser: isCloudMigratedForUser,
     loadAdminProfiles: loadAdminProfiles,
+    loadOwnerStaffAccounts: loadOwnerStaffAccounts,
     loadAdminSalons: loadAdminSalons,
     openAdminSalon: openAdminSalon,
     exitAdminSalon: exitAdminSalon,

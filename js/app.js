@@ -5823,10 +5823,84 @@
       '    </div>' +
       '  </div>' +
       '</div>' +
+      buildSettingsSalonStaffHTML() +
       buildSettingsSupabaseAccordionHTML();
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
     requestAnimationFrame(drawSalonMonthlyChart);
+  }
+
+  function buildSettingsSalonStaffHTML() {
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (!supaAuth || supaAuth.mode !== 'owner') return '';
+
+    const emps = Array.isArray(state && state.employees) ? state.employees : [];
+    const staffList = Array.isArray(supaAuth.ownerStaffList) ? supaAuth.ownerStaffList : [];
+
+    const rows = [];
+    const seenEmails = new Set();
+
+    staffList.forEach(function (item) {
+      if (!item || !item.email) return;
+      const em = String(item.email).trim().toLowerCase();
+      if (!em || seenEmails.has(em)) return;
+      seenEmails.add(em);
+      const matchedEmp = emps.find(function (e) {
+        return e && (e.id === item.employee_id || String(e.email || '').trim().toLowerCase() === em);
+      });
+      rows.push({
+        empId: (matchedEmp && matchedEmp.id) || item.employee_id || '',
+        empName: (matchedEmp && matchedEmp.name) || item.employee_id || '—',
+        email: em
+      });
+    });
+
+    emps.forEach(function (e) {
+      if (!e || !e.email) return;
+      const em = String(e.email).trim().toLowerCase();
+      if (!em || seenEmails.has(em)) return;
+      seenEmails.add(em);
+      rows.push({
+        empId: e.id || '',
+        empName: e.name || e.id || '—',
+        email: em
+      });
+    });
+
+    return (
+      '<div class="card mt-3" id="settings-salon-staff">' +
+      '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+      '    <div>' +
+      '      <h3 class="card-title">👥 Quản lý tài khoản đăng nhập của nhân viên</h3>' +
+      '      <div class="small text-muted">Danh sách nhân viên đã được cấp Email &amp; Mã 6 số trong salon này</div>' +
+      '    </div>' +
+      '    <button type="button" class="btn btn-outline btn-xs" data-action="salon-refresh-staff">🔄 Tải lại</button>' +
+      '  </div>' +
+      (rows.length
+        ? '<div class="table-wrap">' +
+          '  <table class="data-table">' +
+          '    <thead><tr><th>Tên nhân viên</th><th>Email đăng nhập</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+          '    <tbody>' +
+          rows
+            .map(function (r) {
+              return (
+                '<tr>' +
+                '  <td class="fw-600">' + utils.escapeHTML(r.empName) + '</td>' +
+                '  <td>' + utils.escapeHTML(r.email) + '</td>' +
+                '  <td><span class="badge badge-success">Đã cấp mã</span></td>' +
+                '  <td class="text-right">' +
+                '    <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
+                '  </td>' +
+                '</tr>'
+              );
+            })
+            .join('') +
+          '    </tbody>' +
+          '  </table>' +
+          '</div>'
+        : '<div class="small text-muted">Chưa có nhân viên nào được cấp tài khoản đăng nhập trong salon này.</div>') +
+      '</div>'
+    );
   }
 
   function buildSupabaseCloudAndAdminBodyHTML(opts) {
@@ -12521,6 +12595,53 @@
               renderAll();
             } else {
               utils.showToast((res && res.error) || 'Không thể đẩy dữ liệu lên đám mây.', 'error');
+            }
+          });
+          return;
+        }
+        if (action === 'salon-refresh-staff') {
+          if (!App.supabaseSync) return;
+          actEl.disabled = true;
+          App.supabaseSync.loadOwnerStaffAccounts().then(function () {
+            actEl.disabled = false;
+            renderSettings();
+          });
+          return;
+        }
+        if (action === 'salon-delete-staff') {
+          if (!App.supabaseSync) return;
+          const staffEmail = String(actEl.getAttribute('data-staff-email') || '').trim().toLowerCase();
+          const empId = actEl.getAttribute('data-emp-id') || '';
+          const empName = actEl.getAttribute('data-emp-name') || staffEmail;
+          if (!staffEmail) return;
+          if (
+            !window.confirm(
+              'Bạn có chắc chắn muốn thu hồi quyền đăng nhập và xóa tài khoản (' +
+                staffEmail +
+                ') của ' +
+                empName +
+                '? Tên và lịch sử lương của nhân viên vẫn được giữ nguyên.'
+            )
+          ) {
+            return;
+          }
+          actEl.disabled = true;
+          App.supabaseSync.deleteStaffAccount(staffEmail).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.ok) {
+              const matchedEmp = (state.employees || []).find(function (e) {
+                return e && (e.id === empId || String(e.email || '').trim().toLowerCase() === staffEmail);
+              });
+              if (matchedEmp) {
+                matchedEmp.email = '';
+                matchedEmp.accessCode = '';
+                matchedEmp.codeVersion = 0;
+                storage.saveStateRaw(state);
+              }
+              utils.showToast('Đã xóa tài khoản đăng nhập của ' + empName + '!', 'success');
+              renderSettings();
+            } else {
+              utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error');
             }
           });
           return;
