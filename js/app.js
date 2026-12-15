@@ -12142,6 +12142,43 @@
           });
           return;
         }
+        if (action === 'supabase-login-owner-pw' || action === 'supabase-signup-owner-pw') {
+          if (!App.supabaseSync) return;
+          const emailInp = document.getElementById('auth-owner-email');
+          const pwInp = document.getElementById('auth-owner-password');
+          const msgEl = document.getElementById('auth-owner-msg');
+          const email = emailInp ? emailInp.value.trim() : '';
+          const password = pwInp ? pwInp.value : '';
+          if (!email || email.indexOf('@') === -1 || password.length < 6) {
+            if (msgEl) {
+              msgEl.className = 'small text-danger mb-2';
+              msgEl.textContent = 'Vui lòng nhập Email hợp lệ và Mật khẩu từ 6 ký tự trở lên.';
+            }
+            return;
+          }
+          actEl.disabled = true;
+          const isSignup = action === 'supabase-signup-owner-pw';
+          const fn = isSignup
+            ? App.supabaseSync.signUpOwnerWithPassword
+            : App.supabaseSync.signInOwnerWithPassword;
+          fn(email, password).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.error) {
+              if (msgEl) {
+                msgEl.className = 'small text-danger mb-2';
+                msgEl.textContent = res.error.message || 'Không thể thực hiện.';
+              }
+              return;
+            }
+            if (isSignup && res && res.data && !res.data.session) {
+              if (msgEl) {
+                msgEl.className = 'small text-success mb-2';
+                msgEl.textContent = 'Đã đăng ký thành công! Vui lòng xác nhận email (nếu được yêu cầu) và chờ Admin kích hoạt tài khoản.';
+              }
+            }
+          });
+          return;
+        }
         if (action === 'supabase-login-staff') {
           if (!App.supabaseSync) return;
           const emailInp = document.getElementById('auth-staff-email');
@@ -13255,9 +13292,27 @@
         ? '<div class="banner banner-danger mb-3"><span>⚠️ ' + utils.escapeHTML(forcedMsg) + '</span></div>'
         : '') +
       '  <div class="auth-section-box mb-3">' +
-      '    <h3 class="auth-section-title">👑 Chủ tiệm</h3>' +
-      '    <p class="small text-muted mb-2">Đăng nhập bằng tài khoản Google (Gmail) để quản lý và đồng bộ nhiều thiết bị.</p>' +
+      '    <h3 class="auth-section-title">👑 Chủ tiệm / Admin</h3>' +
+      '    <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail) hoặc tài khoản Email &amp; Mật khẩu.</p>' +
       '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
+      '    <details class="auth-email-details mt-2">' +
+      '      <summary class="auth-email-summary">Đăng nhập / Đăng ký bằng Email &amp; Mật khẩu</summary>' +
+      '      <div class="mt-2">' +
+      '        <div class="form-group">' +
+      '          <label class="form-label" for="auth-owner-email">Email</label>' +
+      '          <input id="auth-owner-email" type="email" class="input" placeholder="chutiem@example.com" autocomplete="email" />' +
+      '        </div>' +
+      '        <div class="form-group">' +
+      '          <label class="form-label" for="auth-owner-password">Mật khẩu</label>' +
+      '          <input id="auth-owner-password" type="password" class="input" placeholder="Tối thiểu 6 ký tự" autocomplete="current-password" />' +
+      '        </div>' +
+      '        <p id="auth-owner-msg" class="small hidden mb-2"></p>' +
+      '        <div class="btn-group" style="display:flex;gap:8px">' +
+      '          <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-action="supabase-login-owner-pw">Đăng nhập</button>' +
+      '          <button type="button" class="btn btn-outline btn-sm" style="flex:1" data-action="supabase-signup-owner-pw">Đăng ký mới</button>' +
+      '        </div>' +
+      '      </div>' +
+      '    </details>' +
       '  </div>' +
       '  <div class="auth-section-box">' +
       '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +

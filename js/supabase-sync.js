@@ -681,6 +681,29 @@
     return res;
   }
 
+  async function signInOwnerWithPassword(email, password) {
+    const client = getClient();
+    if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
+    authState.forcedLogoutMessage = '';
+    return client.auth.signInWithPassword({
+      email: normalizeEmail(email),
+      password: String(password || '')
+    });
+  }
+
+  async function signUpOwnerWithPassword(email, password) {
+    const client = getClient();
+    if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
+    authState.forcedLogoutMessage = '';
+    return client.auth.signUp({
+      email: normalizeEmail(email),
+      password: String(password || ''),
+      options: {
+        emailRedirectTo: window.location.origin
+      }
+    });
+  }
+
   async function signInStaffWithCode(email, code6Digits) {
     const client = getClient();
     if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
@@ -843,6 +866,8 @@
     authState: authState,
     init: init,
     signInWithGoogle: signInWithGoogle,
+    signInOwnerWithPassword: signInOwnerWithPassword,
+    signUpOwnerWithPassword: signUpOwnerWithPassword,
     signInStaffWithCode: signInStaffWithCode,
     signOut: signOut,
     refreshAuthStatus: async function (getStateFn) {
