@@ -5843,6 +5843,9 @@
         return e && (e.id === item.employee_id || String(e.email || '').trim().toLowerCase() === em);
       });
       rows.push({
+        rowId: item.id || '',
+        salonId: item.salon_id || '',
+        salonOwnerId: item.salon_owner_id || '',
         empId: (matchedEmp && matchedEmp.id) || item.employee_id || '',
         empName: (matchedEmp && matchedEmp.name) || item.employee_id || '—',
         email: em
@@ -5855,6 +5858,9 @@
       if (!em || seenEmails.has(em)) return;
       seenEmails.add(em);
       rows.push({
+        rowId: '',
+        salonId: '',
+        salonOwnerId: '',
         empId: e.id || '',
         empName: e.name || e.id || '—',
         email: em
@@ -5883,7 +5889,7 @@
                 '  <td>' + utils.escapeHTML(r.email) + '</td>' +
                 '  <td><span class="badge badge-success">Đã cấp mã</span></td>' +
                 '  <td class="text-right">' +
-                '    <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
+                '    <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
                 '  </td>' +
                 '</tr>'
               );
@@ -6007,7 +6013,7 @@
                     '  <td><code>' + utils.escapeHTML(stRow.employee_id || '—') + '</code></td>' +
                     '  <td>' + utils.escapeHTML(ownerText) + ' · <span class="badge badge-neutral">' + utils.escapeHTML(salonText) + '</span></td>' +
                     '  <td class="text-right">' +
-                    '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-staff" data-staff-email="' + utils.escapeHTML(stRow.email || '') + '">🗑️ Xóa</button>' +
+                    '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-staff" data-staff-row-id="' + utils.escapeHTML(stRow.id || '') + '" data-salon-id="' + utils.escapeHTML(stRow.salon_id || '') + '" data-salon-owner-id="' + utils.escapeHTML(stRow.salon_owner_id || '') + '" data-staff-email="' + utils.escapeHTML(stRow.email || '') + '">🗑️ Xóa</button>' +
                     '  </td>' +
                     '</tr>'
                   );
@@ -11709,7 +11715,7 @@
                 '  <td><code>' + utils.escapeHTML(stRow.employee_id || '—') + '</code></td>' +
                 '  <td>' + utils.escapeHTML(ownerText) + ' · <span class="badge badge-neutral">' + utils.escapeHTML(salonText) + '</span></td>' +
                 '  <td class="text-right">' +
-                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-staff" data-staff-email="' + utils.escapeHTML(stRow.email || '') + '">🗑️ Xóa</button>' +
+                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-staff" data-staff-row-id="' + utils.escapeHTML(stRow.id || '') + '" data-salon-id="' + utils.escapeHTML(stRow.salon_id || '') + '" data-salon-owner-id="' + utils.escapeHTML(stRow.salon_owner_id || '') + '" data-staff-email="' + utils.escapeHTML(stRow.email || '') + '">🗑️ Xóa</button>' +
                 '  </td>' +
                 '</tr>'
               );
@@ -12955,39 +12961,51 @@
         }
         if (action === 'salon-delete-staff') {
           if (!App.supabaseSync) return;
+          const rowId = actEl.getAttribute('data-staff-row-id') || '';
+          const salonId = actEl.getAttribute('data-salon-id') || '';
+          const salonOwnerId = actEl.getAttribute('data-salon-owner-id') || '';
           const staffEmail = String(actEl.getAttribute('data-staff-email') || '').trim().toLowerCase();
           const empId = actEl.getAttribute('data-emp-id') || '';
           const empName = actEl.getAttribute('data-emp-name') || staffEmail;
-          if (!staffEmail) return;
-          if (
-            !window.confirm(
+          if (!rowId && !staffEmail) return;
+          askConfirm({
+            title: '🗑️ Xóa tài khoản nhân viên',
+            message:
               'Bạn có chắc chắn muốn thu hồi quyền đăng nhập và xóa tài khoản (' +
-                staffEmail +
-                ') của ' +
-                empName +
-                '? Tên và lịch sử lương của nhân viên vẫn được giữ nguyên.'
-            )
-          ) {
-            return;
-          }
-          actEl.disabled = true;
-          App.supabaseSync.deleteStaffAccount(staffEmail).then(function (res) {
-            actEl.disabled = false;
-            if (res && res.ok) {
-              const matchedEmp = (state.employees || []).find(function (e) {
-                return e && (e.id === empId || String(e.email || '').trim().toLowerCase() === staffEmail);
+              staffEmail +
+              ') của ' +
+              empName +
+              '? Tên và lịch sử lương của nhân viên vẫn được giữ nguyên.',
+            confirmLabel: 'Xóa tài khoản',
+            confirmClass: 'btn-danger'
+          }).then(function (ans) {
+            if (!ans || !ans.confirmed) return;
+            actEl.disabled = true;
+            App.supabaseSync
+              .deleteStaffAccount({
+                id: rowId,
+                email: staffEmail,
+                salonId: salonId,
+                salonOwnerId: salonOwnerId
+              })
+              .then(function (res) {
+                actEl.disabled = false;
+                if (res && res.ok) {
+                  const matchedEmp = (state.employees || []).find(function (e) {
+                    return e && (e.id === empId || String(e.email || '').trim().toLowerCase() === staffEmail);
+                  });
+                  if (matchedEmp) {
+                    matchedEmp.email = '';
+                    matchedEmp.accessCode = '';
+                    matchedEmp.codeVersion = 0;
+                    storage.saveStateRaw(state);
+                  }
+                  utils.showToast('Đã xóa tài khoản đăng nhập của ' + empName + '!', 'success');
+                  renderSettings();
+                } else {
+                  utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error', 6000);
+                }
               });
-              if (matchedEmp) {
-                matchedEmp.email = '';
-                matchedEmp.accessCode = '';
-                matchedEmp.codeVersion = 0;
-                storage.saveStateRaw(state);
-              }
-              utils.showToast('Đã xóa tài khoản đăng nhập của ' + empName + '!', 'success');
-              renderSettings();
-            } else {
-              utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error');
-            }
           });
           return;
         }
@@ -13050,8 +13068,11 @@
         }
         if (action === 'admin-delete-staff') {
           if (!App.supabaseSync) return;
+          const rowId = actEl.getAttribute('data-staff-row-id') || '';
+          const salonId = actEl.getAttribute('data-salon-id') || '';
+          const salonOwnerId = actEl.getAttribute('data-salon-owner-id') || '';
           const staffEmail = String(actEl.getAttribute('data-staff-email') || '').trim().toLowerCase();
-          if (!staffEmail) return;
+          if (!rowId && !staffEmail) return;
           const prevModal = uiState.adminActiveModal;
           askConfirm({
             title: '🗑️ Xóa tài khoản nhân viên',
@@ -13063,19 +13084,35 @@
               if (prevModal === 'staff') openAdminStaffModal();
               return;
             }
-            App.supabaseSync.deleteStaffAccount(staffEmail).then(function (res) {
-              if (res && res.ok) {
-                utils.showToast('Đã xóa tài khoản nhân viên ' + staffEmail + '!', 'success');
-              } else {
-                utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error');
-              }
-              if (isAdminDashboardActive()) {
-                renderAdminDashboard();
-                if (prevModal === 'staff') openAdminStaffModal();
-              } else {
-                renderSettings();
-              }
-            });
+            App.supabaseSync
+              .deleteStaffAccount({
+                id: rowId,
+                email: staffEmail,
+                salonId: salonId,
+                salonOwnerId: salonOwnerId
+              })
+              .then(function (res) {
+                if (res && res.ok) {
+                  const matchedEmp = (state.employees || []).find(function (e) {
+                    return e && String(e.email || '').trim().toLowerCase() === staffEmail;
+                  });
+                  if (matchedEmp) {
+                    matchedEmp.email = '';
+                    matchedEmp.accessCode = '';
+                    matchedEmp.codeVersion = 0;
+                    storage.saveStateRaw(state);
+                  }
+                  utils.showToast('Đã xóa tài khoản nhân viên ' + staffEmail + '!', 'success');
+                } else {
+                  utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error', 6000);
+                }
+                if (isAdminDashboardActive()) {
+                  renderAdminDashboard();
+                  if (prevModal === 'staff') openAdminStaffModal();
+                } else {
+                  renderSettings();
+                }
+              });
           });
           return;
         }
@@ -13367,43 +13404,58 @@
             utils.showToast('Chưa có Email nhân viên để xóa.', 'error');
             return;
           }
-          if (
-            !window.confirm(
+          askConfirm({
+            title: '🗑️ Xóa tài khoản nhân viên',
+            message:
               'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản đăng nhập (' +
-                emailVal +
-                ') của ' +
-                emp.name +
-                '? Tên và lịch sử lương của nhân viên vẫn được giữ nguyên.'
-            )
-          ) {
-            return;
-          }
-          const finishClearLocal = function () {
-            emp.email = '';
-            emp.accessCode = '';
-            emp.codeVersion = 0;
-            const emailInp = document.getElementById('emp-access-email-input');
-            const codeInp = document.getElementById('emp-access-code-input');
-            if (emailInp) emailInp.value = '';
-            if (codeInp) codeInp.value = '';
-            storage.saveStateRaw(state);
-            renderEmployees();
-          };
-          if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
-            actEl.disabled = true;
-            App.supabaseSync.deleteStaffAccount(emailVal).then(function (res) {
-              actEl.disabled = false;
-              if (res && res.ok) {
-                finishClearLocal();
-                utils.showToast('Đã xóa vĩnh viễn tài khoản đăng nhập của ' + emp.name + '!', 'success');
-              } else {
-                utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên trên Supabase.', 'error');
-              }
-            });
-          } else {
-            finishClearLocal();
-            utils.showToast('Đã xóa Email & Mã kích hoạt của ' + emp.name + '!', 'success');
-          }
+              emailVal +
+              ') của ' +
+              emp.name +
+              '? Tên và lịch sử lương của nhân viên vẫn được giữ nguyên.',
+            confirmLabel: 'Xóa vĩnh viễn',
+            confirmClass: 'btn-danger'
+          }).then(function (ans) {
+            if (!ans || !ans.confirmed) return;
+            const finishClearLocal = function () {
+              emp.email = '';
+              emp.accessCode = '';
+              emp.codeVersion = 0;
+              const emailInp = document.getElementById('emp-access-email-input');
+              const codeInp = document.getElementById('emp-access-code-input');
+              if (emailInp) emailInp.value = '';
+              if (codeInp) codeInp.value = '';
+              storage.saveStateRaw(state);
+              renderEmployees();
+            };
+            if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+              const supaStaffRows = Array.isArray(App.supabaseSync.authState.ownerStaffList)
+                ? App.supabaseSync.authState.ownerStaffList
+                : [];
+              const matchedRow = supaStaffRows.find(function (r) {
+                return r && (r.employee_id === emp.id || String(r.email || '').trim().toLowerCase() === emailVal);
+              });
+              actEl.disabled = true;
+              App.supabaseSync
+                .deleteStaffAccount({
+                  id: matchedRow ? matchedRow.id : '',
+                  email: emailVal,
+                  salonId: matchedRow ? matchedRow.salon_id : '',
+                  salonOwnerId: matchedRow ? matchedRow.salon_owner_id : ''
+                })
+                .then(function (res) {
+                  actEl.disabled = false;
+                  if (res && res.ok) {
+                    finishClearLocal();
+                    utils.showToast('Đã xóa vĩnh viễn tài khoản đăng nhập của ' + emp.name + '!', 'success');
+                  } else {
+                    utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên trên Supabase.', 'error', 6000);
+                  }
+                });
+            } else {
+              finishClearLocal();
+              utils.showToast('Đã xóa Email & Mã kích hoạt của ' + emp.name + '!', 'success');
+            }
+          });
           return;
         }
         if (action === 'emp-portal-prev-month') {

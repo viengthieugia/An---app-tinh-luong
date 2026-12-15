@@ -1289,23 +1289,27 @@
     try {
       const res = await client
         .from('staff_access')
-        .select('id, employee_id, email, salon_id, updated_at')
+        .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, updated_at')
         .eq('salon_owner_id', ownerId)
         .order('updated_at', { ascending: false });
       const map = {};
       const list = [];
       if (res && !res.error && Array.isArray(res.data)) {
         res.data.forEach(function (row) {
-          if (!row || !row.email) return;
+          if (!row) return;
+          const em = normalizeEmail(row.email || row.staff_email);
+          if (!em) return;
           const rowSid = row.salon_id || DEFAULT_SALON_ID;
           if (rowSid !== salonId) return;
-          const em = normalizeEmail(row.email);
-          if (row.employee_id) map[row.employee_id] = em;
+          const empId = row.employee_id || row.staff_id || '';
+          if (empId) map[empId] = em;
           list.push({
             id: row.id,
-            employee_id: row.employee_id || '',
+            employee_id: empId,
             email: em,
+            staff_email: normalizeEmail(row.staff_email || row.email),
             salon_id: rowSid,
+            salon_owner_id: row.salon_owner_id || ownerId,
             updated_at: row.updated_at || ''
           });
         });
@@ -1331,7 +1335,7 @@
           .order('created_at', { ascending: false }),
         client
           .from('staff_access')
-          .select('id, email, employee_id, salon_owner_id, salon_id, updated_at')
+          .select('id, email, staff_email, employee_id, staff_id, salon_owner_id, salon_id, updated_at')
           .order('updated_at', { ascending: false })
       ]);
       const res = results[0];
@@ -1358,7 +1362,8 @@
 
       if (staffRes && !staffRes.error && Array.isArray(staffRes.data)) {
         authState.adminStaffAccounts = staffRes.data.map(function (row) {
-          const em = normalizeEmail(row && row.email);
+          const em = normalizeEmail(row && (row.email || row.staff_email));
+          const empId = (row && (row.employee_id || row.staff_id)) || '';
           if (em) staffEmailSet.add(em);
           const ownerInfo = (row && row.salon_owner_id && ownerById[row.salon_owner_id]) || null;
           const sid = (row && row.salon_id) || DEFAULT_SALON_ID;
@@ -1368,8 +1373,9 @@
               : sid;
           return {
             id: row.id,
-            email: row.email || '',
-            employee_id: row.employee_id || '',
+            email: em,
+            staff_email: normalizeEmail(row && (row.staff_email || row.email)),
+            employee_id: empId,
             salon_owner_id: row.salon_owner_id || '',
             salon_id: sid,
             ownerEmail: ownerInfo ? ownerInfo.email : '',
@@ -1452,39 +1458,63 @@
     }
   }
 
-  async function deleteStaffAccount(email) {
+  async function deleteStaffAccount(target) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
     if (!client || !ownerId || authState.mode !== 'owner') {
       return { ok: false, error: 'Chỉ Chủ tiệm đang đăng nhập mới có thể xóa tài khoản nhân viên.' };
     }
-    const normEmail = normalizeEmail(email);
-    if (!normEmail || normEmail.indexOf('@') === -1) {
-      return { ok: false, error: 'Email nhân viên không hợp lệ.' };
+    const opts = typeof target === 'object' && target !== null ? target : { email: target };
+    const rowId = String(opts.id || opts.rowId || '').trim();
+    const normEmail = normalizeEmail(opts.email || opts.staffEmail || '');
+    const targetSalonId = String(opts.salonId || opts.salon_id || getEffectiveSalonId() || DEFAULT_SALON_ID).trim();
+    const targetOwnerId = String(opts.salonOwnerId || opts.salon_owner_id || ownerId).trim();
+
+    if (!rowId && (!normEmail || normEmail.indexOf('@') === -1)) {
+      return { ok: false, error: 'Thiếu ID bản ghi hoặc email nhân viên hợp lệ để xóa.' };
     }
     try {
-      const fnRes = await client.functions.invoke('manage-staff-auth', {
-        body: {
-          action: 'delete_staff',
-          email: normEmail
+      let delRes = null;
+      if (rowId) {
+        delRes = await client
+          .from('staff_access')
+          .delete()
+          .eq('id', rowId);
+      } else {
+        let q = client.from('staff_access').delete();
+        if (targetOwnerId) {
+          q = q.eq('salon_owner_id', targetOwnerId);
         }
-      });
-      if (fnRes.error) {
-        return { ok: false, error: fnRes.error.message || 'Lỗi Edge Function manage-staff-auth' };
+        if (targetSalonId) {
+          q = q.eq('salon_id', targetSalonId);
+        }
+        q = q.or('email.eq."' + normEmail + '",staff_email.eq."' + normEmail + '"');
+        delRes = await q;
       }
-      if (fnRes.data && fnRes.data.error) {
-        return { ok: false, error: fnRes.data.error };
+      if (delRes && delRes.error) {
+        return {
+          ok: false,
+          error: 'Lỗi Supabase khi xóa staff_access: ' + (delRes.error.message || delRes.error.code || 'Không xác định')
+        };
       }
       Object.keys(authState.ownerStaffByEmpId || {}).forEach(function (empIdKey) {
-        if (normalizeEmail(authState.ownerStaffByEmpId[empIdKey]) === normEmail) {
+        if (normEmail && normalizeEmail(authState.ownerStaffByEmpId[empIdKey]) === normEmail) {
           delete authState.ownerStaffByEmpId[empIdKey];
         }
       });
       authState.ownerStaffList = (authState.ownerStaffList || []).filter(function (row) {
-        return row && normalizeEmail(row.email) !== normEmail;
+        if (!row) return false;
+        if (rowId && String(row.id || '') === rowId) return false;
+        if (normEmail && normalizeEmail(row.email || row.staff_email) === normEmail) return false;
+        return true;
       });
-      if (authState.isAdmin) {
-        await loadAdminProfiles();
+      if (Array.isArray(authState.adminStaffAccounts)) {
+        authState.adminStaffAccounts = authState.adminStaffAccounts.filter(function (row) {
+          if (!row) return false;
+          if (rowId && String(row.id || '') === rowId) return false;
+          if (normEmail && normalizeEmail(row.email || row.staff_email) === normEmail) return false;
+          return true;
+        });
       }
       return { ok: true };
     } catch (err) {
