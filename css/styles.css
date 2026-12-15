@@ -3921,6 +3921,20 @@ button.emp-stat-box.is-clickable:active {
   white-space: nowrap;
 }
 
+.emp-rating-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 6px;
+  max-width: 175px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.emp-rating-item {
+  white-space: nowrap;
+}
+
 .emp-yearly-scroll-hint {
   text-align: right;
   margin-bottom: 4px;
@@ -4386,6 +4400,20 @@ body.is-employee-portal .app-main {
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 2px;
+}
+
+.emp-portal-stat-full {
+  grid-column: 1 / -1;
+}
+
+.emp-portal-stat-stars {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
 }
 
 .emp-portal-daily-list {

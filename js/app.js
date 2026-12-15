@@ -1312,6 +1312,22 @@
     );
   }
 
+  function getEmployeeStarCounts(employeeId, startDate, endDate) {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 };
+    if (!employeeId || !startDate || !endDate) return counts;
+    const empRatings = (state && Array.isArray(state.ratings) ? state.ratings : []).filter(function (r) {
+      return r && r.employeeId === employeeId && r.date && utils.isDateInRange(r.date, startDate, endDate);
+    });
+    empRatings.forEach(function (r) {
+      const st = Math.trunc(Number(r.stars) || 0);
+      if (st >= 1 && st <= 5) {
+        counts[st]++;
+        counts.total++;
+      }
+    });
+    return counts;
+  }
+
   function renderEmployees() {
     const rootEl = document.getElementById('view-employees');
     if (!rootEl) return;
@@ -1338,7 +1354,7 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">Bảng lương kỳ hiện tại không có ZUS (' + workingEmps.length + ' nhân viên)</h3>' +
-      '      <div class="small text-muted">Tổng hợp lương theo DT, doanh thu, lương cứng và đánh giá xấu (1–3 sao) trong kỳ</div>' +
+      '      <div class="small text-muted">Tổng hợp lương theo DT, doanh thu, lương cứng và tổng hợp đánh giá (1–5 sao) trong kỳ</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="table-wrap">' +
@@ -1349,29 +1365,27 @@
       '          <th class="text-right">Lương DT</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Lương cứng</th>' +
-      '          <th class="text-right">Đánh giá xấu</th>' +
+      '          <th class="text-right">Đánh giá</th>' +
       '        </tr>' +
       '      </thead>' +
       '      <tbody>' +
       summaries
         .map(function (s) {
-          const empRatings = (state.ratings || []).filter(function (r) {
-            return r && r.employeeId === s.employeeId && r.date && utils.isDateInRange(r.date, s.startDate, s.endDate);
-          });
-          let c1 = 0;
-          let c2 = 0;
-          let c3 = 0;
-          empRatings.forEach(function (r) {
-            const st = Math.trunc(Number(r.stars) || 0);
-            if (st === 1) c1++;
-            else if (st === 2) c2++;
-            else if (st === 3) c3++;
-          });
-          const badRatingHTML =
-            '<div class="bad-rating-lines">' +
-            '  <div class="' + (c1 > 0 ? 'text-danger fw-600' : 'text-muted') + '">1 sao: ' + c1 + '</div>' +
-            '  <div class="' + (c2 > 0 ? 'text-danger fw-600' : 'text-muted') + '">2 sao: ' + c2 + '</div>' +
-            '  <div class="' + (c3 > 0 ? 'text-warning fw-600' : 'text-muted') + '">3 sao: ' + c3 + '</div>' +
+          const sc = getEmployeeStarCounts(s.employeeId, s.startDate, s.endDate);
+          const ratingHTML =
+            '<div class="emp-rating-summary">' +
+            [5, 4, 3, 2, 1]
+              .map(function (star) {
+                const cnt = sc[star] || 0;
+                let cls = 'text-muted';
+                if (cnt > 0) {
+                  if (star >= 4) cls = 'text-success fw-600';
+                  else if (star === 3) cls = 'text-warning fw-600';
+                  else cls = 'text-danger fw-600';
+                }
+                return '<span class="emp-rating-item ' + cls + '">' + star + '★: ' + cnt + '</span>';
+              })
+              .join('') +
             '</div>';
           return (
             '<tr>' +
@@ -1379,7 +1393,7 @@
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
-            '  <td class="text-right num">' + badRatingHTML + '</td>' +
+            '  <td class="text-right num">' + ratingHTML + '</td>' +
             '</tr>'
           );
         })
@@ -11032,6 +11046,20 @@
           ? 'Đã trả: ' + utils.formatPLN(summary.paidTip, true) + ' · Còn: ' + utils.formatPLN(summary.unpaidTip || 0, true)
           : 'Nhận đủ 100%';
 
+      const portalStars = getEmployeeStarCounts(emp.id, monthInfo.startDate, monthInfo.endDate);
+      const portalStarsHTML = [5, 4, 3, 2, 1]
+        .map(function (star) {
+          const cnt = portalStars[star] || 0;
+          let cls = 'text-muted';
+          if (cnt > 0) {
+            if (star >= 4) cls = 'text-success fw-700';
+            else if (star === 3) cls = 'text-warning fw-700';
+            else cls = 'text-danger fw-700';
+          }
+          return '<span class="' + cls + '">' + star + '★: ' + cnt + '</span>';
+        })
+        .join(' <span class="text-muted">|</span> ');
+
       const dailyRows = (Array.isArray(summary.dailyBreakdown) ? summary.dailyBreakdown : []).filter(function (d) {
         return d && (d.status === 'worked' || d.status === 'off' || (d.advanceTotal || 0) > 0 || (d.bonusTotal || 0) > 0 || (d.penaltyTotal || 0) > 0);
       });
@@ -11137,6 +11165,11 @@
         '    <div class="emp-portal-stat-label">Tạm ứng / ZUS / Thưởng-Phạt</div>' +
         '    <div class="emp-portal-stat-value">' + utils.escapeHTML(adjDisplay) + '</div>' +
         '    <div class="emp-portal-stat-sub">' + (adjustmentLines.length ? utils.escapeHTML(adjustmentLines.join(' · ')) : 'Không phát sinh') + '</div>' +
+        '  </div>' +
+        '  <div class="emp-portal-stat emp-portal-stat-full">' +
+        '    <div class="emp-portal-stat-label">⭐ Đánh giá khách hàng trong kỳ (1–5 sao)</div>' +
+        '    <div class="emp-portal-stat-stars">' + portalStarsHTML + '</div>' +
+        '    <div class="emp-portal-stat-sub">' + (portalStars.total > 0 ? 'Tổng cộng ' + portalStars.total + ' lượt đánh giá' : 'Chưa có đánh giá trong kỳ') + '</div>' +
         '  </div>' +
         '</div>' +
 
