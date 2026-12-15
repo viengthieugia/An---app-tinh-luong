@@ -5844,6 +5844,7 @@
       !App.supabaseSync.isCloudMigratedForUser(userId)
     );
     const adminProfiles = Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminStaffAccounts = Array.isArray(supaAuth.adminStaffAccounts) ? supaAuth.adminStaffAccounts : [];
 
     const localMigrateHTML = hasUnsyncedLocal
       ? '<div class="banner banner-info mb-3">' +
@@ -5868,8 +5869,8 @@
         ? '<div class="supa-admin-block" id="settings-admin-approval">' +
           '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
           '    <div>' +
-          '      <div class="fw-bold">🛡️ Duyệt tài khoản (Admin)</div>' +
-          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '      <div class="fw-bold">🛡️ Quản lý tài khoản Chủ salon</div>' +
+          '      <div class="small text-muted">Kích hoạt, khóa, phân quyền hoặc xóa tài khoản Chủ tiệm (đã lọc bỏ email nhân viên)</div>' +
           '    </div>' +
           '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
           '  </div>' +
@@ -5884,12 +5885,14 @@
                 })
                 .map(function (p) {
                   const approved = p.is_approved === true;
+                  const roleLower = String(p.role || 'user').trim().toLowerCase();
+                  const isRowAdmin = roleLower === 'admin';
                   const isMainAdmin = String(p.email || '').trim().toLowerCase() === 'viengthieugia@gmail.com';
                   return (
                     '<tr>' +
                     '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
                     '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
-                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td><span class="badge ' + (isRowAdmin ? 'badge-info' : 'badge-neutral') + '">' + utils.escapeHTML(roleLower) + '</span></td>' +
                     '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
                     '  <td class="text-right">' +
                     '    <div class="btn-group" style="justify-content:flex-end">' +
@@ -5897,7 +5900,10 @@
                     (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
                     '      </button>' +
                     (!isMainAdmin
-                      ? '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
+                      ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'admin') + '" title="' + (isRowAdmin ? 'Hạ xuống user' : 'Nâng lên admin') + '">' +
+                        (isRowAdmin ? '⬇️ User' : '⬆️ Admin') +
+                        '</button>' +
+                        '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
                       : '') +
                     '    </div>' +
                     '  </td>' +
@@ -5908,7 +5914,41 @@
               '    </tbody>' +
               '  </table>' +
               '</div>'
-            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+            : '<div class="small text-muted">Chưa có tài khoản Chủ salon nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>' +
+          '<div class="supa-admin-block mt-3" id="settings-admin-staff">' +
+          '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '    <div>' +
+          '      <div class="fw-bold">👥 Quản lý tài khoản Nhân viên các salon</div>' +
+          '      <div class="small text-muted">Danh sách tài khoản nhân viên xem lương từ bảng staff_access</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminStaffAccounts.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email nhân viên</th><th>Tên / ID nhân viên</th><th>Thuộc Chủ salon / Salon ID</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminStaffAccounts
+                .map(function (stRow) {
+                  const ownerText = stRow.ownerEmail || stRow.salon_owner_id || '—';
+                  const salonText = stRow.salonLabel || stRow.salon_id || 'default';
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(stRow.email || '—') + '</td>' +
+                    '  <td><code>' + utils.escapeHTML(stRow.employee_id || '—') + '</code></td>' +
+                    '  <td>' + utils.escapeHTML(ownerText) + ' · <span class="badge badge-neutral">' + utils.escapeHTML(salonText) + '</span></td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-staff" data-staff-email="' + utils.escapeHTML(stRow.email || '') + '">🗑️ Xóa</button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nhân viên nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
           '</div>'
         : '';
 
@@ -11409,6 +11449,94 @@
     }
   }
 
+  function openAdminSalonNameModal(opts) {
+    const o = opts || {};
+    const isCreate = o.mode === 'create';
+    let escListener = null;
+
+    function cleanupEsc() {
+      if (escListener) {
+        document.removeEventListener('keydown', escListener);
+        escListener = null;
+      }
+    }
+
+    function handleSubmit(close, bodyEl) {
+      const inp = bodyEl.querySelector('#modal-admin-salon-name-input');
+      const errEl = bodyEl.querySelector('#modal-admin-salon-name-err');
+      const val = inp ? inp.value.trim() : '';
+      if (!val) {
+        if (errEl) {
+          errEl.textContent = 'Vui lòng nhập tên salon.';
+          errEl.classList.remove('hidden');
+        }
+        if (inp) inp.focus();
+        return;
+      }
+      if (errEl) errEl.classList.add('hidden');
+      cleanupEsc();
+      close();
+      if (typeof o.onSubmit === 'function') o.onSubmit(val);
+    }
+
+    openModal({
+      title: isCreate ? '➕ Thêm salon mới' : '✏️ Sửa tên salon',
+      bodyHTML:
+        '<div class="form-group mb-0">' +
+        '  <label class="form-label" for="modal-admin-salon-name-input">Tên salon</label>' +
+        '  <input id="modal-admin-salon-name-input" class="input" type="text" maxlength="60" value="' +
+        utils.escapeHTML(o.defaultValue || '') +
+        '" placeholder="Ví dụ: Salon 3" />' +
+        '  <div id="modal-admin-salon-name-err" class="small text-danger hidden mt-1"></div>' +
+        '</div>',
+      buttons: [
+        {
+          label: 'Hủy',
+          className: 'btn-outline',
+          onClick: function (close) {
+            cleanupEsc();
+            close();
+          }
+        },
+        {
+          label: isCreate ? 'Tạo salon' : 'Lưu tên',
+          className: 'btn-primary',
+          onClick: handleSubmit
+        }
+      ],
+      onMount: function (bodyEl, close) {
+        const inp = bodyEl.querySelector('#modal-admin-salon-name-input');
+        if (inp) {
+          inp.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSubmit(close, bodyEl);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              cleanupEsc();
+              close();
+            }
+          });
+          setTimeout(function () {
+            inp.focus();
+            inp.select();
+          }, 40);
+        }
+        escListener = function (e) {
+          if (e.key === 'Escape') {
+            const overlay = document.getElementById('modal-overlay');
+            if (overlay && !overlay.classList.contains('hidden')) {
+              e.preventDefault();
+              cleanupEsc();
+              close();
+            }
+          }
+        };
+        document.addEventListener('keydown', escListener);
+      }
+    });
+  }
+
   function isAdminDashboardActive() {
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     return Boolean(
@@ -12422,6 +12550,49 @@
           });
           return;
         }
+        if (action === 'admin-toggle-role') {
+          if (!App.supabaseSync) return;
+          const profileId = actEl.getAttribute('data-profile-id') || '';
+          const nextRole = actEl.getAttribute('data-next-role') === 'admin' ? 'admin' : 'user';
+          actEl.disabled = true;
+          App.supabaseSync.setProfileRole(profileId, nextRole).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.ok) {
+              utils.showToast('Đã cập nhật vai trò thành "' + nextRole + '"!', 'success');
+              if (isAdminDashboardActive()) renderAdminDashboard();
+              else renderSettings();
+            } else {
+              utils.showToast((res && res.error) || 'Không thể đổi vai trò.', 'error');
+            }
+          });
+          return;
+        }
+        if (action === 'admin-delete-staff') {
+          if (!App.supabaseSync) return;
+          const staffEmail = String(actEl.getAttribute('data-staff-email') || '').trim().toLowerCase();
+          if (!staffEmail) return;
+          if (
+            !window.confirm(
+              'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản đăng nhập nhân viên "' +
+                staffEmail +
+                '" khỏi hệ thống?'
+            )
+          ) {
+            return;
+          }
+          actEl.disabled = true;
+          App.supabaseSync.deleteStaffAccount(staffEmail).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.ok) {
+              utils.showToast('Đã xóa tài khoản nhân viên ' + staffEmail + '!', 'success');
+              if (isAdminDashboardActive()) renderAdminDashboard();
+              else renderSettings();
+            } else {
+              utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error');
+            }
+          });
+          return;
+        }
         if (action === 'admin-delete-user') {
           if (!App.supabaseSync) return;
           const profileId = actEl.getAttribute('data-profile-id') || '';
@@ -12479,16 +12650,20 @@
             utils.showToast('Đã đạt tối đa 10 salon.', 'warning');
             return;
           }
-          const name = window.prompt('Nhập tên Salon mới:', 'Salon ' + (salons.length + 1));
-          if (name === null) return;
-          actEl.disabled = true;
-          App.supabaseSync.createAdminSalon(name).then(function (res) {
-            actEl.disabled = false;
-            if (res && res.ok) {
-              utils.showToast('Đã thêm salon "' + res.salon.name + '"!', 'success');
-              renderAdminDashboard();
-            } else {
-              utils.showToast((res && res.error) || 'Không thể thêm salon.', 'error');
+          openAdminSalonNameModal({
+            mode: 'create',
+            defaultValue: 'Salon ' + (salons.length + 1),
+            onSubmit: function (name) {
+              actEl.disabled = true;
+              App.supabaseSync.createAdminSalon(name).then(function (res) {
+                actEl.disabled = false;
+                if (res && res.ok) {
+                  utils.showToast('Đã thêm salon "' + res.salon.name + '"!', 'success');
+                  renderAdminDashboard();
+                } else {
+                  utils.showToast((res && res.error) || 'Không thể thêm salon.', 'error');
+                }
+              });
             }
           });
           return;
@@ -12498,16 +12673,20 @@
           const sid = actEl.getAttribute('data-salon-id');
           const salons = (App.supabaseSync.authState && App.supabaseSync.authState.adminSalons) || [];
           const target = salons.find(function (s) { return s && s.id === sid; });
-          const nextName = window.prompt('Nhập tên mới cho salon:', target ? target.name : '');
-          if (nextName === null) return;
-          actEl.disabled = true;
-          App.supabaseSync.renameAdminSalon(sid, nextName).then(function (res) {
-            actEl.disabled = false;
-            if (res && res.ok) {
-              utils.showToast('Đã đổi tên salon!', 'success');
-              renderAdminDashboard();
-            } else {
-              utils.showToast((res && res.error) || 'Không thể đổi tên salon.', 'error');
+          openAdminSalonNameModal({
+            mode: 'rename',
+            defaultValue: target ? target.name : '',
+            onSubmit: function (nextName) {
+              actEl.disabled = true;
+              App.supabaseSync.renameAdminSalon(sid, nextName).then(function (res) {
+                actEl.disabled = false;
+                if (res && res.ok) {
+                  utils.showToast('Đã đổi tên salon!', 'success');
+                  renderAdminDashboard();
+                } else {
+                  utils.showToast((res && res.error) || 'Không thể đổi tên salon.', 'error');
+                }
+              });
             }
           });
           return;

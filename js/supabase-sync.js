@@ -125,6 +125,7 @@
     loading: false,
     errorMessage: '',
     adminProfiles: [],
+    adminStaffAccounts: [],
     adminLoading: false,
     ownerStaffByEmpId: {},
     realtimeChannel: null,
@@ -1301,17 +1302,58 @@
           .from('profiles')
           .select('id, email, full_name, role, is_approved, created_at')
           .order('created_at', { ascending: false }),
-        client.from('staff_access').select('email')
+        client
+          .from('staff_access')
+          .select('id, email, employee_id, salon_owner_id, salon_id, updated_at')
+          .order('updated_at', { ascending: false })
       ]);
       const res = results[0];
       const staffRes = results[1];
       const staffEmailSet = new Set();
-      if (staffRes && !staffRes.error && Array.isArray(staffRes.data)) {
-        staffRes.data.forEach(function (row) {
-          const em = normalizeEmail(row && row.email);
-          if (em) staffEmailSet.add(em);
+      const ownerById = {};
+
+      if (!res.error && Array.isArray(res.data)) {
+        res.data.forEach(function (p) {
+          if (p && p.id) {
+            ownerById[p.id] = {
+              email: p.email || '',
+              fullName: p.full_name || ''
+            };
+          }
         });
       }
+
+      const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+      const adminSalonMap = {};
+      (authState.adminSalons || []).forEach(function (s) {
+        if (s && s.id) adminSalonMap[s.id] = s.name || s.id;
+      });
+
+      if (staffRes && !staffRes.error && Array.isArray(staffRes.data)) {
+        authState.adminStaffAccounts = staffRes.data.map(function (row) {
+          const em = normalizeEmail(row && row.email);
+          if (em) staffEmailSet.add(em);
+          const ownerInfo = (row && row.salon_owner_id && ownerById[row.salon_owner_id]) || null;
+          const sid = (row && row.salon_id) || DEFAULT_SALON_ID;
+          const salonLabel =
+            row && row.salon_owner_id === adminId && adminSalonMap[sid]
+              ? adminSalonMap[sid] + ' (' + sid + ')'
+              : sid;
+          return {
+            id: row.id,
+            email: row.email || '',
+            employee_id: row.employee_id || '',
+            salon_owner_id: row.salon_owner_id || '',
+            salon_id: sid,
+            ownerEmail: ownerInfo ? ownerInfo.email : '',
+            salonLabel: salonLabel,
+            updated_at: row.updated_at || ''
+          };
+        });
+      } else {
+        authState.adminStaffAccounts = [];
+      }
+
       if (!res.error && Array.isArray(res.data)) {
         authState.adminProfiles = res.data.filter(function (p) {
           if (!p) return false;
@@ -1333,6 +1375,19 @@
     const res = await client
       .from('profiles')
       .update({ is_approved: Boolean(approved) })
+      .eq('id', profileId);
+    if (res.error) return { ok: false, error: res.error.message };
+    await loadAdminProfiles();
+    return { ok: true };
+  }
+
+  async function setProfileRole(profileId, nextRole) {
+    const client = getClient();
+    if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const roleVal = nextRole === 'admin' ? 'admin' : 'user';
+    const res = await client
+      .from('profiles')
+      .update({ role: roleVal })
       .eq('id', profileId);
     if (res.error) return { ok: false, error: res.error.message };
     await loadAdminProfiles();
@@ -1398,6 +1453,9 @@
           delete authState.ownerStaffByEmpId[empIdKey];
         }
       });
+      if (authState.isAdmin) {
+        await loadAdminProfiles();
+      }
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -1552,6 +1610,7 @@
     moveAdminSalon: moveAdminSalon,
     deleteAdminSalon: deleteAdminSalon,
     setProfileApproved: setProfileApproved,
+    setProfileRole: setProfileRole,
     deleteAdminUser: deleteAdminUser,
     provisionStaffAccess: provisionStaffAccess,
     deleteStaffAccount: deleteStaffAccount,
