@@ -155,16 +155,47 @@
   const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
   const APP_ICON_PACK_DELETED_KEY = 'salon_app_icon_pack_deleted_v1';
   const APP_ICON_PACKS = [
-    { id: 'default', name: 'Mặc định', desc: 'Giữ nguyên bộ icon hiện tại của ứng dụng', isLarge: false },
-    { id: 'ios-thin', name: 'iPhone / iOS', desc: 'Bộ icon nét mảnh 1.5px bo tròn kiểu iOS', isLarge: false },
-    { id: 'bold-modern', name: 'Hiện đại (Icon lớn)', desc: 'Bộ icon nét đậm 2.2px sắc nét, kích thước lớn dễ nhìn', isLarge: true },
-    { id: 'duotone', name: 'Hai tông màu (Icon lớn)', desc: 'Bộ icon phủ nền hai lớp nổi bật, kích thước lớn', isLarge: true },
-    { id: 'rounded', name: 'Bo tròn mềm (Icon lớn)', desc: 'Bộ icon bo góc mềm mại thân thiện, kích thước lớn', isLarge: true },
-    { id: 'glass-3d', name: '3D Glassmorphism (Icon lớn)', desc: 'Hiệu ứng kính mờ nổi khối 3D có viền sáng & chiều sâu', isLarge: true, isXL: true, isExtra: true },
-    { id: 'pastel-pill', name: 'Pastel Bo Tròn (Icon lớn)', desc: 'Nền màu pastel dịu mắt bo tròn viên thuốc, kích thước lớn', isLarge: true, isXL: true, isExtra: true },
-    { id: 'neon-gradient', name: 'Neon Gradient (Icon lớn)', desc: 'Chuyển sắc tím – xanh hiện đại phát sáng nhẹ nổi bật', isLarge: true, isXL: true, isExtra: true },
-    { id: 'solid-bold', name: 'Nét Đậm Tối Giản (Icon lớn)', desc: 'Hình khối đậm nét 2.5px tương phản cao, cực dễ nhìn', isLarge: true, isXL: true, isExtra: true },
-    { id: 'sketch-duotone', name: 'Vẽ Tay Duotone (Icon lớn)', desc: 'Phong cách nét vẽ tay kết hợp mảng màu ấm nổi bật', isLarge: true, isXL: true, isExtra: true }
+    { id: 'default', name: 'Mặc định', desc: 'Bộ icon chuẩn mặc định của ứng dụng', isLarge: false },
+    {
+      id: 'swiss-sharp',
+      name: 'Swiss Sharp (Vuông sắc nét)',
+      desc: 'Nét mảnh 1.6px · Góc vuông sắc cạnh · Đen trắng phẳng tương phản cao',
+      isLarge: true,
+      isXL: true,
+      isExtra: true
+    },
+    {
+      id: 'soft-pastel',
+      name: 'Pastel Pill (Viên thuốc dịu mắt)',
+      desc: 'Nét bo tròn 2px · Khung viên thuốc bo mạnh · Tím pastel nhẹ nhàng',
+      isLarge: true,
+      isXL: true,
+      isExtra: true
+    },
+    {
+      id: 'cyber-neon',
+      name: 'Neon Gradient (Rực rỡ phát sáng)',
+      desc: 'Nét chuyển sắc Hồng–Cyan 2.2px · Góc vát đa giác · Nền tối phát sáng',
+      isLarge: true,
+      isXL: true,
+      isExtra: true
+    },
+    {
+      id: 'solid-clay',
+      name: 'Solid 3D (Khối đặc nổi khối)',
+      desc: 'Khối đặc không viền khoét rỗng · Xanh ngọc · Hiệu ứng nổi 3D',
+      isLarge: true,
+      isXL: true,
+      isExtra: true
+    },
+    {
+      id: 'warm-layered',
+      name: 'Layered Sketch (Hai lớp ấm áp)',
+      desc: 'Nét kép lệch tầng · Hình khối hữu cơ · Cam đất & vàng hổ phách',
+      isLarge: true,
+      isXL: true,
+      isExtra: true
+    }
   ];
 
   function getDeletedIconPacks() {
@@ -236,78 +267,122 @@
       return defaultEmojis[iconKey] || '';
     }
 
-    const strokeW =
-      pack === 'ios-thin'
-        ? '1.5'
-        : pack === 'bold-modern'
-        ? '2.2'
-        : pack === 'solid-bold'
-        ? '2.5'
-        : pack === 'rounded' || pack === 'pastel-pill' || pack === 'glass-3d' || pack === 'neon-gradient'
-        ? '2'
-        : '1.75';
-    const isDuotone =
-      pack === 'duotone' ||
-      pack === 'glass-3d' ||
-      pack === 'pastel-pill' ||
-      pack === 'neon-gradient' ||
-      pack === 'solid-bold' ||
-      pack === 'sketch-duotone';
-    const isRounded = pack === 'rounded' || pack === 'pastel-pill' || pack === 'glass-3d';
+    const sizeCls = (isLargeIconPack(pack) ? ' is-large-icon' : '') + (isXLIconPack(pack) ? ' is-xl-icon' : '');
 
-    const svgDefs = {
-      overview:
-        (isDuotone || isRounded ? '<rect x="3" y="3" width="18" height="18" rx="' + (isRounded ? '6' : '3') + '" fill="currentColor" fill-opacity="' + (isRounded ? '0.12' : '0.15') + '" stroke="none"/>' : '') +
-        '<path d="M4 20h16"/><path d="M7 17v-5"/><path d="M12 17V8"/><path d="M17 17v-9"/>',
-      payroll:
-        (isDuotone || isRounded ? '<rect x="2" y="5" width="20" height="14" rx="' + (isRounded ? '5' : '3') + '" fill="currentColor" fill-opacity="0.16" stroke="none"/>' : '') +
-        '<rect x="2" y="5" width="20" height="14" rx="' + (isRounded ? '5' : '3') + '"/><path d="M2 10h20"/>',
-      salon:
-        (isDuotone || isRounded ? '<path d="M4 10v10h16V10H4Z" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
-        '<path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/>',
-      employees:
-        (isDuotone || isRounded ? '<circle cx="9" cy="7" r="3.5" fill="currentColor" fill-opacity="0.18" stroke="none"/>' : '') +
-        '<circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2.5 4.5 5.5"/>',
-      settings:
-        (isDuotone || isRounded ? '<circle cx="12" cy="12" r="7" fill="currentColor" fill-opacity="0.14" stroke="none"/>' : '') +
-        '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+    if (pack === 'solid-clay') {
+      const solidDefs = {
+        overview: '<rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="4" width="4" height="16" rx="1"/>',
+        payroll: '<rect x="2" y="5" width="20" height="14" rx="3"/><rect x="2" y="9" width="20" height="2.5" fill="#ecfdf5"/><rect x="14" y="13.5" width="5" height="2.5" rx="1" fill="#ecfdf5"/>',
+        salon: '<path d="M4 4h16l2 5H2l2-5Z"/><path d="M4 10h16v10H4V10Z"/><rect x="9.5" y="13.5" width="5" height="6.5" fill="#ecfdf5"/>',
+        employees: '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6H2.5Z"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.5c2.8.3 5 2.3 5.5 5.5h-4.5"/>',
+        settings: '<path d="M12 2.5a2 2 0 0 1 2 1.6l.3 1.2a7 7 0 0 1 1.7 1l1.2-.4a2 2 0 0 1 2.4 1.1l1 1.8a2 2 0 0 1-.5 2.5l-.9.8c.1.6.1 1.2 0 1.8l.9.8a2 2 0 0 1 .5 2.5l-1 1.8a2 2 0 0 1-2.4 1.1l-1.2-.4a7 7 0 0 1-1.7 1l-.3 1.2a2 2 0 0 1-2 1.6h-2a2 2 0 0 1-2-1.6l-.3-1.2a7 7 0 0 1-1.7-1l-1.2.4a2 2 0 0 1-2.4-1.1l-1-1.8a2 2 0 0 1 .5-2.5l.9-.8a7 7 0 0 1 0-1.8l-.9-.8a2 2 0 0 1-.5-2.5l1-1.8a2 2 0 0 1 2.4-1.1l1.2.4a7 7 0 0 1 1.7-1l.3-1.2a2 2 0 0 1 2-1.6h2Z"/><circle cx="11" cy="12" r="3.2" fill="#ecfdf5"/>',
+        undo: '<path d="M9 5 3 11l6 6v-4h5.5a3.5 3.5 0 0 1 0 7H12v3h2.5a6.5 6.5 0 0 0 0-13H9V5Z"/>',
+        key: '<circle cx="7.5" cy="15.5" r="5"/><circle cx="7.5" cy="15.5" r="1.8" fill="#ecfdf5"/><path d="m11 12 8.5-8.5 2.5 2.5-2 2-1.5-1.5-1.5 1.5 1.5 1.5-2 2-3.5-3.5"/>',
+        edit: '<path d="M16.8 3.2a2.2 2.2 0 0 1 3.1 3.1L8.5 17.7 3.5 19l1.3-5L16.8 3.2Z"/><rect x="3" y="20" width="18" height="2" rx="1"/>',
+        daily: '<rect x="4" y="3" width="16" height="18" rx="3"/><rect x="8" y="7.5" width="8" height="2" rx="1" fill="#ecfdf5"/><rect x="8" y="11.5" width="8" height="2" rx="1" fill="#ecfdf5"/><rect x="8" y="15.5" width="5" height="2" rx="1" fill="#ecfdf5"/>',
+        camera: '<path d="M9 4h6l1.5 2.5H20a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2h3.5L9 4Z"/><circle cx="12" cy="13.5" r="4" fill="#ecfdf5"/><circle cx="12" cy="13.5" r="2"/>',
+        photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.8" fill="#ecfdf5"/><path d="m5 18 4.5-5 3.5 3.5 2.5-2.5L19 18H5Z" fill="#ecfdf5"/>',
+        json: '<path d="M8.5 7 3.5 12l5 5 1.8-1.8L7.1 12l3.2-3.2L8.5 7Zm7 0-1.8 1.8L16.9 12l-3.2 3.2 1.8 1.8 5-5-5-5Z"/>',
+        save: '<path d="M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><rect x="7" y="4" width="7" height="4" fill="#ecfdf5"/><rect x="6.5" y="13" width="11" height="7" fill="#ecfdf5"/>',
+        refresh: '<path d="M12 4a8 8 0 1 1-7.4 5h2.6A5.5 5.5 0 1 0 12 6.5c-1.5 0-2.9.6-3.9 1.6L10.5 10H4V3.5l2.3 2.3A8 8 0 0 1 12 4Z"/>',
+        back: '<path d="M15.5 5 8.5 12l7 7 2-2-5-5 5-5-2-2Z"/>',
+        receipt: '<path d="M5 3h14v18l-2.5-1.8L14 21l-2-1.8L10 21l-2.5-1.8L5 21V3Z"/><rect x="8.5" y="7" width="7" height="2" fill="#ecfdf5"/><rect x="8.5" y="11" width="7" height="2" fill="#ecfdf5"/><rect x="8.5" y="15" width="4.5" height="2" fill="#ecfdf5"/>',
+        sparkles: '<path d="m12 2 2.2 6.2L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.8L12 2Z"/>'
+      };
+      const solidBody = solidDefs[iconKey];
+      if (!solidBody) return defaultEmojis[iconKey] || '';
+      return (
+        '<svg class="app-svg-icon is-pack-solid-clay' +
+        sizeCls +
+        '" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">' +
+        solidBody +
+        '</svg>'
+      );
+    }
+
+    const rxVal = pack === 'swiss-sharp' ? '0' : pack === 'soft-pastel' ? '6' : pack === 'cyber-neon' ? '4' : '3';
+    const basePaths = {
+      overview: '<path d="M4 20h16"/><path d="M7 17v-5"/><path d="M12 17V8"/><path d="M17 17v-9"/>',
+      payroll: '<rect x="2" y="5" width="20" height="14" rx="' + rxVal + '"/><path d="M2 10h20"/><path d="M15 15h3"/>',
+      salon: '<path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/>',
+      employees: '<circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2.5 4.5 5.5"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
       undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-      key:
-        (isDuotone || isRounded ? '<circle cx="7.5" cy="15.5" r="4.5" fill="currentColor" fill-opacity="0.16" stroke="none"/>' : '') +
-        '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+      key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
       edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-      daily:
-        (isDuotone || isRounded ? '<rect x="4" y="3" width="16" height="18" rx="4" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
-        '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/>',
-      camera:
-        (isDuotone || isRounded ? '<rect x="2" y="7" width="20" height="13" rx="4" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
-        '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/>',
-      photo:
-        (isDuotone || isRounded ? '<rect x="3" y="4" width="18" height="16" rx="4" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
-        '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/>',
+      daily: '<rect x="4" y="3" width="16" height="18" rx="' + rxVal + '"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/>',
+      camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.5"/>',
+      photo: '<rect x="3" y="4" width="18" height="16" rx="' + rxVal + '"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/>',
       json: '<path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m14 5-4 14"/>',
-      save:
-        (isDuotone || isRounded ? '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
-        '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
+      save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
       refresh: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
       back: '<path d="m15 18-6-6 6-6"/>',
-      receipt:
-        (isDuotone || isRounded ? '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z" fill="currentColor" fill-opacity="0.15" stroke="none"/>' : '') +
-        '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+      receipt: '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>',
       sparkles: '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7Z"/>'
     };
 
-    const body = svgDefs[iconKey];
-    if (!body) return defaultEmojis[iconKey] || '';
-    const sizeCls = (isLargeIconPack(pack) ? ' is-large-icon' : '') + (isXLIconPack(pack) ? ' is-xl-icon' : '');
+    const pBody = basePaths[iconKey];
+    if (!pBody) return defaultEmojis[iconKey] || '';
+
+    if (pack === 'swiss-sharp') {
+      return (
+        '<svg class="app-svg-icon is-pack-swiss-sharp' +
+        sizeCls +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">' +
+        pBody +
+        '</svg>'
+      );
+    }
+
+    if (pack === 'soft-pastel') {
+      return (
+        '<svg class="app-svg-icon is-pack-soft-pastel' +
+        sizeCls +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        pBody +
+        '</svg>'
+      );
+    }
+
+    if (pack === 'cyber-neon') {
+      const gradId = 'cnGrad_' + iconKey;
+      return (
+        '<svg class="app-svg-icon is-pack-cyber-neon' +
+        sizeCls +
+        '" viewBox="0 0 24 24" fill="none" stroke="url(#' +
+        gradId +
+        ')" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="bevel" aria-hidden="true">' +
+        '<defs><linearGradient id="' +
+        gradId +
+        '" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#f472b6"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#22d3ee"/>' +
+        '</linearGradient></defs>' +
+        pBody +
+        '</svg>'
+      );
+    }
+
+    if (pack === 'warm-layered') {
+      return (
+        '<svg class="app-svg-icon is-pack-warm-layered' +
+        sizeCls +
+        '" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<g transform="translate(1.8 1.8)" stroke="#fbbf24" opacity="0.75">' +
+        pBody +
+        '</g>' +
+        '<g stroke="currentColor">' +
+        pBody +
+        '</g>' +
+        '</svg>'
+      );
+    }
+
     return (
       '<svg class="app-svg-icon is-pack-' +
       pack +
       sizeCls +
-      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
-      strokeW +
-      '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      body +
+      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      pBody +
       '</svg>'
     );
   }
