@@ -4560,3 +4560,64 @@ body.is-auth-gated .mobile-nav {
     gap: 6px;
   }
 }
+
+.supabase-accordion {
+  padding: 0;
+  overflow: hidden;
+}
+
+.supabase-accordion-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  user-select: none;
+}
+
+.supabase-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.supabase-accordion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.supa-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger, #dc2626);
+  flex-shrink: 0;
+}
+
+.supabase-accordion-arrow {
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.supabase-accordion[open] .supabase-accordion-arrow {
+  transform: rotate(180deg);
+}
+
+.supabase-accordion-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.supa-admin-block {
+  border-top: 1px dashed var(--border);
+  padding-top: 12px;
+}
