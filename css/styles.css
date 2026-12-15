@@ -3816,6 +3816,7 @@ button.emp-stat-box.is-clickable:active {
 @media (max-width: 600px) {
   .hide-sm { display: none; }
   .header-inner { padding: 8px 10px; gap: 6px; }
+  .header-actions .btn-sm { white-space: nowrap; padding: 6px 9px; font-size: 12px; }
   .brand-logo { width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
   .brand-title { font-size: 14px; }
   .brand-sub { display: none; }

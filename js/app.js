@@ -11288,7 +11288,7 @@
         .toLowerCase();
 
       const topActionBtnHTML = isStaffOnly
-        ? '<button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>'
+        ? ''
         : '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>';
 
       if (!selectableEmps.length) {
