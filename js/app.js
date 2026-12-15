@@ -12002,23 +12002,25 @@
       '    <img src="/logo-soluong.png?v=3" alt="Sổ lương" class="admin-home-logo" />' +
       '    <h1 class="admin-home-title">Sổ lương</h1>' +
       '  </div>' +
+      '  <div class="admin-home-lower">' +
       (isReorder
         ? '<div class="banner banner-info" style="margin:0"><span>Giữ và kéo thả trực tiếp các ô salon hoặc 2 ô quản lý để đổi vị trí.</span></div>'
         : '') +
       salonGridHTML +
       accountRowHTML +
-      '  <div class="admin-row-3">' +
-      '    <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
-      '      <span class="admin-action-tile-label">Đăng xuất</span>' +
-      '    </button>' +
-      '    <button type="button" class="admin-action-tile" data-action="admin-open-salons-modal">' +
-      '      <span class="admin-action-tile-label">Cài đặt Salon</span>' +
-      '    </button>' +
-      '    <button type="button" class="admin-action-tile' + (isReorder ? ' is-active' : '') + '" data-action="admin-toggle-reorder">' +
-      '      <span class="admin-action-tile-label">' + (isReorder ? 'Xong / Lưu vị trí' : 'Chỉnh sửa vị trí') + '</span>' +
-      '    </button>' +
+      '    <div class="admin-row-3">' +
+      '      <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
+      '        <span class="admin-action-tile-label">Đăng xuất</span>' +
+      '      </button>' +
+      '      <button type="button" class="admin-action-tile" data-action="admin-open-salons-modal">' +
+      '        <span class="admin-action-tile-label">Cài đặt Salon</span>' +
+      '      </button>' +
+      '      <button type="button" class="admin-action-tile' + (isReorder ? ' is-active' : '') + '" data-action="admin-toggle-reorder">' +
+      '        <span class="admin-action-tile-label">' + (isReorder ? 'Xong / Lưu vị trí' : 'Chỉnh sửa vị trí') + '</span>' +
+      '      </button>' +
+      '    </div>' +
+      '    <div class="admin-home-footer">VTG</div>' +
       '  </div>' +
-      '  <div class="admin-home-footer">VTG</div>' +
       '</div>';
 
     if (isReorder) {
