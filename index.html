@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+  <!-- Auth Gate Screen (Login / Pending Activation) -->
+  <section id="auth-gate-screen" class="auth-gate hidden no-print" aria-label="Đăng nhập"></section>
+
   <!-- Header & Navigation (Hidden when printing) -->
   <header class="app-header no-print">
     <div class="header-inner">
@@ -45,6 +48,9 @@
         </button>
         <button id="btn-header-apikey" class="btn btn-sm btn-outline" title="Cài đặt Gemini API Key">
           <span class="app-icon-slot" data-app-icon="key">🔑</span> <span class="hide-sm">API Key</span>
+        </button>
+        <button id="btn-header-logout" class="btn btn-sm btn-outline hidden" title="Đăng xuất" data-action="supabase-logout">
+          <span>🚪</span> <span class="hide-sm">Đăng xuất</span>
         </button>
       </div>
     </div>
@@ -102,9 +108,12 @@
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
   <!-- Application Scripts (classic scripts for file:// & http:// compatibility) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/calc.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/supabase-sync.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/export.js"></script>

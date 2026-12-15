@@ -373,6 +373,9 @@
     try {
       const serialized = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, serialized);
+      if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+        App.supabaseSync.scheduleSyncFromLocalSave(state);
+      }
       return { ok: true };
     } catch (e) {
       if (e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014)) {

@@ -445,10 +445,31 @@
         : '🔑 <span class="hide-sm">Cài API Key</span>';
     }
 
+    const logoutBtn = document.getElementById('btn-header-logout');
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (logoutBtn) {
+      logoutBtn.classList.toggle('hidden', !(supaAuth && (supaAuth.mode === 'owner' || supaAuth.mode === 'staff' || supaAuth.mode === 'pending')));
+    }
+
     // System banners
     const bannerEl = document.getElementById('system-banners');
     if (!bannerEl) return;
     let html = '';
+
+    if (
+      supaAuth &&
+      supaAuth.mode === 'owner' &&
+      supaAuth.session &&
+      supaAuth.session.user &&
+      App.supabaseSync.hasLocalBusinessData(state) &&
+      !App.supabaseSync.isCloudMigratedForUser(supaAuth.session.user.id)
+    ) {
+      html +=
+        '<div class="banner banner-info">' +
+        '<span>☁️ <strong>Phát hiện dữ liệu localStorage cũ trên máy này.</strong> Bạn có muốn đẩy lên đám mây Supabase để đồng bộ nhiều thiết bị?</span>' +
+        '<button type="button" class="btn btn-xs btn-primary" data-action="supabase-push-local">☁️ Đẩy lên đám mây ngay</button>' +
+        '</div>';
+    }
     const usage = storage.getStorageUsageInfo();
     if (usage.level === 'danger' || usage.level === 'warn') {
       html +=
@@ -1033,7 +1054,71 @@
       .map(function (key) { return kpiCardsMap[key] || ''; })
       .join('');
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Tổng quan hoạt động &amp; Doanh thu</h2>' +
@@ -1277,6 +1362,13 @@
       })
       .join('');
 
+    const autoCode = emp.accessCode && /^\d{6}$/.test(String(emp.accessCode))
+      ? String(emp.accessCode)
+      : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
+    if (!emp.accessCode) {
+      emp.accessCode = autoCode;
+    }
+
     return (
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
@@ -1306,6 +1398,25 @@
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">4. Tổng số tip từng kỳ</div>' +
       tipsPerPeriodHTML +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="payslip-summary-box mt-2">' +
+      '    <div class="fw-bold mb-1">5. Tài khoản xem lương của nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
+      '    <div class="small text-muted mb-2">Nhân viên dùng Email + Mã kích hoạt 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
+      '    <div class="emp-access-grid">' +
+      '      <div class="form-group mb-0">' +
+      '        <label class="form-label" for="emp-access-email-input">Email nhân viên</label>' +
+      '        <input id="emp-access-email-input" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(emp.email || '') + '" />' +
+      '      </div>' +
+      '      <div class="form-group mb-0">' +
+      '        <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
+      '        <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+      '      </div>' +
+      '      <div class="btn-group emp-access-actions">' +
+      '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
+      '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
+      '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu &amp; Cấp mã</button>' +
+      '      </div>' +
       '    </div>' +
       '  </div>' +
       '</div>'
@@ -1338,7 +1449,71 @@
       return calc.getActivePeriodSummary(emp, state);
     });
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">👥 Nhân viên</h2>' +
@@ -2769,7 +2944,71 @@
       uiState.dailySelectedEmpId = activeEmps[0].id;
     }
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Thu nhập hàng ngày</h2>' +
@@ -3763,7 +4002,71 @@
       })
       .join('');
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (PLN)</h2>' +
@@ -4201,7 +4504,71 @@
     const customPeriod = uiState.payslipCustomPeriod;
     const customEmp = customPeriod ? getEmployee(customPeriod.employeeId) : null;
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Phiếu lương chi tiết (PLN)</h2>' +
@@ -5092,7 +5459,71 @@
     const bonusImpactCls = bonusImpactVal < 0 ? 'text-danger' : bonusImpactVal > 0 ? 'text-success' : 'text-muted';
     const bonusImpactText = bonusImpactVal !== 0 ? utils.formatSignedPLN(bonusImpactVal, true) : '0 PLN';
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">🏪 Tài chính Salon — Tháng ' + monthLabel + '</h2>' +
@@ -5476,7 +5907,71 @@
       })
       .join('');
 
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const cloudEmail =
+      supaAuth && supaAuth.session && supaAuth.session.user
+        ? supaAuth.session.user.email || ''
+        : '';
+    const adminProfiles = supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [];
+    const adminSectionHTML =
+      supaAuth && supaAuth.isAdmin
+        ? '<div class="card mb-3" id="settings-admin-approval">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">🛡️ Duyệt tài khoản (Admin)</h3>' +
+          '      <div class="small text-muted">Kích hoạt hoặc khóa tài khoản Chủ tiệm đăng nhập qua Google</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '  </div>' +
+          (adminProfiles.length
+            ? '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+              '    <tbody>' +
+              adminProfiles
+                .map(function (p) {
+                  const approved = p.is_approved === true;
+                  return (
+                    '<tr>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
+                    '  <td>' + utils.escapeHTML(p.full_name || '—') + '</td>' +
+                    '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
+                    '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                    '    </button>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>'
+            : '<div class="small text-muted">Chưa có tài khoản nào hoặc bấm "Tải lại" để xem danh sách.</div>') +
+          '</div>'
+        : '';
+
+    const cloudCardHTML =
+      supaAuth && supaAuth.mode === 'owner'
+        ? '<div class="card mb-3" id="settings-cloud-sync">' +
+          '  <div class="card-header">' +
+          '    <div>' +
+          '      <h3 class="card-title">☁️ Đồng bộ đám mây (Supabase)</h3>' +
+          '      <div class="small text-muted">Đang đăng nhập: <strong>' + utils.escapeHTML(cloudEmail) + '</strong> · Đồng bộ Realtime theo từng ngày</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+          '  </div>' +
+          '  <div class="btn-group">' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-push-local">☁️ Đẩy dữ liệu localStorage lên đám mây</button>' +
+          '  </div>' +
+          '</div>'
+        : '';
+
     rootEl.innerHTML =
+      cloudCardHTML +
+      adminSectionHTML +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Cài đặt hệ thống &amp; Dữ liệu</h2>' +
@@ -11000,11 +11495,18 @@
         return;
       }
 
-      let emp = selectableEmps.find(function (e) { return e && e.id === uiState.employeePortalEmpId; });
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      const isStaffOnly = Boolean(supaAuth && supaAuth.mode === 'staff' && supaAuth.staffAccess);
+      const staffEmpId = isStaffOnly ? supaAuth.staffAccess.employee_id : '';
+
+      let emp = isStaffOnly
+        ? selectableEmps.find(function (e) { return e && e.id === staffEmpId; }) ||
+          allEmps.find(function (e) { return e && e.id === staffEmpId; })
+        : selectableEmps.find(function (e) { return e && e.id === uiState.employeePortalEmpId; });
       if (!emp) {
         emp = selectableEmps[0];
-        uiState.employeePortalEmpId = emp.id;
       }
+      uiState.employeePortalEmpId = emp.id;
 
       if (!uiState.employeePortalMonth) {
         uiState.employeePortalMonth = findLatestEmployeeMonth(emp);
@@ -11107,27 +11609,38 @@
           '</div>'
         : '<div class="small text-muted text-center" style="padding:14px 8px">Chưa có dữ liệu ngày làm việc trong ' + utils.escapeHTML(monthInfo.label) + '.</div>';
 
+      const topActionBtnHTML = isStaffOnly
+        ? '<button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>'
+        : '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>';
+
+      const empSelectControlHTML = isStaffOnly
+        ? '<div class="form-group">' +
+          '  <label class="form-label">Nhân viên</label>' +
+          '  <div class="fw-bold" style="padding:7px 0">' + utils.escapeHTML(emp.name) + '</div>' +
+          '</div>'
+        : '<div class="form-group">' +
+          '  <label class="form-label" for="emp-portal-select-emp">Nhân viên</label>' +
+          '  <select id="emp-portal-select-emp" class="select">' +
+          selectableEmps
+            .map(function (e) {
+              return '<option value="' + utils.escapeHTML(e.id) + '"' + (e.id === emp.id ? ' selected' : '') + '>' + utils.escapeHTML(e.name) + '</option>';
+            })
+            .join('') +
+          '  </select>' +
+          '</div>';
+
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
         '    <h2 class="page-title">👤 Lương của tôi</h2>' +
         '    <p class="page-desc">Chế độ chỉ xem (Read-only) · Dữ liệu cá nhân của ' + utils.escapeHTML(emp.name) + '</p>' +
         '  </div>' +
-        '  <button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>' +
+        topActionBtnHTML +
         '</div>' +
 
         '<div class="card mb-3">' +
         '  <div class="emp-portal-controls">' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="emp-portal-select-emp">Nhân viên</label>' +
-        '      <select id="emp-portal-select-emp" class="select">' +
-        selectableEmps
-          .map(function (e) {
-            return '<option value="' + utils.escapeHTML(e.id) + '"' + (e.id === emp.id ? ' selected' : '') + '>' + utils.escapeHTML(e.name) + '</option>';
-          })
-          .join('') +
-        '      </select>' +
-        '    </div>' +
+        empSelectControlHTML +
         '    <div class="form-group">' +
         '      <label class="form-label">Kỳ lương theo tháng</label>' +
         '      <div class="emp-portal-month-nav">' +
@@ -11985,8 +12498,148 @@
           return;
         }
         if (action === 'exit-employee-portal') {
+          const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+          if (supaAuth && supaAuth.mode === 'staff') return;
           uiState.employeePortalMode = false;
           renderAll();
+          return;
+        }
+        if (action === 'supabase-login-google') {
+          if (!App.supabaseSync) return;
+          App.supabaseSync.signInWithGoogle().then(function (res) {
+            if (res && res.error) {
+              utils.showToast(res.error.message || String(res.error), 'error');
+            }
+          });
+          return;
+        }
+        if (action === 'supabase-login-staff') {
+          if (!App.supabaseSync) return;
+          const emailInp = document.getElementById('auth-staff-email');
+          const codeInp = document.getElementById('auth-staff-code');
+          const errEl = document.getElementById('auth-staff-error');
+          const email = emailInp ? emailInp.value.trim() : '';
+          const code = codeInp ? codeInp.value.trim() : '';
+          if (!email || !/^\d{6}$/.test(code)) {
+            if (errEl) {
+              errEl.textContent = 'Vui lòng nhập Email hợp lệ và Mã kích hoạt gồm đúng 6 chữ số.';
+              errEl.classList.remove('hidden');
+            }
+            return;
+          }
+          actEl.disabled = true;
+          App.supabaseSync.signInStaffWithCode(email, code).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.error) {
+              if (errEl) {
+                errEl.textContent = res.error.message || 'Email hoặc Mã kích hoạt không đúng.';
+                errEl.classList.remove('hidden');
+              }
+            }
+          });
+          return;
+        }
+        if (action === 'supabase-check-approval') {
+          if (!App.supabaseSync) return;
+          actEl.disabled = true;
+          App.supabaseSync.refreshAuthStatus(function () { return state; }).finally(function () {
+            actEl.disabled = false;
+          });
+          return;
+        }
+        if (action === 'supabase-logout') {
+          if (!App.supabaseSync) return;
+          uiState.employeePortalMode = false;
+          App.supabaseSync.signOut();
+          return;
+        }
+        if (action === 'supabase-push-local') {
+          if (!App.supabaseSync) return;
+          actEl.disabled = true;
+          App.supabaseSync.pushLocalStateToCloud(state).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.ok) {
+              utils.showToast('Đã đẩy dữ liệu lên đám mây (' + res.daysCount + ' ngày)!', 'success');
+              renderAll();
+            } else {
+              utils.showToast((res && res.error) || 'Không thể đẩy dữ liệu lên đám mây.', 'error');
+            }
+          });
+          return;
+        }
+        if (action === 'admin-refresh-profiles') {
+          if (!App.supabaseSync) return;
+          App.supabaseSync.loadAdminProfiles().then(function () {
+            renderSettings();
+          });
+          return;
+        }
+        if (action === 'admin-toggle-approve') {
+          if (!App.supabaseSync) return;
+          const profileId = actEl.getAttribute('data-profile-id');
+          const nextApproved = actEl.getAttribute('data-next-approved') === '1';
+          actEl.disabled = true;
+          App.supabaseSync.setProfileApproved(profileId, nextApproved).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.ok) {
+              utils.showToast(nextApproved ? 'Đã kích hoạt tài khoản!' : 'Đã khóa tài khoản!', 'success');
+              renderSettings();
+            } else {
+              utils.showToast((res && res.error) || 'Không thể cập nhật trạng thái.', 'error');
+            }
+          });
+          return;
+        }
+        if (action === 'copy-emp-access') {
+          const emailInp = document.getElementById('emp-access-email-input');
+          const codeInp = document.getElementById('emp-access-code-input');
+          const txt =
+            'Email: ' + (emailInp ? emailInp.value.trim() : '') +
+            ' | Mã kích hoạt: ' + (codeInp ? codeInp.value.trim() : '');
+          utils.copyText(txt).then(function (ok) {
+            if (ok) utils.showToast('Đã sao chép Email và Mã kích hoạt!', 'success');
+          });
+          return;
+        }
+        if (action === 'rotate-emp-access' || action === 'save-emp-access') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = (state.employees || []).find(function (e) { return e.id === empId; });
+          if (!emp) return;
+          const emailInp = document.getElementById('emp-access-email-input');
+          const codeInp = document.getElementById('emp-access-code-input');
+          const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
+          if (!emailVal || emailVal.indexOf('@') === -1) {
+            utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
+            return;
+          }
+          const newCode =
+            action === 'rotate-emp-access' || !codeInp || !/^\d{6}$/.test(codeInp.value.trim())
+              ? (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)))
+              : codeInp.value.trim();
+
+          emp.email = emailVal;
+          emp.accessCode = newCode;
+          if (codeInp) codeInp.value = newCode;
+
+          if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+            actEl.disabled = true;
+            App.supabaseSync.provisionStaffAccess(emp, newCode).then(function (res) {
+              actEl.disabled = false;
+              if (res && res.ok) {
+                emp.codeVersion = res.codeVersion;
+                storage.saveStateRaw(state);
+                utils.showToast('Đã cấp/cập nhật mã 6 số (' + newCode + ') cho ' + emp.name + '!', 'success');
+                renderEmployees();
+              } else {
+                storage.saveStateRaw(state);
+                utils.showToast((res && res.error) || 'Đã lưu local, nhưng chưa đồng bộ được Edge Function.', 'warning');
+              }
+            });
+          } else {
+            emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
+            storage.saveStateRaw(state);
+            utils.showToast('Đã lưu Email & Mã 6 số (' + newCode + ')!', 'success');
+          }
           return;
         }
         if (action === 'emp-portal-prev-month') {
@@ -12917,12 +13570,120 @@
   }
 
   /* =========================================================
-     INIT
+     SUPABASE AUTH GATE & INIT
      ========================================================= */
+  function renderAuthGateScreen(authState) {
+    const gateEl = document.getElementById('auth-gate-screen');
+    if (!gateEl) return;
+    const mode = authState ? authState.mode : 'offline';
+
+    if (mode !== 'anonymous' && mode !== 'pending') {
+      document.body.classList.remove('is-auth-gated');
+      gateEl.classList.add('hidden');
+      gateEl.innerHTML = '';
+      return;
+    }
+
+    document.body.classList.add('is-auth-gated');
+    gateEl.classList.remove('hidden');
+
+    if (mode === 'pending') {
+      const email =
+        (authState.profile && authState.profile.email) ||
+        (authState.session && authState.session.user && authState.session.user.email) ||
+        '';
+      gateEl.innerHTML =
+        '<div class="auth-gate-card">' +
+        '  <div class="auth-gate-brand">' +
+        '    <div class="brand-logo" aria-hidden="true">zł</div>' +
+        '    <h2>Tài khoản đang chờ kích hoạt</h2>' +
+        '    <p class="small text-muted">Tài khoản Chủ tiệm cần được Admin phê duyệt trước khi truy cập dữ liệu.</p>' +
+        '  </div>' +
+        '  <div class="auth-pending-box">' +
+        '    <div class="small text-muted">Email vừa đăng nhập:</div>' +
+        '    <div class="fw-bold">' + utils.escapeHTML(email || '—') + '</div>' +
+        '  </div>' +
+        (authState.errorMessage
+          ? '<p class="small text-danger mt-2 mb-0">' + utils.escapeHTML(authState.errorMessage) + '</p>'
+          : '') +
+        '  <div class="btn-group mt-3" style="justify-content:center">' +
+        '    <button type="button" class="btn btn-primary btn-sm" data-action="supabase-check-approval">🔄 Kiểm tra lại trạng thái</button>' +
+        '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>' +
+        '  </div>' +
+        '</div>';
+      return;
+    }
+
+    const forcedMsg = authState && authState.forcedLogoutMessage ? authState.forcedLogoutMessage : '';
+    gateEl.innerHTML =
+      '<div class="auth-gate-card">' +
+      '  <div class="auth-gate-brand">' +
+      '    <div class="brand-logo" aria-hidden="true">zł</div>' +
+      '    <h2>Sổ Lương (PLN)</h2>' +
+      '    <p class="small text-muted">Đăng nhập để quản lý tiệm hoặc xem bảng lương cá nhân</p>' +
+      '  </div>' +
+      (forcedMsg
+        ? '<div class="banner banner-danger mb-3"><span>⚠️ ' + utils.escapeHTML(forcedMsg) + '</span></div>'
+        : '') +
+      '  <div class="auth-section-box mb-3">' +
+      '    <h3 class="auth-section-title">👑 Chủ tiệm</h3>' +
+      '    <p class="small text-muted mb-2">Đăng nhập bằng tài khoản Google (Gmail) để quản lý và đồng bộ nhiều thiết bị.</p>' +
+      '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
+      '  </div>' +
+      '  <div class="auth-section-box">' +
+      '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label" for="auth-staff-email">Email nhân viên</label>' +
+      '      <input id="auth-staff-email" type="email" class="input" placeholder="nhanvien@example.com" autocomplete="email" />' +
+      '    </div>' +
+      '    <div class="form-group">' +
+      '      <label class="form-label" for="auth-staff-code">Mã kích hoạt (6 chữ số)</label>' +
+      '      <input id="auth-staff-code" type="text" inputmode="numeric" maxlength="6" class="input" placeholder="••••••" autocomplete="one-time-code" />' +
+      '    </div>' +
+      '    <p id="auth-staff-error" class="small text-danger hidden mb-2"></p>' +
+      '    <button type="button" class="btn btn-outline" style="width:100%" data-action="supabase-login-staff">Xem bảng lương</button>' +
+      '  </div>' +
+      '</div>';
+  }
+
+  function handleSupabaseAuthChanged(authState) {
+    renderAuthGateScreen(authState);
+    if (!authState) return;
+    if (authState.mode === 'staff' && authState.staffAccess) {
+      uiState.employeePortalMode = true;
+      uiState.employeePortalEmpId = authState.staffAccess.employee_id || '';
+      renderAll();
+      return;
+    }
+    if (authState.mode === 'owner') {
+      if (authState.isAdmin && App.supabaseSync) {
+        App.supabaseSync.loadAdminProfiles().then(function () {
+          if (uiState.activeTab === 'settings') renderSettings();
+        });
+      }
+      renderAll();
+      return;
+    }
+    if (authState.mode === 'offline') {
+      renderAll();
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     bindGlobalEvents();
     renderSystemChrome();
     applyAppIconPackToChrome();
     switchTab(uiState.activeTab);
+
+    if (App.supabaseSync && typeof App.supabaseSync.init === 'function') {
+      App.supabaseSync.init({
+        getState: function () { return state; },
+        onStateReplaced: function (newState) {
+          state = newState;
+          renderAll();
+        },
+        onAuthChanged: handleSupabaseAuthChanged
+      });
+    }
   });
 })(typeof window !== 'undefined' ? window : globalThis);

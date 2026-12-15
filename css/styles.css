@@ -4478,3 +4478,85 @@ body.is-employee-portal .app-main {
   border-top: 1px dashed var(--border);
   padding-top: 4px;
 }
+
+/* =========================================================
+   SUPABASE AUTH GATE & STAFF ACCESS
+   ========================================================= */
+body.is-auth-gated .app-header,
+body.is-auth-gated .app-main,
+body.is-auth-gated .mobile-nav {
+  display: none !important;
+}
+
+.auth-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 14px;
+  background: var(--bg);
+}
+
+.auth-gate-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(15, 23, 42, 0.08));
+  padding: 22px 20px;
+}
+
+.auth-gate-brand {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.auth-gate-brand .brand-logo {
+  margin: 0 auto 8px;
+}
+
+.auth-gate-brand h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.auth-section-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  background: var(--bg-soft, #f8fafc);
+}
+
+.auth-section-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.auth-pending-box {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  text-align: center;
+  background: var(--bg-soft, #f8fafc);
+}
+
+.emp-access-grid {
+  display: grid;
+  grid-template-columns: 1fr 160px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+@media (max-width: 720px) {
+  .emp-access-grid {
+    grid-template-columns: 1fr;
+  }
+  .emp-access-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

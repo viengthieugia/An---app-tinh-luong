@@ -1,0 +1,820 @@
+(function (root) {
+  'use strict';
+
+  const App = (root.App = root.App || {});
+  const utils = App.utils;
+  const storage = App.storage;
+
+  const CLOUD_MIGRATED_PREFIX = 'so_luong_cloud_migrated_v1_';
+
+  const authState = {
+    initialized: false,
+    mode: 'anonymous', // 'anonymous' | 'pending' | 'owner' | 'staff' | 'offline'
+    session: null,
+    profile: null,
+    staffAccess: null,
+    initialCodeVersion: 0,
+    isAdmin: false,
+    forcedLogoutMessage: '',
+    loading: false,
+    errorMessage: '',
+    adminProfiles: [],
+    adminLoading: false,
+    realtimeChannel: null,
+    staffChannel: null,
+    applyingRemote: false,
+    lastSyncedDatesJson: {},
+    lastSyncedSettingsJson: '',
+    syncTimer: null,
+    pendingDates: new Set(),
+    pendingSettings: false,
+    onStateReplaced: null,
+    onAuthChanged: null
+  };
+
+  function getClient() {
+    return App.supabaseConfig ? App.supabaseConfig.getClient() : null;
+  }
+
+  function normalizeEmail(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+
+  function generate6DigitCode() {
+    return String(Math.floor(100000 + Math.random() * 900000));
+  }
+
+  function collectAllWorkDatesFromState(st) {
+    const dates = new Set();
+    if (!st) return dates;
+    ['dailyEntries', 'bonuses', 'penalties', 'advances', 'zus', 'ratings'].forEach(function (k) {
+      (Array.isArray(st[k]) ? st[k] : []).forEach(function (item) {
+        if (item && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
+          dates.add(item.date);
+        }
+      });
+    });
+    (Array.isArray(st.salonClosedDays) ? st.salonClosedDays : []).forEach(function (d) {
+      if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
+    Object.keys(st.salonClosedOverrides || {}).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
+    Object.keys(st.salonDailyFinance || {}).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
+    Object.keys(st.salonCashCollections || {}).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
+    return dates;
+  }
+
+  function extractDayPayload(st, workDate) {
+    const filterDate = function (arr) {
+      return (Array.isArray(arr) ? arr : []).filter(function (x) {
+        return x && x.date === workDate;
+      });
+    };
+    return {
+      dailyEntries: filterDate(st.dailyEntries),
+      bonuses: filterDate(st.bonuses),
+      penalties: filterDate(st.penalties),
+      advances: filterDate(st.advances),
+      zus: filterDate(st.zus),
+      ratings: filterDate(st.ratings),
+      isSalonClosed: Array.isArray(st.salonClosedDays) && st.salonClosedDays.indexOf(workDate) !== -1,
+      salonClosedOverrides:
+        st.salonClosedOverrides && Array.isArray(st.salonClosedOverrides[workDate])
+          ? st.salonClosedOverrides[workDate]
+          : null,
+      salonDailyFinance:
+        st.salonDailyFinance && st.salonDailyFinance[workDate]
+          ? st.salonDailyFinance[workDate]
+          : null,
+      salonCashCollections:
+        st.salonCashCollections && st.salonCashCollections[workDate]
+          ? st.salonCashCollections[workDate]
+          : null
+    };
+  }
+
+  function applyDayPayloadToState(st, workDate, payload) {
+    if (!st || !workDate) return;
+    const stripDate = function (arr) {
+      return (Array.isArray(arr) ? arr : []).filter(function (x) {
+        return x && x.date !== workDate;
+      });
+    };
+    const p = payload && typeof payload === 'object' ? payload : {};
+    st.dailyEntries = stripDate(st.dailyEntries).concat(Array.isArray(p.dailyEntries) ? p.dailyEntries : []);
+    st.bonuses = stripDate(st.bonuses).concat(Array.isArray(p.bonuses) ? p.bonuses : []);
+    st.penalties = stripDate(st.penalties).concat(Array.isArray(p.penalties) ? p.penalties : []);
+    st.advances = stripDate(st.advances).concat(Array.isArray(p.advances) ? p.advances : []);
+    st.zus = stripDate(st.zus).concat(Array.isArray(p.zus) ? p.zus : []);
+    st.ratings = stripDate(st.ratings).concat(Array.isArray(p.ratings) ? p.ratings : []);
+
+    st.salonClosedDays = (Array.isArray(st.salonClosedDays) ? st.salonClosedDays : []).filter(function (d) {
+      return d !== workDate;
+    });
+    if (p.isSalonClosed) st.salonClosedDays.push(workDate);
+
+    st.salonClosedOverrides = st.salonClosedOverrides || {};
+    if (Array.isArray(p.salonClosedOverrides) && p.salonClosedOverrides.length) {
+      st.salonClosedOverrides[workDate] = p.salonClosedOverrides;
+    } else {
+      delete st.salonClosedOverrides[workDate];
+    }
+
+    st.salonDailyFinance = st.salonDailyFinance || {};
+    if (p.salonDailyFinance && typeof p.salonDailyFinance === 'object') {
+      st.salonDailyFinance[workDate] = p.salonDailyFinance;
+    } else {
+      delete st.salonDailyFinance[workDate];
+    }
+
+    st.salonCashCollections = st.salonCashCollections || {};
+    if (p.salonCashCollections && typeof p.salonCashCollections === 'object') {
+      st.salonCashCollections[workDate] = p.salonCashCollections;
+    } else {
+      delete st.salonCashCollections[workDate];
+    }
+  }
+
+  function extractSettingsPayload(st) {
+    return {
+      settings: st.settings || {},
+      employees: Array.isArray(st.employees) ? st.employees : [],
+      empTipPayments: st.empTipPayments || {},
+      salonExpenses: st.salonExpenses || {},
+      closedPeriods: Array.isArray(st.closedPeriods) ? st.closedPeriods : []
+    };
+  }
+
+  function applySettingsPayloadToState(st, payload) {
+    if (!st || !payload || typeof payload !== 'object') return;
+    if (payload.settings && typeof payload.settings === 'object') {
+      st.settings = Object.assign({}, st.settings || {}, payload.settings);
+    }
+    if (Array.isArray(payload.employees) && payload.employees.length) {
+      st.employees = payload.employees;
+    }
+    if (payload.empTipPayments && typeof payload.empTipPayments === 'object') {
+      st.empTipPayments = payload.empTipPayments;
+    }
+    if (payload.salonExpenses && typeof payload.salonExpenses === 'object') {
+      st.salonExpenses = payload.salonExpenses;
+    }
+    if (Array.isArray(payload.closedPeriods)) {
+      st.closedPeriods = payload.closedPeriods;
+    }
+  }
+
+  function getRowJson(row, preferredKeys) {
+    if (!row || typeof row !== 'object') return null;
+    for (let i = 0; i < preferredKeys.length; i++) {
+      const k = preferredKeys[i];
+      if (row[k] !== undefined && row[k] !== null) return row[k];
+    }
+    return null;
+  }
+
+  async function upsertDailyRecord(client, userId, workDate, payload) {
+    const row = {
+      user_id: userId,
+      work_date: workDate,
+      data: payload,
+      updated_at: new Date().toISOString()
+    };
+    const res = await client.from('daily_records').upsert(row, { onConflict: 'user_id,work_date' });
+    if (res.error && /column.*data/i.test(res.error.message || '')) {
+      const altRow = {
+        user_id: userId,
+        work_date: workDate,
+        record_data: payload,
+        updated_at: new Date().toISOString()
+      };
+      return client.from('daily_records').upsert(altRow, { onConflict: 'user_id,work_date' });
+    }
+    return res;
+  }
+
+  async function upsertUserSettings(client, userId, payload) {
+    const row = {
+      user_id: userId,
+      data: payload,
+      updated_at: new Date().toISOString()
+    };
+    const res = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
+    if (res.error && /column.*data/i.test(res.error.message || '')) {
+      const altRow = {
+        user_id: userId,
+        settings_data: payload,
+        updated_at: new Date().toISOString()
+      };
+      return client.from('user_settings').upsert(altRow, { onConflict: 'user_id' });
+    }
+    return res;
+  }
+
+  async function fetchCloudStateForOwner(ownerUserId, currentState) {
+    const client = getClient();
+    if (!client || !ownerUserId) return { hasCloudData: false, state: currentState };
+
+    const settingsRes = await client
+      .from('user_settings')
+      .select('*')
+      .eq('user_id', ownerUserId)
+      .maybeSingle();
+
+    const dailyRes = await client
+      .from('daily_records')
+      .select('*')
+      .eq('user_id', ownerUserId)
+      .order('work_date', { ascending: true });
+
+    const settingsRow = settingsRes && settingsRes.data ? settingsRes.data : null;
+    const dailyRows = dailyRes && Array.isArray(dailyRes.data) ? dailyRes.data : [];
+
+    const hasCloudData = Boolean(settingsRow) || dailyRows.length > 0;
+    if (!hasCloudData) {
+      return { hasCloudData: false, state: currentState };
+    }
+
+    const base = storage.loadState();
+    const sPayload = getRowJson(settingsRow, ['data', 'settings_data', 'settings', 'payload']);
+    if (sPayload) applySettingsPayloadToState(base, sPayload);
+
+    // Reset daily collections before applying authoritative cloud daily_records
+    base.dailyEntries = [];
+    base.bonuses = [];
+    base.penalties = [];
+    base.advances = [];
+    base.zus = [];
+    base.ratings = [];
+    base.salonClosedDays = [];
+    base.salonClosedOverrides = {};
+    base.salonDailyFinance = {};
+    base.salonCashCollections = {};
+
+    authState.lastSyncedDatesJson = {};
+    dailyRows.forEach(function (row) {
+      if (!row || !row.work_date) return;
+      const dPayload = getRowJson(row, ['data', 'record_data', 'payload']);
+      if (dPayload) {
+        applyDayPayloadToState(base, row.work_date, dPayload);
+        authState.lastSyncedDatesJson[row.work_date] = JSON.stringify(dPayload);
+      }
+    });
+    authState.lastSyncedSettingsJson = JSON.stringify(extractSettingsPayload(base));
+
+    authState.applyingRemote = true;
+    try {
+      storage.saveStateRaw(base);
+    } finally {
+      authState.applyingRemote = false;
+    }
+
+    return { hasCloudData: true, state: base };
+  }
+
+  function hasLocalBusinessData(st) {
+    if (!st) return false;
+    return (
+      (st.dailyEntries && st.dailyEntries.length > 0) ||
+      (st.bonuses && st.bonuses.length > 0) ||
+      (st.penalties && st.penalties.length > 0) ||
+      (st.advances && st.advances.length > 0) ||
+      (st.zus && st.zus.length > 0) ||
+      (st.ratings && st.ratings.length > 0) ||
+      (st.closedPeriods && st.closedPeriods.length > 0)
+    );
+  }
+
+  function isCloudMigratedForUser(userId) {
+    try {
+      return localStorage.getItem(CLOUD_MIGRATED_PREFIX + userId) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markCloudMigratedForUser(userId) {
+    try {
+      localStorage.setItem(CLOUD_MIGRATED_PREFIX + userId, '1');
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  async function pushLocalStateToCloud(st) {
+    const client = getClient();
+    const userId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !userId || authState.mode !== 'owner') {
+      return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ tiệm.' };
+    }
+    try {
+      const settingsPayload = extractSettingsPayload(st);
+      const sRes = await upsertUserSettings(client, userId, settingsPayload);
+      if (sRes.error) return { ok: false, error: sRes.error.message };
+      authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
+
+      const dates = Array.from(collectAllWorkDatesFromState(st));
+      for (let i = 0; i < dates.length; i++) {
+        const d = dates[i];
+        const dPayload = extractDayPayload(st, d);
+        const dRes = await upsertDailyRecord(client, userId, d, dPayload);
+        if (dRes.error) return { ok: false, error: dRes.error.message };
+        authState.lastSyncedDatesJson[d] = JSON.stringify(dPayload);
+      }
+      markCloudMigratedForUser(userId);
+      return { ok: true, daysCount: dates.length };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
+  function scheduleSyncFromLocalSave(st) {
+    if (authState.applyingRemote || authState.mode !== 'owner') return;
+    const userId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!userId) return;
+
+    const settingsStr = JSON.stringify(extractSettingsPayload(st));
+    if (settingsStr !== authState.lastSyncedSettingsJson) {
+      authState.pendingSettings = true;
+    }
+
+    const allDates = collectAllWorkDatesFromState(st);
+    Object.keys(authState.lastSyncedDatesJson).forEach(function (d) {
+      allDates.add(d);
+    });
+    allDates.forEach(function (d) {
+      const payloadStr = JSON.stringify(extractDayPayload(st, d));
+      if (authState.lastSyncedDatesJson[d] !== payloadStr) {
+        authState.pendingDates.add(d);
+      }
+    });
+
+    if (!authState.pendingSettings && authState.pendingDates.size === 0) return;
+
+    clearTimeout(authState.syncTimer);
+    authState.syncTimer = setTimeout(function () {
+      flushPendingSync(st);
+    }, 350);
+  }
+
+  async function flushPendingSync(st) {
+    const client = getClient();
+    const userId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !userId || authState.mode !== 'owner') return;
+
+    if (authState.pendingSettings) {
+      authState.pendingSettings = false;
+      const settingsPayload = extractSettingsPayload(st);
+      const res = await upsertUserSettings(client, userId, settingsPayload);
+      if (!res.error) {
+        authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
+      } else {
+        console.error('Sync user_settings error:', res.error);
+      }
+    }
+
+    const datesToSync = Array.from(authState.pendingDates);
+    authState.pendingDates.clear();
+    for (let i = 0; i < datesToSync.length; i++) {
+      const d = datesToSync[i];
+      const payload = extractDayPayload(st, d);
+      const res = await upsertDailyRecord(client, userId, d, payload);
+      if (!res.error) {
+        authState.lastSyncedDatesJson[d] = JSON.stringify(payload);
+      } else {
+        console.error('Sync daily_records error for ' + d + ':', res.error);
+      }
+    }
+  }
+
+  function cleanupRealtime() {
+    const client = getClient();
+    if (!client) return;
+    if (authState.realtimeChannel) {
+      try { client.removeChannel(authState.realtimeChannel); } catch (e) { /* ignore */ }
+      authState.realtimeChannel = null;
+    }
+    if (authState.staffChannel) {
+      try { client.removeChannel(authState.staffChannel); } catch (e) { /* ignore */ }
+      authState.staffChannel = null;
+    }
+  }
+
+  function subscribeOwnerDataRealtime(ownerUserId, getStateFn) {
+    const client = getClient();
+    if (!client || !ownerUserId) return;
+    if (authState.realtimeChannel) {
+      try { client.removeChannel(authState.realtimeChannel); } catch (e) { /* ignore */ }
+    }
+
+    authState.realtimeChannel = client
+      .channel('salon-sync-' + ownerUserId)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'daily_records', filter: 'user_id=eq.' + ownerUserId },
+        function (payload) {
+          const row = payload.new || payload.old;
+          if (!row || !row.work_date) return;
+          const st = getStateFn ? getStateFn() : storage.loadState();
+          const dPayload =
+            payload.eventType === 'DELETE'
+              ? {}
+              : getRowJson(payload.new, ['data', 'record_data', 'payload']) || {};
+          const incomingStr = JSON.stringify(dPayload);
+          if (authState.lastSyncedDatesJson[row.work_date] === incomingStr) return;
+
+          authState.applyingRemote = true;
+          try {
+            applyDayPayloadToState(st, row.work_date, dPayload);
+            authState.lastSyncedDatesJson[row.work_date] = incomingStr;
+            storage.saveStateRaw(st);
+            if (typeof authState.onStateReplaced === 'function') {
+              authState.onStateReplaced(st);
+            }
+          } finally {
+            authState.applyingRemote = false;
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_settings', filter: 'user_id=eq.' + ownerUserId },
+        function (payload) {
+          if (!payload.new) return;
+          const sPayload = getRowJson(payload.new, ['data', 'settings_data', 'settings', 'payload']);
+          if (!sPayload) return;
+          const incomingStr = JSON.stringify(sPayload);
+          if (authState.lastSyncedSettingsJson === incomingStr) return;
+
+          const st = getStateFn ? getStateFn() : storage.loadState();
+          authState.applyingRemote = true;
+          try {
+            applySettingsPayloadToState(st, sPayload);
+            authState.lastSyncedSettingsJson = incomingStr;
+            storage.saveStateRaw(st);
+            if (typeof authState.onStateReplaced === 'function') {
+              authState.onStateReplaced(st);
+            }
+          } finally {
+            authState.applyingRemote = false;
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  async function handleStaffCodeVersionChanged() {
+    const client = getClient();
+    cleanupRealtime();
+    authState.forcedLogoutMessage =
+      'Mã kích hoạt đã được thay đổi, vui lòng liên hệ quản lý để nhận mã mới';
+    authState.mode = 'anonymous';
+    authState.session = null;
+    authState.staffAccess = null;
+    if (client) {
+      try { await client.auth.signOut(); } catch (e) { /* ignore */ }
+    }
+    if (typeof authState.onAuthChanged === 'function') {
+      authState.onAuthChanged(authState);
+    }
+  }
+
+  function subscribeStaffAccessRealtime(staffRow) {
+    const client = getClient();
+    if (!client || !staffRow || !staffRow.email) return;
+    if (authState.staffChannel) {
+      try { client.removeChannel(authState.staffChannel); } catch (e) { /* ignore */ }
+    }
+    const filterExpr = staffRow.id
+      ? 'id=eq.' + staffRow.id
+      : 'email=eq.' + normalizeEmail(staffRow.email);
+
+    authState.staffChannel = client
+      .channel('staff-access-' + (staffRow.id || normalizeEmail(staffRow.email)))
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'staff_access', filter: filterExpr },
+        function (payload) {
+          const updated = payload && payload.new ? payload.new : null;
+          if (!updated) return;
+          const serverVer = Number(updated.code_version) || 0;
+          if (serverVer > authState.initialCodeVersion) {
+            handleStaffCodeVersionChanged();
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  async function verifyStaffCodeVersionOnResume() {
+    if (authState.mode !== 'staff' || !authState.staffAccess) return;
+    const client = getClient();
+    if (!client) return;
+    try {
+      const res = await client
+        .from('staff_access')
+        .select('code_version')
+        .eq('email', normalizeEmail(authState.staffAccess.email))
+        .maybeSingle();
+      if (res && res.data) {
+        const serverVer = Number(res.data.code_version) || 0;
+        if (serverVer > authState.initialCodeVersion) {
+          await handleStaffCodeVersionChanged();
+        }
+      }
+    } catch (e) {
+      // ignore transient network error
+    }
+  }
+
+  async function resolveAuthenticatedSession(session, getStateFn) {
+    const client = getClient();
+    cleanupRealtime();
+    authState.session = session;
+    authState.profile = null;
+    authState.staffAccess = null;
+    authState.isAdmin = false;
+    authState.errorMessage = '';
+
+    if (!client || !session || !session.user) {
+      authState.mode = 'anonymous';
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+      return;
+    }
+
+    const email = normalizeEmail(session.user.email);
+
+    // 1. Check staff_access first
+    try {
+      const staffRes = await client
+        .from('staff_access')
+        .select('*')
+        .eq('email', email)
+        .maybeSingle();
+
+      if (staffRes && staffRes.data) {
+        const staffRow = staffRes.data;
+        authState.mode = 'staff';
+        authState.staffAccess = staffRow;
+        authState.initialCodeVersion = Number(staffRow.code_version) || 1;
+        authState.forcedLogoutMessage = '';
+
+        const curState = getStateFn ? getStateFn() : storage.loadState();
+        const cloudRes = await fetchCloudStateForOwner(staffRow.salon_owner_id, curState);
+        if (typeof authState.onStateReplaced === 'function') {
+          authState.onStateReplaced(cloudRes.state);
+        }
+        subscribeOwnerDataRealtime(staffRow.salon_owner_id, getStateFn);
+        subscribeStaffAccessRealtime(staffRow);
+        if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+        return;
+      }
+    } catch (err) {
+      console.error('staff_access lookup error:', err);
+    }
+
+    // 2. Otherwise check profiles
+    try {
+      let profRes = await client
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      let profile = profRes ? profRes.data : null;
+      if (!profile) {
+        const fullName =
+          (session.user.user_metadata &&
+            (session.user.user_metadata.full_name || session.user.user_metadata.name)) ||
+          '';
+        await client.from('profiles').upsert({
+          id: session.user.id,
+          email: email,
+          full_name: fullName
+        }, { onConflict: 'id' });
+        profRes = await client.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+        profile = profRes ? profRes.data : { id: session.user.id, email: email, is_approved: false, role: 'user' };
+      }
+
+      authState.profile = profile;
+      authState.isAdmin = profile && profile.role === 'admin';
+      authState.forcedLogoutMessage = '';
+
+      if (!profile || profile.is_approved !== true) {
+        authState.mode = 'pending';
+        if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+        return;
+      }
+
+      authState.mode = 'owner';
+      const curState = getStateFn ? getStateFn() : storage.loadState();
+      const cloudRes = await fetchCloudStateForOwner(session.user.id, curState);
+      if (cloudRes.hasCloudData) {
+        markCloudMigratedForUser(session.user.id);
+        if (typeof authState.onStateReplaced === 'function') {
+          authState.onStateReplaced(cloudRes.state);
+        }
+      }
+      subscribeOwnerDataRealtime(session.user.id, getStateFn);
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+    } catch (err) {
+      console.error('profiles lookup error:', err);
+      authState.mode = 'pending';
+      authState.errorMessage = err && err.message ? err.message : 'Không thể xác thực hồ sơ.';
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+    }
+  }
+
+  async function signInWithGoogle() {
+    const client = getClient();
+    if (!client) return { error: 'Supabase SDK chưa sẵn sàng.' };
+    authState.forcedLogoutMessage = '';
+    const res = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin }
+    });
+    return res;
+  }
+
+  async function signInStaffWithCode(email, code6Digits) {
+    const client = getClient();
+    if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
+    authState.forcedLogoutMessage = '';
+    return client.auth.signInWithPassword({
+      email: normalizeEmail(email),
+      password: String(code6Digits || '').trim()
+    });
+  }
+
+  async function signOut() {
+    const client = getClient();
+    cleanupRealtime();
+    authState.mode = 'anonymous';
+    authState.session = null;
+    authState.profile = null;
+    authState.staffAccess = null;
+    authState.isAdmin = false;
+    if (client) {
+      try { await client.auth.signOut(); } catch (e) { /* ignore */ }
+    }
+    if (typeof authState.onAuthChanged === 'function') {
+      authState.onAuthChanged(authState);
+    }
+  }
+
+  async function loadAdminProfiles() {
+    const client = getClient();
+    if (!client || !authState.isAdmin) return [];
+    authState.adminLoading = true;
+    try {
+      const res = await client
+        .from('profiles')
+        .select('id, email, full_name, role, is_approved, created_at')
+        .order('created_at', { ascending: false });
+      if (!res.error && Array.isArray(res.data)) {
+        authState.adminProfiles = res.data;
+      }
+      return authState.adminProfiles;
+    } finally {
+      authState.adminLoading = false;
+    }
+  }
+
+  async function setProfileApproved(profileId, approved) {
+    const client = getClient();
+    if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const res = await client
+      .from('profiles')
+      .update({ is_approved: Boolean(approved) })
+      .eq('id', profileId);
+    if (res.error) return { ok: false, error: res.error.message };
+    await loadAdminProfiles();
+    return { ok: true };
+  }
+
+  async function provisionStaffAccess(emp, newCode) {
+    const client = getClient();
+    const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !ownerId || authState.mode !== 'owner') {
+      return { ok: false, error: 'Chỉ Chủ tiệm đang đăng nhập mới có thể cấp mã nhân viên.' };
+    }
+    const email = normalizeEmail(emp.email);
+    if (!email || email.indexOf('@') === -1) {
+      return { ok: false, error: 'Email nhân viên không hợp lệ.' };
+    }
+    const code = String(newCode || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      return { ok: false, error: 'Mã kích hoạt phải gồm đúng 6 chữ số.' };
+    }
+
+    try {
+      const fnRes = await client.functions.invoke('manage-staff-auth', {
+        body: {
+          email: email,
+          password: code,
+          employeeId: emp.id,
+          employeeName: emp.name,
+          salonOwnerId: ownerId
+        }
+      });
+      if (fnRes.error) {
+        return { ok: false, error: fnRes.error.message || 'Lỗi Edge Function manage-staff-auth' };
+      }
+
+      const existingRes = await client
+        .from('staff_access')
+        .select('id, code_version')
+        .eq('salon_owner_id', ownerId)
+        .eq('employee_id', emp.id)
+        .maybeSingle();
+
+      const nextVersion =
+        existingRes && existingRes.data
+          ? (Number(existingRes.data.code_version) || 1) + 1
+          : Math.max(1, (Number(emp.codeVersion) || 0) + 1);
+
+      const upsertPayload = {
+        salon_owner_id: ownerId,
+        employee_id: emp.id,
+        email: email,
+        code_version: nextVersion,
+        updated_at: new Date().toISOString()
+      };
+
+      const saRes = existingRes && existingRes.data && existingRes.data.id
+        ? await client.from('staff_access').update(upsertPayload).eq('id', existingRes.data.id)
+        : await client.from('staff_access').upsert(upsertPayload, { onConflict: 'email' });
+
+      if (saRes.error) {
+        return { ok: false, error: saRes.error.message };
+      }
+
+      return { ok: true, codeVersion: nextVersion, email: email, code: code };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
+  async function init(options) {
+    const opts = options || {};
+    authState.onStateReplaced = opts.onStateReplaced || null;
+    authState.onAuthChanged = opts.onAuthChanged || null;
+    const getStateFn = opts.getState || null;
+
+    const client = getClient();
+    if (!client) {
+      authState.initialized = true;
+      authState.mode = 'offline';
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+      return;
+    }
+
+    try {
+      const sessRes = await client.auth.getSession();
+      const session = sessRes && sessRes.data ? sessRes.data.session : null;
+      await resolveAuthenticatedSession(session, getStateFn);
+    } catch (err) {
+      console.error('Supabase init getSession error:', err);
+      authState.mode = 'anonymous';
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+    }
+
+    authState.initialized = true;
+
+    client.auth.onAuthStateChange(function (event, session) {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'SIGNED_OUT') {
+        resolveAuthenticatedSession(session, getStateFn);
+      }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        verifyStaffCodeVersionOnResume();
+      }
+    });
+  }
+
+  App.supabaseSync = {
+    authState: authState,
+    init: init,
+    signInWithGoogle: signInWithGoogle,
+    signInStaffWithCode: signInStaffWithCode,
+    signOut: signOut,
+    refreshAuthStatus: function (getStateFn) {
+      return resolveAuthenticatedSession(authState.session, getStateFn);
+    },
+    scheduleSyncFromLocalSave: scheduleSyncFromLocalSave,
+    pushLocalStateToCloud: pushLocalStateToCloud,
+    hasLocalBusinessData: hasLocalBusinessData,
+    isCloudMigratedForUser: isCloudMigratedForUser,
+    loadAdminProfiles: loadAdminProfiles,
+    setProfileApproved: setProfileApproved,
+    provisionStaffAccess: provisionStaffAccess,
+    generate6DigitCode: generate6DigitCode
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
