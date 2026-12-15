@@ -12033,6 +12033,15 @@
       '  </div>' +
       '</div>';
 
+    const ownerTile = dashEl.querySelector('[data-action="admin-open-owners-modal"], [data-drag-key="owners"]');
+    const salonGrid = dashEl.querySelector('.admin-salon-grid-3');
+    if (ownerTile && salonGrid) {
+      const ownerHeight = ownerTile.getBoundingClientRect().height;
+      if (ownerHeight > 0) {
+        salonGrid.style.setProperty('--admin-salon-min-h', Math.round(ownerHeight * 1.5) + 'px');
+      }
+    }
+
     if (isReorder) {
       attachAdminHomeDragAndDrop(dashEl);
     }

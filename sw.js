@@ -1,4 +1,4 @@
-const CACHE_NAME = 'salon-pln-pwa-v5';
+const CACHE_NAME = 'salon-pln-pwa-v6';
 const CORE_ASSETS = [
   '/',
   '/index.html',

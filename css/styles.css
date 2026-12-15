@@ -4668,7 +4668,7 @@ body.is-admin-dashboard .app-main {
   justify-content: center;
   text-align: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .admin-home-logo {
@@ -4712,7 +4712,7 @@ body.is-admin-dashboard .app-main {
 }
 
 .admin-salon-slot-empty {
-  min-height: 116px;
+  min-height: var(--admin-salon-min-h, 116px);
   pointer-events: none;
 }
 
@@ -4721,7 +4721,7 @@ body.is-admin-dashboard .app-main {
   border: 1.5px solid var(--border);
   border-radius: 12px;
   padding: 12px 8px;
-  min-height: 116px;
+  min-height: var(--admin-salon-min-h, 116px);
   background: var(--surface, #fff);
   display: flex;
   flex-direction: column;
