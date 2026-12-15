@@ -35,6 +35,43 @@
   --radius-sm: 8px;
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.16);
+
+  /* Tactile Circular Button Icon & Logo Tokens (Light Theme) */
+  --tactile-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 58%, #e2e8f0 100%);
+  --tactile-bg-hover: linear-gradient(180deg, #ffffff 0%, #f0fdfa 58%, #ccfbf1 100%);
+  --tactile-border: rgba(15, 23, 42, 0.14);
+  --tactile-highlight: rgba(255, 255, 255, 0.96);
+  --tactile-shade: rgba(15, 23, 42, 0.08);
+  --tactile-shadow: 0 2px 6px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --tactile-fg: var(--primary);
+
+  --tactile-active-bg: linear-gradient(180deg, #14b8a6 0%, #0f766e 56%, #0b534d 100%);
+  --tactile-active-border: rgba(10, 79, 74, 0.35);
+  --tactile-active-highlight: rgba(255, 255, 255, 0.45);
+  --tactile-active-shade: rgba(6, 48, 44, 0.32);
+  --tactile-active-shadow: 0 3px 10px rgba(15, 118, 110, 0.32), 0 1px 2px rgba(15, 23, 42, 0.16);
+  --tactile-active-fg: #ffffff;
+}
+
+/* Dark & Coral Dark Theme Support for Tactile Buttons */
+[data-theme="dark"],
+[data-theme="coral-dark"],
+body.theme-dark,
+body.theme-coral-dark {
+  --tactile-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 58%, rgba(0, 0, 0, 0.22) 100%);
+  --tactile-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.09) 58%, rgba(0, 0, 0, 0.18) 100%);
+  --tactile-border: rgba(255, 255, 255, 0.18);
+  --tactile-highlight: rgba(255, 255, 255, 0.24);
+  --tactile-shade: rgba(0, 0, 0, 0.42);
+  --tactile-shadow: 0 3px 8px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --tactile-fg: #f8fafc;
+
+  --tactile-active-bg: linear-gradient(180deg, #fb7185 0%, #e11d48 58%, #9f1239 100%);
+  --tactile-active-border: rgba(255, 255, 255, 0.28);
+  --tactile-active-highlight: rgba(255, 255, 255, 0.38);
+  --tactile-active-shade: rgba(76, 5, 25, 0.42);
+  --tactile-active-shadow: 0 4px 12px rgba(225, 29, 72, 0.36), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --tactile-active-fg: #ffffff;
 }
 
 *, *::before, *::after {
@@ -115,7 +152,8 @@ body {
 .header-inner {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 10px 16px;
+  min-height: 74px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -125,24 +163,39 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
 .brand-logo {
   cursor: pointer;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #0f766e, #0d9488);
-  color: #fff;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--tactile-active-bg);
+  border: 1px solid var(--tactile-active-border);
+  box-shadow:
+    inset 0 2px 2px var(--tactile-active-highlight),
+    inset 0 -2px 4px var(--tactile-active-shade),
+    var(--tactile-active-shadow);
+  color: var(--tactile-active-fg);
   display: grid;
   place-items: center;
-  font-weight: 800;
-  font-size: 20px;
+  font-weight: 850;
+  font-size: 25px;
   line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   flex-shrink: 0;
   user-select: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.brand-logo:hover {
+  transform: translateY(-1px);
+}
+
+.brand-logo:active {
+  transform: translateY(1px) scale(0.97);
 }
 
 .brand-title {
@@ -165,10 +218,10 @@ body {
 .desktop-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   background: var(--surface-alt);
-  padding: 4px;
-  border-radius: 10px;
+  padding: 5px 6px;
+  border-radius: 14px;
   border: 1px solid var(--border);
 }
 
@@ -179,12 +232,13 @@ body {
   color: var(--text-muted);
   font-weight: 600;
   font-size: 13px;
-  padding: 8px 12px;
-  border-radius: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   transition: all 0.15s ease;
   white-space: nowrap;
 }
@@ -1126,7 +1180,7 @@ body {
   z-index: 45;
   background: var(--surface);
   border-top: 1px solid var(--border);
-  padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 6px calc(10px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
   transform: translateZ(0);
 }
@@ -1146,15 +1200,19 @@ body {
 .mobile-nav .nav-btn {
   flex: 1;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 2px;
+  gap: 5px;
+  min-height: 66px;
+  padding: 7px 2px;
   font-size: 11px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .mobile-nav .nav-icon {
-  font-size: 16px;
-  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
 }
 
 /* Banners */
@@ -1221,6 +1279,10 @@ body {
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .page-desc {
@@ -1244,6 +1306,7 @@ body {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  min-height: 44px;
   margin-bottom: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
@@ -1253,6 +1316,10 @@ body {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .grid {
@@ -3311,6 +3378,166 @@ button.emp-stat-box.is-clickable:active {
   vertical-align: -4px;
 }
 
+/* Tactile Circular Button Icon Pack (Default) */
+.tactile-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tactile-bg);
+  border: 1px solid var(--tactile-border);
+  box-shadow:
+    inset 0 1.5px 1px var(--tactile-highlight),
+    inset 0 -1.5px 2px var(--tactile-shade),
+    var(--tactile-shadow);
+  color: var(--tactile-fg);
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 15px;
+  height: 15px;
+  vertical-align: 0;
+  display: block;
+}
+
+.nav-icon .tactile-icon-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.nav-icon .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 18px;
+  height: 18px;
+}
+
+.nav-btn:hover .tactile-icon-btn {
+  background: var(--tactile-bg-hover);
+  transform: translateY(-1px);
+}
+
+.nav-btn.active .tactile-icon-btn {
+  background: linear-gradient(180deg, #ffffff 0%, #f0fdfa 62%, #ccfbf1 100%);
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2px rgba(15, 118, 110, 0.18),
+    0 2px 6px rgba(6, 48, 44, 0.28);
+  color: var(--primary);
+}
+
+.mobile-nav .nav-btn.active .tactile-icon-btn {
+  background: var(--tactile-active-bg);
+  border-color: var(--tactile-active-border);
+  box-shadow:
+    inset 0 1.5px 1.5px var(--tactile-active-highlight),
+    inset 0 -2px 3px var(--tactile-active-shade),
+    var(--tactile-active-shadow);
+  color: var(--tactile-active-fg);
+}
+
+.page-title .tactile-icon-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.page-title .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 18px;
+  height: 18px;
+}
+
+.card-title .tactile-icon-btn,
+.cal-head-left .tactile-icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.cal-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cal-head-left > .fw-bold,
+.cal-head-left > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn .tactile-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.btn .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 13px;
+  height: 13px;
+}
+
+.btn-sm .tactile-icon-btn {
+  width: 22px;
+  height: 22px;
+}
+
+.btn-sm .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 12px;
+  height: 12px;
+}
+
+.btn-xs .tactile-icon-btn {
+  width: 20px;
+  height: 20px;
+}
+
+.btn-xs .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 11px;
+  height: 11px;
+}
+
+.btn-primary .tactile-icon-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.14) 100%);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.2),
+    0 1px 3px rgba(0, 0, 0, 0.18);
+  color: #ffffff;
+}
+
+.brand-edit-btn {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-edit-btn .tactile-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.brand-edit-btn .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 13px;
+  height: 13px;
+}
+
+.icon-pack-preview .tactile-icon-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.icon-pack-preview .tactile-icon-btn .app-svg-icon.is-pack-tactile {
+  width: 18px;
+  height: 18px;
+}
+
 .nav-icon .app-svg-icon {
   width: 18px;
   height: 18px;
@@ -4091,23 +4318,25 @@ button.emp-stat-box.is-clickable:active {
 @media (max-width: 960px) {
   .desktop-nav { display: none; }
   .mobile-nav { display: flex; }
-  .mobile-nav .nav-btn { min-height: 52px; font-size: 10.5px; min-width: 0; padding: 6px 1px; }
-  .app-main { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-nav .nav-btn { min-height: 66px; font-size: 10.5px; min-width: 0; padding: 7px 1px; }
+  .app-main { padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
   .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
   .hide-sm { display: none; }
-  .header-inner { padding: 8px 10px; gap: 6px; }
-  .header-actions .btn-sm { white-space: nowrap; padding: 6px 9px; font-size: 12px; }
+  .header-inner { min-height: 64px; padding: 10px 12px; gap: 8px; }
+  .header-actions .btn-sm { white-space: nowrap; padding: 7px 10px; font-size: 12px; }
   .brand-logo {
-  cursor: pointer; width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
+  cursor: pointer; width: 42px; height: 42px; border-radius: 50%; font-size: 21px; }
   .brand-title {
-  cursor: pointer; font-size: 14px; }
+  cursor: pointer; font-size: 14.5px; }
   .brand-sub { display: none; }
-  .mobile-nav .nav-btn { font-size: 9.5px; }
-  .mobile-nav .nav-icon { font-size: 15px; }
-  .app-main { padding: 10px 10px calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-nav .nav-btn { min-height: 64px; font-size: 10px; gap: 4px; padding: 6px 1px; }
+  .mobile-nav .nav-icon { font-size: 16px; }
+  .mobile-nav .nav-icon .tactile-icon-btn { width: 32px; height: 32px; }
+  .mobile-nav .nav-icon .tactile-icon-btn .app-svg-icon.is-pack-tactile { width: 17px; height: 17px; }
+  .app-main { padding: 10px 10px calc(108px + env(safe-area-inset-bottom, 0px)); }
   .page-header { margin-bottom: 12px; }
   .ai-scan-box { padding: 12px; gap: 10px; margin-bottom: 12px; }
   .ai-scan-actions {
@@ -4802,11 +5031,11 @@ body.is-auth-gated .mobile-nav {
 
 .auth-gate-brand .brand-logo {
   cursor: pointer;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  font-size: 28px;
-  margin: 0 auto 10px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  font-size: 36px;
+  margin: 0 auto 12px;
 }
 
 .auth-gate-brand h2 {

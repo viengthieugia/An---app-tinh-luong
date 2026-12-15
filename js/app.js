@@ -155,7 +155,12 @@
   const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
   const APP_ICON_PACK_DELETED_KEY = 'salon_app_icon_pack_deleted_v1';
   const APP_ICON_PACKS = [
-    { id: 'default', name: 'Mặc định', desc: 'Bộ icon chuẩn mặc định của ứng dụng', isLarge: false },
+    {
+      id: 'default',
+      name: 'Nút nổi có chiều sâu (Mặc định)',
+      desc: 'Nút tròn nổi khối 3D · Viền sáng tinh tế · Nét đậm tương phản cao',
+      isLarge: true
+    },
     {
       id: 'swiss-sharp',
       name: 'Swiss Sharp (Vuông sắc nét)',
@@ -261,11 +266,18 @@
       refresh: '↺',
       back: '←',
       receipt: '🧾',
-      sparkles: '🤖'
+      sparkles: '🤖',
+      calendar: '📅',
+      stats: '📈',
+      user: '👤',
+      logout: '🚪',
+      tag: '🏷️',
+      idcard: '🪪',
+      archive: '📦',
+      history: '📜',
+      ruler: '📐',
+      star: '⭐'
     };
-    if (pack === 'default') {
-      return defaultEmojis[iconKey] || '';
-    }
 
     const sizeCls = (isLargeIconPack(pack) ? ' is-large-icon' : '') + (isXLIconPack(pack) ? ' is-xl-icon' : '');
 
@@ -318,11 +330,35 @@
       refresh: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
       back: '<path d="m15 18-6-6 6-6"/>',
       receipt: '<path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>',
-      sparkles: '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7Z"/>'
+      sparkles: '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7Z"/>',
+      calendar: '<rect x="3" y="5" width="18" height="16" rx="' + rxVal + '"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M8 14h2"/><path d="M14 14h2"/>',
+      stats: '<path d="M3 19h18"/><path d="m6 15 4-4 3.5 3L19 7"/><path d="M15 7h4v4"/>',
+      user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+      tag: '<path d="M12 2H4a2 2 0 0 0-2 2v8l9.5 9.5a2.1 2.1 0 0 0 3 0l6-6a2.1 2.1 0 0 0 0-3L12 2Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+      idcard: '<rect x="2" y="5" width="20" height="14" rx="' + rxVal + '"/><circle cx="8" cy="12" r="2.2"/><path d="M13.5 10h5"/><path d="M13.5 14h4"/>',
+      archive: '<rect x="3" y="4" width="18" height="4" rx="' + rxVal + '"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 13h4"/>',
+      history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+      ruler: '<path d="M21 7 17 3 3 17l4 4L21 7Z"/><path d="m14 6 2 2"/><path d="m11 9 2 2"/><path d="m8 12 2 2"/>',
+      star: '<polygon points="12 3 14.9 8.8 21.3 9.7 16.6 14.2 17.7 20.5 12 17.5 6.3 20.5 7.4 14.2 2.7 9.7 9.1 8.8 12 3"/>'
     };
 
     const pBody = basePaths[iconKey];
     if (!pBody) return defaultEmojis[iconKey] || '';
+
+    if (pack === 'default') {
+      return (
+        '<span class="tactile-icon-btn" data-icon-key="' +
+        iconKey +
+        '">' +
+        '<svg class="app-svg-icon is-pack-tactile' +
+        sizeCls +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        pBody +
+        '</svg>' +
+        '</span>'
+      );
+    }
 
     if (pack === 'swiss-sharp') {
       return (
@@ -832,7 +868,7 @@
       '<div class="emp-cal-head overview-chart-nav">' +
       '  <div class="cal-head-left">' +
       '    <button type="button" class="cal-nav-btn" data-action="overview-emp-chart-prev" title="Tháng trước">◀</button>' +
-      '    <span class="fw-bold">📅 Tháng ' + monthLabel + '</span>' +
+      '    <span class="fw-bold">' + renderAppIcon('calendar') + ' Tháng ' + monthLabel + '</span>' +
       '    <button type="button" class="cal-nav-btn" data-action="overview-emp-chart-next" title="Tháng tiếp theo">▶</button>' +
       '    <button type="button" class="btn btn-xs btn-outline" data-action="overview-emp-chart-today">Tháng này</button>' +
       '  </div>' +
@@ -1025,7 +1061,7 @@
         ? '<div class="emp-cal-head overview-chart-nav">' +
           '  <div class="cal-head-left">' +
           '    <button type="button" class="cal-nav-btn" data-action="overview-monthly-chart-prev" title="Các tháng trước"' + (!pageInfo.hasPrev ? ' disabled' : '') + '>◀</button>' +
-          '    <span class="fw-bold small">📅 ' + utils.escapeHTML(rangeLabel) + '</span>' +
+          '    <span class="fw-bold small">' + renderAppIcon('calendar') + ' ' + utils.escapeHTML(rangeLabel) + '</span>' +
           '    <button type="button" class="cal-nav-btn" data-action="overview-monthly-chart-next" title="Các tháng sau"' + (!pageInfo.hasNext ? ' disabled' : '') + '>▶</button>' +
           '  </div>' +
           '  <span class="small text-light">↔ Vuốt trái/phải</span>' +
@@ -1280,7 +1316,7 @@
     if (!allEmps.length) {
       return (
         '<div class="card mb-3">' +
-        '  <div class="card-header"><h3 class="card-title">🪪 Thông tin nhân viên</h3></div>' +
+        '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
         '  <p class="small text-muted mb-0">Chưa có nhân viên nào.</p>' +
         '</div>'
       );
@@ -1312,7 +1348,7 @@
         '<div class="card mb-3">' +
         '  <div class="card-header">' +
         '    <div>' +
-        '      <h3 class="card-title">🪪 Thông tin nhân viên (' + allEmps.length + ')</h3>' +
+        '      <h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên (' + allEmps.length + ')</h3>' +
         '      <div class="small text-muted">Bấm vào tên nhân viên để xem chi tiết hồ sơ, các kỳ lương trước, số sao xấu và tổng tip từng kỳ</div>' +
         '    </div>' +
         '  </div>' +
@@ -1504,7 +1540,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">🪪 Thông tin nhân viên (' + allEmps.length + ')</h3>' +
+      '      <h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên (' + allEmps.length + ')</h3>' +
       '      <div class="small text-muted">Bấm vào tên nhân viên để mở hoặc thu gọn chi tiết hồ sơ</div>' +
       '    </div>' +
       '  </div>' +
@@ -1584,7 +1620,7 @@
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
-      '    <h2 class="page-title">👥 Nhân viên</h2>' +
+      '    <h2 class="page-title">' + renderAppIcon('employees') + ' Nhân viên</h2>' +
       '    <p class="page-desc">So sánh doanh thu, tình hình kỳ lương hiện tại và quản lý nhân sự (' + workingEmps.length + ' đang làm' + (resignedEmps.length ? ' · ' + resignedEmps.length + ' nghỉ việc' : '') + ')</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
@@ -1657,7 +1693,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">👥 Quản lý nhân viên, Lương cứng (zł) &amp; Kỳ tính lương riêng (' + workingEmps.length + ' người)</h3>' +
+      '      <h3 class="card-title">' + renderAppIcon('employees') + ' Quản lý nhân viên, Lương cứng (zł) &amp; Kỳ tính lương riêng (' + workingEmps.length + ' người)</h3>' +
       '      <div class="small text-muted">Có thể thêm/xóa nhân viên (chuyển sang mục Nghỉ việc để bảo toàn số liệu), sắp xếp thứ tự ▲▼, đổi tên, lương cứng và kỳ tính lương.</div>' +
       '    </div>' +
       '    <div class="btn-group">' +
@@ -1707,7 +1743,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">🚪 Nhân viên nghỉ việc (' + resignedEmps.length + ' người)</h3>' +
+      '      <h3 class="card-title">' + renderAppIcon('logout') + ' Nhân viên nghỉ việc (' + resignedEmps.length + ' người)</h3>' +
       '      <div class="small text-muted">Toàn bộ dữ liệu thu chi, doanh thu salon và lịch sử làm việc được giữ nguyên. Mức lương cài đặt bị khóa khi đang nghỉ việc để tránh sai lệch số liệu cũ; bấm <strong>Khôi phục</strong> để mở lại quyền chỉnh sửa.</div>' +
       '    </div>' +
       '  </div>' +
@@ -2965,7 +3001,7 @@
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
-      '      <span class="fw-bold">📅 Tổng thu salon — Tháng ' + (month + 1) + '/' + year + '</span>' +
+      '      <span class="fw-bold">' + renderAppIcon('calendar') + ' Tổng thu salon — Tháng ' + (month + 1) + '/' + year + '</span>' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
       '      <button type="button" class="btn btn-xs btn-outline" data-action="cal-today">Hôm nay</button>' +
       '    </div>' +
@@ -3591,7 +3627,7 @@
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
-      '      <span class="small fw-bold">📅 Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
+      '      <span class="small fw-bold">' + renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
       '    </div>' +
       '  </div>' +
@@ -4288,7 +4324,7 @@
           '<div class="card mb-3">' +
           '  <div class="card-header">' +
           '    <div>' +
-          '      <h3 class="card-title">📊 Biểu đồ so sánh doanh thu giữa các nhân viên</h3>' +
+          '      <h3 class="card-title">' + renderAppIcon('stats') + ' Biểu đồ so sánh doanh thu giữa các nhân viên</h3>' +
           '      <div class="small text-muted">Doanh thu kỳ hiện tại của từng nhân viên (zł)</div>' +
           '    </div>' +
           '  </div>' +
@@ -4560,7 +4596,7 @@
     return (
       '<details class="card payslip-archive-card mb-3 no-print payroll-accordion" id="payslip-archive-section">' +
       '  <summary class="payroll-accordion-summary">' +
-      '    <h3 class="card-title">📦 Lưu trữ (' + list.length + ' phiếu)</h3>' +
+      '    <h3 class="card-title">' + renderAppIcon('archive') + ' Lưu trữ (' + list.length + ' phiếu)</h3>' +
       '    <span class="payroll-accordion-meta">' +
       '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
       '    </span>' +
@@ -5050,7 +5086,7 @@
         ? '<div class="emp-cal-head overview-chart-nav">' +
           '  <div class="cal-head-left">' +
           '    <button type="button" class="cal-nav-btn" data-action="salon-monthly-chart-prev" title="Các tháng trước"' + (!pageInfo.hasPrev ? ' disabled' : '') + '>◀</button>' +
-          '    <span class="fw-bold small">📅 ' + utils.escapeHTML(rangeLabel) + '</span>' +
+          '    <span class="fw-bold small">' + renderAppIcon('calendar') + ' ' + utils.escapeHTML(rangeLabel) + '</span>' +
           '    <button type="button" class="cal-nav-btn" data-action="salon-monthly-chart-next" title="Các tháng sau"' + (!pageInfo.hasNext ? ' disabled' : '') + '>▶</button>' +
           '  </div>' +
           '  <span class="small text-light">↔ Vuốt trái/phải</span>' +
@@ -5060,7 +5096,7 @@
     return (
       '<div class="card-header">' +
       '  <div>' +
-      '    <h3 class="card-title">📊 Biểu đồ so sánh doanh thu giữa các tháng</h3>' +
+      '    <h3 class="card-title">' + renderAppIcon('stats') + ' Biểu đồ so sánh doanh thu giữa các tháng</h3>' +
       '    <div class="small text-muted">Đồng bộ cùng kiểu biểu đồ Tổng quan (Doanh thu · Còn lại chủ · Lợi nhuận ròng)</div>' +
       '  </div>' +
       (visible.length ? '<span class="badge badge-neutral">' + utils.escapeHTML(rangeLabel) + '</span>' : '') +
@@ -5127,7 +5163,7 @@
     return (
       '<summary class="payroll-accordion-summary">' +
       '  <div>' +
-      '    <h3 class="card-title">🗂️ Lịch sử thu nhập các tháng</h3>' +
+      '    <h3 class="card-title">' + renderAppIcon('history') + ' Lịch sử thu nhập các tháng</h3>' +
       '    <div class="small text-muted">Lưu trữ &amp; hiển thị đầy đủ mọi tháng có dữ liệu · Chạm để xem chi tiết</div>' +
       '  </div>' +
       '  <span class="payroll-accordion-meta">' +
@@ -5330,7 +5366,7 @@
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
-      '    <h2 class="page-title">🏪 Tài chính Salon — Tháng ' + monthLabel + '</h2>' +
+      '    <h2 class="page-title">' + renderAppIcon('salon') + ' Tài chính Salon — Tháng ' + monthLabel + '</h2>' +
       '    <p class="page-desc">Tổng doanh thu làm được, tiền mặt đã thu, tiền thẻ, chi trả nhân viên, chi phí vận hành và lợi nhuận ròng</p>' +
       '  </div>' +
       '  <div class="salon-filter-bar">' +
@@ -5738,7 +5774,7 @@
             '<div class="card mb-3">' +
             '  <div class="icon-pack-accordion-btn" style="cursor:default">' +
             '    <span class="icon-pack-acc-left">' +
-            '      <span class="fw-bold">🏷️ Tên ứng dụng</span>' +
+            '      <span class="fw-bold">' + renderAppIcon('tag') + ' Tên ứng dụng</span>' +
             '      <span class="badge badge-neutral">' + utils.escapeHTML(curName) + '</span>' +
             '    </span>' +
             '    <button type="button" class="btn btn-outline btn-xs" data-action="edit-app-name-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>' +
@@ -5750,7 +5786,7 @@
           '<div class="card mb-3">' +
           '  <div class="card-header">' +
           '    <div>' +
-          '      <h3 class="card-title">🏷️ Tên ứng dụng</h3>' +
+          '      <h3 class="card-title">' + renderAppIcon('tag') + ' Tên ứng dụng</h3>' +
           '      <div class="small text-muted">Nhập tên ứng dụng mới rồi bấm Lưu</div>' +
           '    </div>' +
           '    <div class="btn-group">' +
@@ -5851,7 +5887,7 @@
           '<div class="card mb-3">' +
           '  <div class="card-header">' +
           '    <div>' +
-          '      <h3 class="card-title">⭐ Thưởng đánh giá tốt cuối tháng</h3>' +
+          '      <h3 class="card-title">' + renderAppIcon('star') + ' Thưởng đánh giá tốt cuối tháng</h3>' +
           '      <div class="small text-muted">' +
           (showExpandedBody
             ? 'Thiết lập chế độ và mức thưởng/phạt cho từng mức 1★ – 5★ rồi bấm Lưu'
@@ -5953,7 +5989,7 @@
       })() +
 
       '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">🤖 Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
+      '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('sparkles') + ' Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
       renderApiKeySectionHTML({
         inputId: 'settings-api-key',
         pasteBtnId: 'btn-paste-settings-api-key',
@@ -5971,7 +6007,7 @@
       buildSettingsSalonStaffHTML() +
 
       '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">💾 Sao lưu JSON &amp; Dung lượng LocalStorage</h3></div>' +
+      '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('save') + ' Sao lưu JSON &amp; Dung lượng LocalStorage</h3></div>' +
       '  <div class="mb-2">' +
       '    <div style="display:flex;justify-content:space-between" class="small mb-1">' +
       '      <span>Dung lượng đang dùng: <strong>' + usage.usedKB + ' KB / ' + usage.quotaMB + ' MB</strong></span>' +
@@ -5999,7 +6035,7 @@
       '<div class="card mb-3">' +
       '  <div class="card-header" style="' + (uiState.auditLogExpanded ? '' : 'margin-bottom:0;padding-bottom:0;border-bottom:none') + '">' +
       '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer" data-action="toggle-audit-log">' +
-      '      <h3 class="card-title">📜 Lịch sử chỉnh sửa (Audit Log)</h3>' +
+      '      <h3 class="card-title">' + renderAppIcon('history') + ' Lịch sử chỉnh sửa (Audit Log)</h3>' +
       '      <span class="badge badge-neutral">' + (state.auditLogs ? state.auditLogs.length : 0) + ' bản ghi</span>' +
       '    </div>' +
       '    <div class="btn-group">' +
@@ -6016,7 +6052,7 @@
       buildSettingsSupabaseAccordionHTML() +
 
       '<div class="card mt-3">' +
-      '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi zł</h3></div>' +
+      '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('ruler') + ' Quy tắc làm tròn chia đôi zł</h3></div>' +
       '  <div class="form-group" style="max-width:520px">' +
       '    <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
       '    <select id="settings-rounding-mode" class="select">' +
@@ -6079,7 +6115,7 @@
       '<div class="card mt-3" id="settings-salon-staff">' +
       '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
       '    <div>' +
-      '      <h3 class="card-title">👥 Quản lý tài khoản đăng nhập của nhân viên</h3>' +
+      '      <h3 class="card-title">' + renderAppIcon('employees') + ' Quản lý tài khoản đăng nhập của nhân viên</h3>' +
       '      <div class="small text-muted">Danh sách nhân viên đã được cấp Email &amp; Mã 6 số trong salon này</div>' +
       '    </div>' +
       '    <button type="button" class="btn btn-outline btn-xs" data-action="salon-refresh-staff">🔄 Tải lại</button>' +
@@ -11723,7 +11759,7 @@
         '<div class="card">' +
         '  <div class="card-header">' +
         '    <div>' +
-        '      <h3 class="card-title">📅 Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
+        '      <h3 class="card-title">' + renderAppIcon('calendar') + ' Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
         '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(emp.name) + ' · Không thể chỉnh sửa</div>' +
         '    </div>' +
         '  </div>' +
