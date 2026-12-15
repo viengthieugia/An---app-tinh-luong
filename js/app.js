@@ -436,26 +436,20 @@
         : 'Chưa có thao tác để hoàn tác';
     }
 
-    // API key button badge
-    const apiBtn = document.getElementById('btn-header-apikey');
-    const aiCfg = storage.loadAIConfig();
-    if (apiBtn) {
-      apiBtn.innerHTML = aiCfg.apiKey
-        ? '🔑 <span class="hide-sm">API Key ✓</span>'
-        : '🔑 <span class="hide-sm">Cài API Key</span>';
-    }
-
     const adminHomeBtn = document.getElementById('btn-admin-home');
     const logoutBtn = document.getElementById('btn-header-logout');
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const isAdminSalon = Boolean(supaAuth && supaAuth.mode === 'owner' && supaAuth.isAdmin && supaAuth.adminView === 'salon');
+    const showHeaderLogout = Boolean(
+      supaAuth &&
+      !supaAuth.isAdmin &&
+      (supaAuth.mode === 'owner' || supaAuth.mode === 'staff' || supaAuth.mode === 'pending')
+    );
     if (adminHomeBtn) {
-      adminHomeBtn.classList.toggle(
-        'hidden',
-        !(supaAuth && supaAuth.mode === 'owner' && supaAuth.isAdmin && supaAuth.adminView === 'salon')
-      );
+      adminHomeBtn.classList.toggle('hidden', !isAdminSalon);
     }
     if (logoutBtn) {
-      logoutBtn.classList.toggle('hidden', !(supaAuth && (supaAuth.mode === 'owner' || supaAuth.mode === 'staff' || supaAuth.mode === 'pending')));
+      logoutBtn.classList.toggle('hidden', !showHeaderLogout);
     }
 
     // System banners
@@ -12089,7 +12083,6 @@
     });
 
     document.getElementById('btn-global-undo').addEventListener('click', handleUndoLast);
-    document.getElementById('btn-header-apikey').addEventListener('click', openApiKeyModal);
     document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
 
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
