@@ -1,6 +1,6 @@
 {
-  "name": "Sổ lương",
-  "short_name": "Sổ lương",
+  "name": "Sổ Lương",
+  "short_name": "Sổ Lương",
   "description": "Quản lý doanh thu salon, tip 100% và tính lương nhân viên (PLN).",
   "start_url": "/",
   "scope": "/",

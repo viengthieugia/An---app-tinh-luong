@@ -4852,7 +4852,7 @@
                 '  <div class="salon-hist-metrics">' +
                 '    <span class="salon-hist-chip">DT: <strong class="money text-primary">' + utils.formatPLN(m.totalRevenue || 0, true) + '</strong></span>' +
                 '    <span class="salon-hist-chip">Trả NV: <strong class="money">-' + utils.formatPLN(empCost, true) + '</strong></span>' +
-                '    <span class="salon-hist-chip">CP VH: <strong class="money">-' + utils.formatPLN(m.totalOperatingExpenses || 0, true) + '</strong></span>' +
+                '    <span class="salon-hist-chip">C.Phí: <strong class="money">-' + utils.formatPLN(m.totalOperatingExpenses || 0, true) + '</strong></span>' +
                 ((m.totalCashCollected || 0) > 0
                   ? '    <span class="salon-hist-chip">TM thu: <strong class="money">' + utils.formatPLN(m.totalCashCollected, true) + '</strong></span>'
                   : '') +
@@ -4867,19 +4867,22 @@
           '</div>';
 
     return (
-      '<div class="card-header">' +
+      '<summary class="payroll-accordion-summary">' +
       '  <div>' +
       '    <h3 class="card-title">🗂️ Lịch sử thu nhập các tháng</h3>' +
-      '    <div class="small text-muted">Lưu trữ &amp; hiển thị đầy đủ mọi tháng có dữ liệu (không giới hạn số tháng) · Chạm để xem chi tiết</div>' +
+      '    <div class="small text-muted">Lưu trữ &amp; hiển thị đầy đủ mọi tháng có dữ liệu · Chạm để xem chi tiết</div>' +
       '  </div>' +
-      '  <div class="btn-group">' +
+      '  <span class="payroll-accordion-meta">' +
       '    <span class="badge badge-neutral">' + descMonths.length + ' tháng</span>' +
       (descMonths.length > 0
         ? '<span class="badge ' + totalNetCls + ' money">Tổng LN: ' + utils.formatSignedPLN(totalNetAll, true) + '</span>'
         : '') +
-      '  </div>' +
-      '</div>' +
-      listHTML
+      '    <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+      '  </span>' +
+      '</summary>' +
+      '<div class="payroll-accordion-body">' +
+      listHTML +
+      '</div>'
     );
   }
 
@@ -5331,10 +5334,10 @@
       buildSalonMonthlyChartInnerHTML(allMonthlyData) +
       '</div>' +
 
-      // Bottom Section 6: Unlimited Monthly Income History Box
-      '<div id="salon-monthly-history-section" class="card">' +
+      // Bottom Section 6: Unlimited Monthly Income History Box (collapsed by default)
+      '<details id="salon-monthly-history-section" class="card payroll-accordion">' +
       buildSalonMonthlyHistoryInnerHTML(allMonthlyData, s.monthKey) +
-      '</div>';
+      '</details>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
     requestAnimationFrame(drawSalonMonthlyChart);
@@ -5735,22 +5738,6 @@
       '    </div>' +
       '  </div>' +
       (uiState.auditLogExpanded ? renderAuditLogTableHTML(state.auditLogs) : '') +
-      '</div>' +
-
-      '<div class="card" id="settings-author-contact">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">📬 Liên lạc / Góp ý với tác giả</h3>' +
-      '      <div class="small text-muted">Mọi góp ý, báo lỗi hoặc yêu cầu tính năng mới xin gửi về email bên dưới</div>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-      '    <div class="fw-bold" style="font-size:15px">✉️ <a href="mailto:viengthieugia@gmail.com">viengthieugia@gmail.com</a></div>' +
-      '    <div class="btn-group">' +
-      '      <button type="button" class="btn btn-outline btn-sm" data-action="copy-author-email">📋 Sao chép email</button>' +
-      '      <a class="btn btn-primary btn-sm" href="mailto:viengthieugia@gmail.com">📧 Gửi Email</a>' +
-      '    </div>' +
-      '  </div>' +
       '</div>' +
       buildSettingsSalonStaffHTML() +
       buildSettingsSupabaseAccordionHTML();
@@ -11941,7 +11928,7 @@
       '<div class="admin-home-wrap">' +
       '  <div class="admin-home-header">' +
       '    <div class="admin-home-logo" aria-hidden="true">$</div>' +
-      '    <h1 class="admin-home-title">Sổ lương</h1>' +
+      '    <h1 class="admin-home-title">Sổ Lương</h1>' +
       '  </div>' +
       '  <div class="admin-home-salons">' +
       (isReorder
