@@ -147,19 +147,19 @@
     const rows = [];
     rows.push([
       'Nhân viên',
-      'Tiền thưởng (PLN)',
-      'Lương cứng (PLN)',
-      'Mốc chia 50/50 (PLN)',
-      'Tổng doanh thu (PLN)',
-      'Lương theo doanh thu (PLN)',
-      'Tiền tip 100% (PLN)',
-      'Thưởng/Phạt đánh giá sao (PLN)',
+      'Tiền thưởng (zł)',
+      'Lương cứng (zł)',
+      'Mốc chia 50/50 (zł)',
+      'Tổng doanh thu (zł)',
+      'Lương theo doanh thu (zł)',
+      'Tiền tip 100% (zł)',
+      'Thưởng/Phạt đánh giá sao (zł)',
       'Số lần bị phạt sao',
-      'Tổng phạt (PLN)',
-      'Tổng tạm ứng (PLN)',
-      'ZUS (PLN)',
-      'Thực lãnh (PLN)',
-      'Doanh thu còn lại của chủ (PLN)',
+      'Tổng phạt (zł)',
+      'Tổng tạm ứng (zł)',
+      'ZUS (zł)',
+      'Thực lãnh (zł)',
+      'Doanh thu còn lại của chủ (zł)',
       'Từ ngày',
       'Đến ngày',
       'Trạng thái',
@@ -202,8 +202,8 @@
       'Ngày',
       'Loại',
       'Trạng thái ngày',
-      'Số tiền (PLN)',
-      'Tip (PLN)',
+      'Số tiền (zł)',
+      'Tip (zł)',
       'Đánh giá (sao)',
       'Lý do / Ghi chú'
     ]);
@@ -314,7 +314,7 @@
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 21px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('PHIẾU LƯƠNG NHÂN VIÊN (PLN)', 36, 48);
+    ctx.fillText('PHIẾU LƯƠNG NHÂN VIÊN (zł)', 36, 48);
 
     ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#ccfbf1';

@@ -750,7 +750,7 @@
       if (!Number.isInteger(emp.baseSalary) || emp.baseSalary < 0) {
         return {
           valid: false,
-          error: 'Lương cứng của ' + emp.name + ' phải là số nguyên PLN không âm.'
+          error: 'Lương cứng của ' + emp.name + ' phải là số nguyên zł không âm.'
         };
       }
       if (!utils.parseISODate(emp.periodStart) || !utils.parseISODate(emp.periodEnd)) {

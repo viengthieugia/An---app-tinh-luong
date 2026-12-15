@@ -1321,6 +1321,14 @@ body {
   color: var(--danger);
 }
 
+.kpi-card.kpi-value-black .kpi-value {
+  color: var(--text);
+}
+
+.kpi-card.kpi-value-indigo .kpi-value {
+  color: var(--indigo);
+}
+
 /* Overview KPI Long-Press Drag Reorder */
 .overview-kpi-toolbar {
   display: flex;
