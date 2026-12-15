@@ -11999,7 +11999,7 @@
     dashEl.innerHTML =
       '<div class="admin-home-wrap">' +
       '  <div class="admin-home-header">' +
-      '    <img src="/logo-soluong.png?v=3" alt="Sổ lương" class="admin-home-logo" />' +
+      '    <img src="/icon-512.png?v=4" alt="Sổ lương" class="admin-home-logo" />' +
       '    <h1 class="admin-home-title">Sổ lương</h1>' +
       '  </div>' +
       '  <div class="admin-home-lower">' +
