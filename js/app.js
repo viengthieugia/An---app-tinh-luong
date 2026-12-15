@@ -1289,6 +1289,11 @@
     if (!emp.accessCode) {
       emp.accessCode = autoCode;
     }
+    const supaStaffMap =
+      App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
+        ? App.supabaseSync.authState.ownerStaffByEmpId
+        : {};
+    const empAccessEmail = String(emp.email || supaStaffMap[emp.id] || '').trim();
 
     return (
       '<div class="card mb-3">' +
@@ -1327,7 +1332,7 @@
       '    <div class="emp-access-grid">' +
       '      <div class="form-group mb-0">' +
       '        <label class="form-label" for="emp-access-email-input">Email nhân viên</label>' +
-      '        <input id="emp-access-email-input" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(emp.email || '') + '" />' +
+      '        <input id="emp-access-email-input" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
       '      </div>' +
       '      <div class="form-group mb-0">' +
       '        <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
@@ -1337,9 +1342,7 @@
       '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
       '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu &amp; Cấp mã</button>' +
-      (emp.email && String(emp.email).trim()
-        ? '        <button type="button" class="btn btn-danger btn-sm" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>'
-        : '') +
+      '        <button type="button" id="btn-delete-emp-access" class="btn btn-danger btn-sm' + (empAccessEmail ? '' : ' hidden') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>' +
       '      </div>' +
       '    </div>' +
       '  </div>' +
@@ -5868,6 +5871,9 @@
             '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
             '    <tbody>' +
             adminProfiles
+              .filter(function (p) {
+                return p && String(p.role || '').trim().toLowerCase() !== 'staff';
+              })
               .map(function (p) {
                 const approved = p.is_approved === true;
                 const isMainAdmin = String(p.email || '').trim().toLowerCase() === 'viengthieugia@gmail.com';
@@ -12379,8 +12385,20 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = (state.employees || []).find(function (e) { return e.id === empId; });
           if (!emp) return;
-          const emailVal = String(emp.email || '').trim().toLowerCase();
-          if (!emailVal) return;
+          const emailInp = document.getElementById('emp-access-email-input');
+          const supaStaffMap =
+            App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
+              ? App.supabaseSync.authState.ownerStaffByEmpId
+              : {};
+          const emailVal = String(
+            (emailInp && emailInp.value ? emailInp.value : '') || emp.email || supaStaffMap[emp.id] || ''
+          )
+            .trim()
+            .toLowerCase();
+          if (!emailVal) {
+            utils.showToast('Chưa có Email nhân viên để xóa.', 'error');
+            return;
+          }
           if (
             !window.confirm(
               'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản đăng nhập (' +
@@ -13310,6 +13328,11 @@
         const resEl = document.getElementById('overview-search-results');
         if (cntEl) cntEl.textContent = 'Tìm thấy ' + filtered.length + ' bản ghi';
         if (resEl) resEl.innerHTML = renderSearchTableHTML(filtered);
+      } else if (t.id === 'emp-access-email-input') {
+        const delBtn = document.getElementById('btn-delete-emp-access');
+        if (delBtn) {
+          delBtn.classList.toggle('hidden', !String(t.value || '').trim());
+        }
       }
     });
 

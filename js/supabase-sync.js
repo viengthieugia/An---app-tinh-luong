@@ -105,6 +105,7 @@
     errorMessage: '',
     adminProfiles: [],
     adminLoading: false,
+    ownerStaffByEmpId: {},
     realtimeChannel: null,
     staffChannel: null,
     applyingRemote: false,
@@ -784,6 +785,22 @@
       }
 
       authState.mode = 'owner';
+      authState.ownerStaffByEmpId = {};
+      try {
+        const ownStaffRes = await client
+          .from('staff_access')
+          .select('employee_id, email')
+          .eq('salon_owner_id', session.user.id);
+        if (ownStaffRes && Array.isArray(ownStaffRes.data)) {
+          ownStaffRes.data.forEach(function (row) {
+            if (row && row.employee_id && row.email) {
+              authState.ownerStaffByEmpId[row.employee_id] = normalizeEmail(row.email);
+            }
+          });
+        }
+      } catch (ownStaffErr) {
+        console.error('owner staff_access lookup error:', ownStaffErr);
+      }
       const curState = getStateFn ? getStateFn() : storage.loadState();
       try {
         const cloudRes = await fetchCloudStateForOwner(session.user.id, curState);
@@ -897,12 +914,30 @@
     if (!client || !authState.isAdmin) return [];
     authState.adminLoading = true;
     try {
-      const res = await client
-        .from('profiles')
-        .select('id, email, full_name, role, is_approved, created_at')
-        .order('created_at', { ascending: false });
+      const results = await Promise.all([
+        client
+          .from('profiles')
+          .select('id, email, full_name, role, is_approved, created_at')
+          .order('created_at', { ascending: false }),
+        client.from('staff_access').select('email')
+      ]);
+      const res = results[0];
+      const staffRes = results[1];
+      const staffEmailSet = new Set();
+      if (staffRes && !staffRes.error && Array.isArray(staffRes.data)) {
+        staffRes.data.forEach(function (row) {
+          const em = normalizeEmail(row && row.email);
+          if (em) staffEmailSet.add(em);
+        });
+      }
       if (!res.error && Array.isArray(res.data)) {
-        authState.adminProfiles = res.data;
+        authState.adminProfiles = res.data.filter(function (p) {
+          if (!p) return false;
+          if (String(p.role || '').trim().toLowerCase() === 'staff') return false;
+          const em = normalizeEmail(p.email);
+          if (em && staffEmailSet.has(em)) return false;
+          return true;
+        });
       }
       return authState.adminProfiles;
     } finally {
@@ -976,6 +1011,11 @@
       if (fnRes.data && fnRes.data.error) {
         return { ok: false, error: fnRes.data.error };
       }
+      Object.keys(authState.ownerStaffByEmpId || {}).forEach(function (empIdKey) {
+        if (normalizeEmail(authState.ownerStaffByEmpId[empIdKey]) === normEmail) {
+          delete authState.ownerStaffByEmpId[empIdKey];
+        }
+      });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -1039,6 +1079,8 @@
         return { ok: false, error: saRes.error.message };
       }
 
+      authState.ownerStaffByEmpId = authState.ownerStaffByEmpId || {};
+      authState.ownerStaffByEmpId[emp.id] = email;
       return { ok: true, codeVersion: nextVersion, email: email, code: code };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
