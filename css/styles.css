@@ -1325,10 +1325,6 @@ body {
   color: var(--text);
 }
 
-.kpi-card.kpi-value-indigo .kpi-value {
-  color: var(--indigo);
-}
-
 /* Overview KPI Long-Press Drag Reorder */
 .overview-kpi-toolbar {
   display: flex;
@@ -3500,6 +3496,10 @@ button.emp-stat-box.is-clickable:active {
 
 .kpi-card.loss-card .kpi-value {
   color: var(--danger);
+}
+
+.kpi-card.kpi-value-indigo .kpi-value {
+  color: var(--indigo);
 }
 
 .salon-net-hero {
