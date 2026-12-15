@@ -12859,13 +12859,26 @@
           });
           return;
         }
+        if (action === 'toggle-pw-visibility') {
+          const targetId = actEl.getAttribute('data-target');
+          const inp = targetId ? document.getElementById(targetId) : null;
+          if (!inp) return;
+          const isHidden = inp.type === 'password';
+          inp.type = isHidden ? 'text' : 'password';
+          actEl.textContent = isHidden ? 'Ẩn' : 'Hiện';
+          return;
+        }
         if (action === 'supabase-login-owner-pw' || action === 'supabase-signup-owner-pw') {
           if (!App.supabaseSync) return;
           const emailInp = document.getElementById('auth-owner-email');
           const pwInp = document.getElementById('auth-owner-password');
+          const confirmInp = document.getElementById('auth-owner-password-confirm');
+          const rememberChk = document.getElementById('auth-owner-remember');
           const msgEl = document.getElementById('auth-owner-msg');
           const email = emailInp ? emailInp.value.trim() : '';
           const password = pwInp ? pwInp.value : '';
+          const confirmPassword = confirmInp ? confirmInp.value : '';
+          const isSignup = action === 'supabase-signup-owner-pw';
           if (!email || email.indexOf('@') === -1 || password.length < 6) {
             if (msgEl) {
               msgEl.className = 'small text-danger mb-2';
@@ -12873,8 +12886,14 @@
             }
             return;
           }
+          if (isSignup && (!confirmPassword || password !== confirmPassword)) {
+            if (msgEl) {
+              msgEl.className = 'small text-danger mb-2';
+              msgEl.textContent = 'Mật khẩu và Xác nhận mật khẩu không khớp. Vui lòng kiểm tra lại.';
+            }
+            return;
+          }
           actEl.disabled = true;
-          const isSignup = action === 'supabase-signup-owner-pw';
           const fn = isSignup
             ? App.supabaseSync.signUpOwnerWithPassword
             : App.supabaseSync.signInOwnerWithPassword;
@@ -12887,6 +12906,12 @@
               }
               return;
             }
+            saveLoginCreds(
+              OWNER_CREDS_STORAGE_KEY,
+              email,
+              password,
+              rememberChk ? rememberChk.checked : true
+            );
             if (isSignup && res && res.data && !res.data.session) {
               if (msgEl) {
                 msgEl.className = 'small text-success mb-2';
@@ -12900,6 +12925,7 @@
           if (!App.supabaseSync) return;
           const emailInp = document.getElementById('auth-staff-email');
           const codeInp = document.getElementById('auth-staff-code');
+          const rememberChk = document.getElementById('auth-staff-remember');
           const errEl = document.getElementById('auth-staff-error');
           const email = emailInp ? emailInp.value.trim() : '';
           const code = codeInp ? codeInp.value.trim() : '';
@@ -12918,7 +12944,14 @@
                 errEl.textContent = res.error.message || 'Email hoặc Mã kích hoạt không đúng.';
                 errEl.classList.remove('hidden');
               }
+              return;
             }
+            saveLoginCreds(
+              STAFF_CREDS_STORAGE_KEY,
+              email,
+              code,
+              rememberChk ? rememberChk.checked : true
+            );
           });
           return;
         }
@@ -14393,6 +14426,59 @@
   /* =========================================================
      SUPABASE AUTH GATE & INIT
      ========================================================= */
+  const OWNER_CREDS_STORAGE_KEY = 'soluong_saved_owner_creds_v1';
+  const STAFF_CREDS_STORAGE_KEY = 'soluong_saved_staff_creds_v1';
+
+  function encodeSavedCredSecret(raw) {
+    try {
+      return btoa(unescape(encodeURIComponent('sl:' + String(raw || ''))));
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function decodeSavedCredSecret(encoded) {
+    try {
+      const dec = decodeURIComponent(escape(atob(String(encoded || ''))));
+      return dec.indexOf('sl:') === 0 ? dec.slice(3) : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function loadSavedLoginCreds(storageKey) {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.email) return null;
+      return {
+        email: String(parsed.email || ''),
+        secret: decodeSavedCredSecret(parsed.secret || ''),
+        remember: parsed.remember !== false
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveLoginCreds(storageKey, email, secret, remember) {
+    try {
+      if (!remember) {
+        localStorage.removeItem(storageKey);
+        return;
+      }
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          email: String(email || '').trim(),
+          secret: encodeSavedCredSecret(secret),
+          remember: true
+        })
+      );
+    } catch (e) { /* ignore */ }
+  }
+
   function renderAuthGateScreen(authState) {
     const gateEl = document.getElementById('auth-gate-screen');
     if (!gateEl) return;
@@ -14436,11 +14522,14 @@
     }
 
     const forcedMsg = authState && authState.forcedLogoutMessage ? authState.forcedLogoutMessage : '';
+    const savedOwner = loadSavedLoginCreds(OWNER_CREDS_STORAGE_KEY);
+    const savedStaff = loadSavedLoginCreds(STAFF_CREDS_STORAGE_KEY);
+    const ownerDetailsOpen = savedOwner && savedOwner.email ? ' open' : '';
     gateEl.innerHTML =
       '<div class="auth-gate-card">' +
       '  <div class="auth-gate-brand">' +
       '    <div class="brand-logo" aria-hidden="true">$</div>' +
-      '    <h2>Sổ Lương (PLN)</h2>' +
+      '    <h2>Sổ Lương</h2>' +
       '    <p class="small text-muted">Đăng nhập để quản lý tiệm hoặc xem bảng lương cá nhân</p>' +
       '  </div>' +
       (forcedMsg
@@ -14450,21 +14539,35 @@
       '    <h3 class="auth-section-title">👑 Chủ tiệm / Admin</h3>' +
       '    <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail) hoặc tài khoản Email &amp; Mật khẩu.</p>' +
       '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
-      '    <details class="auth-email-details mt-2">' +
+      '    <details class="auth-email-details mt-2"' + ownerDetailsOpen + '>' +
       '      <summary class="auth-email-summary">Đăng nhập / Đăng ký bằng Email &amp; Mật khẩu</summary>' +
       '      <div class="mt-2">' +
       '        <div class="form-group">' +
       '          <label class="form-label" for="auth-owner-email">Email</label>' +
-      '          <input id="auth-owner-email" type="email" class="input" placeholder="chutiem@example.com" autocomplete="email" />' +
+      '          <input id="auth-owner-email" type="email" class="input" value="' + utils.escapeHTML(savedOwner ? savedOwner.email : '') + '" placeholder="chutiem@example.com" autocomplete="email" />' +
       '        </div>' +
       '        <div class="form-group">' +
       '          <label class="form-label" for="auth-owner-password">Mật khẩu</label>' +
-      '          <input id="auth-owner-password" type="password" class="input" placeholder="Tối thiểu 6 ký tự" autocomplete="current-password" />' +
+      '          <div class="auth-pw-wrap">' +
+      '            <input id="auth-owner-password" type="password" class="input" value="' + utils.escapeHTML(savedOwner ? savedOwner.secret : '') + '" placeholder="Tối thiểu 6 ký tự" autocomplete="current-password" />' +
+      '            <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-owner-password" aria-label="Hiện hoặc ẩn mật khẩu">Hiện</button>' +
+      '          </div>' +
       '        </div>' +
+      '        <div class="form-group">' +
+      '          <label class="form-label" for="auth-owner-password-confirm">Xác nhận mật khẩu</label>' +
+      '          <div class="auth-pw-wrap">' +
+      '            <input id="auth-owner-password-confirm" type="password" class="input" placeholder="Nhập lại mật khẩu (khi đăng ký mới)" autocomplete="new-password" />' +
+      '            <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-owner-password-confirm" aria-label="Hiện hoặc ẩn xác nhận mật khẩu">Hiện</button>' +
+      '          </div>' +
+      '        </div>' +
+      '        <label class="auth-remember-row">' +
+      '          <input id="auth-owner-remember" type="checkbox"' + (!savedOwner || savedOwner.remember ? ' checked' : '') + ' />' +
+      '          <span>Lưu thông tin đăng nhập cho lần sau</span>' +
+      '        </label>' +
       '        <p id="auth-owner-msg" class="small hidden mb-2"></p>' +
       '        <div class="btn-group" style="display:flex;gap:8px">' +
       '          <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-action="supabase-login-owner-pw">Đăng nhập</button>' +
-      '          <button type="button" class="btn btn-outline btn-sm" style="flex:1" data-action="supabase-signup-owner-pw">Đăng ký mới</button>' +
+      '          <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-action="supabase-signup-owner-pw">Đăng ký mới</button>' +
       '        </div>' +
       '      </div>' +
       '    </details>' +
@@ -14473,12 +14576,19 @@
       '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
       '    <div class="form-group">' +
       '      <label class="form-label" for="auth-staff-email">Email nhân viên</label>' +
-      '      <input id="auth-staff-email" type="email" class="input" placeholder="nhanvien@example.com" autocomplete="email" />' +
+      '      <input id="auth-staff-email" type="email" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.email : '') + '" placeholder="nhanvien@example.com" autocomplete="email" />' +
       '    </div>' +
       '    <div class="form-group">' +
       '      <label class="form-label" for="auth-staff-code">Mã kích hoạt (6 chữ số)</label>' +
-      '      <input id="auth-staff-code" type="text" inputmode="numeric" maxlength="6" class="input" placeholder="••••••" autocomplete="one-time-code" />' +
+      '      <div class="auth-pw-wrap">' +
+      '        <input id="auth-staff-code" type="password" inputmode="numeric" maxlength="6" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.secret : '') + '" placeholder="••••••" autocomplete="one-time-code" />' +
+      '        <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-staff-code" aria-label="Hiện hoặc ẩn mã kích hoạt">Hiện</button>' +
+      '      </div>' +
       '    </div>' +
+      '    <label class="auth-remember-row">' +
+      '      <input id="auth-staff-remember" type="checkbox"' + (!savedStaff || savedStaff.remember ? ' checked' : '') + ' />' +
+      '      <span>Lưu thông tin đăng nhập cho lần sau</span>' +
+      '    </label>' +
       '    <p id="auth-staff-error" class="small text-danger hidden mb-2"></p>' +
       '    <button type="button" class="btn btn-outline" style="width:100%" data-action="supabase-login-staff">Xem bảng lương</button>' +
       '  </div>' +
