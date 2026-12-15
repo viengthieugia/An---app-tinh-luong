@@ -112,6 +112,9 @@
           (/^sb-.*-auth-token/i.test(k) ||
             /^supabase\.auth\./i.test(k) ||
             k === 'salon_app_icon_pack_v1' ||
+            k === 'salon_overview_kpi_order_v1' ||
+            k === 'salon_payroll_current_col_order_v1' ||
+            k === 'admin_account_tiles_order_v1' ||
             (!o.clearLastUid && k === ADMIN_VIEW_KEY) ||
             (!o.clearLastUid && /^so_luong_5nv_active_tab_v1/i.test(k)) ||
             (!o.clearSalonNames && k === SALON_NAME_CACHE_KEY))

@@ -1101,7 +1101,7 @@
       ownerRemaining: kpiCard(
         'Doanh thu còn lại',
         utils.formatPLN(totals.ownerRemaining, true),
-        'DT - Lương-Thưởng',
+        'DT-Lương-Thưởng',
         'owner-card',
         'ownerRemaining'
       ),
@@ -2108,6 +2108,22 @@
       return;
     }
 
+    if (kpiKey === 'ownerRemaining') {
+      const sumOwner = summaries.reduce(function (acc, s) {
+        return acc + Math.trunc(Number(s.ownerRemaining) || 0);
+      }, 0);
+      openModal({
+        title: '💼 Chi tiết Doanh thu còn lại',
+        bodyHTML:
+          '<div class="payslip-summary-box">' +
+          '  <p style="margin:0 0 10px 0;line-height:1.5">Tổng doanh thu - tổng tiền lương - các loại tiền thưởng, chưa trừ chi phí vận hành salon như tiền thuê lokal, mua đồ...</p>' +
+          '  <div class="summary-line total"><span>Doanh thu còn lại</span><strong class="money" style="color:var(--indigo)">' + utils.formatPLN(sumOwner, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
     if (kpiKey === 'salonNetIncome') {
       const todayParts = utils.todayISO().split('-');
       const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
@@ -2133,11 +2149,11 @@
         title: '🏪 Thu nhập tháng của salon (Tháng ' + ovMonth + '/' + ovYear + ')',
         bodyHTML:
           '<div class="payslip-summary-box">' +
-          '  <div class="summary-line"><span>Tổng doanh thu làm được</span><strong class="money text-primary">+' + utils.formatPLN(sMonth.totalSalonRevenue || 0, true) + '</strong></div>' +
-          '  <div class="summary-line"><span>Trừ: Lương theo DT nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(sMonth.totalEmployeeRevenueSalary || 0, true) + '</strong></div>' +
-          '  <div class="summary-line"><span>Thưởng &amp; ĐG sao nhân viên</span><strong class="money ' + (bonusAndReview > 0 ? 'text-danger' : bonusAndReview < 0 ? 'text-success' : 'text-muted') + '">' + (bonusAndReview !== 0 ? utils.formatSignedPLN(-bonusAndReview, true) : '0 zł') + '</strong></div>' +
-          '  <div class="summary-line"><span>Trừ: Chi phí vận hành salon</span><strong class="money text-danger">-' + utils.formatPLN(sMonth.totalOperatingExpenses || 0, true) + '</strong></div>' +
-          '  <div class="summary-line total"><span>THU NHẬP THÁNG CỦA SALON</span><strong class="money ' + (netVal >= 0 ? 'text-success' : 'text-danger') + '">' + utils.formatSignedPLN(netVal, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tổng doanh thu</span><strong class="money text-primary">+' + utils.formatPLN(sMonth.totalSalonRevenue || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Lương nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(sMonth.totalEmployeeRevenueSalary || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Thưởng và Đánh giá</span><strong class="money ' + (bonusAndReview > 0 ? 'text-danger' : bonusAndReview < 0 ? 'text-success' : 'text-muted') + '">' + (bonusAndReview !== 0 ? utils.formatSignedPLN(-bonusAndReview, true) : '0 zł') + '</strong></div>' +
+          '  <div class="summary-line"><span>Chi phí vận hành</span><strong class="money text-danger">-' + utils.formatPLN(sMonth.totalOperatingExpenses || 0, true) + '</strong></div>' +
+          '  <div class="summary-line total salon-net-total-line"><span class="salon-net-total-label">THU NHẬP THÁNG</span><strong class="money salon-net-total-value" style="color:var(--indigo)">' + utils.formatSignedPLN(netVal, true) + '</strong></div>' +
           '</div>',
         buttons: [
           {

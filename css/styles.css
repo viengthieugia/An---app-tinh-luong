@@ -2540,6 +2540,22 @@ button.emp-stat-box.is-clickable:active {
   font-weight: 800;
 }
 
+.summary-line.total.salon-net-total-line {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.salon-net-total-label {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.salon-net-total-value {
+  font-size: 15px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .payslip-days-head {
   display: flex;
   align-items: center;
