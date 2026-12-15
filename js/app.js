@@ -12007,7 +12007,7 @@
     dashEl.innerHTML =
       '<div class="admin-home-wrap">' +
       '  <div class="admin-home-header">' +
-      '    <img src="/icon-512.png?v=5" alt="Sổ lương" class="admin-home-logo" />' +
+      '    <img src="/icon-512.png?v=6" alt="Sổ lương" class="admin-home-logo" />' +
       '    <h1 class="admin-home-title">Sổ lương</h1>' +
       '  </div>' +
       '  <div class="admin-home-salons">' +
@@ -14371,7 +14371,7 @@
       gateEl.innerHTML =
         '<div class="auth-gate-card">' +
         '  <div class="auth-gate-brand">' +
-        '    <div class="brand-logo" aria-hidden="true">zł</div>' +
+        '    <img src="/icon-512.png?v=6" alt="Sổ lương" class="brand-logo" />' +
         '    <h2>Tài khoản đang chờ kích hoạt</h2>' +
         '    <p class="small text-muted">Tài khoản Chủ tiệm cần được Admin phê duyệt trước khi truy cập dữ liệu.</p>' +
         '  </div>' +
@@ -14394,7 +14394,7 @@
     gateEl.innerHTML =
       '<div class="auth-gate-card">' +
       '  <div class="auth-gate-brand">' +
-      '    <div class="brand-logo" aria-hidden="true">zł</div>' +
+      '    <img src="/icon-512.png?v=6" alt="Sổ lương" class="brand-logo" />' +
       '    <h2>Sổ Lương (PLN)</h2>' +
       '    <p class="small text-muted">Đăng nhập để quản lý tiệm hoặc xem bảng lương cá nhân</p>' +
       '  </div>' +
