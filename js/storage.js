@@ -10,8 +10,26 @@
   const UNDO_KEY = 'so_luong_5nv_undo_v1';
   const QUOTA_BYTES = 5 * 1024 * 1024; // ~5 MB standard LocalStorage quota
 
+  function createDefaultEmployees() {
+    const period =
+      utils && typeof utils.getDefaultMonthPeriod === 'function'
+        ? utils.getDefaultMonthPeriod(1)
+        : { startDate: '2026-12-01', endDate: '2026-12-31' };
+    return [1, 2, 3].map(function (idx) {
+      return {
+        id: 'emp_default_' + idx,
+        name: 'Nhân viên ' + idx,
+        baseSalary: 0,
+        periodStart: period.startDate,
+        periodEnd: period.endDate,
+        cycleDay: 1,
+        isHidden: false
+      };
+    });
+  }
+
   function createDefaultState() {
-    const employees = [];
+    const employees = createDefaultEmployees();
     return {
       version: 2,
       settings: {
@@ -22,7 +40,7 @@
         reviewPenaltyCountMode: 'all',
         reviewBonusCountMode: 'all',
         reviewMode2Enabled: false,
-        goodReviewBonus: 200,
+        goodReviewBonus: 0,
         reviewMode2ExcludeMin: 1,
         reviewMode2ExcludeMax: 3,
         reviewStarRules: {
@@ -197,7 +215,7 @@
         !Number.isFinite(Number(parsed.settings.goodReviewBonus)) ||
         Number(parsed.settings.goodReviewBonus) < 0
       ) {
-        parsed.settings.goodReviewBonus = 200;
+        parsed.settings.goodReviewBonus = 0;
       } else {
         parsed.settings.goodReviewBonus = Math.trunc(Number(parsed.settings.goodReviewBonus));
       }
@@ -631,6 +649,7 @@
 
   App.storage = {
     STORAGE_KEY: STORAGE_KEY,
+    createDefaultEmployees: createDefaultEmployees,
     createDefaultState: createDefaultState,
     loadState: loadState,
     pruneOrphanEmployeeRecords: pruneOrphanEmployeeRecords,

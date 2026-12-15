@@ -14127,19 +14127,24 @@
         const conf = await askConfirm({
           title: 'Cảnh báo — Đặt lại toàn bộ dữ liệu',
           message:
-            'Thao tác này sẽ xóa sạch toàn bộ doanh thu, tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt và khôi phục về 5 nhân viên mặc định. Bạn chắc chắn chứ?',
+            'Thao tác này sẽ xóa sạch toàn bộ doanh thu, tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt và khôi phục về 3 nhân viên mặc định. Bạn chắc chắn chứ?',
           requireReason: true,
           reasonLabel: 'Nhập "XAC NHAN" hoặc lý do để tiếp tục *',
           confirmLabel: '🗑️ Xóa & Đặt lại',
           confirmClass: 'btn-danger'
         });
         if (conf.confirmed) {
+          const prevAppName = state && state.settings && state.settings.appName ? state.settings.appName : '';
           state = storage.createDefaultState();
+          if (prevAppName) state.settings.appName = prevAppName;
           storage.saveStateRaw(state);
           storage.clearUndoStack();
+          if (App.supabaseSync && typeof App.supabaseSync.resetCurrentSalonData === 'function') {
+            await App.supabaseSync.resetCurrentSalonData(state);
+          }
           uiState.payrollViewPeriod = {};
           uiState.payslipCustomPeriod = null;
-          utils.showToast('Đã đặt lại dữ liệu mặc định.', 'info');
+          utils.showToast('Đã đặt lại dữ liệu mặc định sạch.', 'info');
           renderAll();
         }
       }
