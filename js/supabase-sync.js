@@ -8,6 +8,7 @@
   const CLOUD_MIGRATED_PREFIX = 'so_luong_cloud_migrated_v1_';
   const ACTIVE_SALON_OWNER_KEY = 'active_salon_owner_id';
   const ACTIVE_SALON_ID_KEY = 'active_salon_id';
+  const ADMIN_VIEW_KEY = 'so_luong_admin_view_v1';
   const LAST_ACTIVE_USER_KEY = 'so_luong_last_auth_uid_v1';
   const DATA_OWNER_KEY = 'so_luong_data_owner_uid_v1';
   const SALON_NAME_CACHE_KEY = 'so_luong_salon_names_cache_v1';
@@ -30,6 +31,13 @@
     try {
       if (salonId) localStorage.setItem(ACTIVE_SALON_ID_KEY, salonId);
       else localStorage.removeItem(ACTIVE_SALON_ID_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  function setSavedAdminView(view) {
+    try {
+      if (view) localStorage.setItem(ADMIN_VIEW_KEY, view);
+      else localStorage.removeItem(ADMIN_VIEW_KEY);
     } catch (e) { /* ignore */ }
   }
 
@@ -104,6 +112,7 @@
           (/^sb-.*-auth-token/i.test(k) ||
             /^supabase\.auth\./i.test(k) ||
             k === 'salon_app_icon_pack_v1' ||
+            (!o.clearLastUid && k === ADMIN_VIEW_KEY) ||
             (!o.clearLastUid && /^so_luong_5nv_active_tab_v1/i.test(k)) ||
             (!o.clearSalonNames && k === SALON_NAME_CACHE_KEY))
         ) {
@@ -1127,6 +1136,7 @@
           await openAdminSalon(validSaved.id, getStateFn);
         } else {
           setActiveSalonId('');
+          setSavedAdminView('dashboard');
           authState.activeSalonId = '';
           authState.adminView = 'dashboard';
           clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: currentUid });
@@ -1138,6 +1148,7 @@
 
       authState.activeSalonId = DEFAULT_SALON_ID;
       authState.adminView = 'salon';
+      setSavedAdminView('salon');
       authState.adminSalons = [];
       setActiveSalonId(DEFAULT_SALON_ID);
 
@@ -1432,6 +1443,7 @@
     authState.activeSalonId = sid;
     authState.adminView = 'salon';
     setActiveSalonId(sid);
+    setSavedAdminView('salon');
     clearLocalAccountData({
       resetInMemoryState: true,
       nextOwnerId: adminId,
@@ -1504,6 +1516,7 @@
     }
     cleanupRealtime();
     setActiveSalonId('');
+    setSavedAdminView('dashboard');
     authState.activeSalonId = '';
     authState.adminView = 'dashboard';
     clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId });

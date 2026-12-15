@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sổ Lương</title>
-  <link rel="manifest" href="/manifest.json?v=11" />
-  <meta name="theme-color" content="#ffffff" />
+  <link rel="manifest" href="/manifest.json?v=12" />
+  <meta name="theme-color" content="#f1f5f9" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Sổ Lương" />
@@ -15,6 +15,22 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        var adminView = localStorage.getItem('so_luong_admin_view_v1') || '';
+        var activeSid = localStorage.getItem('active_salon_id') || '';
+        var isDash = adminView === 'dashboard' && !activeSid;
+        if (isDash) {
+          document.body.classList.add('is-admin-dashboard');
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', isDash ? '#f1f5f9' : '#ffffff');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <!-- Auth Gate Screen (Login / Pending Activation) -->
   <section id="auth-gate-screen" class="auth-gate hidden no-print" aria-label="Đăng nhập"></section>
 
@@ -25,15 +41,44 @@
         <div class="brand-logo" aria-hidden="true">$</div>
         <div>
           <div style="display:flex;align-items:center;gap:4px">
-            <h1 id="header-app-name" class="brand-title">Sổ Lương</h1>
+            <h1 id="header-app-name" class="brand-title"></h1>
             <button id="btn-edit-app-name" class="brand-edit-btn" type="button" title="Đổi tên ứng dụng"><span class="app-icon-slot" data-app-icon="edit">✏️</span></button>
           </div>
+          <script>
+            (function () {
+              try {
+                var el = document.getElementById('header-app-name');
+                if (!el) return;
+                var sid = localStorage.getItem('active_salon_id') || '';
+                var name = '';
+                if (sid) {
+                  var rawMap = localStorage.getItem('so_luong_salon_names_cache_v1');
+                  if (rawMap) {
+                    var map = JSON.parse(rawMap);
+                    if (map && typeof map[sid] === 'string') name = map[sid].trim();
+                  }
+                }
+                if (!name) {
+                  var rawState = localStorage.getItem('so_luong_5nv_pln_v1');
+                  if (rawState) {
+                    var st = JSON.parse(rawState);
+                    if (st && st.settings && typeof st.settings.appName === 'string') {
+                      name = st.settings.appName.trim();
+                    }
+                  }
+                }
+                if (name && name !== 'Sổ Lương' && name !== 'Salon của tôi') {
+                  el.textContent = name;
+                }
+              } catch (e) {}
+            })();
+          </script>
           <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên PLN</p>
         </div>
       </div>
 
       <nav class="desktop-nav" aria-label="Điều hướng chính">
-        <button class="nav-btn active" data-tab="overview">
+        <button class="nav-btn" data-tab="overview">
           <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
         </button>
         <button class="nav-btn" data-tab="payroll">
@@ -75,7 +120,7 @@
 
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav no-print" aria-label="Điều hướng di động">
-    <button class="nav-btn active" data-tab="overview">
+    <button class="nav-btn" data-tab="overview">
       <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
     </button>
     <button class="nav-btn" data-tab="payroll">

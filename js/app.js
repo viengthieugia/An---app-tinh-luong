@@ -466,13 +466,13 @@
         ? App.supabaseSync.getCachedSalonName(activeSid)
         : '';
     const stateName = state && state.settings && state.settings.appName ? String(state.settings.appName).trim() : '';
-    if (stateName && stateName !== 'Salon của tôi') {
+    if (stateName && stateName !== 'Salon của tôi' && stateName !== 'Sổ Lương') {
       return stateName;
     }
-    if (cachedName) {
+    if (cachedName && cachedName !== 'Salon của tôi' && cachedName !== 'Sổ Lương') {
       return cachedName;
     }
-    return stateName || 'Sổ Lương';
+    return '';
   }
 
   function statusBadgeHTML(status) {
@@ -487,8 +487,10 @@
   function renderSystemChrome() {
     const appName = getAppName();
     const titleEl = document.getElementById('header-app-name');
-    if (titleEl) titleEl.textContent = appName;
-    document.title = appName + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
+    if (titleEl) {
+      titleEl.textContent = appName;
+    }
+    document.title = (appName || 'Sổ Lương') + ' — Quản Lý Doanh Thu & Tính Lương (PLN)';
 
     // Undo button
     const undoBtn = document.getElementById('btn-global-undo');
@@ -516,9 +518,13 @@
       logoutBtn.classList.toggle('hidden', !showHeaderLogout);
     }
 
-    // System banners
+    // System banners (wait until Supabase auth/sync finishes initializing to avoid transient flash on reload)
     const bannerEl = document.getElementById('system-banners');
     if (!bannerEl) return;
+    if (supaAuth && !supaAuth.initialized) {
+      bannerEl.innerHTML = '';
+      return;
+    }
     let html = '';
     const usage = storage.getStorageUsageInfo();
     if (usage.level === 'danger' || usage.level === 'warn') {
