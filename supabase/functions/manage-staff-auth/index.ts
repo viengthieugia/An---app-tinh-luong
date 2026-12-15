@@ -47,19 +47,20 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const action = String(body?.action ?? 'provision').trim().toLowerCase();
     const email = String(body?.email ?? '').trim().toLowerCase();
+    const targetUserId = String(body?.userId ?? '').trim();
     const password = String(body?.password ?? '').trim();
     const employeeId = String(body?.employeeId ?? '').trim();
     const employeeName = String(body?.employeeName ?? '').trim();
     const salonId = String(body?.salonId ?? 'default').trim() || 'default';
     const salonOwnerId = userData.user.id;
 
-    if (!email || !email.includes('@')) {
+    if (action !== 'delete_user' && action !== 'cleanup_orphaned_staff' && (!email || !email.includes('@'))) {
       return new Response(JSON.stringify({ error: 'Email nhân viên không hợp lệ' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
-    if (action !== 'delete' && !/^\d{6}$/.test(password)) {
+    if (action === 'provision' && !/^\d{6}$/.test(password)) {
       return new Response(JSON.stringify({ error: 'Mã kích hoạt phải gồm đúng 6 chữ số' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -73,7 +74,9 @@ Deno.serve(async (req: Request) => {
       .eq('id', salonOwnerId)
       .maybeSingle();
 
-    const isCallerAdmin = String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin';
+    const isCallerAdmin =
+      String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin' ||
+      (userData.user.email ?? '').toLowerCase() === 'viengthieugia@gmail.com';
     if (!ownerProfile || (ownerProfile.is_approved !== true && !isCallerAdmin)) {
       return new Response(JSON.stringify({ error: 'Tài khoản Chủ tiệm chưa được kích hoạt' }), {
         status: 403,
@@ -88,9 +91,78 @@ Deno.serve(async (req: Request) => {
     });
     if (listErr) throw listErr;
 
-    const existingUser = (listData?.users ?? []).find(
-      (u) => (u.email ?? '').toLowerCase() === email
+    const allUsers = listData?.users ?? [];
+    const existingUser = allUsers.find(
+      (u) => (targetUserId && u.id === targetUserId) || (email && (u.email ?? '').toLowerCase() === email)
     );
+
+    if (action === 'cleanup_orphaned_staff') {
+      if (!isCallerAdmin) {
+        return new Response(JSON.stringify({ error: 'Forbidden' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const { data: activeStaffRows } = await adminClient
+        .from('staff_access')
+        .select('email, staff_email');
+      const activeStaffEmails = new Set<string>();
+      (activeStaffRows ?? []).forEach((r: Record<string, unknown>) => {
+        const e1 = String(r?.email ?? '').trim().toLowerCase();
+        const e2 = String(r?.staff_email ?? '').trim().toLowerCase();
+        if (e1) activeStaffEmails.add(e1);
+        if (e2) activeStaffEmails.add(e2);
+      });
+
+      let cleaned = 0;
+      for (const u of allUsers) {
+        const metaRole = String((u.user_metadata as Record<string, unknown>)?.role ?? '').trim().toLowerCase();
+        const uEmail = (u.email ?? '').trim().toLowerCase();
+        if (metaRole !== 'staff' || !uEmail || activeStaffEmails.has(uEmail)) continue;
+        const { data: prof } = await adminClient
+          .from('profiles')
+          .select('id, role, is_approved')
+          .eq('id', u.id)
+          .maybeSingle();
+        const profRole = String(prof?.role ?? '').trim().toLowerCase();
+        if (profRole === 'admin' || prof?.is_approved === true) continue;
+        if (prof?.id) {
+          await adminClient.from('profiles').delete().eq('id', u.id);
+        }
+        await adminClient.auth.admin.deleteUser(u.id);
+        cleaned++;
+      }
+      return new Response(
+        JSON.stringify({ ok: true, cleaned }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (action === 'delete_user') {
+      if (!isCallerAdmin) {
+        return new Response(JSON.stringify({ error: 'Chỉ Admin mới có quyền xóa tài khoản.' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      if (existingUser) {
+        if ((existingUser.email ?? '').toLowerCase() === 'viengthieugia@gmail.com') {
+          return new Response(JSON.stringify({ error: 'Không thể xóa tài khoản Admin chính.' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        await adminClient.from('profiles').delete().eq('id', existingUser.id);
+        const { error: delErr } = await adminClient.auth.admin.deleteUser(existingUser.id);
+        if (delErr) throw delErr;
+      } else if (targetUserId) {
+        await adminClient.from('profiles').delete().eq('id', targetUserId);
+      }
+      return new Response(
+        JSON.stringify({ ok: true, deleted: true }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     if (action === 'delete') {
       if (existingUser) {

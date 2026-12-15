@@ -1065,7 +1065,24 @@
       console.error('staff_access lookup exception:', err);
     }
 
-    // 2. Otherwise check profiles (by id first, then fallback by email)
+    // 2. If this auth user was provisioned as staff but has no staff_access row,
+    //    their access was revoked/deleted — NEVER look up or upsert into `profiles` (owner/pending).
+    const metaRole = String(
+      (session.user.user_metadata && session.user.user_metadata.role) || ''
+    ).trim().toLowerCase();
+    if (metaRole === 'staff') {
+      try {
+        await client.auth.signOut();
+      } catch (signOutErr) { /* ignore */ }
+      authState.profile = null;
+      authState.isAdmin = false;
+      authState.mode = 'anonymous';
+      authState.forcedLogoutMessage = 'Tài khoản nhân viên này đã bị xóa hoặc thu hồi quyền truy cập.';
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+      return;
+    }
+
+    // 3. Otherwise check profiles (by id first, then fallback by email)
     try {
       let profRes = await client
         .from('profiles')
@@ -1721,6 +1738,12 @@
     if (!client || !authState.isAdmin) return [];
     authState.adminLoading = true;
     try {
+      try {
+        await client.functions.invoke('manage-staff-auth', {
+          body: { action: 'cleanup_orphaned_staff' }
+        });
+      } catch (cleanupErr) { /* ignore if Edge Function not yet redeployed */ }
+
       const results = await Promise.all([
         client
           .from('profiles')
