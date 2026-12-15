@@ -4,27 +4,14 @@
   const App = (root.App = root.App || {});
   const utils = App.utils;
 
-  const DEFAULT_APP_NAME = 'Sổ Lương';
+  const DEFAULT_APP_NAME = 'Salon của tôi';
   const STORAGE_KEY = 'so_luong_5nv_pln_v1';
   const AI_KEY_STORAGE = 'so_luong_5nv_ai_v1';
   const UNDO_KEY = 'so_luong_5nv_undo_v1';
   const QUOTA_BYTES = 5 * 1024 * 1024; // ~5 MB standard LocalStorage quota
 
   function createDefaultState() {
-    const defPeriod = utils.getDefaultMonthPeriod(1);
-    const defaultSalaries = [6000, 7000, 8000, 9000, 10000];
     const employees = [];
-    for (let i = 0; i < 5; i++) {
-      employees.push({
-        id: 'emp_' + (i + 1),
-        name: 'Nhân viên ' + (i + 1),
-        baseSalary: defaultSalaries[i],
-        periodStart: defPeriod.startDate,
-        periodEnd: defPeriod.endDate,
-        cycleDay: 1,
-        isHidden: false
-      });
-    }
     return {
       version: 2,
       settings: {
@@ -151,7 +138,7 @@
         return def;
       }
       const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.employees) || parsed.employees.length < 1) {
+      if (!parsed || !Array.isArray(parsed.employees)) {
         return createDefaultState();
       }
       parsed.settings = parsed.settings || {};

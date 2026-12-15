@@ -46,9 +46,9 @@
   const uiState = {
     activeTab: loadSavedActiveTab(),
     dailyDate: utils.todayISO(),
-    dailySelectedEmpId: getActiveEmployees()[0].id,
+    dailySelectedEmpId: (getActiveEmployees()[0] && getActiveEmployees()[0].id) || '',
     collapsedCards: {},
-    compareEmployeeId: getActiveEmployees()[0].id,
+    compareEmployeeId: (getActiveEmployees()[0] && getActiveEmployees()[0].id) || '',
     searchQuery: '',
     searchEmployeeId: 'all',
     searchType: 'all',
@@ -2798,7 +2798,7 @@
       !uiState.dailySelectedEmpId ||
       !activeEmps.some(function (e) { return e.id === uiState.dailySelectedEmpId; })
     ) {
-      uiState.dailySelectedEmpId = activeEmps[0].id;
+      uiState.dailySelectedEmpId = activeEmps.length ? activeEmps[0].id : '';
     }
 
     rootEl.innerHTML =
@@ -13331,6 +13331,10 @@
   }
 
   function handleSupabaseAuthChanged(authState) {
+    if (!authState || authState.mode === 'anonymous' || authState.mode === 'pending') {
+      uiState.employeePortalMode = false;
+      uiState.employeePortalEmpId = '';
+    }
     renderAuthGateScreen(authState);
     if (!authState) return;
     if (authState.mode === 'staff' && authState.staffAccess) {

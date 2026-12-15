@@ -6,10 +6,20 @@
   const storage = App.storage;
 
   const CLOUD_MIGRATED_PREFIX = 'so_luong_cloud_migrated_v1_';
+  const ACTIVE_SALON_OWNER_KEY = 'active_salon_owner_id';
   const LAST_ACTIVE_USER_KEY = 'so_luong_last_auth_uid_v1';
   const DATA_OWNER_KEY = 'so_luong_data_owner_uid_v1';
-  const LOCAL_STORAGE_KEY = 'so_luong_5nv_pln_v1';
-  const LOCAL_UNDO_KEY = 'so_luong_5nv_undo_v1';
+
+  function getActiveSalonOwnerId() {
+    try { return localStorage.getItem(ACTIVE_SALON_OWNER_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function setActiveSalonOwnerId(uid) {
+    try {
+      if (uid) localStorage.setItem(ACTIVE_SALON_OWNER_KEY, uid);
+      else localStorage.removeItem(ACTIVE_SALON_OWNER_KEY);
+    } catch (e) { /* ignore */ }
+  }
 
   function getLastActiveUserId() {
     try { return localStorage.getItem(LAST_ACTIVE_USER_KEY) || ''; } catch (e) { return ''; }
@@ -33,6 +43,24 @@
     } catch (e) { /* ignore */ }
   }
 
+  function clearStoragePreservingSupabaseAuth() {
+    try {
+      const preserved = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (/^sb-.*-auth-token/i.test(k) || /^supabase\.auth\./i.test(k))) {
+          preserved[k] = localStorage.getItem(k);
+        }
+      }
+      localStorage.clear();
+      Object.keys(preserved).forEach(function (k) {
+        if (preserved[k] !== null) {
+          localStorage.setItem(k, preserved[k]);
+        }
+      });
+    } catch (e) { /* ignore */ }
+  }
+
   function clearLocalAccountData(opts) {
     const o = opts || {};
     clearTimeout(authState.syncTimer);
@@ -41,20 +69,23 @@
     authState.lastSyncedDatesJson = {};
     authState.lastSyncedSettingsJson = '';
 
-    try {
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
-      localStorage.removeItem(LOCAL_UNDO_KEY);
-      localStorage.removeItem(DATA_OWNER_KEY);
-      if (o.clearLastUid) {
-        localStorage.removeItem(LAST_ACTIVE_USER_KEY);
-      }
-    } catch (e) { /* ignore */ }
+    clearStoragePreservingSupabaseAuth();
+    if (!o.clearLastUid && o.nextOwnerId) {
+      setActiveSalonOwnerId(o.nextOwnerId);
+      setLastActiveUserId(o.nextOwnerId);
+    }
 
-    if (o.resetInMemoryState && typeof authState.onStateReplaced === 'function') {
+    if (o.resetInMemoryState) {
       authState.applyingRemote = true;
       try {
-        const fresh = storage.loadState();
-        authState.onStateReplaced(fresh);
+        const fresh =
+          typeof storage.createDefaultState === 'function'
+            ? storage.createDefaultState()
+            : storage.loadState();
+        storage.saveStateRaw(fresh);
+        if (typeof authState.onStateReplaced === 'function') {
+          authState.onStateReplaced(fresh);
+        }
       } finally {
         authState.applyingRemote = false;
       }
@@ -289,9 +320,10 @@
     const settingsRow = settingsRes && settingsRes.data ? settingsRes.data : null;
     const dailyRows = dailyRes && Array.isArray(dailyRes.data) ? dailyRes.data : [];
 
-    const hasCloudData = Boolean(settingsRow) || dailyRows.length > 0;
+    const hasSettingsRow = Boolean(settingsRow);
+    const hasCloudData = hasSettingsRow || dailyRows.length > 0;
     if (!hasCloudData) {
-      return { hasCloudData: false, state: currentState };
+      return { hasCloudData: false, hasSettingsRow: false, state: currentState };
     }
 
     const base = storage.loadState();
@@ -328,7 +360,7 @@
       authState.applyingRemote = false;
     }
 
-    return { hasCloudData: true, state: base };
+    return { hasCloudData: true, hasSettingsRow: hasSettingsRow, state: base };
   }
 
   function hasLocalBusinessData(st) {
@@ -607,17 +639,26 @@
     authState.errorMessage = '';
 
     if (!client || !session || !session.user) {
+      if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
+        clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+      }
       authState.mode = 'anonymous';
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
       return;
     }
 
     const currentUid = session.user.id;
+    const prevOwnerId = getActiveSalonOwnerId();
     const prevUid = getLastActiveUserId();
     const dataOwnerUid = getDataOwnerUserId();
-    if ((prevUid && prevUid !== currentUid) || (dataOwnerUid && dataOwnerUid !== currentUid)) {
-      clearLocalAccountData({ resetInMemoryState: true });
+    if (
+      prevOwnerId !== currentUid ||
+      (prevUid && prevUid !== currentUid) ||
+      (dataOwnerUid && dataOwnerUid !== currentUid)
+    ) {
+      clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: currentUid });
     }
+    setActiveSalonOwnerId(currentUid);
     setLastActiveUserId(currentUid);
 
     const email = normalizeEmail(session.user.email);
@@ -725,7 +766,31 @@
       const curState = getStateFn ? getStateFn() : storage.loadState();
       try {
         const cloudRes = await fetchCloudStateForOwner(session.user.id, curState);
-        if (cloudRes.hasCloudData) {
+        if (!cloudRes.hasSettingsRow) {
+          const blankOrMerged = cloudRes.hasCloudData
+            ? cloudRes.state
+            : (typeof storage.createDefaultState === 'function'
+                ? storage.createDefaultState()
+                : storage.loadState());
+          const emptySettingsPayload = extractSettingsPayload(blankOrMerged);
+          const initRes = await upsertUserSettings(client, session.user.id, emptySettingsPayload);
+          if (!initRes.error) {
+            authState.lastSyncedSettingsJson = JSON.stringify(emptySettingsPayload);
+          } else {
+            console.error('owner init user_settings error:', initRes.error);
+          }
+          markCloudMigratedForUser(session.user.id);
+          setDataOwnerUserId(session.user.id);
+          authState.applyingRemote = true;
+          try {
+            storage.saveStateRaw(blankOrMerged);
+            if (typeof authState.onStateReplaced === 'function') {
+              authState.onStateReplaced(blankOrMerged);
+            }
+          } finally {
+            authState.applyingRemote = false;
+          }
+        } else if (cloudRes.hasCloudData) {
           markCloudMigratedForUser(session.user.id);
           setDataOwnerUserId(session.user.id);
           if (typeof authState.onStateReplaced === 'function') {
@@ -927,7 +992,7 @@
 
     client.auth.onAuthStateChange(function (event, session) {
       if (event === 'SIGNED_OUT') {
-        if (getLastActiveUserId() || getDataOwnerUserId()) {
+        if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
           clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
         }
         resolveAuthenticatedSession(session, getStateFn);
