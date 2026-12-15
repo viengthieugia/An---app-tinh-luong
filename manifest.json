@@ -1,6 +1,6 @@
 {
-  "name": "Quản lý Salon — Sổ Lương (PLN)",
-  "short_name": "Quản lý Salon",
+  "name": "Sổ lương",
+  "short_name": "Sổ lương",
   "description": "Quản lý doanh thu salon, tip 100% và tính lương nhân viên (PLN).",
   "start_url": "/",
   "scope": "/",
@@ -16,7 +16,7 @@
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/logo-soluong.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

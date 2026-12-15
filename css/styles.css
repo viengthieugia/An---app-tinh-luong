@@ -4712,24 +4712,38 @@ body.is-admin-dashboard .mobile-nav {
 }
 
 .admin-salon-tile.is-editing {
-  cursor: default;
+  cursor: grab;
   border-style: dashed;
   border-color: var(--primary, #2563eb);
   background: #f8faff;
-}
-
-.admin-salon-tile-num {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted);
+  touch-action: none;
 }
 
 .admin-salon-tile-name {
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 700;
   color: var(--text);
   line-height: 1.3;
   word-break: break-word;
+}
+
+.admin-action-tile.is-editing {
+  cursor: grab;
+  border-style: dashed;
+  border-color: var(--primary, #2563eb);
+  background: #f8faff;
+  touch-action: none;
+}
+
+.admin-tile-dragging {
+  opacity: 0.55;
+  transform: scale(0.96);
+}
+
+.admin-tile-drop-target {
+  border-color: var(--primary, #2563eb) !important;
+  background: #dbeafe !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22) !important;
 }
 
 .admin-salon-tile-arrows {

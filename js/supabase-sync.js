@@ -12,7 +12,7 @@
   const DATA_OWNER_KEY = 'so_luong_data_owner_uid_v1';
   const DEFAULT_SALON_ID = 'default';
   const ADMIN_SALONS_META_ID = '__admin_salons__';
-  const MAX_ADMIN_SALONS = 10;
+  const MAX_ADMIN_SALONS = 9;
 
   function getActiveSalonId() {
     try { return localStorage.getItem(ACTIVE_SALON_ID_KEY) || ''; } catch (e) { return ''; }
@@ -1144,7 +1144,7 @@
     if (!client || !adminId || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
     const current = Array.isArray(authState.adminSalons) ? authState.adminSalons.slice() : [];
     if (current.length >= MAX_ADMIN_SALONS) {
-      return { ok: false, error: 'Đã đạt tối đa 10 salon.' };
+      return { ok: false, error: 'Đã đạt giới hạn tối đa 9 salon.' };
     }
     const existingIds = new Set(current.map(function (s) { return s && s.id; }));
     let num = 2;
@@ -1217,6 +1217,20 @@
     const tmp = current[idx];
     current[idx] = current[nextIdx];
     current[nextIdx] = tmp;
+    return saveAdminSalons(adminId, current);
+  }
+
+  async function swapAdminSalons(fromId, toId) {
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!adminId || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    if (!fromId || !toId || fromId === toId) return { ok: true };
+    const current = Array.isArray(authState.adminSalons) ? authState.adminSalons.slice() : [];
+    const fromIdx = current.findIndex(function (s) { return s && s.id === fromId; });
+    const toIdx = current.findIndex(function (s) { return s && s.id === toId; });
+    if (fromIdx === -1 || toIdx === -1) return { ok: false, error: 'Không tìm thấy salon.' };
+    const tmp = current[fromIdx];
+    current[fromIdx] = current[toIdx];
+    current[toIdx] = tmp;
     return saveAdminSalons(adminId, current);
   }
 
@@ -1626,6 +1640,7 @@
     createAdminSalon: createAdminSalon,
     renameAdminSalon: renameAdminSalon,
     moveAdminSalon: moveAdminSalon,
+    swapAdminSalons: swapAdminSalons,
     deleteAdminSalon: deleteAdminSalon,
     setProfileApproved: setProfileApproved,
     setProfileRole: setProfileRole,

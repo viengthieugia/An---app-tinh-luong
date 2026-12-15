@@ -11747,15 +11747,135 @@
     });
   }
 
+  function getAdminAccountTilesOrder() {
+    try {
+      const raw = localStorage.getItem('admin_account_tiles_order_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length === 2 && parsed.indexOf('owners') !== -1 && parsed.indexOf('staff') !== -1) {
+          return parsed;
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return ['owners', 'staff'];
+  }
+
+  function saveAdminAccountTilesOrder(order) {
+    try {
+      localStorage.setItem('admin_account_tiles_order_v1', JSON.stringify(order));
+    } catch (e) { /* ignore */ }
+  }
+
+  function attachAdminHomeDragAndDrop(dashEl) {
+    if (!dashEl || !uiState.adminReorderMode) return;
+    let dragState = null;
+    let currentDropEl = null;
+
+    function clearDropHighlight() {
+      if (currentDropEl) {
+        currentDropEl.classList.remove('admin-tile-drop-target');
+        currentDropEl = null;
+      }
+    }
+
+    function cleanup() {
+      if (dragState && dragState.el) {
+        dragState.el.classList.remove('admin-tile-dragging');
+      }
+      clearDropHighlight();
+      dragState = null;
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', onPointerUp);
+    }
+
+    function onPointerMove(e) {
+      if (!dragState) return;
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+      if (!dragState.moved && Math.hypot(dx, dy) > 6) {
+        dragState.moved = true;
+        dragState.el.classList.add('admin-tile-dragging');
+      }
+      if (!dragState.moved) return;
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const targetTile = under && under.closest
+        ? under.closest('[data-drag-group="' + dragState.group + '"]')
+        : null;
+      if (targetTile && targetTile !== dragState.el) {
+        if (currentDropEl !== targetTile) {
+          clearDropHighlight();
+          currentDropEl = targetTile;
+          currentDropEl.classList.add('admin-tile-drop-target');
+        }
+      } else {
+        clearDropHighlight();
+      }
+    }
+
+    function onPointerUp() {
+      if (!dragState) return;
+      const fromGroup = dragState.group;
+      const fromKey = dragState.key;
+      const dropEl = currentDropEl;
+      cleanup();
+      if (!dropEl) return;
+      const toKey = dropEl.getAttribute('data-drag-key');
+      if (!toKey || toKey === fromKey) return;
+
+      if (fromGroup === 'salon' && App.supabaseSync) {
+        App.supabaseSync.swapAdminSalons(fromKey, toKey).then(function (res) {
+          if (res && res.ok) {
+            renderAdminDashboard();
+            utils.showToast('Đã cập nhật vị trí salon!', 'success');
+          }
+        });
+      } else if (fromGroup === 'account') {
+        const order = getAdminAccountTilesOrder();
+        const i1 = order.indexOf(fromKey);
+        const i2 = order.indexOf(toKey);
+        if (i1 !== -1 && i2 !== -1) {
+          const tmp = order[i1];
+          order[i1] = order[i2];
+          order[i2] = tmp;
+          saveAdminAccountTilesOrder(order);
+          renderAdminDashboard();
+          utils.showToast('Đã cập nhật vị trí ô quản lý!', 'success');
+        }
+      }
+    }
+
+    dashEl.querySelectorAll('[data-drag-group]').forEach(function (tile) {
+      tile.addEventListener('pointerdown', function (e) {
+        if (e.button && e.button !== 0) return;
+        const group = tile.getAttribute('data-drag-group');
+        const key = tile.getAttribute('data-drag-key');
+        if (!group || !key) return;
+        e.preventDefault();
+        dragState = {
+          group: group,
+          key: key,
+          el: tile,
+          startX: e.clientX,
+          startY: e.clientY,
+          moved: false
+        };
+        document.addEventListener('pointermove', onPointerMove);
+        document.addEventListener('pointerup', onPointerUp);
+        document.addEventListener('pointercancel', onPointerUp);
+      });
+    });
+  }
+
   function renderAdminSalonsManageModalBodyHTML() {
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     const salons = supaAuth && Array.isArray(supaAuth.adminSalons) ? supaAuth.adminSalons : [];
-    const maxSalons = 10;
+    const maxSalons = 9;
     const reachedMax = salons.length >= maxSalons;
     const suggestedName = 'Salon ' + (salons.length + 1);
 
     const addBoxHTML = reachedMax
-      ? '<div class="banner banner-warning mb-3"><span>⚠️ Đã đạt tối đa <strong>10 salon</strong>. Hãy xóa bớt nếu muốn tạo thêm.</span></div>'
+      ? '<div class="banner banner-warning mb-3"><span>⚠️ Đã đạt giới hạn tối đa <strong>9 salon</strong>. Hãy xóa bớt nếu muốn tạo thêm.</span></div>'
       : '<div class="payslip-summary-box mb-3">' +
         '  <div class="fw-bold mb-2">➕ Thêm salon mới (' + salons.length + '/' + maxSalons + ')</div>' +
         '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
@@ -11768,12 +11888,11 @@
       ? '<div>' +
         '  <div class="fw-bold mb-1">✏️ Chỉnh sửa tên &amp; Xóa salon hiện có</div>' +
         salons
-          .map(function (s, idx) {
+          .map(function (s) {
             const sid = String(s.id || 'default');
             const sname = String(s.name || 'Salon của tôi');
             return (
               '<div class="admin-salon-manage-row">' +
-              '  <span class="badge badge-neutral">#' + (idx + 1) + '</span>' +
               '  <input class="input" type="text" maxlength="60" id="modal-salon-rename-' + utils.escapeHTML(sid) + '" value="' + utils.escapeHTML(sname) + '" />' +
               '  <button type="button" class="btn btn-outline btn-xs" data-action="admin-rename-salon-inline" data-salon-id="' + utils.escapeHTML(sid) + '">💾 Lưu tên</button>' +
               '  <button type="button" class="btn btn-danger btn-xs" data-action="admin-delete-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-salon-name="' + utils.escapeHTML(sname) + '">🗑️ Xóa</button>' +
@@ -11790,7 +11909,7 @@
   function openAdminSalonsManageModal() {
     uiState.adminActiveModal = 'salons';
     openModal({
-      title: '⚙️ Cài đặt / Lưu salon',
+      title: 'Cài đặt Salon',
       large: true,
       bodyHTML: renderAdminSalonsManageModalBodyHTML(),
       buttons: [
@@ -11810,7 +11929,7 @@
     const dashEl = document.getElementById('view-admin-dashboard');
     if (!dashEl) return;
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
-    const salons = supaAuth && Array.isArray(supaAuth.adminSalons) ? supaAuth.adminSalons : [];
+    const salons = (supaAuth && Array.isArray(supaAuth.adminSalons) ? supaAuth.adminSalons : []).slice(0, 9);
     const adminProfiles = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
       .filter(function (p) { return p && String(p.role || '').trim().toLowerCase() !== 'staff'; });
     const adminStaffAccounts = supaAuth && Array.isArray(supaAuth.adminStaffAccounts) ? supaAuth.adminStaffAccounts : [];
@@ -11819,67 +11938,92 @@
     const salonGridHTML = salons.length
       ? '<div class="admin-salon-grid-3">' +
         salons
-          .map(function (salon, idx) {
+          .map(function (salon) {
             const sid = String(salon.id || 'default');
             const sname = String(salon.name || 'Salon của tôi');
             if (isReorder) {
               return (
-                '<div class="admin-salon-tile is-editing">' +
-                '  <div class="admin-salon-tile-num">#' + (idx + 1) + '</div>' +
+                '<div class="admin-salon-tile is-editing" data-drag-group="salon" data-drag-key="' + utils.escapeHTML(sid) + '">' +
                 '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
-                '  <div class="admin-salon-tile-arrows">' +
-                '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-move-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-dir="-1"' + (idx === 0 ? ' disabled' : '') + ' title="Di chuyển lên/trái">⬅️</button>' +
-                '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-move-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-dir="1"' + (idx === salons.length - 1 ? ' disabled' : '') + ' title="Di chuyển xuống/phải">➡️</button>' +
-                '  </div>' +
                 '</div>'
               );
             }
             return (
               '<button type="button" class="admin-salon-tile" data-action="admin-open-salon" data-salon-id="' + utils.escapeHTML(sid) + '">' +
-              '  <div class="admin-salon-tile-num">#' + (idx + 1) + '</div>' +
               '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
               '</button>'
             );
           })
           .join('') +
         '</div>'
-      : '<div class="card text-center"><p class="small text-muted mb-0">Chưa có salon nào. Bấm <strong>Cài đặt / Lưu salon</strong> bên dưới để tạo salon mới.</p></div>';
+      : '<div class="card text-center"><p class="small text-muted mb-0">Chưa có salon nào. Bấm <strong>Cài đặt Salon</strong> bên dưới để tạo salon mới.</p></div>';
+
+    const accountOrder = getAdminAccountTilesOrder();
+    const accountTilesMap = {
+      owners: {
+        action: 'admin-open-owners-modal',
+        label: 'Quản lý chủ salon',
+        sub: adminProfiles.length + ' tài khoản'
+      },
+      staff: {
+        action: 'admin-open-staff-modal',
+        label: 'Quản lý nhân viên các salon',
+        sub: adminStaffAccounts.length + ' tài khoản'
+      }
+    };
+
+    const accountRowHTML =
+      '<div class="admin-row-2">' +
+      accountOrder
+        .map(function (key) {
+          const item = accountTilesMap[key];
+          if (!item) return '';
+          if (isReorder) {
+            return (
+              '<div class="admin-action-tile is-editing" data-drag-group="account" data-drag-key="' + utils.escapeHTML(key) + '">' +
+              '  <span class="admin-action-tile-label">' + utils.escapeHTML(item.label) + '</span>' +
+              '  <span class="admin-action-tile-sub">' + utils.escapeHTML(item.sub) + '</span>' +
+              '</div>'
+            );
+          }
+          return (
+            '<button type="button" class="admin-action-tile" data-action="' + utils.escapeHTML(item.action) + '">' +
+            '  <span class="admin-action-tile-label">' + utils.escapeHTML(item.label) + '</span>' +
+            '  <span class="admin-action-tile-sub">' + utils.escapeHTML(item.sub) + '</span>' +
+            '</button>'
+          );
+        })
+        .join('') +
+      '</div>';
 
     dashEl.innerHTML =
       '<div class="admin-home-wrap">' +
       '  <div class="admin-home-header">' +
-      '    <img src="/icon-512.png" alt="Sổ lương" class="admin-home-logo" />' +
+      '    <img src="/logo-soluong.png?v=3" alt="Sổ lương" class="admin-home-logo" />' +
       '    <h1 class="admin-home-title">Sổ lương</h1>' +
       '  </div>' +
+      (isReorder
+        ? '<div class="banner banner-info" style="margin:0"><span>Giữ và kéo thả trực tiếp các ô salon hoặc 2 ô quản lý để đổi vị trí.</span></div>'
+        : '') +
       salonGridHTML +
-      '  <div class="admin-row-2">' +
-      '    <button type="button" class="admin-action-tile" data-action="admin-open-owners-modal">' +
-      '      <span class="admin-action-tile-icon">🛡️</span>' +
-      '      <span class="admin-action-tile-label">Quản lý chủ salon</span>' +
-      '      <span class="admin-action-tile-sub">' + adminProfiles.length + ' tài khoản</span>' +
-      '    </button>' +
-      '    <button type="button" class="admin-action-tile" data-action="admin-open-staff-modal">' +
-      '      <span class="admin-action-tile-icon">👥</span>' +
-      '      <span class="admin-action-tile-label">Quản lý nhân viên các salon</span>' +
-      '      <span class="admin-action-tile-sub">' + adminStaffAccounts.length + ' tài khoản</span>' +
-      '    </button>' +
-      '  </div>' +
+      accountRowHTML +
       '  <div class="admin-row-3">' +
       '    <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
-      '      <span class="admin-action-tile-icon">🚪</span>' +
       '      <span class="admin-action-tile-label">Đăng xuất</span>' +
       '    </button>' +
       '    <button type="button" class="admin-action-tile" data-action="admin-open-salons-modal">' +
-      '      <span class="admin-action-tile-icon">⚙️</span>' +
-      '      <span class="admin-action-tile-label">Cài đặt / Lưu salon</span>' +
+      '      <span class="admin-action-tile-label">Cài đặt Salon</span>' +
       '    </button>' +
       '    <button type="button" class="admin-action-tile' + (isReorder ? ' is-active' : '') + '" data-action="admin-toggle-reorder">' +
-      '      <span class="admin-action-tile-icon">' + (isReorder ? '✓' : '🔀') + '</span>' +
-      '      <span class="admin-action-tile-label">' + (isReorder ? 'Xong' : 'Chỉnh sửa vị trí') + '</span>' +
+      '      <span class="admin-action-tile-label">' + (isReorder ? 'Xong / Lưu vị trí' : 'Chỉnh sửa vị trí') + '</span>' +
       '    </button>' +
       '  </div>' +
       '  <div class="admin-home-footer">VTG</div>' +
       '</div>';
+
+    if (isReorder) {
+      attachAdminHomeDragAndDrop(dashEl);
+    }
   }
 
   function renderActiveTab() {
@@ -13058,8 +13202,8 @@
         if (action === 'admin-add-salon') {
           if (!App.supabaseSync) return;
           const salons = (App.supabaseSync.authState && App.supabaseSync.authState.adminSalons) || [];
-          if (salons.length >= 10) {
-            utils.showToast('Đã đạt tối đa 10 salon.', 'warning');
+          if (salons.length >= 9) {
+            utils.showToast('Đã đạt giới hạn tối đa 9 salon.', 'warning');
             return;
           }
           openAdminSalonNameModal({
