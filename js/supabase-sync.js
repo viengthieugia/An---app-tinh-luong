@@ -1930,14 +1930,30 @@
       }
 
       // 3. If admin, also clean up any orphaned unapproved profiles row for this deleted staff email
+      //    Fetch matching rows first (handles NULL role & mixed-case email), mark role='staff' (UPDATE RLS),
+      //    and attempt DELETE (if DELETE RLS is enabled).
       if (authState.isAdmin && normEmail && normEmail.indexOf('@') !== -1) {
         try {
-          await client
+          const profMatch = await client
             .from('profiles')
-            .delete()
-            .eq('email', normEmail)
-            .eq('is_approved', false)
-            .neq('role', 'admin');
+            .select('id, email, role, is_approved')
+            .ilike('email', normEmail);
+          if (profMatch && Array.isArray(profMatch.data)) {
+            for (let i = 0; i < profMatch.data.length; i++) {
+              const p = profMatch.data[i];
+              if (!p || !p.id) continue;
+              const pRole = String(p.role || '').trim().toLowerCase();
+              if (pRole === 'admin' || p.is_approved === true) continue;
+              await client
+                .from('profiles')
+                .update({ role: 'staff', is_approved: false })
+                .eq('id', p.id);
+              await client
+                .from('profiles')
+                .delete()
+                .eq('id', p.id);
+            }
+          }
         } catch (profErr) { /* ignore */ }
       }
 
