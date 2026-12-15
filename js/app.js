@@ -11628,13 +11628,12 @@
         return p && String(p.role || '').trim().toLowerCase() !== 'staff';
       });
     return (
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
-      '  <div class="small text-muted">Danh sách tài khoản Chủ salon từ bảng <code>profiles</code> (đã loại bỏ email nhân viên)</div>' +
+      '<div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px">' +
       '  <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
       '</div>' +
       (adminProfiles.length
         ? '<div class="table-wrap">' +
-          '  <table class="data-table">' +
+          '  <table class="data-table admin-compact-table">' +
           '    <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
           '    <tbody>' +
           adminProfiles
@@ -11650,15 +11649,15 @@
                 '  <td><span class="badge ' + (isRowAdmin ? 'badge-info' : 'badge-neutral') + '">' + utils.escapeHTML(roleLower) + '</span></td>' +
                 '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
                 '  <td class="text-right">' +
-                '    <div class="btn-group" style="justify-content:flex-end">' +
+                '    <div class="admin-actions-inline">' +
                 '      <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
-                (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                (approved ? 'Khóa lại' : 'Kích hoạt') +
                 '      </button>' +
                 (!isMainAdmin
                   ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'admin') + '">' +
-                    (isRowAdmin ? '⬇️ User' : '⬆️ Admin') +
+                    (isRowAdmin ? 'User' : 'Admin') +
                     '</button>' +
-                    '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
+                    '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">Xóa</button>'
                   : '') +
                 '    </div>' +
                 '  </td>' +
@@ -11696,8 +11695,7 @@
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     const adminStaffAccounts = supaAuth && Array.isArray(supaAuth.adminStaffAccounts) ? supaAuth.adminStaffAccounts : [];
     return (
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
-      '  <div class="small text-muted">Danh sách email nhân viên của tất cả salon từ bảng <code>staff_access</code></div>' +
+      '<div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px">' +
       '  <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
       '</div>' +
       (adminStaffAccounts.length
@@ -12016,8 +12014,10 @@
         : '') +
       salonGridHTML +
       '  </div>' +
-      '  <div class="admin-home-lower">' +
+      '  <div class="admin-home-middle">' +
       accountRowHTML +
+      '  </div>' +
+      '  <div class="admin-home-lower">' +
       '    <div class="admin-row-3">' +
       '      <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
       '        <span class="admin-action-tile-label">Đăng xuất</span>' +

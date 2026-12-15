@@ -4757,13 +4757,34 @@ body.is-admin-dashboard .app-main {
   margin-top: 2px;
 }
 
+.admin-home-middle {
+  margin: auto 0;
+  padding: 12px 0;
+  width: 100%;
+}
+
 .admin-home-lower {
-  margin-top: auto;
-  padding-top: 16px;
+  margin-top: 0;
+  padding-top: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 100%;
+}
+
+.admin-actions-inline {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.admin-compact-table th,
+.admin-compact-table td {
+  padding: 6px 8px;
+  vertical-align: middle;
 }
 
 .admin-salon-grid-3 {
