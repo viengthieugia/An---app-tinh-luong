@@ -241,6 +241,7 @@
     parseVND: parsePLN,
     formatVND: formatPLN,
     formatSignedVND: formatSignedPLN,
+    pad2: pad2,
     todayISO: todayISO,
     parseISODate: parseISODate,
     toISODate: toISODate,
