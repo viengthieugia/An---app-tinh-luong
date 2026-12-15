@@ -110,9 +110,15 @@ html, body {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  object-fit: contain;
-  display: block;
+  background: linear-gradient(135deg, #0f766e, #0d9488);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1;
   flex-shrink: 0;
+  user-select: none;
 }
 
 .brand-title {
@@ -3810,7 +3816,7 @@ button.emp-stat-box.is-clickable:active {
 @media (max-width: 600px) {
   .hide-sm { display: none; }
   .header-inner { padding: 8px 10px; gap: 6px; }
-  .brand-logo { width: 32px; height: 32px; border-radius: 8px; }
+  .brand-logo { width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
   .brand-title { font-size: 14px; }
   .brand-sub { display: none; }
   .mobile-nav .nav-btn { font-size: 9.5px; }
@@ -4512,6 +4518,7 @@ body.is-auth-gated .mobile-nav {
   width: 56px;
   height: 56px;
   border-radius: 14px;
+  font-size: 28px;
   margin: 0 auto 10px;
 }
 
@@ -4674,9 +4681,15 @@ body.is-admin-dashboard .app-main {
   width: 64px;
   height: 64px;
   border-radius: 16px;
-  object-fit: contain;
-  display: block;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.2);
+  background: linear-gradient(135deg, #0f766e, #0d9488);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+  user-select: none;
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.22);
 }
 
 .admin-home-title {
