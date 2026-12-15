@@ -9555,27 +9555,32 @@
 
     function buildRowsHTML(day) {
       const targetDate = day.date;
-      const draftRows = day.rows;
+      const draftRows = Array.isArray(day.rows) ? day.rows : [];
       if (!draftRows.length) {
-        return '<tr><td colspan="7" class="text-center text-muted">AI không nhận diện được dòng nhân viên nào cho ngày này. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</td></tr>';
+        return '<div class="small text-muted text-center" style="padding:12px">AI không nhận diện được dòng nhân viên nào cho ngày này. Bạn có thể tự nhập trực tiếp ngoài màn hình Ghi sổ.</div>';
       }
       return draftRows
         .map(function (it, idx) {
           const revSub = it.isOffDay
             ? ''
             : it.circledBreakdown
-            ? '<div class="small text-muted mt-1">' + utils.escapeHTML(it.circledBreakdown) + '</div>'
+            ? '<div class="ai-preview-sub" title="' + utils.escapeHTML(it.circledBreakdown) + '">' + utils.escapeHTML(it.circledBreakdown) + '</div>'
             : it.circledRevenue === null
-            ? '<div class="small text-muted mt-1">Không thấy ô khoanh tròn</div>'
+            ? '<div class="ai-preview-sub">Không khoanh</div>'
+            : '';
+
+          const tipSub = it.tipBreakdown
+            ? '<div class="ai-preview-sub" title="' + utils.escapeHTML(it.tipBreakdown) + '">' + utils.escapeHTML(it.tipBreakdown) + '</div>'
             : '';
 
           return (
-            '<tr data-ai-row="' + idx + '">' +
-            '  <td class="text-center"><input type="checkbox" class="ai-chk"' + (it.checked ? ' checked' : '') + ' /></td>' +
-            '  <td class="ai-col-emp">' +
-            '    <div class="small text-muted">Trong ảnh: <strong>' + utils.escapeHTML(it.rawNameInImage || '—') + '</strong></div>' +
-            '    <select class="select ai-emp">' +
-            '      <option value="">-- Chọn nhân viên --</option>' +
+            '<div class="ai-preview-card" data-ai-row="' + idx + '">' +
+            '  <div class="ai-preview-card-top">' +
+            '    <label class="ai-preview-chk-wrap" title="Chọn lưu nhân viên này"><input type="checkbox" class="ai-chk"' + (it.checked ? ' checked' : '') + ' /><span>Lưu</span></label>' +
+            '    <div class="ai-preview-emp-wrap">' +
+            '      <div class="ai-preview-emp-row">' +
+            '        <select class="select ai-emp">' +
+            '          <option value="">-- Chọn NV --</option>' +
             activeEmps
               .map(function (e) {
                 return (
@@ -9589,27 +9594,37 @@
                 );
               })
               .join('') +
-            '    </select>' +
-            '    <div class="ai-emp-warnings">' + buildEmpWarningsHTML(it.employeeId, targetDate, it.rawNameInImage) + '</div>' +
-            '  </td>' +
-            '  <td class="text-center"><input type="checkbox" class="ai-off"' + (it.isOffDay ? ' checked' : '') + ' /></td>' +
-            '  <td class="ai-col-rev">' +
-            '    <input class="input input-money ai-rev" type="text" inputmode="numeric" value="' +
+            '        </select>' +
+            '        <span class="ai-preview-img-name" title="Tên trong ảnh: ' + utils.escapeHTML(it.rawNameInImage || '—') + '">(' + utils.escapeHTML(it.rawNameInImage || '—') + ')</span>' +
+            '      </div>' +
+            '      <div class="ai-emp-warnings">' + buildEmpWarningsHTML(it.employeeId, targetDate, it.rawNameInImage) + '</div>' +
+            '    </div>' +
+            '    <label class="ai-preview-off-wrap" title="Đánh dấu ngày nghỉ"><input type="checkbox" class="ai-off"' + (it.isOffDay ? ' checked' : '') + ' /><span>Nghỉ</span></label>' +
+            '  </div>' +
+            '  <div class="ai-preview-card-fields">' +
+            '    <div class="ai-preview-field">' +
+            '      <label class="ai-preview-field-label">Doanh thu (PLN)</label>' +
+            '      <input class="input input-money ai-rev" type="text" inputmode="numeric" value="' +
             (it.isOffDay ? '' : utils.escapeHTML(it.revRaw)) +
             '"' +
-            (it.isOffDay ? ' disabled placeholder="Ngày nghỉ"' : ' placeholder="0"') +
+            (it.isOffDay ? ' disabled placeholder="Nghỉ"' : ' placeholder="0"') +
             ' />' +
             revSub +
-            '  </td>' +
-            '  <td class="ai-col-tip">' +
-            '    <input class="input input-money ai-tip" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(it.tipRaw) + '" />' +
-            (it.tipBreakdown
-              ? '<div class="small text-muted mt-1">' + utils.escapeHTML(it.tipBreakdown) + '</div>'
-              : '') +
-            '  </td>' +
-            '  <td class="ai-col-adv"><input class="input input-money ai-adv" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(it.advRaw) + '" /></td>' +
-            '  <td class="ai-col-note"><input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" placeholder="Ghi chú..." /></td>' +
-            '</tr>'
+            '    </div>' +
+            '    <div class="ai-preview-field">' +
+            '      <label class="ai-preview-field-label">Tip (100%)</label>' +
+            '      <input class="input input-money ai-tip" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(it.tipRaw) + '" />' +
+            tipSub +
+            '    </div>' +
+            '    <div class="ai-preview-field">' +
+            '      <label class="ai-preview-field-label">Tạm ứng</label>' +
+            '      <input class="input input-money ai-adv" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(it.advRaw) + '" />' +
+            '    </div>' +
+            '  </div>' +
+            '  <div class="ai-preview-note-wrap">' +
+            '    <input class="input ai-note" type="text" value="' + utils.escapeHTML(it.note || '') + '" placeholder="Ghi chú..." />' +
+            '  </div>' +
+            '</div>'
           );
         })
         .join('');
@@ -9679,7 +9694,7 @@
       if (!tbody) return;
       tbody.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
 
-      tbody.querySelectorAll('tr[data-ai-row]').forEach(function (tr) {
+      tbody.querySelectorAll('[data-ai-row]').forEach(function (tr) {
         const idx = parseInt(tr.getAttribute('data-ai-row'), 10);
         const row = draftRows[idx];
         if (!row) return;
@@ -9806,66 +9821,55 @@
           '</div>'
         : '';
 
-    openModal({
-      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Kiểm tra trước khi lưu)',
-      xlarge: true,
-      bodyHTML:
-        multiDayBannerHTML +
-        buildDayTabsHTML() +
-        '<div class="grid grid-2">' +
-        '  <div>' +
+    const hasPreviewImg = Boolean(scanResult && scanResult.previewUrl);
+    const previewImgBlockHTML = hasPreviewImg
+      ? '  <div>' +
         '    <img src="' + scanResult.previewUrl + '" alt="Ảnh sổ đã quét" class="ai-thumb ai-thumb-zoomable" title="Bấm để phóng to / thu nhỏ ảnh sổ" />' +
         '    <div class="small text-muted mt-1">' +
         (scanResult.summaryNote
           ? utils.escapeHTML(scanResult.summaryNote)
           : 'Bấm vào ảnh để phóng to đối chiếu trực tiếp.') +
         '</div>' +
-        '  </div>' +
+        '  </div>'
+      : '';
+
+    openModal({
+      title: '📋 Bảng xem trước kết quả quét ảnh sổ (Kiểm tra trước khi lưu)',
+      xlarge: true,
+      bodyHTML:
+        multiDayBannerHTML +
+        buildDayTabsHTML() +
+        '<div class="' + (hasPreviewImg ? 'grid grid-2' : '') + '">' +
+        previewImgBlockHTML +
         '  <div>' +
         '    <div class="form-group mb-2">' +
         '      <label class="form-label">Ngày áp dụng khi lưu *</label>' +
         '      <input id="ai-preview-date" class="input" type="date" value="' + utils.escapeHTML(firstDay.date) + '" />' +
         '    </div>' +
-        '    <div class="grid grid-2 mb-2" style="gap:8px">' +
+        '    <div class="ai-preview-finance-grid mb-2">' +
         '      <div class="form-group">' +
-        '        <label class="form-label" for="ai-preview-cash">💵 Tiền mặt — TM (⭕ Cột Salon · Dòng 1)</label>' +
+        '        <label class="form-label" for="ai-preview-cash">💵 Tiền mặt (TM)</label>' +
         '        <input id="ai-preview-cash" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
         utils.escapeHTML(firstDay.salonCashRaw) +
         '" />' +
-        '        <div id="ai-preview-cash-note" class="small text-muted mt-1">' +
+        '        <div id="ai-preview-cash-note" class="ai-preview-sub mt-1">' +
         getFinanceSubNoteHTML(firstDay.salonCashBreakdown, firstDay.salonCash) +
         '</div>' +
         '      </div>' +
         '      <div class="form-group">' +
-        '        <label class="form-label" for="ai-preview-card">💳 Tiền thẻ — Thẻ (⭕ Cột Salon · Dòng 2)</label>' +
+        '        <label class="form-label" for="ai-preview-card">💳 Tiền thẻ</label>' +
         '        <input id="ai-preview-card" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' +
         utils.escapeHTML(firstDay.salonCardRaw) +
         '" />' +
-        '        <div id="ai-preview-card-note" class="small text-muted mt-1">' +
+        '        <div id="ai-preview-card-note" class="ai-preview-sub mt-1">' +
         getFinanceSubNoteHTML(firstDay.salonCardBreakdown, firstDay.salonCard) +
         '</div>' +
         '      </div>' +
         '    </div>' +
-        '    <div class="banner banner-info" style="border-radius:8px">' +
-        '      <span><strong>Quy ước đọc ảnh:</strong> Chỉ lấy số có <strong>⭕ nét khoanh tròn / gần tròn</strong> (Doanh thu từng NV &amp; TM / Thẻ ở cột Salon) và <strong>⬜ khung vuông / chữ nhật</strong> (Tiền Tip 100%). Bỏ qua số không khoanh; nếu không có TM / Thẻ được khoanh thì để 0.</span>' +
-        '    </div>' +
         '  </div>' +
         '</div>' +
-        '<div class="table-wrap">' +
-        '  <table class="data-table ai-preview-table">' +
-        '    <thead><tr>' +
-        '      <th>Lưu</th>' +
-        '      <th>Nhân viên đối chiếu</th>' +
-        '      <th>Nghỉ</th>' +
-        '      <th>Doanh thu (⭕ Khoanh tròn · PLN)</th>' +
-        '      <th>Tip (⬜ Khung vuông · 100%)</th>' +
-        '      <th>Tạm ứng</th>' +
-        '      <th>Ghi chú</th>' +
-        '    </tr></thead>' +
-        '    <tbody id="ai-preview-tbody">' +
+        '<div id="ai-preview-tbody" class="ai-preview-list">' +
         buildRowsHTML(firstDay) +
-        '    </tbody>' +
-        '  </table>' +
         '</div>',
       buttons: [
         { label: 'Hủy bỏ', className: 'btn-outline' },
