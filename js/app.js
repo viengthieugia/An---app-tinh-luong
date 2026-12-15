@@ -11123,26 +11123,59 @@
       const activeEmps = getActiveEmployees();
       const selectableEmps = activeEmps.length ? activeEmps : allEmps;
 
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      const supaUser = supaAuth && supaAuth.session ? supaAuth.session.user : null;
+      const supaMeta = (supaUser && supaUser.user_metadata) || {};
+      const isStaffOnly = Boolean(
+        supaAuth && (supaAuth.mode === 'staff' || supaMeta.role === 'staff')
+      );
+      const staffEmpId =
+        (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.employee_id) ||
+        supaMeta.employee_id ||
+        '';
+      const staffEmail = String(
+        (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.email) ||
+          (supaUser && supaUser.email) ||
+          ''
+      )
+        .trim()
+        .toLowerCase();
+
+      const topActionBtnHTML = isStaffOnly
+        ? '<button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>'
+        : '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>';
+
       if (!selectableEmps.length) {
         portalEl.innerHTML =
           '<div class="emp-portal-topbar">' +
           '  <div class="emp-portal-title-wrap"><h2 class="page-title">👤 Lương của tôi</h2></div>' +
-          '  <button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>' +
+          topActionBtnHTML +
           '</div>' +
           '<div class="card"><p class="text-muted mb-0">Chưa có nhân viên nào trong hệ thống.</p></div>';
         return;
       }
 
-      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
-      const isStaffOnly = Boolean(supaAuth && supaAuth.mode === 'staff' && supaAuth.staffAccess);
-      const staffEmpId = isStaffOnly ? supaAuth.staffAccess.employee_id : '';
+      const matchStaffEmp = function (e) {
+        if (!e) return false;
+        if (staffEmpId && e.id === staffEmpId) return true;
+        if (staffEmail && String(e.email || '').trim().toLowerCase() === staffEmail) return true;
+        return false;
+      };
 
       let emp = isStaffOnly
-        ? selectableEmps.find(function (e) { return e && e.id === staffEmpId; }) ||
-          allEmps.find(function (e) { return e && e.id === staffEmpId; })
+        ? selectableEmps.find(matchStaffEmp) || allEmps.find(matchStaffEmp)
         : selectableEmps.find(function (e) { return e && e.id === uiState.employeePortalEmpId; });
-      if (!emp) {
+      if (!emp && !isStaffOnly) {
         emp = selectableEmps[0];
+      }
+      if (!emp) {
+        portalEl.innerHTML =
+          '<div class="emp-portal-topbar">' +
+          '  <div class="emp-portal-title-wrap"><h2 class="page-title">👤 Lương của tôi</h2></div>' +
+          topActionBtnHTML +
+          '</div>' +
+          '<div class="card"><p class="text-muted mb-0">Không tìm thấy hồ sơ nhân viên khớp với tài khoản này.</p></div>';
+        return;
       }
       uiState.employeePortalEmpId = emp.id;
 
@@ -11246,10 +11279,6 @@
             .join('') +
           '</div>'
         : '<div class="small text-muted text-center" style="padding:14px 8px">Chưa có dữ liệu ngày làm việc trong ' + utils.escapeHTML(monthInfo.label) + '.</div>';
-
-      const topActionBtnHTML = isStaffOnly
-        ? '<button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">🚪 Đăng xuất</button>'
-        : '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>';
 
       const empSelectControlHTML = isStaffOnly
         ? '<div class="form-group">' +
@@ -13420,9 +13449,9 @@
     }
     renderAuthGateScreen(authState);
     if (!authState) return;
-    if (authState.mode === 'staff' && authState.staffAccess) {
+    if (authState.mode === 'staff') {
       uiState.employeePortalMode = true;
-      uiState.employeePortalEmpId = authState.staffAccess.employee_id || '';
+      uiState.employeePortalEmpId = (authState.staffAccess && authState.staffAccess.employee_id) || '';
       renderAll();
       return;
     }

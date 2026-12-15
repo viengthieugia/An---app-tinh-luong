@@ -662,8 +662,9 @@
     setLastActiveUserId(currentUid);
 
     const email = normalizeEmail(session.user.email);
+    const userMeta = (session.user && session.user.user_metadata) || {};
 
-    // 1. Check staff_access first
+    // 1. Check staff role (user_metadata.role === 'staff' or staff_access table)
     try {
       const staffRes = await client
         .from('staff_access')
@@ -675,25 +676,45 @@
         console.error('staff_access query error:', staffRes.error);
       }
 
-      if (staffRes && staffRes.data) {
-        const staffRow = staffRes.data;
+      const staffRow = staffRes && staffRes.data ? staffRes.data : null;
+      const isStaffUser = Boolean(staffRow) || userMeta.role === 'staff';
+
+      if (isStaffUser) {
+        const ownerId =
+          (staffRow && staffRow.salon_owner_id) ||
+          userMeta.salon_owner_id ||
+          '';
+        const staffEmpId =
+          (staffRow && staffRow.employee_id) ||
+          userMeta.employee_id ||
+          '';
+
         authState.mode = 'staff';
-        authState.staffAccess = staffRow;
-        authState.initialCodeVersion = Number(staffRow.code_version) || 1;
+        authState.staffAccess = staffRow || {
+          email: email,
+          salon_owner_id: ownerId,
+          employee_id: staffEmpId,
+          code_version: 1
+        };
+        authState.initialCodeVersion = Number(authState.staffAccess.code_version) || 1;
         authState.forcedLogoutMessage = '';
 
-        const curState = getStateFn ? getStateFn() : storage.loadState();
-        try {
-          const cloudRes = await fetchCloudStateForOwner(staffRow.salon_owner_id, curState);
-          setDataOwnerUserId(currentUid);
-          if (typeof authState.onStateReplaced === 'function') {
-            authState.onStateReplaced(cloudRes.state);
+        if (ownerId) {
+          const curState = getStateFn ? getStateFn() : storage.loadState();
+          try {
+            const cloudRes = await fetchCloudStateForOwner(ownerId, curState);
+            setDataOwnerUserId(currentUid);
+            if (typeof authState.onStateReplaced === 'function') {
+              authState.onStateReplaced(cloudRes.state);
+            }
+          } catch (cloudErr) {
+            console.error('staff fetchCloudStateForOwner error:', cloudErr);
           }
-        } catch (cloudErr) {
-          console.error('staff fetchCloudStateForOwner error:', cloudErr);
+          subscribeOwnerDataRealtime(ownerId, getStateFn);
         }
-        subscribeOwnerDataRealtime(staffRow.salon_owner_id, getStateFn);
-        subscribeStaffAccessRealtime(staffRow);
+        if (staffRow) {
+          subscribeStaffAccessRealtime(staffRow);
+        }
         if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
         return;
       }
