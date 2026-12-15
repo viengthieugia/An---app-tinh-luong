@@ -901,6 +901,66 @@
     return { ok: true };
   }
 
+  async function deleteAdminUser(userId, email) {
+    const client = getClient();
+    if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const normEmail = normalizeEmail(email);
+    if (normEmail === 'viengthieugia@gmail.com') {
+      return { ok: false, error: 'Không thể xóa tài khoản Admin chính.' };
+    }
+    if (!userId && !normEmail) {
+      return { ok: false, error: 'Thiếu thông tin tài khoản cần xóa.' };
+    }
+    try {
+      const fnRes = await client.functions.invoke('manage-staff-auth', {
+        body: {
+          action: 'delete_user',
+          userId: userId,
+          email: normEmail || email || ''
+        }
+      });
+      if (fnRes.error) {
+        return { ok: false, error: fnRes.error.message || 'Lỗi Edge Function manage-staff-auth' };
+      }
+      if (fnRes.data && fnRes.data.error) {
+        return { ok: false, error: fnRes.data.error };
+      }
+      await loadAdminProfiles();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
+  async function deleteStaffAccount(email) {
+    const client = getClient();
+    const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !ownerId || authState.mode !== 'owner') {
+      return { ok: false, error: 'Chỉ Chủ tiệm đang đăng nhập mới có thể xóa tài khoản nhân viên.' };
+    }
+    const normEmail = normalizeEmail(email);
+    if (!normEmail || normEmail.indexOf('@') === -1) {
+      return { ok: false, error: 'Email nhân viên không hợp lệ.' };
+    }
+    try {
+      const fnRes = await client.functions.invoke('manage-staff-auth', {
+        body: {
+          action: 'delete_staff',
+          email: normEmail
+        }
+      });
+      if (fnRes.error) {
+        return { ok: false, error: fnRes.error.message || 'Lỗi Edge Function manage-staff-auth' };
+      }
+      if (fnRes.data && fnRes.data.error) {
+        return { ok: false, error: fnRes.data.error };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
   async function provisionStaffAccess(emp, newCode) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -1036,7 +1096,9 @@
     isCloudMigratedForUser: isCloudMigratedForUser,
     loadAdminProfiles: loadAdminProfiles,
     setProfileApproved: setProfileApproved,
+    deleteAdminUser: deleteAdminUser,
     provisionStaffAccess: provisionStaffAccess,
+    deleteStaffAccount: deleteStaffAccount,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);

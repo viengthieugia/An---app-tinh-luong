@@ -1337,6 +1337,9 @@
       '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
       '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu &amp; Cấp mã</button>' +
+      (emp.email && String(emp.email).trim()
+        ? '        <button type="button" class="btn btn-danger btn-sm" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>'
+        : '') +
       '      </div>' +
       '    </div>' +
       '  </div>' +
@@ -5867,6 +5870,7 @@
             adminProfiles
               .map(function (p) {
                 const approved = p.is_approved === true;
+                const isMainAdmin = String(p.email || '').trim().toLowerCase() === 'viengthieugia@gmail.com';
                 return (
                   '<tr>' +
                   '  <td class="fw-600">' + utils.escapeHTML(p.email || '—') + '</td>' +
@@ -5874,9 +5878,14 @@
                   '  <td><span class="badge badge-neutral">' + utils.escapeHTML(p.role || 'user') + '</span></td>' +
                   '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
                   '  <td class="text-right">' +
-                  '    <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                  '    <div class="btn-group" style="justify-content:flex-end">' +
+                  '      <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
                   (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
-                  '    </button>' +
+                  '      </button>' +
+                  (!isMainAdmin
+                    ? '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
+                    : '') +
+                  '    </div>' +
                   '  </td>' +
                   '</tr>'
                 );
@@ -12256,6 +12265,35 @@
           });
           return;
         }
+        if (action === 'admin-delete-user') {
+          if (!App.supabaseSync) return;
+          const profileId = actEl.getAttribute('data-profile-id') || '';
+          const profileEmail = actEl.getAttribute('data-profile-email') || '';
+          if (profileEmail.trim().toLowerCase() === 'viengthieugia@gmail.com') {
+            utils.showToast('Không thể xóa tài khoản Admin chính.', 'error');
+            return;
+          }
+          if (
+            !window.confirm(
+              'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản "' +
+                (profileEmail || profileId) +
+                '"? Hành động này không thể hoàn tác.'
+            )
+          ) {
+            return;
+          }
+          actEl.disabled = true;
+          App.supabaseSync.deleteAdminUser(profileId, profileEmail).then(function (res) {
+            actEl.disabled = false;
+            if (res && res.ok) {
+              utils.showToast('Đã xóa vĩnh viễn tài khoản ' + (profileEmail || profileId) + '!', 'success');
+              renderSettings();
+            } else {
+              utils.showToast((res && res.error) || 'Không thể xóa tài khoản.', 'error');
+            }
+          });
+          return;
+        }
         if (action === 'copy-emp-access') {
           const emailInp = document.getElementById('emp-access-email-input');
           const codeInp = document.getElementById('emp-access-code-input');
@@ -12305,6 +12343,51 @@
             emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
             storage.saveStateRaw(state);
             utils.showToast('Đã lưu Email & Mã 6 số (' + newCode + ')!', 'success');
+          }
+          return;
+        }
+        if (action === 'delete-emp-access') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = (state.employees || []).find(function (e) { return e.id === empId; });
+          if (!emp) return;
+          const emailVal = String(emp.email || '').trim().toLowerCase();
+          if (!emailVal) return;
+          if (
+            !window.confirm(
+              'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản đăng nhập (' +
+                emailVal +
+                ') của ' +
+                emp.name +
+                '? Tên và lịch sử lương của nhân viên vẫn được giữ nguyên.'
+            )
+          ) {
+            return;
+          }
+          const finishClearLocal = function () {
+            emp.email = '';
+            emp.accessCode = '';
+            emp.codeVersion = 0;
+            const emailInp = document.getElementById('emp-access-email-input');
+            const codeInp = document.getElementById('emp-access-code-input');
+            if (emailInp) emailInp.value = '';
+            if (codeInp) codeInp.value = '';
+            storage.saveStateRaw(state);
+            renderEmployees();
+          };
+          if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+            actEl.disabled = true;
+            App.supabaseSync.deleteStaffAccount(emailVal).then(function (res) {
+              actEl.disabled = false;
+              if (res && res.ok) {
+                finishClearLocal();
+                utils.showToast('Đã xóa vĩnh viễn tài khoản đăng nhập của ' + emp.name + '!', 'success');
+              } else {
+                utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên trên Supabase.', 'error');
+              }
+            });
+          } else {
+            finishClearLocal();
+            utils.showToast('Đã xóa Email & Mã kích hoạt của ' + emp.name + '!', 'success');
           }
           return;
         }
