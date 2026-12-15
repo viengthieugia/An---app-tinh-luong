@@ -9644,9 +9644,10 @@
               '" data-ai-day-idx="' +
               idx +
               '">' +
-              '📅 ' +
+              '<span class="ai-day-tab-date">📅 ' +
               utils.escapeHTML(dateLabel) +
-              ' <span class="badge badge-neutral">' +
+              '</span>' +
+              '<span class="badge badge-neutral">' +
               checkedCount +
               ' NV</span>' +
               '</button>'
@@ -9839,7 +9840,7 @@
       bodyHTML:
         multiDayBannerHTML +
         buildDayTabsHTML() +
-        '<div class="' + (hasPreviewImg ? 'grid grid-2' : '') + '">' +
+        '<div class="' + (hasPreviewImg ? 'grid grid-2' : '') + '" style="flex-shrink:0">' +
         previewImgBlockHTML +
         '  <div>' +
         '    <div class="form-group mb-2">' +
