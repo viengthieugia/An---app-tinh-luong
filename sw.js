@@ -1,10 +1,10 @@
-const CACHE_NAME = 'salon-pln-pwa-v4';
+const CACHE_NAME = 'salon-pln-pwa-v5';
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icons/icon-192.png',
-  '/icon-512.png?v=4'
+  '/icon-512.png?v=5'
 ];
 
 self.addEventListener('install', (event) => {
