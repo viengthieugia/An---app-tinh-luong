@@ -7,8 +7,23 @@
 
   const CLOUD_MIGRATED_PREFIX = 'so_luong_cloud_migrated_v1_';
   const ACTIVE_SALON_OWNER_KEY = 'active_salon_owner_id';
+  const ACTIVE_SALON_ID_KEY = 'active_salon_id';
   const LAST_ACTIVE_USER_KEY = 'so_luong_last_auth_uid_v1';
   const DATA_OWNER_KEY = 'so_luong_data_owner_uid_v1';
+  const DEFAULT_SALON_ID = 'default';
+  const ADMIN_SALONS_META_ID = '__admin_salons__';
+  const MAX_ADMIN_SALONS = 10;
+
+  function getActiveSalonId() {
+    try { return localStorage.getItem(ACTIVE_SALON_ID_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function setActiveSalonId(salonId) {
+    try {
+      if (salonId) localStorage.setItem(ACTIVE_SALON_ID_KEY, salonId);
+      else localStorage.removeItem(ACTIVE_SALON_ID_KEY);
+    } catch (e) { /* ignore */ }
+  }
 
   function getActiveSalonOwnerId() {
     try { return localStorage.getItem(ACTIVE_SALON_OWNER_KEY) || ''; } catch (e) { return ''; }
@@ -74,6 +89,9 @@
       setActiveSalonOwnerId(o.nextOwnerId);
       setLastActiveUserId(o.nextOwnerId);
     }
+    if (!o.clearLastUid && o.nextSalonId) {
+      setActiveSalonId(o.nextSalonId);
+    }
 
     if (o.resetInMemoryState) {
       authState.applyingRemote = true;
@@ -100,6 +118,9 @@
     staffAccess: null,
     initialCodeVersion: 0,
     isAdmin: false,
+    adminView: 'salon', // 'dashboard' | 'salon'
+    activeSalonId: DEFAULT_SALON_ID,
+    adminSalons: [],
     forcedLogoutMessage: '',
     loading: false,
     errorMessage: '',
@@ -264,58 +285,67 @@
     return null;
   }
 
-  async function upsertDailyRecord(client, userId, workDate, payload) {
+  async function upsertDailyRecord(client, userId, workDate, payload, salonId) {
+    const sid = salonId || DEFAULT_SALON_ID;
     const row = {
       user_id: userId,
+      salon_id: sid,
       work_date: workDate,
       data: payload,
       updated_at: new Date().toISOString()
     };
-    const res = await client.from('daily_records').upsert(row, { onConflict: 'user_id,work_date' });
+    const res = await client.from('daily_records').upsert(row, { onConflict: 'user_id,salon_id,work_date' });
     if (res.error && /column.*data/i.test(res.error.message || '')) {
       const altRow = {
         user_id: userId,
+        salon_id: sid,
         work_date: workDate,
         record_data: payload,
         updated_at: new Date().toISOString()
       };
-      return client.from('daily_records').upsert(altRow, { onConflict: 'user_id,work_date' });
+      return client.from('daily_records').upsert(altRow, { onConflict: 'user_id,salon_id,work_date' });
     }
     return res;
   }
 
-  async function upsertUserSettings(client, userId, payload) {
+  async function upsertUserSettings(client, userId, payload, salonId) {
+    const sid = salonId || DEFAULT_SALON_ID;
     const row = {
       user_id: userId,
+      salon_id: sid,
       data: payload,
       updated_at: new Date().toISOString()
     };
-    const res = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
+    const res = await client.from('user_settings').upsert(row, { onConflict: 'user_id,salon_id' });
     if (res.error && /column.*data/i.test(res.error.message || '')) {
       const altRow = {
         user_id: userId,
+        salon_id: sid,
         settings_data: payload,
         updated_at: new Date().toISOString()
       };
-      return client.from('user_settings').upsert(altRow, { onConflict: 'user_id' });
+      return client.from('user_settings').upsert(altRow, { onConflict: 'user_id,salon_id' });
     }
     return res;
   }
 
-  async function fetchCloudStateForOwner(ownerUserId, currentState) {
+  async function fetchCloudStateForOwner(ownerUserId, currentState, salonId) {
     const client = getClient();
-    if (!client || !ownerUserId) return { hasCloudData: false, state: currentState };
+    const sid = salonId || DEFAULT_SALON_ID;
+    if (!client || !ownerUserId) return { hasCloudData: false, hasSettingsRow: false, state: currentState };
 
     const settingsRes = await client
       .from('user_settings')
       .select('*')
       .eq('user_id', ownerUserId)
+      .eq('salon_id', sid)
       .maybeSingle();
 
     const dailyRes = await client
       .from('daily_records')
       .select('*')
       .eq('user_id', ownerUserId)
+      .eq('salon_id', sid)
       .order('work_date', { ascending: true });
 
     const settingsRow = settingsRes && settingsRes.data ? settingsRes.data : null;
@@ -401,15 +431,26 @@
     }
   }
 
+  function getEffectiveSalonId() {
+    if (authState.isAdmin) {
+      return authState.activeSalonId || '';
+    }
+    return authState.activeSalonId || DEFAULT_SALON_ID;
+  }
+
   async function pushLocalStateToCloud(st) {
     const client = getClient();
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const salonId = getEffectiveSalonId();
     if (!client || !userId || authState.mode !== 'owner') {
       return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ tiệm.' };
     }
+    if (!salonId) {
+      return { ok: false, error: 'Vui lòng mở một ô salon trước khi đẩy dữ liệu.' };
+    }
     try {
       const settingsPayload = extractSettingsPayload(st);
-      const sRes = await upsertUserSettings(client, userId, settingsPayload);
+      const sRes = await upsertUserSettings(client, userId, settingsPayload, salonId);
       if (sRes.error) return { ok: false, error: sRes.error.message };
       authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
 
@@ -417,7 +458,7 @@
       for (let i = 0; i < dates.length; i++) {
         const d = dates[i];
         const dPayload = extractDayPayload(st, d);
-        const dRes = await upsertDailyRecord(client, userId, d, dPayload);
+        const dRes = await upsertDailyRecord(client, userId, d, dPayload, salonId);
         if (dRes.error) return { ok: false, error: dRes.error.message };
         authState.lastSyncedDatesJson[d] = JSON.stringify(dPayload);
       }
@@ -432,7 +473,8 @@
   function scheduleSyncFromLocalSave(st) {
     if (authState.applyingRemote || authState.mode !== 'owner') return;
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
-    if (!userId) return;
+    const salonId = getEffectiveSalonId();
+    if (!userId || !salonId) return;
     setDataOwnerUserId(userId);
 
     const settingsStr = JSON.stringify(extractSettingsPayload(st));
@@ -462,14 +504,22 @@
   async function flushPendingSync(st) {
     const client = getClient();
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
-    if (!client || !userId || authState.mode !== 'owner') return;
+    const salonId = getEffectiveSalonId();
+    if (!client || !userId || !salonId || authState.mode !== 'owner') return;
 
     if (authState.pendingSettings) {
       authState.pendingSettings = false;
       const settingsPayload = extractSettingsPayload(st);
-      const res = await upsertUserSettings(client, userId, settingsPayload);
+      const res = await upsertUserSettings(client, userId, settingsPayload, salonId);
       if (!res.error) {
         authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
+        if (authState.isAdmin && st && st.settings && st.settings.appName) {
+          const matched = (authState.adminSalons || []).find(function (s) { return s && s.id === salonId; });
+          if (matched && matched.name !== st.settings.appName) {
+            matched.name = st.settings.appName;
+            saveAdminSalons(userId, authState.adminSalons);
+          }
+        }
       } else {
         console.error('Sync user_settings error:', res.error);
       }
@@ -480,7 +530,7 @@
     for (let i = 0; i < datesToSync.length; i++) {
       const d = datesToSync[i];
       const payload = extractDayPayload(st, d);
-      const res = await upsertDailyRecord(client, userId, d, payload);
+      const res = await upsertDailyRecord(client, userId, d, payload, salonId);
       if (!res.error) {
         authState.lastSyncedDatesJson[d] = JSON.stringify(payload);
       } else {
@@ -502,21 +552,23 @@
     }
   }
 
-  function subscribeOwnerDataRealtime(ownerUserId, getStateFn) {
+  function subscribeOwnerDataRealtime(ownerUserId, getStateFn, salonId) {
     const client = getClient();
+    const sid = salonId || DEFAULT_SALON_ID;
     if (!client || !ownerUserId) return;
     if (authState.realtimeChannel) {
       try { client.removeChannel(authState.realtimeChannel); } catch (e) { /* ignore */ }
     }
 
     authState.realtimeChannel = client
-      .channel('salon-sync-' + ownerUserId)
+      .channel('salon-sync-' + ownerUserId + '-' + sid)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'daily_records', filter: 'user_id=eq.' + ownerUserId },
         function (payload) {
           const row = payload.new || payload.old;
           if (!row || !row.work_date) return;
+          if ((row.salon_id || DEFAULT_SALON_ID) !== sid) return;
           const st = getStateFn ? getStateFn() : storage.loadState();
           const dPayload =
             payload.eventType === 'DELETE'
@@ -543,6 +595,7 @@
         { event: '*', schema: 'public', table: 'user_settings', filter: 'user_id=eq.' + ownerUserId },
         function (payload) {
           if (!payload.new) return;
+          if ((payload.new.salon_id || DEFAULT_SALON_ID) !== sid) return;
           const sPayload = getRowJson(payload.new, ['data', 'settings_data', 'settings', 'payload']);
           if (!sPayload) return;
           const incomingStr = JSON.stringify(sPayload);
@@ -690,10 +743,17 @@
           userMeta.employee_id ||
           '';
 
+        const staffSalonId =
+          (staffRow && staffRow.salon_id) ||
+          userMeta.salon_id ||
+          DEFAULT_SALON_ID;
+
         authState.mode = 'staff';
+        authState.activeSalonId = staffSalonId;
         authState.staffAccess = staffRow || {
           email: email,
           salon_owner_id: ownerId,
+          salon_id: staffSalonId,
           employee_id: staffEmpId,
           code_version: 1
         };
@@ -703,7 +763,7 @@
         if (ownerId) {
           const curState = getStateFn ? getStateFn() : storage.loadState();
           try {
-            const cloudRes = await fetchCloudStateForOwner(ownerId, curState);
+            const cloudRes = await fetchCloudStateForOwner(ownerId, curState, staffSalonId);
             setDataOwnerUserId(currentUid);
             if (typeof authState.onStateReplaced === 'function') {
               authState.onStateReplaced(cloudRes.state);
@@ -711,7 +771,7 @@
           } catch (cloudErr) {
             console.error('staff fetchCloudStateForOwner error:', cloudErr);
           }
-          subscribeOwnerDataRealtime(ownerId, getStateFn);
+          subscribeOwnerDataRealtime(ownerId, getStateFn, staffSalonId);
         }
         if (staffRow) {
           subscribeStaffAccessRealtime(staffRow);
@@ -775,7 +835,9 @@
       }
 
       authState.profile = profile;
-      authState.isAdmin = Boolean(profile && profile.role === 'admin');
+      authState.isAdmin = Boolean(
+        (profile && profile.role === 'admin') || email === 'viengthieugia@gmail.com'
+      );
       authState.forcedLogoutMessage = '';
 
       if (!profile || Boolean(profile.is_approved) !== true) {
@@ -785,15 +847,40 @@
       }
 
       authState.mode = 'owner';
+
+      if (authState.isAdmin) {
+        await loadAdminSalons(session.user.id);
+        const savedSalonId = getActiveSalonId();
+        const validSaved = savedSalonId
+          ? (authState.adminSalons || []).find(function (s) { return s && s.id === savedSalonId; })
+          : null;
+        if (validSaved) {
+          await openAdminSalon(validSaved.id, getStateFn);
+        } else {
+          setActiveSalonId('');
+          authState.activeSalonId = '';
+          authState.adminView = 'dashboard';
+          clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: currentUid });
+          await loadAdminProfiles();
+          if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+        }
+        return;
+      }
+
+      authState.activeSalonId = DEFAULT_SALON_ID;
+      authState.adminView = 'salon';
+      authState.adminSalons = [];
+      setActiveSalonId(DEFAULT_SALON_ID);
+
       authState.ownerStaffByEmpId = {};
       try {
         const ownStaffRes = await client
           .from('staff_access')
-          .select('employee_id, email')
+          .select('employee_id, email, salon_id')
           .eq('salon_owner_id', session.user.id);
         if (ownStaffRes && Array.isArray(ownStaffRes.data)) {
           ownStaffRes.data.forEach(function (row) {
-            if (row && row.employee_id && row.email) {
+            if (row && row.employee_id && row.email && (row.salon_id || DEFAULT_SALON_ID) === DEFAULT_SALON_ID) {
               authState.ownerStaffByEmpId[row.employee_id] = normalizeEmail(row.email);
             }
           });
@@ -803,7 +890,7 @@
       }
       const curState = getStateFn ? getStateFn() : storage.loadState();
       try {
-        const cloudRes = await fetchCloudStateForOwner(session.user.id, curState);
+        const cloudRes = await fetchCloudStateForOwner(session.user.id, curState, DEFAULT_SALON_ID);
         if (!cloudRes.hasSettingsRow) {
           const blankOrMerged = cloudRes.hasCloudData
             ? cloudRes.state
@@ -811,7 +898,7 @@
                 ? storage.createDefaultState()
                 : storage.loadState());
           const emptySettingsPayload = extractSettingsPayload(blankOrMerged);
-          const initRes = await upsertUserSettings(client, session.user.id, emptySettingsPayload);
+          const initRes = await upsertUserSettings(client, session.user.id, emptySettingsPayload, DEFAULT_SALON_ID);
           if (!initRes.error) {
             authState.lastSyncedSettingsJson = JSON.stringify(emptySettingsPayload);
           } else {
@@ -838,7 +925,7 @@
       } catch (cloudErr) {
         console.error('owner fetchCloudStateForOwner error:', cloudErr);
       }
-      subscribeOwnerDataRealtime(session.user.id, getStateFn);
+      subscribeOwnerDataRealtime(session.user.id, getStateFn, DEFAULT_SALON_ID);
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
     } catch (err) {
       console.error('profiles lookup exception:', err);
@@ -892,6 +979,298 @@
     });
   }
 
+  async function saveAdminSalons(adminId, salons) {
+    const client = getClient();
+    if (!client || !adminId) return { ok: false, error: 'Thiếu thông tin Admin.' };
+    const normalized = (Array.isArray(salons) ? salons : [])
+      .slice(0, MAX_ADMIN_SALONS)
+      .map(function (s, idx) {
+        return {
+          id: String(s.id || DEFAULT_SALON_ID),
+          name: String(s.name || 'Salon của tôi').trim() || 'Salon của tôi',
+          order: idx
+        };
+      });
+    authState.adminSalons = normalized;
+    const res = await upsertUserSettings(
+      client,
+      adminId,
+      { salons: normalized, updatedAt: new Date().toISOString() },
+      ADMIN_SALONS_META_ID
+    );
+    if (res && res.error) {
+      return { ok: false, error: res.error.message };
+    }
+    return { ok: true, salons: normalized };
+  }
+
+  async function loadAdminSalons(adminId) {
+    const client = getClient();
+    if (!client || !adminId) return [];
+    try {
+      const metaRes = await client
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', adminId)
+        .eq('salon_id', ADMIN_SALONS_META_ID)
+        .maybeSingle();
+
+      const metaPayload = metaRes && metaRes.data
+        ? getRowJson(metaRes.data, ['data', 'settings_data', 'settings', 'payload'])
+        : null;
+
+      if (metaPayload && Array.isArray(metaPayload.salons) && metaPayload.salons.length > 0) {
+        const list = metaPayload.salons
+          .slice()
+          .sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); })
+          .slice(0, MAX_ADMIN_SALONS)
+          .map(function (s, idx) {
+            return {
+              id: String(s.id || DEFAULT_SALON_ID),
+              name: String(s.name || 'Salon của tôi').trim() || 'Salon của tôi',
+              order: idx
+            };
+          });
+        authState.adminSalons = list;
+        return list;
+      }
+
+      // First-time migration: turn existing default salon (e.g. VIC NAILS) into slot #1
+      let defaultName = 'Salon của tôi';
+      const defRes = await client
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', adminId)
+        .eq('salon_id', DEFAULT_SALON_ID)
+        .maybeSingle();
+      if (defRes && defRes.data) {
+        const defPayload = getRowJson(defRes.data, ['data', 'settings_data', 'settings', 'payload']);
+        if (defPayload && defPayload.settings && defPayload.settings.appName) {
+          defaultName = String(defPayload.settings.appName).trim() || defaultName;
+        }
+      }
+      const initialList = [{ id: DEFAULT_SALON_ID, name: defaultName, order: 0 }];
+      await saveAdminSalons(adminId, initialList);
+      return authState.adminSalons;
+    } catch (err) {
+      console.error('loadAdminSalons error:', err);
+      if (!Array.isArray(authState.adminSalons) || !authState.adminSalons.length) {
+        authState.adminSalons = [{ id: DEFAULT_SALON_ID, name: 'Salon của tôi', order: 0 }];
+      }
+      return authState.adminSalons;
+    }
+  }
+
+  async function openAdminSalon(salonId, getStateFn) {
+    const client = getClient();
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !adminId || !authState.isAdmin) {
+      return { ok: false, error: 'Không có quyền Admin.' };
+    }
+    const sid = String(salonId || DEFAULT_SALON_ID);
+    const salonMeta = (authState.adminSalons || []).find(function (s) { return s && s.id === sid; });
+    if (!salonMeta) {
+      return { ok: false, error: 'Không tìm thấy ô salon này.' };
+    }
+
+    if (authState.activeSalonId && authState.activeSalonId !== sid && typeof getStateFn === 'function') {
+      try { await flushPendingSync(getStateFn()); } catch (e) { /* ignore */ }
+    }
+    cleanupRealtime();
+
+    authState.activeSalonId = sid;
+    authState.adminView = 'salon';
+    setActiveSalonId(sid);
+    clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId, nextSalonId: sid });
+
+    authState.ownerStaffByEmpId = {};
+    try {
+      const ownStaffRes = await client
+        .from('staff_access')
+        .select('employee_id, email, salon_id')
+        .eq('salon_owner_id', adminId);
+      if (ownStaffRes && Array.isArray(ownStaffRes.data)) {
+        ownStaffRes.data.forEach(function (row) {
+          if (row && row.employee_id && row.email && (row.salon_id || DEFAULT_SALON_ID) === sid) {
+            authState.ownerStaffByEmpId[row.employee_id] = normalizeEmail(row.email);
+          }
+        });
+      }
+    } catch (ownStaffErr) {
+      console.error('openAdminSalon staff_access lookup error:', ownStaffErr);
+    }
+
+    const curState = typeof storage.createDefaultState === 'function'
+      ? storage.createDefaultState()
+      : storage.loadState();
+    try {
+      const cloudRes = await fetchCloudStateForOwner(adminId, curState, sid);
+      if (!cloudRes.hasSettingsRow) {
+        const blankOrMerged = cloudRes.hasCloudData
+          ? cloudRes.state
+          : (typeof storage.createDefaultState === 'function'
+              ? storage.createDefaultState()
+              : storage.loadState());
+        blankOrMerged.settings = blankOrMerged.settings || {};
+        blankOrMerged.settings.appName = salonMeta.name || 'Salon của tôi';
+        const emptySettingsPayload = extractSettingsPayload(blankOrMerged);
+        const initRes = await upsertUserSettings(client, adminId, emptySettingsPayload, sid);
+        if (!initRes.error) {
+          authState.lastSyncedSettingsJson = JSON.stringify(emptySettingsPayload);
+        }
+        markCloudMigratedForUser(adminId);
+        setDataOwnerUserId(adminId);
+        authState.applyingRemote = true;
+        try {
+          storage.saveStateRaw(blankOrMerged);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(blankOrMerged);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      } else {
+        if (cloudRes.state && cloudRes.state.settings && cloudRes.state.settings.appName) {
+          salonMeta.name = cloudRes.state.settings.appName;
+        }
+        markCloudMigratedForUser(adminId);
+        setDataOwnerUserId(adminId);
+        if (typeof authState.onStateReplaced === 'function') {
+          authState.onStateReplaced(cloudRes.state);
+        }
+      }
+    } catch (cloudErr) {
+      console.error('openAdminSalon fetchCloudStateForOwner error:', cloudErr);
+    }
+
+    subscribeOwnerDataRealtime(adminId, getStateFn, sid);
+    if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+    return { ok: true, salonId: sid };
+  }
+
+  async function exitAdminSalon(getStateFn) {
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!authState.isAdmin) return;
+    if (authState.activeSalonId && typeof getStateFn === 'function') {
+      try { await flushPendingSync(getStateFn()); } catch (e) { /* ignore */ }
+    }
+    cleanupRealtime();
+    setActiveSalonId('');
+    authState.activeSalonId = '';
+    authState.adminView = 'dashboard';
+    clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId });
+    if (adminId) {
+      await loadAdminSalons(adminId);
+      await loadAdminProfiles();
+    }
+    if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+  }
+
+  async function createAdminSalon(name) {
+    const client = getClient();
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !adminId || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const current = Array.isArray(authState.adminSalons) ? authState.adminSalons.slice() : [];
+    if (current.length >= MAX_ADMIN_SALONS) {
+      return { ok: false, error: 'Đã đạt tối đa 10 salon.' };
+    }
+    const existingIds = new Set(current.map(function (s) { return s && s.id; }));
+    let num = 2;
+    while (existingIds.has('salon_' + num)) num++;
+    const newId = 'salon_' + num;
+    const salonName = String(name || '').trim() || ('Salon ' + (current.length + 1));
+
+    const blankState = typeof storage.createDefaultState === 'function'
+      ? storage.createDefaultState()
+      : storage.loadState();
+    blankState.settings = blankState.settings || {};
+    blankState.settings.appName = salonName;
+    const sRes = await upsertUserSettings(client, adminId, extractSettingsPayload(blankState), newId);
+    if (sRes && sRes.error) {
+      return { ok: false, error: sRes.error.message };
+    }
+
+    current.push({ id: newId, name: salonName, order: current.length });
+    const saveRes = await saveAdminSalons(adminId, current);
+    if (!saveRes.ok) return saveRes;
+    return { ok: true, salon: current[current.length - 1] };
+  }
+
+  async function renameAdminSalon(salonId, newName) {
+    const client = getClient();
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !adminId || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const trimmed = String(newName || '').trim();
+    if (!trimmed) return { ok: false, error: 'Tên salon không được để trống.' };
+
+    const current = Array.isArray(authState.adminSalons) ? authState.adminSalons.slice() : [];
+    const target = current.find(function (s) { return s && s.id === salonId; });
+    if (!target) return { ok: false, error: 'Không tìm thấy salon.' };
+    target.name = trimmed;
+
+    const saveRes = await saveAdminSalons(adminId, current);
+    if (!saveRes.ok) return saveRes;
+
+    try {
+      const settingsRes = await client
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', adminId)
+        .eq('salon_id', salonId)
+        .maybeSingle();
+      const existingPayload = settingsRes && settingsRes.data
+        ? getRowJson(settingsRes.data, ['data', 'settings_data', 'settings', 'payload'])
+        : null;
+      const base = typeof storage.createDefaultState === 'function'
+        ? storage.createDefaultState()
+        : storage.loadState();
+      if (existingPayload) applySettingsPayloadToState(base, existingPayload);
+      base.settings = base.settings || {};
+      base.settings.appName = trimmed;
+      await upsertUserSettings(client, adminId, extractSettingsPayload(base), salonId);
+    } catch (e) {
+      console.error('renameAdminSalon sync settings error:', e);
+    }
+    return { ok: true };
+  }
+
+  async function moveAdminSalon(salonId, direction) {
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!adminId || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const current = Array.isArray(authState.adminSalons) ? authState.adminSalons.slice() : [];
+    const idx = current.findIndex(function (s) { return s && s.id === salonId; });
+    if (idx === -1) return { ok: false, error: 'Không tìm thấy salon.' };
+    const nextIdx = idx + (direction < 0 ? -1 : 1);
+    if (nextIdx < 0 || nextIdx >= current.length) return { ok: true };
+    const tmp = current[idx];
+    current[idx] = current[nextIdx];
+    current[nextIdx] = tmp;
+    return saveAdminSalons(adminId, current);
+  }
+
+  async function deleteAdminSalon(salonId) {
+    const client = getClient();
+    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    if (!client || !adminId || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
+    const current = Array.isArray(authState.adminSalons) ? authState.adminSalons.slice() : [];
+    const next = current.filter(function (s) { return s && s.id !== salonId; });
+    try {
+      await client.from('daily_records').delete().eq('user_id', adminId).eq('salon_id', salonId);
+      await client.from('user_settings').delete().eq('user_id', adminId).eq('salon_id', salonId);
+      await client.from('staff_access').delete().eq('salon_owner_id', adminId).eq('salon_id', salonId);
+    } catch (delErr) {
+      console.error('deleteAdminSalon cleanup error:', delErr);
+    }
+    const saveRes = await saveAdminSalons(adminId, next);
+    if (authState.activeSalonId === salonId) {
+      setActiveSalonId('');
+      authState.activeSalonId = '';
+      authState.adminView = 'dashboard';
+      clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId });
+    }
+    return saveRes;
+  }
+
   async function signOut() {
     const client = getClient();
     cleanupRealtime();
@@ -900,6 +1279,9 @@
     authState.profile = null;
     authState.staffAccess = null;
     authState.isAdmin = false;
+    authState.adminView = 'salon';
+    authState.activeSalonId = DEFAULT_SALON_ID;
+    authState.adminSalons = [];
     clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
     if (client) {
       try { await client.auth.signOut(); } catch (e) { /* ignore */ }
@@ -1037,6 +1419,7 @@
       return { ok: false, error: 'Mã kích hoạt phải gồm đúng 6 chữ số.' };
     }
 
+    const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
     try {
       const fnRes = await client.functions.invoke('manage-staff-auth', {
         body: {
@@ -1044,7 +1427,8 @@
           password: code,
           employeeId: emp.id,
           employeeName: emp.name,
-          salonOwnerId: ownerId
+          salonOwnerId: ownerId,
+          salonId: salonId
         }
       });
       if (fnRes.error) {
@@ -1055,6 +1439,7 @@
         .from('staff_access')
         .select('id, code_version')
         .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId)
         .eq('employee_id', emp.id)
         .maybeSingle();
 
@@ -1065,6 +1450,7 @@
 
       const upsertPayload = {
         salon_owner_id: ownerId,
+        salon_id: salonId,
         employee_id: emp.id,
         email: email,
         code_version: nextVersion,
@@ -1158,6 +1544,13 @@
     hasLocalBusinessData: hasLocalBusinessData,
     isCloudMigratedForUser: isCloudMigratedForUser,
     loadAdminProfiles: loadAdminProfiles,
+    loadAdminSalons: loadAdminSalons,
+    openAdminSalon: openAdminSalon,
+    exitAdminSalon: exitAdminSalon,
+    createAdminSalon: createAdminSalon,
+    renameAdminSalon: renameAdminSalon,
+    moveAdminSalon: moveAdminSalon,
+    deleteAdminSalon: deleteAdminSalon,
     setProfileApproved: setProfileApproved,
     deleteAdminUser: deleteAdminUser,
     provisionStaffAccess: provisionStaffAccess,

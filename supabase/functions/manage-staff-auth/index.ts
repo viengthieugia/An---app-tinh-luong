@@ -49,6 +49,7 @@ Deno.serve(async (req: Request) => {
     const password = String(body?.password ?? '').trim();
     const employeeId = String(body?.employeeId ?? '').trim();
     const employeeName = String(body?.employeeName ?? '').trim();
+    const salonId = String(body?.salonId ?? 'default').trim() || 'default';
     const salonOwnerId = userData.user.id;
 
     if (!email || !email.includes('@')) {
@@ -100,7 +101,8 @@ Deno.serve(async (req: Request) => {
             role: 'staff',
             employee_id: employeeId,
             employee_name: employeeName,
-            salon_owner_id: salonOwnerId
+            salon_owner_id: salonOwnerId,
+            salon_id: salonId
           }
         }
       );
@@ -115,7 +117,8 @@ Deno.serve(async (req: Request) => {
           role: 'staff',
           employee_id: employeeId,
           employee_name: employeeName,
-          salon_owner_id: salonOwnerId
+          salon_owner_id: salonOwnerId,
+          salon_id: salonId
         }
       });
       if (createErr) throw createErr;
