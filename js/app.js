@@ -85,7 +85,10 @@
     reviewBonusEditMode: false,
     employeesSelectedInfoId: '',
     empInfoExpandedPastKey: '',
-    auditLogExpanded: false
+    auditLogExpanded: false,
+    employeePortalMode: false,
+    employeePortalEmpId: '',
+    employeePortalMonth: ''
   };
 
   const LEDGER_JSON_PROMPT_TEMPLATE = [
@@ -1324,6 +1327,9 @@
       '  <div>' +
       '    <h2 class="page-title">👥 Nhân viên</h2>' +
       '    <p class="page-desc">So sánh doanh thu, tình hình kỳ lương hiện tại và quản lý nhân sự (' + workingEmps.length + ' đang làm' + (resignedEmps.length ? ' · ' + resignedEmps.length + ' nghỉ việc' : '') + ')</p>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="enter-employee-portal">👤 Xem thử giao diện nhân viên</button>' +
       '  </div>' +
       '</div>' +
 
@@ -10899,7 +10905,253 @@
     }
   }
 
+  function getPortalMonthBounds(ym) {
+    const fallbackYM = utils.todayISO().slice(0, 7);
+    const clean = /^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym) : fallbackYM;
+    const parts = clean.split('-');
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    const lastDay = new Date(year, month, 0).getDate();
+    return {
+      ym: clean,
+      label: 'Tháng ' + utils.pad2(month) + '/' + year,
+      startDate: clean + '-01',
+      endDate: clean + '-' + utils.pad2(lastDay)
+    };
+  }
+
+  function shiftPortalMonth(ym, delta) {
+    const bounds = getPortalMonthBounds(ym);
+    const parts = bounds.ym.split('-');
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const dt = new Date(year, month + delta, 1);
+    return dt.getFullYear() + '-' + utils.pad2(dt.getMonth() + 1);
+  }
+
+  function getWeekdayLabelVN(iso) {
+    const dt = utils.parseISODate(iso);
+    if (!dt) return '';
+    const map = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    return map[dt.getDay()] || '';
+  }
+
+  function renderEmployeePortal() {
+    const portalEl = document.getElementById('view-employee-portal');
+    if (!portalEl) return;
+    try {
+      const allEmps = (state.employees || []).slice();
+      const activeEmps = getActiveEmployees();
+      const selectableEmps = activeEmps.length ? activeEmps : allEmps;
+
+      if (!selectableEmps.length) {
+        portalEl.innerHTML =
+          '<div class="emp-portal-topbar">' +
+          '  <div class="emp-portal-title-wrap"><h2 class="page-title">👤 Lương của tôi</h2></div>' +
+          '  <button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>' +
+          '</div>' +
+          '<div class="card"><p class="text-muted mb-0">Chưa có nhân viên nào trong hệ thống.</p></div>';
+        return;
+      }
+
+      let emp = selectableEmps.find(function (e) { return e.id === uiState.employeePortalEmpId; });
+      if (!emp) {
+        emp = selectableEmps[0];
+        uiState.employeePortalEmpId = emp.id;
+      }
+
+      if (!uiState.employeePortalMonth) {
+        const todayYM = utils.todayISO().slice(0, 7);
+        const todayBounds = getPortalMonthBounds(todayYM);
+        const hasTodayData = calc.hasEmployeeDataInPeriod(emp.id, todayBounds.startDate, todayBounds.endDate, state);
+        if (!hasTodayData && emp.periodStart && /^\d{4}-\d{2}/.test(emp.periodStart)) {
+          uiState.employeePortalMonth = emp.periodStart.slice(0, 7);
+        } else {
+          uiState.employeePortalMonth = todayYM;
+        }
+      }
+
+      const monthInfo = getPortalMonthBounds(uiState.employeePortalMonth);
+      uiState.employeePortalMonth = monthInfo.ym;
+
+      const snap = calc.findClosedPeriodExact(emp.id, monthInfo.startDate, monthInfo.endDate, state.closedPeriods);
+      const liveSummary = calc.calculateEmployeePayroll(emp, monthInfo.startDate, monthInfo.endDate, state);
+      const summary = snap
+        ? Object.assign({}, liveSummary, snap, {
+            isSnapshot: true,
+            dailyBreakdown: Array.isArray(snap.dailyBreakdown) && snap.dailyBreakdown.length
+              ? snap.dailyBreakdown
+              : liveSummary.dailyBreakdown
+          })
+        : liveSummary;
+
+      const bonusTotalAll = Math.max(0, (summary.totalBonus || 0) + (summary.reviewBonus || 0));
+      const penaltyTotalAll = Math.max(0, (summary.totalPenalty || 0) + (summary.reviewPenalty || 0));
+      const advTotal = Math.max(0, summary.totalAdvance || 0);
+      const zusTotal = Math.max(0, summary.totalZus || 0);
+
+      const adjustmentLines = [];
+      if (advTotal > 0) adjustmentLines.push('Tạm ứng: -' + utils.formatPLN(advTotal));
+      if (zusTotal > 0) adjustmentLines.push('ZUS: -' + utils.formatPLN(zusTotal));
+      if (bonusTotalAll > 0) adjustmentLines.push('Thưởng: +' + utils.formatPLN(bonusTotalAll));
+      if (penaltyTotalAll > 0) adjustmentLines.push('Phạt: -' + utils.formatPLN(penaltyTotalAll));
+
+      const adjNet = bonusTotalAll - penaltyTotalAll - advTotal - zusTotal;
+      const adjDisplay =
+        adjustmentLines.length > 0
+          ? utils.formatSignedPLN(adjNet)
+          : '0 PLN';
+
+      const formulaDesc =
+        summary.formulaMode === 'split'
+          ? 'Chia 50% doanh thu (> ' + utils.formatPLN(summary.splitThreshold || 0) + ')'
+          : 'Lương cơ bản (≤ ' + utils.formatPLN(summary.splitThreshold || 0) + ')';
+
+      const tipSub =
+        (summary.paidTip || 0) > 0
+          ? 'Đã trả: ' + utils.formatPLN(summary.paidTip) + ' · Còn: ' + utils.formatPLN(summary.unpaidTip || 0)
+          : 'Nhận đủ 100%';
+
+      const dailyRows = (Array.isArray(summary.dailyBreakdown) ? summary.dailyBreakdown : []).filter(function (d) {
+        return d && (d.status === 'worked' || d.status === 'off' || (d.advanceTotal || 0) > 0 || (d.bonusTotal || 0) > 0 || (d.penaltyTotal || 0) > 0);
+      });
+
+      const dailyListHTML = dailyRows.length
+        ? '<div class="emp-portal-daily-list">' +
+          dailyRows
+            .map(function (d) {
+              const isOff = d.status === 'off';
+              const wd = getWeekdayLabelVN(d.date);
+              const dateText = utils.formatDateVN(d.date) + (wd ? ' · ' + wd : '');
+              const badgeHTML = isOff
+                ? '<span class="badge badge-danger">Nghỉ</span>'
+                : '<span class="badge badge-success">Đi làm</span>';
+              const noteParts = [];
+              if (d.note) noteParts.push(d.note);
+              if (d.ratingNote) noteParts.push('Đánh giá: ' + d.ratingNote);
+              const noteText = noteParts.join(' · ');
+
+              return (
+                '<div class="emp-portal-day-row' + (isOff ? ' is-off' : '') + '">' +
+                '  <div class="emp-portal-day-top">' +
+                '    <span class="emp-portal-day-date">📅 ' + utils.escapeHTML(dateText) + '</span>' +
+                badgeHTML +
+                '  </div>' +
+                '  <div class="emp-portal-day-metrics">' +
+                '    <div class="emp-portal-day-metric">' +
+                '      <div class="emp-portal-day-metric-lbl">Doanh thu</div>' +
+                '      <div class="emp-portal-day-metric-val">' + (isOff ? '—' : utils.formatPLN(d.revenue || 0)) + '</div>' +
+                '    </div>' +
+                '    <div class="emp-portal-day-metric">' +
+                '      <div class="emp-portal-day-metric-lbl">Tiền Tip</div>' +
+                '      <div class="emp-portal-day-metric-val">' + utils.formatPLN(d.tip || 0) + '</div>' +
+                '    </div>' +
+                '    <div class="emp-portal-day-metric">' +
+                '      <div class="emp-portal-day-metric-lbl">Tạm ứng</div>' +
+                '      <div class="emp-portal-day-metric-val">' + ((d.advanceTotal || 0) > 0 ? utils.formatPLN(d.advanceTotal) : '0 PLN') + '</div>' +
+                '    </div>' +
+                '  </div>' +
+                (noteText ? '<div class="emp-portal-day-note">📝 ' + utils.escapeHTML(noteText) + '</div>' : '') +
+                '</div>'
+              );
+            })
+            .join('') +
+          '</div>'
+        : '<div class="small text-muted text-center" style="padding:14px 8px">Chưa có dữ liệu ngày làm việc trong ' + utils.escapeHTML(monthInfo.label) + '.</div>';
+
+      portalEl.innerHTML =
+        '<div class="emp-portal-topbar">' +
+        '  <div class="emp-portal-title-wrap">' +
+        '    <h2 class="page-title">👤 Lương của tôi</h2>' +
+        '    <p class="page-desc">Chế độ chỉ xem (Read-only) · Dữ liệu cá nhân của ' + utils.escapeHTML(emp.name) + '</p>' +
+        '  </div>' +
+        '  <button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>' +
+        '</div>' +
+
+        '<div class="card mb-3">' +
+        '  <div class="emp-portal-controls">' +
+        '    <div class="form-group">' +
+        '      <label class="form-label" for="emp-portal-select-emp">Nhân viên</label>' +
+        '      <select id="emp-portal-select-emp" class="select">' +
+        selectableEmps
+          .map(function (e) {
+            return '<option value="' + utils.escapeHTML(e.id) + '"' + (e.id === emp.id ? ' selected' : '') + '>' + utils.escapeHTML(e.name) + '</option>';
+          })
+          .join('') +
+        '      </select>' +
+        '    </div>' +
+        '    <div class="form-group">' +
+        '      <label class="form-label">Kỳ lương theo tháng</label>' +
+        '      <div class="emp-portal-month-nav">' +
+        '        <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-prev-month" aria-label="Tháng trước">◀</button>' +
+        '        <span class="emp-portal-month-label">' + utils.escapeHTML(monthInfo.label) + '</span>' +
+        '        <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-next-month" aria-label="Tháng sau">▶</button>' +
+        '      </div>' +
+        '    </div>' +
+        '  </div>' +
+        '</div>' +
+
+        '<div class="emp-portal-net-card">' +
+        '  <div class="emp-portal-net-label">TỔNG THỰC NHẬN · ' + utils.escapeHTML(monthInfo.label.toUpperCase()) + (summary.isSnapshot ? ' (ĐÃ CHỐT)' : '') + '</div>' +
+        '  <div class="emp-portal-net-amount">' + utils.formatPLN(summary.netPay || 0) + '</div>' +
+        '  <div class="emp-portal-net-sub">Từ ' + utils.formatDateVN(monthInfo.startDate) + ' đến ' + utils.formatDateVN(monthInfo.endDate) + ' · Chỉ xem</div>' +
+        '</div>' +
+
+        '<div class="emp-portal-summary-grid">' +
+        '  <div class="emp-portal-stat">' +
+        '    <div class="emp-portal-stat-label">Tổng doanh thu tháng</div>' +
+        '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.totalRevenue || 0) + '</div>' +
+        '    <div class="emp-portal-stat-sub">' + (summary.workingDays || 0) + ' ngày làm · ' + (summary.offDays || 0) + ' ngày nghỉ</div>' +
+        '  </div>' +
+        '  <div class="emp-portal-stat">' +
+        '    <div class="emp-portal-stat-label">Lương theo doanh thu / CB</div>' +
+        '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.revenueSalary || 0) + '</div>' +
+        '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(formulaDesc) + '</div>' +
+        '  </div>' +
+        '  <div class="emp-portal-stat">' +
+        '    <div class="emp-portal-stat-label">Tổng tiền Tip (100%)</div>' +
+        '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.totalTip || 0) + '</div>' +
+        '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(tipSub) + '</div>' +
+        '  </div>' +
+        '  <div class="emp-portal-stat">' +
+        '    <div class="emp-portal-stat-label">Tạm ứng / ZUS / Thưởng-Phạt</div>' +
+        '    <div class="emp-portal-stat-value">' + utils.escapeHTML(adjDisplay) + '</div>' +
+        '    <div class="emp-portal-stat-sub">' + (adjustmentLines.length ? utils.escapeHTML(adjustmentLines.join(' · ')) : 'Không phát sinh') + '</div>' +
+        '  </div>' +
+        '</div>' +
+
+        '<div class="card">' +
+        '  <div class="card-header">' +
+        '    <div>' +
+        '      <h3 class="card-title">📅 Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
+        '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(emp.name) + ' · Không thể chỉnh sửa</div>' +
+        '    </div>' +
+        '  </div>' +
+        dailyListHTML +
+        '</div>';
+    } catch (err) {
+      console.error('renderEmployeePortal error:', err);
+      portalEl.innerHTML =
+        '<div class="emp-portal-topbar">' +
+        '  <h2 class="page-title">👤 Lương của tôi</h2>' +
+        '  <button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>' +
+        '</div>' +
+        '<div class="card"><p class="text-danger mb-0">Không thể hiển thị dữ liệu lương. Vui lòng quay lại giao diện Chủ tiệm.</p></div>';
+    }
+  }
+
   function renderActiveTab() {
+    document.body.classList.toggle('is-employee-portal', Boolean(uiState.employeePortalMode));
+    if (uiState.employeePortalMode) {
+      document.querySelectorAll('.tab-view').forEach(function (v) {
+        v.classList.toggle('active', v.id === 'view-employee-portal');
+      });
+      renderEmployeePortal();
+      return;
+    }
+    document.querySelectorAll('.tab-view').forEach(function (v) {
+      v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
+    });
     if (uiState.activeTab === 'overview') renderOverview();
     else if (uiState.activeTab === 'daily') renderDaily();
     else if (uiState.activeTab === 'payroll') renderPayroll();
@@ -11669,6 +11921,27 @@
           utils.showToast('Đã lưu bộ icon "' + (packObj ? packObj.name : packToSave) + '"!', 'success');
           return;
         }
+        if (action === 'enter-employee-portal') {
+          uiState.employeePortalMode = true;
+          renderActiveTab();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (action === 'exit-employee-portal') {
+          uiState.employeePortalMode = false;
+          renderAll();
+          return;
+        }
+        if (action === 'emp-portal-prev-month') {
+          uiState.employeePortalMonth = shiftPortalMonth(uiState.employeePortalMonth, -1);
+          renderEmployeePortal();
+          return;
+        }
+        if (action === 'emp-portal-next-month') {
+          uiState.employeePortalMonth = shiftPortalMonth(uiState.employeePortalMonth, 1);
+          renderEmployeePortal();
+          return;
+        }
         if (action === 'toggle-paste-json-box') {
           uiState.pasteJsonOpen = !uiState.pasteJsonOpen;
           renderDaily();
@@ -12389,6 +12662,9 @@
           }
         }
         renderPayroll();
+      } else if (t.id === 'emp-portal-select-emp') {
+        uiState.employeePortalEmpId = t.value;
+        renderEmployeePortal();
       } else if (t.id === 'daily-json-file-input') {
         const f = t.files && t.files[0];
         if (!f) return;
