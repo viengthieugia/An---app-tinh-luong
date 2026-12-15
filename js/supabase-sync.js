@@ -112,6 +112,7 @@
           (/^sb-.*-auth-token/i.test(k) ||
             /^supabase\.auth\./i.test(k) ||
             k === 'salon_app_icon_pack_v1' ||
+            k === 'salon_app_icon_pack_deleted_v1' ||
             k === 'salon_overview_kpi_order_v1' ||
             k === 'salon_payroll_current_col_order_v1' ||
             k === 'admin_account_tiles_order_v1' ||

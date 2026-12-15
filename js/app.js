@@ -153,23 +153,52 @@
      MODAL SYSTEM
      ========================================================= */
   const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
+  const APP_ICON_PACK_DELETED_KEY = 'salon_app_icon_pack_deleted_v1';
   const APP_ICON_PACKS = [
     { id: 'default', name: 'Mặc định', desc: 'Giữ nguyên bộ icon hiện tại của ứng dụng', isLarge: false },
     { id: 'ios-thin', name: 'iPhone / iOS', desc: 'Bộ icon nét mảnh 1.5px bo tròn kiểu iOS', isLarge: false },
     { id: 'bold-modern', name: 'Hiện đại (Icon lớn)', desc: 'Bộ icon nét đậm 2.2px sắc nét, kích thước lớn dễ nhìn', isLarge: true },
     { id: 'duotone', name: 'Hai tông màu (Icon lớn)', desc: 'Bộ icon phủ nền hai lớp nổi bật, kích thước lớn', isLarge: true },
-    { id: 'rounded', name: 'Bo tròn mềm (Icon lớn)', desc: 'Bộ icon bo góc mềm mại thân thiện, kích thước lớn', isLarge: true }
+    { id: 'rounded', name: 'Bo tròn mềm (Icon lớn)', desc: 'Bộ icon bo góc mềm mại thân thiện, kích thước lớn', isLarge: true },
+    { id: 'glass-3d', name: '3D Glassmorphism (Icon lớn)', desc: 'Hiệu ứng kính mờ nổi khối 3D có viền sáng & chiều sâu', isLarge: true, isXL: true, isExtra: true },
+    { id: 'pastel-pill', name: 'Pastel Bo Tròn (Icon lớn)', desc: 'Nền màu pastel dịu mắt bo tròn viên thuốc, kích thước lớn', isLarge: true, isXL: true, isExtra: true },
+    { id: 'neon-gradient', name: 'Neon Gradient (Icon lớn)', desc: 'Chuyển sắc tím – xanh hiện đại phát sáng nhẹ nổi bật', isLarge: true, isXL: true, isExtra: true },
+    { id: 'solid-bold', name: 'Nét Đậm Tối Giản (Icon lớn)', desc: 'Hình khối đậm nét 2.5px tương phản cao, cực dễ nhìn', isLarge: true, isXL: true, isExtra: true },
+    { id: 'sketch-duotone', name: 'Vẽ Tay Duotone (Icon lớn)', desc: 'Phong cách nét vẽ tay kết hợp mảng màu ấm nổi bật', isLarge: true, isXL: true, isExtra: true }
   ];
+
+  function getDeletedIconPacks() {
+    try {
+      const raw = localStorage.getItem(APP_ICON_PACK_DELETED_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (err) { /* ignore */ }
+    return [];
+  }
+
+  function saveDeletedIconPacks(list) {
+    try {
+      localStorage.setItem(APP_ICON_PACK_DELETED_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (err) { /* ignore */ }
+  }
 
   function isLargeIconPack(packId) {
     const found = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
     return Boolean(found && found.isLarge);
   }
 
+  function isXLIconPack(packId) {
+    const found = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
+    return Boolean(found && found.isXL);
+  }
+
   function getSavedIconPack() {
     try {
       const val = localStorage.getItem(APP_ICON_PACK_KEY);
-      if (val && APP_ICON_PACKS.some(function (p) { return p.id === val; })) {
+      const deleted = getDeletedIconPacks();
+      if (val && deleted.indexOf(val) === -1 && APP_ICON_PACKS.some(function (p) { return p.id === val; })) {
         return val;
       }
     } catch (err) { /* ignore */ }
@@ -207,9 +236,24 @@
       return defaultEmojis[iconKey] || '';
     }
 
-    const strokeW = pack === 'ios-thin' ? '1.5' : pack === 'bold-modern' ? '2.2' : pack === 'rounded' ? '2' : '1.75';
-    const isDuotone = pack === 'duotone';
-    const isRounded = pack === 'rounded';
+    const strokeW =
+      pack === 'ios-thin'
+        ? '1.5'
+        : pack === 'bold-modern'
+        ? '2.2'
+        : pack === 'solid-bold'
+        ? '2.5'
+        : pack === 'rounded' || pack === 'pastel-pill' || pack === 'glass-3d' || pack === 'neon-gradient'
+        ? '2'
+        : '1.75';
+    const isDuotone =
+      pack === 'duotone' ||
+      pack === 'glass-3d' ||
+      pack === 'pastel-pill' ||
+      pack === 'neon-gradient' ||
+      pack === 'solid-bold' ||
+      pack === 'sketch-duotone';
+    const isRounded = pack === 'rounded' || pack === 'pastel-pill' || pack === 'glass-3d';
 
     const svgDefs = {
       overview:
@@ -255,7 +299,7 @@
 
     const body = svgDefs[iconKey];
     if (!body) return defaultEmojis[iconKey] || '';
-    const sizeCls = isLargeIconPack(pack) ? ' is-large-icon' : '';
+    const sizeCls = (isLargeIconPack(pack) ? ' is-large-icon' : '') + (isXLIconPack(pack) ? ' is-xl-icon' : '');
     return (
       '<svg class="app-svg-icon is-pack-' +
       pack +
@@ -5600,6 +5644,16 @@
       '  </div>' +
       '</div>' +
 
+      // Guide: Hướng dẫn ghi sổ
+      '<div class="card mb-3">' +
+      '  <div class="icon-pack-accordion-btn" style="cursor:default">' +
+      '    <span class="icon-pack-acc-left">' +
+      '      <span class="fw-bold">📖 Hướng dẫn ghi sổ</span>' +
+      '    </span>' +
+      '    <button type="button" class="btn btn-primary btn-xs" data-action="open-ledger-guide">Phải xem</button>' +
+      '  </div>' +
+      '</div>' +
+
       // App Name (collapsed 1-line by default)
       (function () {
         const isEditingName = Boolean(uiState.appNameEditMode);
@@ -5638,13 +5692,20 @@
 
       // Appearance: Collapsible Icon Pack Selector
       (function () {
+        const deletedPacks = getDeletedIconPacks();
+        const visiblePacks = APP_ICON_PACKS.filter(function (p) {
+          return !p.isExtra || deletedPacks.indexOf(p.id) === -1;
+        });
+        const hasDeletedExtra = deletedPacks.length > 0;
         const savedPack = getSavedIconPack();
-        const selectedPack = uiState.pendingIconPack || savedPack;
-        const activePackObj = APP_ICON_PACKS.find(function (p) { return p.id === savedPack; }) || APP_ICON_PACKS[0];
+        const selectedPack = visiblePacks.some(function (p) { return p.id === uiState.pendingIconPack; })
+          ? uiState.pendingIconPack
+          : savedPack;
+        const activePackObj = visiblePacks.find(function (p) { return p.id === savedPack; }) || visiblePacks[0];
         const isExpanded = Boolean(uiState.iconPackExpanded);
         const previewKeys = ['overview', 'payroll', 'salon', 'employees', 'settings'];
         const optionsHTML = isExpanded
-          ? APP_ICON_PACKS.map(function (p) {
+          ? visiblePacks.map(function (p) {
               const isSel = selectedPack === p.id;
               const isLarge = Boolean(p.isLarge);
               const previewHTML = previewKeys
@@ -5653,19 +5714,24 @@
                 })
                 .join('');
               return (
-                '<button type="button" class="icon-pack-option' +
+                '<div class="icon-pack-option' +
                 (isSel ? ' is-selected' : '') +
                 (isLarge ? ' is-large-icons' : '') +
-                '" data-action="select-icon-pack" data-pack-id="' +
+                '" role="button" tabindex="0" data-action="select-icon-pack" data-pack-id="' +
                 p.id +
                 '">' +
                 '  <div class="icon-pack-head">' +
                 '    <span class="icon-pack-title">' + utils.escapeHTML(p.name) + '</span>' +
-                '    <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
+                '    <span class="icon-pack-option-actions">' +
+                (p.isExtra
+                  ? '<button type="button" class="icon-pack-del-btn" data-action="delete-icon-pack" data-pack-id="' + utils.escapeHTML(p.id) + '" title="Xóa bộ icon này">🗑️ Xóa</button>'
+                  : '') +
+                '      <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
+                '    </span>' +
                 '  </div>' +
                 '  <div class="small text-muted">' + utils.escapeHTML(p.desc) + '</div>' +
                 '  <div class="icon-pack-preview' + (isLarge ? ' is-large-preview' : '') + '">' + previewHTML + '</div>' +
-                '</button>'
+                '</div>'
               );
             }).join('')
           : '';
@@ -5686,7 +5752,12 @@
               '  </div>' +
               '  <div class="icon-pack-footer">' +
               '    <span class="small text-muted">Đang áp dụng: <strong>' + utils.escapeHTML(activePackObj.name) + '</strong></span>' +
-              '    <button type="button" class="btn btn-primary btn-sm" data-action="save-icon-pack">' + renderAppIcon('save') + ' Lưu</button>' +
+              '    <div class="btn-group">' +
+              (hasDeletedExtra
+                ? '<button type="button" class="btn btn-outline btn-xs" data-action="restore-deleted-icon-packs">↺ Khôi phục bộ icon đã xóa</button>'
+                : '') +
+              '      <button type="button" class="btn btn-primary btn-sm" data-action="save-icon-pack">' + renderAppIcon('save') + ' Lưu</button>' +
+              '    </div>' +
               '  </div>' +
               '</div>'
             : '') +
@@ -5807,21 +5878,7 @@
       })() +
 
       '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi zł</h3></div>' +
-      '  <div class="form-group" style="max-width:520px">' +
-      '    <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
-      '    <select id="settings-rounding-mode" class="select">' +
-      '      <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
-      '      <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
-      '      <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
-      '    </select>' +
-      '  </div>' +
-      '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 zł ÷ 2: floor = 12 zł, round = 13 zł, ceil = 13 zł.</p>' +
-      '</div>' +
-
-      '<div class="grid grid-2 mb-3">' +
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">🤖 Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
+      '  <div class="card-header"><h3 class="card-title">🤖 Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
       renderApiKeySectionHTML({
         inputId: 'settings-api-key',
         pasteBtnId: 'btn-paste-settings-api-key',
@@ -5830,36 +5887,37 @@
         apiKey: aiCfg.apiKey,
         model: aiCfg.model
       }) +
-      '    <div class="btn-group mt-2">' +
-      '      <button type="button" class="btn btn-primary btn-sm" id="btn-test-save-ai-settings">✅ Kiểm tra &amp; Lưu</button>' +
-      '      <button type="button" class="btn btn-outline btn-sm" id="btn-save-ai-settings">💾 Lưu</button>' +
-      '    </div>' +
+      '  <div class="btn-group mt-2">' +
+      '    <button type="button" class="btn btn-primary btn-sm" id="btn-test-save-ai-settings">✅ Kiểm tra &amp; Lưu</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" id="btn-save-ai-settings">💾 Lưu</button>' +
       '  </div>' +
+      '</div>' +
 
-      '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">💾 Sao lưu JSON &amp; Dung lượng LocalStorage</h3></div>' +
-      '    <div class="mb-2">' +
-      '      <div style="display:flex;justify-content:space-between" class="small mb-1">' +
-      '        <span>Dung lượng đang dùng: <strong>' + usage.usedKB + ' KB / ' + usage.quotaMB + ' MB</strong></span>' +
-      '        <strong>' + usage.percent + '%</strong>' +
-      '      </div>' +
-      '      <div class="progress-track"><div class="progress-fill ' + (usage.level === 'ok' ? '' : usage.level) + '" style="width:' + usage.percent + '%"></div></div>' +
-      '      <div class="small text-muted mt-1">' +
-      '        Lần sao lưu gần nhất: <strong>' +
+      buildSettingsSalonStaffHTML() +
+
+      '<div class="card mb-3">' +
+      '  <div class="card-header"><h3 class="card-title">💾 Sao lưu JSON &amp; Dung lượng LocalStorage</h3></div>' +
+      '  <div class="mb-2">' +
+      '    <div style="display:flex;justify-content:space-between" class="small mb-1">' +
+      '      <span>Dung lượng đang dùng: <strong>' + usage.usedKB + ' KB / ' + usage.quotaMB + ' MB</strong></span>' +
+      '      <strong>' + usage.percent + '%</strong>' +
+      '    </div>' +
+      '    <div class="progress-track"><div class="progress-fill ' + (usage.level === 'ok' ? '' : usage.level) + '" style="width:' + usage.percent + '%"></div></div>' +
+      '    <div class="small text-muted mt-1">' +
+      '      Lần sao lưu gần nhất: <strong>' +
       (state.meta && state.meta.lastBackupAt ? utils.formatDateTimeVN(state.meta.lastBackupAt) : 'Chưa từng sao lưu') +
       '</strong> · Thay đổi chưa sao lưu: <strong>' +
       ((state.meta && state.meta.changesSinceBackup) || 0) +
       '</strong>' +
-      '      </div>' +
       '    </div>' +
-      '    <div class="btn-group">' +
-      '      <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
-      '      <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
-      '        ⬆️ Khôi phục từ JSON' +
-      '        <input id="restore-json-input" type="file" accept=".json,application/json" class="hidden" />' +
-      '      </label>' +
-      '      <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
-      '    </div>' +
+      '  </div>' +
+      '  <div class="btn-group">' +
+      '    <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
+      '    <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
+      '      ⬆️ Khôi phục từ JSON' +
+      '      <input id="restore-json-input" type="file" accept=".json,application/json" class="hidden" />' +
+      '    </label>' +
+      '    <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
       '  </div>' +
       '</div>' +
 
@@ -5880,8 +5938,20 @@
       '  </div>' +
       (uiState.auditLogExpanded ? renderAuditLogTableHTML(state.auditLogs) : '') +
       '</div>' +
-      buildSettingsSalonStaffHTML() +
-      buildSettingsSupabaseAccordionHTML();
+      buildSettingsSupabaseAccordionHTML() +
+
+      '<div class="card mt-3">' +
+      '  <div class="card-header"><h3 class="card-title">📐 Quy tắc làm tròn chia đôi zł</h3></div>' +
+      '  <div class="form-group" style="max-width:520px">' +
+      '    <label class="form-label">Áp dụng đồng nhất trên toàn app khi chia 50/50</label>' +
+      '    <select id="settings-rounding-mode" class="select">' +
+      '      <option value="floor"' + (roundingMode === 'floor' ? ' selected' : '') + '>Làm tròn xuống — Math.floor (Mặc định, không lố tiền mặt)</option>' +
+      '      <option value="round"' + (roundingMode === 'round' ? ' selected' : '') + '>Làm tròn gần nhất — Math.round</option>' +
+      '      <option value="ceil"' + (roundingMode === 'ceil' ? ' selected' : '') + '>Làm tròn lên — Math.ceil</option>' +
+      '    </select>' +
+      '  </div>' +
+      '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 zł ÷ 2: floor = 12 zł, round = 13 zł, ceil = 13 zł.</p>' +
+      '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
     requestAnimationFrame(drawSalonMonthlyChart);
@@ -12909,6 +12979,68 @@
             uiState.pendingIconPack = packId;
             renderSettings();
           }
+          return;
+        }
+        if (action === 'open-ledger-guide') {
+          openModal({
+            title: '📖 Hướng dẫn ghi sổ & Quét ảnh sổ giấy',
+            bodyHTML:
+              '<div style="display:flex;flex-direction:column;gap:14px;line-height:1.55;font-size:13.5px">' +
+              '  <div class="payslip-summary-box">' +
+              '    <div class="fw-bold mb-1" style="font-size:14px;color:var(--primary)">1. Hướng dẫn viết sổ giấy để app nhận diện được</div>' +
+              '    <ul style="margin:6px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:5px">' +
+              '      <li><strong>Ghi rõ ngày tháng:</strong> Viết rõ ngày ở đầu trang hoặc đầu mỗi mục (VD: <code>15/12/2026</code> hoặc <code>15/12</code>).</li>' +
+              '      <li><strong>Ghi rõ tên nhân viên:</strong> Viết đúng tên nhân viên trùng với danh sách trong app ở đầu mỗi cột/dòng.</li>' +
+              '      <li><strong>Tách cột Doanh thu, Tip &amp; Salon rõ ràng:</strong>' +
+              '        <ul style="margin:4px 0 0 16px;padding:0">' +
+              '          <li><strong>Doanh thu nhân viên:</strong> Viết số nguyên (không thập phân) và <strong>khoanh tròn</strong> gọn quanh con số.</li>' +
+              '          <li><strong>Tiền Tip:</strong> Viết trong <strong>khung vuông / chữ nhật</strong> (VD: <code>[20]</code>) hoặc ghi kèm chữ <code>tip</code>.</li>' +
+              '          <li><strong>Cột Salon:</strong> Tách riêng dòng/cột <code>TM (tiền mặt)</code> và <code>Thẻ</code>, khoanh tròn tổng từng loại.</li>' +
+              '          <li>Nếu nhân viên nghỉ, ghi rõ <code>nghỉ</code> / <code>off</code>; nếu tạm ứng, ghi rõ <code>ứng</code>.</li>' +
+              '        </ul>' +
+              '      </li>' +
+              '      <li><strong>Chữ số viết tách bạch:</strong> Không gạch xóa đè lên số, không để nét khoanh chạm dính vào chữ số (tránh nhầm thành số <code>0</code>).</li>' +
+              '      <li><strong>Chất lượng ảnh chụp:</strong> Chụp nơi đủ sáng, giữ điện thoại thẳng góc với mặt sổ, không bị lóa đèn, bóng che hoặc mất góc trang sổ.</li>' +
+              '    </ul>' +
+              '  </div>' +
+              '  <div class="payslip-summary-box">' +
+              '    <div class="fw-bold mb-1" style="font-size:14px;color:var(--indigo)">2. Hướng dẫn thiết lập chế độ chụp / tải ảnh sổ lên</div>' +
+              '    <ol style="margin:6px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:5px">' +
+              '      <li>Vào mục <strong>🤖 Cài đặt Gemini API (Quét ảnh sổ)</strong> trong Tab Cài đặt, dán API Key, chọn model AI rồi bấm <strong>Kiểm tra &amp; Lưu</strong>.</li>' +
+              '      <li>Mở mục <strong>📝 Ghi sổ hôm nay</strong>, chọn nút <strong>📷 Chụp ảnh sổ</strong> (chụp trực tiếp bằng camera) hoặc <strong>🖼️ Tải ảnh lên</strong> (chọn ảnh có sẵn từ thư viện).</li>' +
+              '      <li>Chờ AI tự động đọc và bóc tách số liệu từng ngày, từng nhân viên và cột Salon.</li>' +
+              '      <li><strong>Kiểm tra lại toàn bộ bảng xem trước</strong> (ngày, tên nhân viên, doanh thu, tip, tiền mặt/thẻ Salon), chỉnh sửa trực tiếp nếu có sai lệch rồi bấm <strong>Lưu vào sổ</strong>.</li>' +
+              '    </ol>' +
+              '  </div>' +
+              '</div>',
+            buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
+          });
+          return;
+        }
+        if (action === 'delete-icon-pack') {
+          const packId = actEl.getAttribute('data-pack-id');
+          if (!packId) return;
+          const deleted = getDeletedIconPacks();
+          if (deleted.indexOf(packId) === -1) {
+            deleted.push(packId);
+            saveDeletedIconPacks(deleted);
+          }
+          if (getSavedIconPack() === packId) {
+            saveIconPack('default');
+            applyAppIconPackToChrome();
+          }
+          if (uiState.pendingIconPack === packId) {
+            uiState.pendingIconPack = 'default';
+          }
+          const packObj = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
+          utils.showToast('Đã xóa bộ icon "' + (packObj ? packObj.name : packId) + '" (đã chuyển về Mặc định nếu đang dùng).', 'info');
+          renderSettings();
+          return;
+        }
+        if (action === 'restore-deleted-icon-packs') {
+          saveDeletedIconPacks([]);
+          utils.showToast('Đã khôi phục các bộ icon bổ sung!', 'success');
+          renderSettings();
           return;
         }
         if (action === 'save-icon-pack') {

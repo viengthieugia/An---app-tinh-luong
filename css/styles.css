@@ -3449,6 +3449,86 @@ button.emp-stat-box.is-clickable:active {
   color: #4f46e5;
 }
 
+/* 5 New Extra Large Icon Packs */
+.app-svg-icon.is-xl-icon {
+  width: 24px;
+  height: 24px;
+  vertical-align: -5px;
+}
+
+.nav-icon .app-svg-icon.is-xl-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.icon-pack-preview .app-svg-icon.is-xl-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.app-svg-icon.is-pack-glass-3d {
+  color: #0284c7;
+  padding: 3px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.9), rgba(186, 230, 253, 0.45));
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 3px 8px rgba(2, 132, 199, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+}
+
+.app-svg-icon.is-pack-pastel-pill {
+  color: #be185d;
+  padding: 3px;
+  border-radius: 999px;
+  background: #fce7f3;
+  border: 1px solid #fbcfe8;
+}
+
+.app-svg-icon.is-pack-neon-gradient {
+  color: #7c3aed;
+  padding: 3px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f3e8ff 0%, #e0f2fe 100%);
+  filter: drop-shadow(0 2px 4px rgba(124, 58, 237, 0.25));
+}
+
+.app-svg-icon.is-pack-solid-bold {
+  color: #0f172a;
+  padding: 2px;
+  border-radius: 6px;
+  background: #e2e8f0;
+}
+
+.app-svg-icon.is-pack-sketch-duotone {
+  color: #b45309;
+  padding: 3px;
+  border-radius: 8px;
+  background: #fef3c7;
+  border: 1px dashed #f59e0b;
+}
+
+.icon-pack-option-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-pack-del-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.icon-pack-del-btn:hover {
+  background: #fee2e2;
+}
+
 .icon-pack-footer {
   margin-top: 10px;
   display: flex;
