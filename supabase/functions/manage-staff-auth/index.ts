@@ -45,6 +45,7 @@ Deno.serve(async (req: Request) => {
     });
 
     const body = await req.json();
+    const action = String(body?.action ?? 'provision').trim().toLowerCase();
     const email = String(body?.email ?? '').trim().toLowerCase();
     const password = String(body?.password ?? '').trim();
     const employeeId = String(body?.employeeId ?? '').trim();
@@ -58,21 +59,22 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
-    if (!/^\d{6}$/.test(password)) {
+    if (action !== 'delete' && !/^\d{6}$/.test(password)) {
       return new Response(JSON.stringify({ error: 'Mã kích hoạt phải gồm đúng 6 chữ số' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
-    // Verify caller is approved owner
+    // Verify caller is approved owner or admin
     const { data: ownerProfile } = await adminClient
       .from('profiles')
-      .select('is_approved')
+      .select('is_approved, role')
       .eq('id', salonOwnerId)
       .maybeSingle();
 
-    if (!ownerProfile || ownerProfile.is_approved !== true) {
+    const isCallerAdmin = String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin';
+    if (!ownerProfile || (ownerProfile.is_approved !== true && !isCallerAdmin)) {
       return new Response(JSON.stringify({ error: 'Tài khoản Chủ tiệm chưa được kích hoạt' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -89,6 +91,35 @@ Deno.serve(async (req: Request) => {
     const existingUser = (listData?.users ?? []).find(
       (u) => (u.email ?? '').toLowerCase() === email
     );
+
+    if (action === 'delete') {
+      if (existingUser) {
+        const meta = (existingUser.user_metadata ?? {}) as Record<string, unknown>;
+        const metaRole = String(meta.role ?? '').trim().toLowerCase();
+        const metaOwnerId = String(meta.salon_owner_id ?? '').trim();
+        const { data: targetProfile } = await adminClient
+          .from('profiles')
+          .select('id, role, is_approved')
+          .eq('id', existingUser.id)
+          .maybeSingle();
+        const targetProfRole = String(targetProfile?.role ?? '').trim().toLowerCase();
+        const isStaffAccount =
+          metaRole === 'staff' ||
+          targetProfRole === 'staff' ||
+          (Boolean(metaOwnerId) && metaOwnerId === salonOwnerId) ||
+          (isCallerAdmin && targetProfRole !== 'admin' && targetProfile?.is_approved !== true);
+
+        if (isStaffAccount && targetProfRole !== 'admin') {
+          await adminClient.from('profiles').delete().eq('id', existingUser.id);
+          const { error: delUserErr } = await adminClient.auth.admin.deleteUser(existingUser.id);
+          if (delUserErr) throw delUserErr;
+        }
+      }
+      return new Response(
+        JSON.stringify({ ok: true, deleted: true, email }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     let staffUserId = '';
     if (existingUser) {
@@ -123,6 +154,15 @@ Deno.serve(async (req: Request) => {
       });
       if (createErr) throw createErr;
       staffUserId = created.user.id;
+    }
+
+    // Ensure any trigger-created profiles row is marked as role='staff' (never owner/pending)
+    if (staffUserId) {
+      await adminClient
+        .from('profiles')
+        .update({ role: 'staff', is_approved: false })
+        .eq('id', staffUserId)
+        .neq('role', 'admin');
     }
 
     return new Response(

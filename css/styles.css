@@ -130,6 +130,7 @@ body {
 }
 
 .brand-logo {
+  cursor: pointer;
   width: 38px;
   height: 38px;
   border-radius: 10px;
@@ -145,6 +146,7 @@ body {
 }
 
 .brand-title {
+  cursor: pointer;
   margin: 0;
   font-size: 16px;
   font-weight: 800;
@@ -4019,8 +4021,10 @@ button.emp-stat-box.is-clickable:active {
   .hide-sm { display: none; }
   .header-inner { padding: 8px 10px; gap: 6px; }
   .header-actions .btn-sm { white-space: nowrap; padding: 6px 9px; font-size: 12px; }
-  .brand-logo { width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
-  .brand-title { font-size: 14px; }
+  .brand-logo {
+  cursor: pointer; width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
+  .brand-title {
+  cursor: pointer; font-size: 14px; }
   .brand-sub { display: none; }
   .mobile-nav .nav-btn { font-size: 9.5px; }
   .mobile-nav .nav-icon { font-size: 15px; }
@@ -4718,6 +4722,7 @@ body.is-auth-gated .mobile-nav {
 }
 
 .auth-gate-brand .brand-logo {
+  cursor: pointer;
   width: 56px;
   height: 56px;
   border-radius: 14px;

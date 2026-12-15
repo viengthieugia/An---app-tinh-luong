@@ -1853,7 +1853,7 @@
   async function deleteStaffAccount(target) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
-    if (!client || !ownerId || authState.mode !== 'owner') {
+    if (!client || !ownerId || (authState.mode !== 'owner' && !authState.isAdmin)) {
       return { ok: false, error: 'Chỉ Chủ tiệm đang đăng nhập mới có thể xóa tài khoản nhân viên.' };
     }
     const opts = typeof target === 'object' && target !== null ? target : { email: target };
@@ -1866,6 +1866,21 @@
       return { ok: false, error: 'Thiếu ID bản ghi hoặc email nhân viên hợp lệ để xóa.' };
     }
     try {
+      // 1. Delete auth user & profiles row via Edge Function (best-effort)
+      if (normEmail && normEmail.indexOf('@') !== -1) {
+        try {
+          await client.functions.invoke('manage-staff-auth', {
+            body: {
+              action: 'delete',
+              email: normEmail,
+              salonId: targetSalonId,
+              salonOwnerId: targetOwnerId
+            }
+          });
+        } catch (fnErr) { /* ignore if Edge Function not yet redeployed */ }
+      }
+
+      // 2. Delete staff_access row(s)
       let delRes = null;
       if (rowId) {
         delRes = await client
@@ -1889,6 +1904,19 @@
           error: 'Lỗi Supabase khi xóa staff_access: ' + (delRes.error.message || delRes.error.code || 'Không xác định')
         };
       }
+
+      // 3. If admin, also clean up any orphaned unapproved profiles row for this deleted staff email
+      if (authState.isAdmin && normEmail && normEmail.indexOf('@') !== -1) {
+        try {
+          await client
+            .from('profiles')
+            .delete()
+            .eq('email', normEmail)
+            .eq('is_approved', false)
+            .neq('role', 'admin');
+        } catch (profErr) { /* ignore */ }
+      }
+
       Object.keys(authState.ownerStaffByEmpId || {}).forEach(function (empIdKey) {
         if (normEmail && normalizeEmail(authState.ownerStaffByEmpId[empIdKey]) === normEmail) {
           delete authState.ownerStaffByEmpId[empIdKey];
@@ -1905,6 +1933,15 @@
           if (!row) return false;
           if (rowId && String(row.id || '') === rowId) return false;
           if (normEmail && normalizeEmail(row.email || row.staff_email) === normEmail) return false;
+          return true;
+        });
+      }
+      if (Array.isArray(authState.adminProfiles) && normEmail) {
+        authState.adminProfiles = authState.adminProfiles.filter(function (p) {
+          if (!p) return false;
+          if (normalizeEmail(p.email) === normEmail && !p.is_approved && String(p.role || '').toLowerCase() !== 'admin') {
+            return false;
+          }
           return true;
         });
       }

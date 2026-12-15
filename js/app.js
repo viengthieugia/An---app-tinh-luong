@@ -11083,6 +11083,10 @@
     delete uiState.collapsedCards[empId];
     if (uiState.payrollViewPeriod) delete uiState.payrollViewPeriod[empId];
 
+    if (emp.email && App.supabaseSync && (App.supabaseSync.authState.mode === 'owner' || App.supabaseSync.authState.isAdmin)) {
+      App.supabaseSync.deleteStaffAccount({ email: emp.email }).catch(function () {});
+    }
+
     utils.showToast('Đã xóa vĩnh viễn nhân viên "' + emp.name + '" khỏi toàn hệ thống.', 'info', 4000);
     renderAll();
   }
@@ -13229,6 +13233,13 @@
                     storage.saveStateRaw(state);
                   }
                   utils.showToast('Đã xóa tài khoản nhân viên ' + staffEmail + '!', 'success');
+                  if (isAdminDashboardActive() && typeof App.supabaseSync.loadAdminProfiles === 'function') {
+                    App.supabaseSync.loadAdminProfiles().then(function () {
+                      renderAdminDashboard();
+                      if (prevModal === 'staff') openAdminStaffModal();
+                    });
+                    return;
+                  }
                 } else {
                   utils.showToast((res && res.error) || 'Không thể xóa tài khoản nhân viên.', 'error', 6000);
                 }
@@ -14362,6 +14373,20 @@
           utils.showToast('Đã đặt lại dữ liệu mặc định sạch.', 'info');
           renderAll();
         }
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && (e.target.closest('.brand-logo') || e.target.closest('#header-app-name'))) {
+        if (isAdminDashboardActive()) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'staff') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          switchTab('overview');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
       }
     });
 
