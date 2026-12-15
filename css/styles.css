@@ -4642,56 +4642,187 @@ body.is-admin-dashboard .mobile-nav {
   display: none !important;
 }
 
-.admin-dashboard-topbar {
+.admin-home-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 18px 4px 28px;
   display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-home-header {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding-top: 4px;
 }
 
-.admin-salon-grid {
+.admin-home-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  object-fit: cover;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.2);
+}
+
+.admin-home-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.admin-salon-grid-3 {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.admin-salon-card {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px;
+.admin-salon-tile {
+  position: relative;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 8px;
+  min-height: 92px;
   background: var(--surface, #fff);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
 }
 
-.admin-salon-card:hover {
+.admin-salon-tile:hover {
   border-color: var(--primary, #2563eb);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
 }
 
-.admin-salon-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+.admin-salon-tile:active {
+  transform: scale(0.98);
 }
 
-.admin-salon-card-title {
-  font-size: 15px;
+.admin-salon-tile.is-editing {
+  cursor: default;
+  border-style: dashed;
+  border-color: var(--primary, #2563eb);
+  background: #f8faff;
+}
+
+.admin-salon-tile-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.admin-salon-tile-name {
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
+  line-height: 1.3;
   word-break: break-word;
 }
 
-.admin-salon-card-actions {
+.admin-salon-tile-arrows {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.admin-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-action-tile {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 8px;
+  background: var(--surface, #fff);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.admin-action-tile:hover {
+  border-color: var(--primary, #2563eb);
+  background: #f8faff;
+}
+
+.admin-action-tile:active {
+  transform: scale(0.98);
+}
+
+.admin-action-tile.is-active {
+  background: var(--primary, #2563eb);
+  border-color: var(--primary, #2563eb);
+  color: #fff;
+}
+
+.admin-action-tile-icon {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.admin-action-tile-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.admin-action-tile-sub {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.admin-home-footer {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  padding-top: 6px;
+}
+
+.admin-salon-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-salon-manage-row:last-child {
+  border-bottom: none;
+}
+
+.admin-salon-manage-row .input {
+  flex: 1;
+  min-width: 0;
 }
