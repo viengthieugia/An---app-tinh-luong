@@ -126,7 +126,8 @@
     '3. Tiền Tip (tipAmounts & tip): CHỈ lấy các con số nằm trong khung vuông / chữ nhật (hoặc ghi rõ tip/bo) của nhân viên đó, cộng tổng vào "tip". Không cộng tip vào doanh thu.',
     '4. Cột Salon (salon.cash & salon.card): Tìm cột/vùng Salon của từng ngày. Lấy số TM (tiền mặt) được khoanh tròn vào cashCircledAmounts/cash, số Thẻ (card) được khoanh tròn vào cardCircledAmounts/card. Không đưa Salon vào mảng "staff".',
     '5. Nghỉ / Tạm ứng: Nếu nhân viên ghi "nghỉ", "off", "vắng" -> "isOffDay": true, "circledAmounts": [], "revenue": null. Nếu có ghi ứng/tạm ứng -> điền số nguyên vào "advance".',
-    '6. Mọi số tiền đều là số nguyên PLN (vd 1.500 viết là 1500). Không có số nào thì để mảng [] và tổng 0.'
+    '6. Mọi số tiền đều là số nguyên PLN (vd 1.500 viết là 1500). Không có số nào thì để mảng [] và tổng 0.',
+    '7. Luôn đặt toàn bộ kết quả JSON bên trong khối mã ```json ... ``` để có nút Copy tiện sao chép ngay từ ảnh sang JSON.'
   ].join('\n');
 
   /* =========================================================
