@@ -4668,7 +4668,7 @@ body.is-admin-dashboard .app-main {
   justify-content: center;
   text-align: center;
   gap: 8px;
-  margin-bottom: 24px;
+  margin-bottom: 10px;
 }
 
 .admin-home-logo {
@@ -4688,8 +4688,17 @@ body.is-admin-dashboard .app-main {
   color: var(--text);
 }
 
+.admin-home-salons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+}
+
 .admin-home-lower {
   margin-top: auto;
+  padding-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -4702,12 +4711,17 @@ body.is-admin-dashboard .app-main {
   gap: 10px;
 }
 
+.admin-salon-slot-empty {
+  min-height: 116px;
+  pointer-events: none;
+}
+
 .admin-salon-tile {
   position: relative;
   border: 1.5px solid var(--border);
   border-radius: 12px;
   padding: 12px 8px;
-  min-height: 156px;
+  min-height: 116px;
   background: var(--surface, #fff);
   display: flex;
   flex-direction: column;

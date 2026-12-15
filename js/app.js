@@ -11935,8 +11935,16 @@
     const adminStaffAccounts = supaAuth && Array.isArray(supaAuth.adminStaffAccounts) ? supaAuth.adminStaffAccounts : [];
     const isReorder = Boolean(uiState.adminReorderMode);
 
+    const emptySlotsCount = Math.max(0, 9 - salons.length);
+    const emptySlotsHTML = salons.length
+      ? Array(emptySlotsCount)
+          .fill('<div class="admin-salon-slot-empty" aria-hidden="true"></div>')
+          .join('')
+      : '';
+
     const salonGridHTML = salons.length
       ? '<div class="admin-salon-grid-3">' +
+        emptySlotsHTML +
         salons
           .map(function (salon) {
             const sid = String(salon.id || 'default');
@@ -12002,11 +12010,13 @@
       '    <img src="/icon-512.png?v=5" alt="Sổ lương" class="admin-home-logo" />' +
       '    <h1 class="admin-home-title">Sổ lương</h1>' +
       '  </div>' +
-      '  <div class="admin-home-lower">' +
+      '  <div class="admin-home-salons">' +
       (isReorder
         ? '<div class="banner banner-info" style="margin:0"><span>Giữ và kéo thả trực tiếp các ô salon hoặc 2 ô quản lý để đổi vị trí.</span></div>'
         : '') +
       salonGridHTML +
+      '  </div>' +
+      '  <div class="admin-home-lower">' +
       accountRowHTML +
       '    <div class="admin-row-3">' +
       '      <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
