@@ -10,6 +10,7 @@
   const ACTIVE_SALON_ID_KEY = 'active_salon_id';
   const LAST_ACTIVE_USER_KEY = 'so_luong_last_auth_uid_v1';
   const DATA_OWNER_KEY = 'so_luong_data_owner_uid_v1';
+  const SALON_NAME_CACHE_KEY = 'so_luong_salon_names_cache_v1';
   const DEFAULT_SALON_ID = 'default';
   const ADMIN_SALONS_META_ID = '__admin_salons__';
   const MAX_ADMIN_SALONS = 9;
@@ -58,12 +59,45 @@
     } catch (e) { /* ignore */ }
   }
 
-  function clearStoragePreservingSupabaseAuth() {
+  function getCachedSalonName(salonId) {
     try {
+      const sid = String(salonId || '').trim();
+      if (!sid) return '';
+      const raw = localStorage.getItem(SALON_NAME_CACHE_KEY);
+      if (!raw) return '';
+      const map = JSON.parse(raw);
+      return map && typeof map[sid] === 'string' ? map[sid] : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function setCachedSalonName(salonId, name) {
+    try {
+      const sid = String(salonId || '').trim();
+      const sname = String(name || '').trim();
+      if (!sid || !sname) return;
+      const raw = localStorage.getItem(SALON_NAME_CACHE_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      if (map && typeof map === 'object') {
+        map[sid] = sname;
+        localStorage.setItem(SALON_NAME_CACHE_KEY, JSON.stringify(map));
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function clearStoragePreservingSupabaseAuth(opts) {
+    try {
+      const o = opts || {};
       const preserved = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (/^sb-.*-auth-token/i.test(k) || /^supabase\.auth\./i.test(k))) {
+        if (
+          k &&
+          (/^sb-.*-auth-token/i.test(k) ||
+            /^supabase\.auth\./i.test(k) ||
+            (!o.clearSalonNames && k === SALON_NAME_CACHE_KEY))
+        ) {
           preserved[k] = localStorage.getItem(k);
         }
       }
@@ -84,13 +118,16 @@
     authState.lastSyncedDatesJson = {};
     authState.lastSyncedSettingsJson = '';
 
-    clearStoragePreservingSupabaseAuth();
+    clearStoragePreservingSupabaseAuth({ clearSalonNames: Boolean(o.clearLastUid) });
     if (!o.clearLastUid && o.nextOwnerId) {
       setActiveSalonOwnerId(o.nextOwnerId);
       setLastActiveUserId(o.nextOwnerId);
     }
     if (!o.clearLastUid && o.nextSalonId) {
       setActiveSalonId(o.nextSalonId);
+    }
+    if (!o.clearLastUid && o.nextSalonId && o.nextSalonName) {
+      setCachedSalonName(o.nextSalonId, o.nextSalonName);
     }
 
     if (o.resetInMemoryState) {
@@ -100,6 +137,9 @@
           typeof storage.createDefaultState === 'function'
             ? storage.createDefaultState()
             : storage.loadState();
+        if (o.nextSalonName && fresh && fresh.settings) {
+          fresh.settings.appName = o.nextSalonName;
+        }
         storage.saveStateRaw(fresh);
         if (typeof authState.onStateReplaced === 'function') {
           authState.onStateReplaced(fresh);
@@ -903,6 +943,9 @@
             authState.applyingRemote = false;
           }
         } else if (cloudRes.hasCloudData) {
+          if (cloudRes.state && cloudRes.state.settings && cloudRes.state.settings.appName) {
+            setCachedSalonName(DEFAULT_SALON_ID, cloudRes.state.settings.appName);
+          }
           markCloudMigratedForUser(session.user.id);
           setDataOwnerUserId(session.user.id);
           if (typeof authState.onStateReplaced === 'function') {
@@ -979,6 +1022,11 @@
         };
       });
     authState.adminSalons = normalized;
+    normalized.forEach(function (s) {
+      if (s && s.id && s.name && s.name !== 'Salon của tôi') {
+        setCachedSalonName(s.id, s.name);
+      }
+    });
     const res = await upsertUserSettings(
       client,
       adminId,
@@ -1019,6 +1067,11 @@
             };
           });
         authState.adminSalons = list;
+        list.forEach(function (s) {
+          if (s && s.id && s.name && s.name !== 'Salon của tôi') {
+            setCachedSalonName(s.id, s.name);
+          }
+        });
         return list;
       }
 
@@ -1048,7 +1101,7 @@
     }
   }
 
-  async function openAdminSalon(salonId, getStateFn) {
+  async function openAdminSalon(salonId, getStateFn, initialName) {
     const client = getClient();
     const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
     if (!client || !adminId || !authState.isAdmin) {
@@ -1060,6 +1113,13 @@
       return { ok: false, error: 'Không tìm thấy ô salon này.' };
     }
 
+    const resolvedInitialName = String(
+      initialName ||
+      (salonMeta && salonMeta.name) ||
+      getCachedSalonName(sid) ||
+      ''
+    ).trim();
+
     if (authState.activeSalonId && authState.activeSalonId !== sid && typeof getStateFn === 'function') {
       try { await flushPendingSync(getStateFn()); } catch (e) { /* ignore */ }
     }
@@ -1068,13 +1128,21 @@
     authState.activeSalonId = sid;
     authState.adminView = 'salon';
     setActiveSalonId(sid);
-    clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId, nextSalonId: sid });
+    clearLocalAccountData({
+      resetInMemoryState: true,
+      nextOwnerId: adminId,
+      nextSalonId: sid,
+      nextSalonName: resolvedInitialName
+    });
 
     await loadOwnerStaffAccounts();
 
     const curState = typeof storage.createDefaultState === 'function'
       ? storage.createDefaultState()
       : storage.loadState();
+    if (resolvedInitialName && curState && curState.settings) {
+      curState.settings.appName = resolvedInitialName;
+    }
     try {
       const cloudRes = await fetchCloudStateForOwner(adminId, curState, sid);
       if (!cloudRes.hasSettingsRow) {
@@ -1084,7 +1152,8 @@
               ? storage.createDefaultState()
               : storage.loadState());
         blankOrMerged.settings = blankOrMerged.settings || {};
-        blankOrMerged.settings.appName = salonMeta.name || 'Salon của tôi';
+        blankOrMerged.settings.appName = resolvedInitialName || 'Salon của tôi';
+        setCachedSalonName(sid, blankOrMerged.settings.appName);
         const emptySettingsPayload = extractSettingsPayload(blankOrMerged);
         const initRes = await upsertUserSettings(client, adminId, emptySettingsPayload, sid);
         if (!initRes.error) {
@@ -1104,6 +1173,9 @@
       } else {
         if (cloudRes.state && cloudRes.state.settings && cloudRes.state.settings.appName) {
           salonMeta.name = cloudRes.state.settings.appName;
+          setCachedSalonName(sid, cloudRes.state.settings.appName);
+        } else if (resolvedInitialName && cloudRes.state && cloudRes.state.settings) {
+          cloudRes.state.settings.appName = resolvedInitialName;
         }
         markCloudMigratedForUser(adminId);
         setDataOwnerUserId(adminId);
@@ -1677,6 +1749,8 @@
     deleteAdminUser: deleteAdminUser,
     provisionStaffAccess: provisionStaffAccess,
     deleteStaffAccount: deleteStaffAccount,
+    getCachedSalonName: getCachedSalonName,
+    setCachedSalonName: setCachedSalonName,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);

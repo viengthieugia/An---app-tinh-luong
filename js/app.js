@@ -408,7 +408,23 @@
   }
 
   function getAppName() {
-    return (state.settings && state.settings.appName) || 'Sổ Lương';
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    let activeSid = (supaAuth && supaAuth.activeSalonId) || '';
+    if (!activeSid) {
+      try { activeSid = localStorage.getItem('active_salon_id') || ''; } catch (e) { activeSid = ''; }
+    }
+    const cachedName =
+      App.supabaseSync && typeof App.supabaseSync.getCachedSalonName === 'function' && activeSid
+        ? App.supabaseSync.getCachedSalonName(activeSid)
+        : '';
+    const stateName = state && state.settings && state.settings.appName ? String(state.settings.appName).trim() : '';
+    if (stateName && stateName !== 'Salon của tôi') {
+      return stateName;
+    }
+    if (cachedName) {
+      return cachedName;
+    }
+    return stateName || 'Sổ Lương';
   }
 
   function statusBadgeHTML(status) {
@@ -513,6 +529,10 @@
             }
             state.settings = state.settings || {};
             state.settings.appName = val;
+            if (App.supabaseSync && typeof App.supabaseSync.setCachedSalonName === 'function') {
+              const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+              App.supabaseSync.setCachedSalonName(sid, val);
+            }
             storage.saveStateRaw(state);
             close();
             renderSystemChrome();
@@ -529,6 +549,10 @@
             if (v) {
               state.settings = state.settings || {};
               state.settings.appName = v;
+              if (App.supabaseSync && typeof App.supabaseSync.setCachedSalonName === 'function') {
+                const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+                App.supabaseSync.setCachedSalonName(sid, v);
+              }
               storage.saveStateRaw(state);
               const t = document.getElementById('header-app-name');
               if (t) t.textContent = v;
@@ -11955,7 +11979,7 @@
               );
             }
             return (
-              '<button type="button" class="admin-salon-tile" data-action="admin-open-salon" data-salon-id="' + utils.escapeHTML(sid) + '">' +
+              '<button type="button" class="admin-salon-tile" data-action="admin-open-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-salon-name="' + utils.escapeHTML(sname) + '">' +
               '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
               '</button>'
             );
@@ -12769,6 +12793,10 @@
           }
           state.settings = state.settings || {};
           state.settings.appName = v;
+          if (App.supabaseSync && typeof App.supabaseSync.setCachedSalonName === 'function') {
+            const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+            App.supabaseSync.setCachedSalonName(sid, v);
+          }
           storage.saveStateRaw(state);
           const hdr = document.getElementById('header-app-name');
           if (hdr) hdr.textContent = v;
@@ -13266,8 +13294,15 @@
         if (action === 'admin-open-salon') {
           if (!App.supabaseSync) return;
           const sid = actEl.getAttribute('data-salon-id');
+          const sname = actEl.getAttribute('data-salon-name') || '';
+          if (sname && typeof App.supabaseSync.setCachedSalonName === 'function') {
+            App.supabaseSync.setCachedSalonName(sid, sname);
+          }
+          if (sname && state && state.settings) {
+            state.settings.appName = sname;
+          }
           actEl.disabled = true;
-          App.supabaseSync.openAdminSalon(sid, function () { return state; }).then(function (res) {
+          App.supabaseSync.openAdminSalon(sid, function () { return state; }, sname).then(function (res) {
             actEl.disabled = false;
             if (!res || !res.ok) {
               utils.showToast((res && res.error) || 'Không thể mở salon.', 'error');
