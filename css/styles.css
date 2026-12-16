@@ -5694,6 +5694,75 @@ body.is-auth-gated .mobile-nav {
   font-size: 13.5px;
 }
 
+.emp-access-actions-4row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  grid-column: 1 / -1;
+}
+
+.emp-access-actions-4row .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 7px 6px;
+  font-size: 12px;
+}
+
+.emp-access-delete-row {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.emp-portal-month-picker-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.emp-portal-month-picker-btn:hover {
+  border-color: var(--primary);
+}
+
+.emp-portal-month-picker-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.emp-portal-month-picker-year-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.emp-portal-month-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.emp-portal-month-cell {
+  width: 100%;
+  justify-content: center;
+}
+
 .emp-resigned-actions-row {
   display: inline-flex;
   align-items: center;

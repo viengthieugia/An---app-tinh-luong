@@ -112,7 +112,9 @@
     auditLogExpanded: false,
     employeePortalMode: false,
     employeePortalEmpId: '',
-    employeePortalMonth: ''
+    employeePortalMonth: '',
+    employeePortalMonthPickerOpen: false,
+    employeePortalDailyExpanded: false
   };
 
   const LEDGER_JSON_PROMPT_TEMPLATE = [
@@ -1585,12 +1587,14 @@
       '        <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
       '        <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
       '      </div>' +
-      '      <div class="btn-group emp-access-actions">' +
+      '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
       '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu &amp; Cấp mã</button>' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
-      '        <button type="button" id="btn-delete-emp-access" class="btn btn-danger btn-sm' + (empAccessEmail ? '' : ' hidden') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>' +
+      '      </div>' +
+      '      <div class="emp-access-delete-row' + (empAccessEmail ? '' : ' hidden') + '">' +
+      '        <button type="button" id="btn-delete-emp-access" class="btn btn-danger btn-xs" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>' +
       '      </div>' +
       '    </div>' +
       '  </div>' +
@@ -13059,7 +13063,7 @@
       uiState.employeePortalEmpId = emp.id;
 
       if (!uiState.employeePortalMonth) {
-        uiState.employeePortalMonth = findLatestEmployeeMonth(emp);
+        uiState.employeePortalMonth = utils.todayISO().slice(0, 7);
       }
 
       const monthInfo = getPortalMonthBounds(uiState.employeePortalMonth);
@@ -13185,6 +13189,32 @@
       const empStartWorkText = emp.startWorkDate ? utils.formatDateVN(emp.startWorkDate) : 'Chưa cập nhật';
       const empPhoneText = emp.phone && String(emp.phone).trim() ? String(emp.phone).trim() : 'Chưa cập nhật';
 
+      const monthPickerYear = parseInt((monthInfo.ym || utils.todayISO().slice(0, 7)).slice(0, 4), 10) || new Date().getFullYear();
+      const monthPickerOpen = Boolean(uiState.employeePortalMonthPickerOpen);
+      const dailyExpanded = Boolean(uiState.employeePortalDailyExpanded);
+      const monthGridHTML = monthPickerOpen
+        ? '<div class="emp-portal-month-picker-box">' +
+          '  <div class="emp-portal-month-picker-year-row">' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-picker-year" data-year="' + (monthPickerYear - 1) + '">◀ ' + (monthPickerYear - 1) + '</button>' +
+          '    <span class="fw-bold">Năm ' + monthPickerYear + '</span>' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-picker-year" data-year="' + (monthPickerYear + 1) + '">' + (monthPickerYear + 1) + ' ▶</button>' +
+          '  </div>' +
+          '  <div class="emp-portal-month-grid-3">' +
+          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+            .map(function (mNum) {
+              const ymVal = monthPickerYear + '-' + (mNum < 10 ? '0' + mNum : String(mNum));
+              const isSelMonth = ymVal === monthInfo.ym;
+              return (
+                '<button type="button" class="btn btn-xs ' +
+                (isSelMonth ? 'btn-primary' : 'btn-outline') +
+                ' emp-portal-month-cell" data-action="select-emp-portal-month" data-ym="' + ymVal + '">Tháng ' + mNum + '</button>'
+              );
+            })
+            .join('') +
+          '  </div>' +
+          '</div>'
+        : '';
+
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
@@ -13192,6 +13222,20 @@
         '    <p class="page-desc">Chế độ chỉ xem (Read-only) · Dữ liệu cá nhân của ' + utils.escapeHTML(emp.name) + '</p>' +
         '  </div>' +
         topActionBtnHTML +
+        '</div>' +
+
+        '<div class="card mb-3">' +
+        '  <div class="emp-portal-controls">' +
+        empSelectControlHTML +
+        '    <div class="form-group">' +
+        '      <label class="form-label">Kỳ lương theo tháng</label>' +
+        '      <button type="button" class="emp-portal-month-picker-btn" data-action="toggle-emp-portal-month-picker">' +
+        '        <span>📅 ' + utils.escapeHTML(monthInfo.label) + '</span>' +
+        '        <span class="small text-muted">' + (monthPickerOpen ? '▲' : '▼') + '</span>' +
+        '      </button>' +
+        '    </div>' +
+        '  </div>' +
+        monthGridHTML +
         '</div>' +
 
         '<div class="card mb-3">' +
@@ -13206,20 +13250,6 @@
         '  <div class="payslip-summary-box mt-2">' +
         '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
         buildEmployeeMonthlyBadStarsHTML(emp.id) +
-        '  </div>' +
-        '</div>' +
-
-        '<div class="card mb-3">' +
-        '  <div class="emp-portal-controls">' +
-        empSelectControlHTML +
-        '    <div class="form-group">' +
-        '      <label class="form-label">Kỳ lương theo tháng</label>' +
-        '      <div class="emp-portal-month-nav">' +
-        '        <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-prev-month" aria-label="Tháng trước">◀</button>' +
-        '        <span class="emp-portal-month-label">' + utils.escapeHTML(monthInfo.label) + '</span>' +
-        '        <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-next-month" aria-label="Tháng sau">▶</button>' +
-        '      </div>' +
-        '    </div>' +
         '  </div>' +
         '</div>' +
 
@@ -13261,13 +13291,16 @@
         '</div>' +
 
         '<div class="card">' +
-        '  <div class="card-header">' +
+        '  <div class="card-header"' + (dailyExpanded ? '' : ' style="margin-bottom:0"') + '>' +
         '    <div>' +
         '      <h3 class="card-title">' + renderAppIcon('calendar') + ' Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
         '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(emp.name) + ' · Không thể chỉnh sửa</div>' +
         '    </div>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="toggle-emp-portal-daily">' +
+        (dailyExpanded ? '▲ Thu gọn' : '▼ Xem chi tiết') +
+        '</button>' +
         '  </div>' +
-        dailyListHTML +
+        (dailyExpanded ? dailyListHTML : '') +
         '</div>';
     } catch (err) {
       console.error(err);
@@ -14823,14 +14856,19 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = getEmployee(empId);
           if (!emp) return;
+          const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
+          const currentEmail = emailInp ? emailInp.value.trim().toLowerCase() : String(emp.email || '').trim().toLowerCase();
+          if (currentEmail) {
+            emp.email = currentEmail;
+          }
           const newCode = App.supabaseSync
             ? App.supabaseSync.generate6DigitCode()
             : String(Math.floor(100000 + Math.random() * 900000));
           emp.accessCode = newCode;
           if (codeInp) codeInp.value = newCode;
           storage.saveStateRaw(state);
-          utils.showToast('Đã tạo mã mới (' + newCode + '). Bấm "Lưu" bên dưới để áp dụng!', 'info');
+          utils.showToast('Đã tạo mã mới (' + newCode + '). Bấm "Lưu" hoặc "Lưu và cấp mã" để áp dụng!', 'info');
           return;
         }
         if (action === 'delete-emp-cfg-access') {
@@ -14990,8 +15028,39 @@
         }
         if (action === 'enter-employee-portal') {
           uiState.employeePortalMode = true;
+          uiState.employeePortalMonth = utils.todayISO().slice(0, 7);
+          uiState.employeePortalMonthPickerOpen = false;
+          uiState.employeePortalDailyExpanded = false;
           renderActiveTab();
           window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (action === 'toggle-emp-portal-month-picker') {
+          uiState.employeePortalMonthPickerOpen = !uiState.employeePortalMonthPickerOpen;
+          renderEmployeePortal();
+          return;
+        }
+        if (action === 'emp-portal-picker-year') {
+          const yr = parseInt(actEl.getAttribute('data-year'), 10);
+          if (Number.isFinite(yr)) {
+            const curM = (uiState.employeePortalMonth || utils.todayISO().slice(0, 7)).slice(5, 7) || '01';
+            uiState.employeePortalMonth = yr + '-' + curM;
+            renderEmployeePortal();
+          }
+          return;
+        }
+        if (action === 'select-emp-portal-month') {
+          const ym = actEl.getAttribute('data-ym');
+          if (ym && /^\d{4}-\d{2}$/.test(ym)) {
+            uiState.employeePortalMonth = ym;
+            uiState.employeePortalMonthPickerOpen = false;
+            renderEmployeePortal();
+          }
+          return;
+        }
+        if (action === 'toggle-emp-portal-daily') {
+          uiState.employeePortalDailyExpanded = !uiState.employeePortalDailyExpanded;
+          renderEmployeePortal();
           return;
         }
         if (action === 'exit-employee-portal') {
@@ -15556,7 +15625,26 @@
           });
           return;
         }
-        if (action === 'rotate-emp-access' || action === 'save-emp-access') {
+        if (action === 'rotate-emp-access') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = (state.employees || []).find(function (e) { return e.id === empId; });
+          if (!emp) return;
+          const emailInp = document.getElementById('emp-access-email-input');
+          const codeInp = document.getElementById('emp-access-code-input');
+          const currentEmail = emailInp ? emailInp.value.trim().toLowerCase() : String(emp.email || '').trim().toLowerCase();
+          if (currentEmail) {
+            emp.email = currentEmail;
+          }
+          const newCode = App.supabaseSync
+            ? App.supabaseSync.generate6DigitCode()
+            : String(Math.floor(100000 + Math.random() * 900000));
+          emp.accessCode = newCode;
+          if (codeInp) codeInp.value = newCode;
+          storage.saveStateRaw(state);
+          utils.showToast('Đã tạo mã mới (' + newCode + '). Bấm "Lưu & Cấp mã" để đồng bộ!', 'info');
+          return;
+        }
+        if (action === 'save-emp-access') {
           const empId = actEl.getAttribute('data-emp-id');
           const emp = (state.employees || []).find(function (e) { return e.id === empId; });
           if (!emp) return;
@@ -15568,7 +15656,7 @@
             return;
           }
           const newCode =
-            action === 'rotate-emp-access' || !codeInp || !/^\d{6}$/.test(codeInp.value.trim())
+            !codeInp || !/^\d{6}$/.test(codeInp.value.trim())
               ? (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)))
               : codeInp.value.trim();
 
