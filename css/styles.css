@@ -854,7 +854,7 @@ body {
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: rgba(15, 23, 42, 0.09);
+  color: rgba(15, 23, 42, 0.16);
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -862,15 +862,15 @@ body {
 }
 
 .salon-cal-cell.is-sunday .salon-cal-day-bg {
-  color: rgba(220, 38, 38, 0.13);
+  color: rgba(220, 38, 38, 0.20);
 }
 
 .salon-cal-cell.is-today .salon-cal-day-bg {
-  color: rgba(67, 56, 202, 0.15);
+  color: rgba(67, 56, 202, 0.22);
 }
 
 .salon-cal-cell.is-salon-closed .salon-cal-day-bg {
-  color: rgba(185, 28, 28, 0.14);
+  color: rgba(185, 28, 28, 0.22);
 }
 
 .salon-cal-cell:not(.emp-cal-day-cell) .emp-cal-top,
