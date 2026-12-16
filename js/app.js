@@ -2808,6 +2808,8 @@
     );
     const salonRevByDate = {};
     let monthlySalonTotal = 0;
+    let monthlyEmpCashTotal = 0;
+    let monthlyEmpCardTotal = 0;
     const reviewEnabled = calc.isReviewFeatureEnabled(state);
     const starRules = reviewEnabled ? calc.getReviewStarRules(state) : null;
     const mode2 = reviewEnabled ? calc.getReviewMode2Settings(state) : null;
@@ -2819,13 +2821,19 @@
         validEmpIds.has(e.employeeId) &&
         e.date &&
         e.date.startsWith(ymPrefix) &&
-        !e.isOffDay &&
-        e.revenue !== null &&
-        e.revenue !== undefined
+        !e.isOffDay
       ) {
-        const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
-        salonRevByDate[e.date] = (salonRevByDate[e.date] || 0) + rev;
-        monthlySalonTotal += rev;
+        if (e.revenue !== null && e.revenue !== undefined) {
+          const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
+          salonRevByDate[e.date] = (salonRevByDate[e.date] || 0) + rev;
+          monthlySalonTotal += rev;
+        }
+        if (e.cash !== null && e.cash !== undefined) {
+          monthlyEmpCashTotal += Math.max(0, Math.trunc(Number(e.cash) || 0));
+        }
+        if (e.card !== null && e.card !== undefined) {
+          monthlyEmpCardTotal += Math.max(0, Math.trunc(Number(e.card) || 0));
+        }
       }
     });
 
@@ -3042,13 +3050,13 @@
       '<span class="salon-cash-collected-num">' +
       utils.formatPLN(monthlyCashCollected, false) +
       '</span> / <span>' +
-      utils.formatPLN(salonFinStats.totalSalonCash, false) +
+      utils.formatPLN(monthlyEmpCashTotal, false) +
       '</span>' +
       '</div>' +
       '    </div>' +
       '    <div class="salon-summary-box">' +
       '      <div class="salon-summary-label">Tiền thẻ</div>' +
-      '      <div class="salon-summary-value money">' + utils.formatPLN(salonFinStats.totalSalonCard, false) + '</div>' +
+      '      <div class="salon-summary-value money">' + utils.formatPLN(monthlyEmpCardTotal, false) + '</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="salon-cal-top-bar">' +
