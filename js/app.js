@@ -2808,6 +2808,10 @@
     );
     const salonRevByDate = {};
     let monthlySalonTotal = 0;
+    let monthlySalonCash = 0;
+    let monthlySalonCard = 0;
+    const salonCashByDate = {};
+    const salonCardByDate = {};
     const reviewEnabled = calc.isReviewFeatureEnabled(state);
     const starRules = reviewEnabled ? calc.getReviewStarRules(state) : null;
     const mode2 = reviewEnabled ? calc.getReviewMode2Settings(state) : null;
@@ -2815,6 +2819,7 @@
 
     (state.dailyEntries || []).forEach(function (e) {
       if (
+        e &&
         e.employeeId &&
         validEmpIds.has(e.employeeId) &&
         e.date &&
@@ -2826,8 +2831,29 @@
         const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
         salonRevByDate[e.date] = (salonRevByDate[e.date] || 0) + rev;
         monthlySalonTotal += rev;
+        if (e.cash !== undefined && e.cash !== null) {
+          salonCashByDate[e.date] = (salonCashByDate[e.date] || 0) + Math.max(0, Math.trunc(Number(e.cash) || 0));
+        }
+        if (e.card !== undefined && e.card !== null) {
+          salonCardByDate[e.date] = (salonCardByDate[e.date] || 0) + Math.max(0, Math.trunc(Number(e.card) || 0));
+        }
       }
     });
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dayIso = ymPrefix + '-' + (d < 10 ? '0' + d : String(d));
+      const finDay = getSalonDayFinance(dayIso);
+      if (finDay.cash !== null) {
+        monthlySalonCash += Math.max(0, Math.trunc(Number(finDay.cash) || 0));
+      } else if (salonCashByDate[dayIso] !== undefined) {
+        monthlySalonCash += salonCashByDate[dayIso];
+      }
+      if (finDay.card !== null) {
+        monthlySalonCard += Math.max(0, Math.trunc(Number(finDay.card) || 0));
+      } else if (salonCardByDate[dayIso] !== undefined) {
+        monthlySalonCard += salonCardByDate[dayIso];
+      }
+    }
 
     if (reviewEnabled) {
       (state.ratings || []).forEach(function (r) {
@@ -3005,8 +3031,10 @@
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
       '      <button type="button" class="btn btn-xs btn-outline" data-action="cal-today">Hôm nay</button>' +
       '    </div>' +
-      '    <div class="cal-head-right">' +
-      '      <span class="badge badge-primary money">Tổng tháng: ' + utils.formatPLN(monthlySalonTotal, true) + '</span>' +
+      '    <div class="cal-head-right salon-month-summary-badges">' +
+      '      <span class="badge badge-primary money">Tổng: ' + utils.formatPLN(monthlySalonTotal, false) + '</span>' +
+      '      <span class="badge salon-badge-cash money">TM: ' + utils.formatPLN(monthlySalonCash, false) + '</span>' +
+      '      <span class="badge salon-badge-card money">Thẻ: ' + utils.formatPLN(monthlySalonCard, false) + '</span>' +
       '    </div>' +
       '  </div>' +
       '  <div class="salon-cal-top-bar">' +
@@ -6417,6 +6445,38 @@
     });
   }
 
+  function syncSalonFinanceFromDailyEntries(st, dateISO) {
+    if (!st || !dateISO) return;
+    let totalCash = 0;
+    let totalCard = 0;
+    let hasAnySplit = false;
+    (st.dailyEntries || []).forEach(function (e) {
+      if (!e || e.date !== dateISO || e.isOffDay) return;
+      if (e.cash !== undefined && e.cash !== null) {
+        hasAnySplit = true;
+        totalCash += Math.max(0, Math.trunc(Number(e.cash) || 0));
+      }
+      if (e.card !== undefined && e.card !== null) {
+        hasAnySplit = true;
+        totalCard += Math.max(0, Math.trunc(Number(e.card) || 0));
+      }
+    });
+    st.salonDailyFinance =
+      st.salonDailyFinance && typeof st.salonDailyFinance === 'object' ? st.salonDailyFinance : {};
+    const prevRec = st.salonDailyFinance[dateISO] || {};
+    if (!hasAnySplit && totalCash === 0 && totalCard === 0) {
+      if (prevRec.cash === null && prevRec.card === null) return;
+      delete st.salonDailyFinance[dateISO];
+      return;
+    }
+    st.salonDailyFinance[dateISO] = {
+      cash: totalCash > 0 ? totalCash : null,
+      card: totalCard > 0 ? totalCard : null,
+      cashCollected: Boolean(prevRec.cashCollected && totalCash > 0),
+      cashCollectionId: prevRec.cashCollected && totalCash > 0 ? prevRec.cashCollectionId || null : null
+    };
+  }
+
   async function handleSaveDailyRevenue(empId) {
     const card = document.querySelector('[data-emp-card="' + empId + '"]');
     if (!card) return;
@@ -6574,6 +6634,7 @@
           target.tip = tipAmount;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
+          if (useSplit) syncSalonFinanceFromDailyEntries(st, dateISO);
           addSalonClosedOverride(st, dateISO, emp.id);
           if (wasSalonClosed) {
             autoOpenSalonIfClosed(st, dateISO);
@@ -6612,6 +6673,7 @@
             (advAmount ? ', Ứng ' + utils.formatPLN(advAmount, true) : ', Ứng 0 zł'),
           mutate: function (st) {
             st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
+            if (oldHasSplit) syncSalonFinanceFromDailyEntries(st, dateISO);
             if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, '');
           }
         });
@@ -6697,6 +6759,7 @@
             }
             target.tip = tipAmount;
             target.note = note;
+            if (useSplit) syncSalonFinanceFromDailyEntries(st, dateISO);
             if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
           }
         });
@@ -6758,6 +6821,7 @@
           }
           target.tip = nextTip;
           target.note = note;
+          if (useSplit) syncSalonFinanceFromDailyEntries(st, dateISO);
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
         }
       });
@@ -6809,6 +6873,7 @@
           newEntry.card = cardAmount;
         }
         st.dailyEntries.push(newEntry);
+        if (useSplit) syncSalonFinanceFromDailyEntries(st, dateISO);
         if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
       }
     });
