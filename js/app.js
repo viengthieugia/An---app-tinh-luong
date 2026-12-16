@@ -3350,9 +3350,6 @@
       '    </div>' +
       '  </div>' +
 
-      '  <div class="emp-card-body ' + (isCollapsed ? 'collapsed' : '') + '">' +
-      renderEmployeeMonthlyCalendar(emp, dateISO) +
-
       '    <div class="emp-month-stats-grid">' +
       '      <div class="emp-stat-box is-total" data-emp-stat="total" title="' +
       utils.escapeHTML(
@@ -3412,6 +3409,9 @@
       '        <div class="emp-stat-sub">' + utils.escapeHTML(periodShortRange) + '</div>' +
       '      </button>' +
       '    </div>' +
+
+      '  <div class="emp-card-body ' + (isCollapsed ? 'collapsed' : '') + '">' +
+      renderEmployeeMonthlyCalendar(emp, dateISO) +
 
       '    <div class="emp-entry-section">' +
       '      <div class="daily-three-inputs is-rev-split">' +
@@ -7019,6 +7019,87 @@
     });
     const currentNote = existing && typeof existing.note === 'string' ? existing.note : '';
 
+    const saveNote = async function (nextRaw, closeFn) {
+      const unlocked = await ensureDateUnlocked(emp.id, safeDate);
+      if (!unlocked) return;
+      const nextNote = String(nextRaw || '').trim();
+      const curEntry = (state.dailyEntries || []).find(function (e) {
+        return e && e.employeeId === emp.id && e.date === safeDate;
+      });
+      const oldNote = curEntry && typeof curEntry.note === 'string' ? curEntry.note : '';
+      if (nextNote === oldNote) {
+        if (typeof closeFn === 'function') closeFn();
+        return;
+      }
+      storage.commitMutation(state, {
+        action: curEntry ? 'EDIT' : 'ADD',
+        entityType: 'dailyEntry',
+        entityId: curEntry ? curEntry.id : utils.genId('rev'),
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: safeDate,
+        oldValue: { note: oldNote },
+        newValue: { note: nextNote },
+        reason: 'Cập nhật ghi chú ngày ' + utils.formatDateVN(safeDate),
+        description: 'Ghi chú ' + emp.name + ' ngày ' + utils.formatDateVN(safeDate),
+        mutate: function (st) {
+          const target = (st.dailyEntries || []).find(function (x) {
+            return x && x.employeeId === emp.id && x.date === safeDate;
+          });
+          if (target) {
+            const hasWork =
+              target.isOffDay ||
+              (target.revenue !== null && target.revenue !== undefined) ||
+              Number(target.tip || 0) > 0;
+            if (!hasWork && !nextNote) {
+              st.dailyEntries = st.dailyEntries.filter(function (x) {
+                return x.id !== target.id;
+              });
+            } else {
+              target.note = nextNote;
+            }
+          } else if (nextNote) {
+            st.dailyEntries.push({
+              id: utils.genId('rev'),
+              employeeId: emp.id,
+              date: safeDate,
+              revenue: null,
+              tip: 0,
+              isOffDay: false,
+              note: nextNote
+            });
+          }
+        }
+      });
+      if (typeof closeFn === 'function') closeFn();
+      renderAll();
+      utils.showToast(
+        nextNote
+          ? 'Đã lưu ghi chú cho ' + emp.name + ' ngày ' + utils.formatDateVN(safeDate)
+          : 'Đã xóa ghi chú ngày ' + utils.formatDateVN(safeDate),
+        'success'
+      );
+    };
+
+    const modalButtons = [{ label: 'Hủy', className: 'btn-outline btn-sm' }];
+    if (currentNote) {
+      modalButtons.push({
+        label: '🗑️ Xóa ghi chú',
+        className: 'btn-outline btn-sm',
+        onClick: function (close) {
+          saveNote('', close);
+        }
+      });
+    }
+    modalButtons.push({
+      label: '💾 Lưu',
+      className: 'btn-primary btn-sm',
+      onClick: function (close, bodyEl) {
+        const textarea = bodyEl ? bodyEl.querySelector('#emp-daily-note-textarea') : null;
+        saveNote(textarea ? textarea.value : '', close);
+      }
+    });
+
     openModal({
       title: '📝 Ghi chú — ' + emp.name + ' (' + utils.formatDateVN(safeDate) + ')',
       bodyHTML:
@@ -7030,88 +7111,15 @@
         utils.escapeHTML(currentNote) +
         '</textarea>' +
         '</div>',
-      footerHTML:
-        '<button type="button" class="btn btn-outline btn-sm" id="emp-note-cancel">Hủy</button>' +
-        (currentNote
-          ? '<button type="button" class="btn btn-outline btn-sm" id="emp-note-clear">🗑️ Xóa ghi chú</button>'
-          : '') +
-        '<button type="button" class="btn btn-primary btn-sm" id="emp-note-save">💾 Lưu ghi chú</button>',
-      onMount: function (bodyEl, footerEl, close) {
-        const textarea = bodyEl.querySelector('#emp-daily-note-textarea');
+      buttons: modalButtons,
+      onMount: function (bodyEl) {
+        const textarea = bodyEl ? bodyEl.querySelector('#emp-daily-note-textarea') : null;
         if (textarea) {
           setTimeout(function () {
             textarea.focus();
             textarea.setSelectionRange(textarea.value.length, textarea.value.length);
           }, 30);
         }
-        const saveNote = async function (nextRaw) {
-          const unlocked = await ensureDateUnlocked(emp.id, safeDate);
-          if (!unlocked) return;
-          const nextNote = String(nextRaw || '').trim();
-          const curEntry = (state.dailyEntries || []).find(function (e) {
-            return e && e.employeeId === emp.id && e.date === safeDate;
-          });
-          const oldNote = curEntry && typeof curEntry.note === 'string' ? curEntry.note : '';
-          if (nextNote === oldNote) {
-            close();
-            return;
-          }
-          storage.commitMutation(state, {
-            action: curEntry ? 'EDIT' : 'ADD',
-            entityType: 'dailyEntry',
-            entityId: curEntry ? curEntry.id : utils.genId('rev'),
-            employeeId: emp.id,
-            employeeName: emp.name,
-            date: safeDate,
-            oldValue: { note: oldNote },
-            newValue: { note: nextNote },
-            reason: 'Cập nhật ghi chú ngày ' + utils.formatDateVN(safeDate),
-            description: 'Ghi chú ' + emp.name + ' ngày ' + utils.formatDateVN(safeDate),
-            mutate: function (st) {
-              const target = (st.dailyEntries || []).find(function (x) {
-                return x && x.employeeId === emp.id && x.date === safeDate;
-              });
-              if (target) {
-                const hasWork =
-                  target.isOffDay ||
-                  (target.revenue !== null && target.revenue !== undefined) ||
-                  Number(target.tip || 0) > 0;
-                if (!hasWork && !nextNote) {
-                  st.dailyEntries = st.dailyEntries.filter(function (x) {
-                    return x.id !== target.id;
-                  });
-                } else {
-                  target.note = nextNote;
-                }
-              } else if (nextNote) {
-                st.dailyEntries.push({
-                  id: utils.genId('rev'),
-                  employeeId: emp.id,
-                  date: safeDate,
-                  revenue: null,
-                  tip: 0,
-                  isOffDay: false,
-                  note: nextNote
-                });
-              }
-            }
-          });
-          close();
-          renderAll();
-          utils.showToast(
-            nextNote
-              ? 'Đã lưu ghi chú cho ' + emp.name + ' ngày ' + utils.formatDateVN(safeDate)
-              : 'Đã xóa ghi chú ngày ' + utils.formatDateVN(safeDate),
-            'success'
-          );
-        };
-
-        const cancelBtn = footerEl.querySelector('#emp-note-cancel');
-        const clearBtn = footerEl.querySelector('#emp-note-clear');
-        const saveBtn = footerEl.querySelector('#emp-note-save');
-        if (cancelBtn) cancelBtn.addEventListener('click', close);
-        if (clearBtn) clearBtn.addEventListener('click', function () { saveNote(''); });
-        if (saveBtn) saveBtn.addEventListener('click', function () { saveNote(textarea ? textarea.value : ''); });
       }
     });
   }
