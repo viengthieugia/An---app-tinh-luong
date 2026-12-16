@@ -494,16 +494,6 @@ body {
   color: #dc2626;
 }
 
-.emp-cal-day-cell.is-has-advance {
-  background: #fef2f2;
-  border-color: #fecaca;
-}
-
-.emp-cal-day-cell.is-has-advance.is-today {
-  background: #fef2f2;
-  border: 2px solid #4338ca;
-}
-
 .emp-cal-day-cell.is-sunday {
   background: #fee2e2;
   border-color: #f87171;
@@ -940,7 +930,17 @@ body {
   user-select: none;
 }
 
-/* Employee Calendar 2-line cells (Line 1: Tip #111827, Line 2: Revenue #0f766e) */
+/* Employee Calendar 3-line cells (Line 1: Advance, Line 2: Tip #111827, Line 3: Revenue #dc2626) */
+.emp-cal-line.is-adv {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.emp-cal-line.is-adv.is-empty {
+  color: var(--text-light);
+  opacity: 0.65;
+}
+
 .emp-cal-line.is-tip {
   color: #111827;
 }
@@ -966,6 +966,11 @@ body {
   font-weight: 600;
   text-decoration: line-through;
   text-decoration-color: rgba(180, 83, 9, 0.55);
+}
+
+.emp-legend-adv {
+  color: #b45309;
+  font-weight: 600;
 }
 
 .emp-legend-tip {

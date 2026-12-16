@@ -3578,10 +3578,19 @@
       const isTipSelected = isTipPayMode && tipSelectedSet.has(iso);
       const isTipUnavailable = isTipPayMode && (!hasTip || isTipPaid);
 
+      const dayAdvanceVal = Math.max(0, Math.trunc(Number(advanceMap[iso]) || 0));
+      const hasAdvance = dayAdvanceVal > 0;
+      const advLine =
+        '<span class="salon-cal-line emp-cal-line is-adv' +
+        (hasAdvance ? '' : ' is-empty') +
+        '">' +
+        (hasAdvance ? utils.formatPLN(dayAdvanceVal, false) + ' ★' : '.') +
+        '</span>';
+
       let linesHTML = '';
       let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isOff) {
-        const line1Off = hasTip
+        const line2Off = hasTip
           ? '<span class="salon-cal-line emp-cal-line is-tip' +
             (isTipPaid ? ' is-paid' : '') +
             '">' +
@@ -3591,7 +3600,8 @@
         if (offDayRev > 0) {
           linesHTML =
             '<div class="salon-cal-lines">' +
-            line1Off +
+            advLine +
+            line2Off +
             '<span class="salon-cal-line emp-cal-line is-off-rev">' +
             utils.formatPLN(offDayRev, false) +
             '</span>' +
@@ -3605,7 +3615,8 @@
         } else {
           linesHTML =
             '<div class="salon-cal-lines">' +
-            line1Off +
+            advLine +
+            line2Off +
             '<span class="salon-cal-line emp-cal-line is-rev">Nghỉ</span>' +
             '</div>';
           titleText += ' — Ngày nghỉ của ' + emp.name;
@@ -3624,7 +3635,7 @@
           '<span class="salon-cal-line emp-cal-line is-rev">' +
           (hasRev ? utils.formatPLN(entry.revenue, false) : '0') +
           '</span>';
-        linesHTML = '<div class="salon-cal-lines">' + tipLine + revLine + '</div>';
+        linesHTML = '<div class="salon-cal-lines">' + advLine + tipLine + revLine + '</div>';
         if (hasRev) {
           titleText += ' — Doanh thu: ' + utils.formatPLN(entry.revenue, true);
         } else {
@@ -3650,8 +3661,6 @@
       }
       const noteDotHTML = hasNote ? '<span class="emp-cal-note-dot" title="Có ghi chú"></span>' : '';
 
-      const dayAdvanceVal = Math.trunc(Number(advanceMap[iso]) || 0);
-      const hasAdvance = dayAdvanceVal > 0;
       if (hasAdvance) {
         titleText += ' · Ứng: ' + utils.formatPLN(dayAdvanceVal, true);
       }
@@ -3659,7 +3668,6 @@
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
-        (hasAdvance ? ' is-has-advance' : '') +
         (isToday ? ' is-today' : '') +
         (isOff ? ' is-off' : '') +
         (isSelected ? ' is-selected' : '') +
@@ -3775,9 +3783,11 @@
       cellsHTML +
       '  </div>' +
       '  <div class="salon-cal-legend">' +
-      '    <span class="emp-legend-tip"><strong>D1:</strong> tiền tip</span>' +
+      '    <span class="emp-legend-adv"><strong>D1:</strong> tiền ứng</span>' +
       '    <span>·</span>' +
-      '    <span class="emp-legend-rev"><strong>D2:</strong> doanh thu</span>' +
+      '    <span class="emp-legend-tip"><strong>D2:</strong> tiền tip</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-rev"><strong>D3:</strong> doanh thu</span>' +
       '  </div>' +
       '  <div class="emp-cal-action-row">' +
       '    <button type="button" class="btn btn-xs ' + (selectedIsOff ? 'btn-warning' : 'btn-outline') + ' emp-cal-action-btn" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
