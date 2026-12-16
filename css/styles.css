@@ -4308,6 +4308,10 @@ button.emp-stat-box.is-clickable:active {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.emp-action-grid .emp-rate-btn-full {
+  grid-column: 1 / -1;
+}
+
 .emp-cal-star.is-neutral {
   background: #f1f5f9;
   color: #475569;

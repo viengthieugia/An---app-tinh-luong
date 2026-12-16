@@ -3065,13 +3065,13 @@
       uiState.dailySelectedEmpId = activeEmps.length ? activeEmps[0].id : '';
     }
 
+    const currentSalonName = typeof getAppName === 'function' ? String(getAppName() || '').trim() : '';
+    const dailyPageTitle = currentSalonName ? 'Nhập dữ liệu sổ ' + currentSalonName : 'Nhập dữ liệu sổ';
+
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
-      '    <h2 class="page-title">Thu nhập hàng ngày</h2>' +
-      '  </div>' +
-      '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-goto-tab="overview">' + renderAppIcon('back') + ' Quay lại Tổng quan</button>' +
+      '    <h2 class="page-title">' + utils.escapeHTML(dailyPageTitle) + '</h2>' +
       '  </div>' +
       '</div>' +
 
@@ -3407,14 +3407,20 @@
       '" />' +
       '      </div>' +
 
-      '      <div class="emp-action-grid' + (reviewEnabled ? ' is-save-wide' : ' is-single-col') + '">' +
+      '      <div class="emp-action-grid">' +
       '        <button type="button" class="btn btn-primary btn-sm emp-save-rev-btn" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       '💾 Lưu doanh thu' +
+      '</button>' +
+      '        <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-card" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      '▲ Thu gọn' +
+      '</button>' +
+      '        <button type="button" class="btn btn-outline btn-sm emp-reset-day-btn" data-action="reset-daily-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      '↺ Nhập lại' +
       '</button>' +
       (reviewEnabled
         ? '        <button type="button" class="btn ' +
           rateBtnCls +
-          ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+          ' btn-sm emp-rate-btn-full" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
           rateBtnLabel +
           '</button>'
         : '') +
@@ -3649,11 +3655,16 @@
       utils.escapeHTML(emp.id) +
       '" data-month="' +
       ymPrefix +
-      '" title="Bấm để chọn các ngày trả tiền tip · Nhấn giữ 1 giây để xem lịch sử trả tip tháng ' +
+      '" title="Bấm để chọn các ngày trả tiền tip">🪙 Trả tiền tip</button>' +
+      '      <button type="button" class="btn btn-xs btn-outline" data-action="open-tip-pay-history" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '" data-month="' +
+      ymPrefix +
+      '" title="Xem lịch sử trả tip tháng ' +
       (month + 1) +
       '/' +
       year +
-      '">🪙 Trả tiền tip</button>' +
+      '">Lịch sử</button>' +
       '    </div>' +
       '  </div>' +
       tipPayBarHTML +
@@ -3666,8 +3677,6 @@
       '    <span class="emp-legend-tip"><strong>D1:</strong> tiền tip</span>' +
       '    <span>·</span>' +
       '    <span class="emp-legend-rev"><strong>D2:</strong> doanh thu</span>' +
-      '    <span>·</span>' +
-      '    <span class="text-light">Giữ 1s "Trả tiền tip" xem lịch sử</span>' +
       '  </div>' +
       '  <div class="salon-status-bar">' +
       '    <span class="salon-status-label">Ngày <strong>' + utils.formatDateVN(selectedDateISO) + '</strong> (' + utils.escapeHTML(emp.name) + '): ' + (selectedIsOff ? '<strong class="text-warning">Đang đánh dấu nghỉ</strong>' : 'Làm việc') + '</span>' +
@@ -6360,6 +6369,100 @@
         note: note || ''
       });
     }
+  }
+
+  async function handleResetDailyEmployee(empId) {
+    if (!empId) return;
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const dateISO = uiState.dailyDate || utils.todayISO();
+    const card = document.querySelector('[data-emp-card="' + empId + '"]');
+    const revInput = card ? card.querySelector('[data-rev-input]') : null;
+    const tipInput = card ? card.querySelector('[data-tip-input]') : null;
+    const advInput = card ? card.querySelector('[data-adv-input]') : null;
+    const noteInput = card ? card.querySelector('[data-note-input]') : null;
+
+    const hasInputValues = Boolean(
+      (revInput && revInput.value.trim() !== '') ||
+      (tipInput && tipInput.value.trim() !== '') ||
+      (advInput && advInput.value.trim() !== '') ||
+      (noteInput && noteInput.value.trim() !== '')
+    );
+
+    const dailyEntries = Array.isArray(state && state.dailyEntries) ? state.dailyEntries : [];
+    const advances = Array.isArray(state && state.advances) ? state.advances : [];
+    const existing = dailyEntries.find(function (e) {
+      return e && e.employeeId === empId && e.date === dateISO;
+    });
+    const oldAdvTotal = advances
+      .filter(function (a) { return a && a.employeeId === empId && a.date === dateISO; })
+      .reduce(function (s, a) { return s + Math.trunc(Number(a.amount) || 0); }, 0);
+
+    if (!existing && oldAdvTotal === 0) {
+      if (!hasInputValues) {
+        utils.showToast('Chưa có dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' để nhập lại.', 'info');
+        return;
+      }
+      if (revInput) revInput.value = '';
+      if (tipInput) tipInput.value = '';
+      if (advInput) advInput.value = '';
+      if (noteInput) noteInput.value = '';
+      if (revInput) revInput.focus();
+      utils.showToast('Đã xóa dữ liệu đang nhập.', 'info');
+      return;
+    }
+
+    const unlocked = await ensureDateUnlocked(empId, dateISO);
+    if (!unlocked) return;
+
+    const empName = emp.name || 'nhân viên';
+    const conf = await askConfirm({
+      title: 'Nhập lại dữ liệu ngày ' + utils.formatDateVN(dateISO),
+      message: 'Xóa toàn bộ dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' của ' + empName + ' để nhập lại từ đầu?',
+      confirmLabel: 'Xóa & Nhập lại',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf || !conf.confirmed) return;
+
+    const oldHasRev = Boolean(
+      existing && !existing.isOffDay && existing.revenue !== null && existing.revenue !== undefined
+    );
+    const oldRev = oldHasRev ? Math.max(0, Math.trunc(Number(existing.revenue) || 0)) : 0;
+    const oldTip = existing ? Math.max(0, Math.trunc(Number(existing.tip) || 0)) : 0;
+    const oldNote = existing ? (existing.note || '') : '';
+
+    storage.commitMutation(state, {
+      action: 'DELETE',
+      entityType: existing ? (existing.isOffDay ? 'offday' : 'dailyEntry') : 'advance',
+      entityId: existing ? existing.id : (emp.id + '_' + dateISO),
+      employeeId: emp.id,
+      employeeName: empName,
+      date: dateISO,
+      oldValue: {
+        isOffDay: Boolean(existing && existing.isOffDay),
+        revenue: oldRev,
+        tip: oldTip,
+        advance: oldAdvTotal,
+        note: oldNote
+      },
+      newValue: { isOffDay: false, revenue: 0, tip: 0, advance: 0, note: '' },
+      reason: 'Nhập lại dữ liệu ngày',
+      description: 'Xóa dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' của ' + empName + ' để nhập lại',
+      mutate: function (st) {
+        if (existing) {
+          st.dailyEntries = (st.dailyEntries || []).filter(function (x) { return x && x.id !== existing.id; });
+        }
+        if (oldAdvTotal > 0) {
+          setAdvanceForDate(st, emp.id, dateISO, 0, '');
+        }
+      }
+    });
+
+    renderAll();
+    const updatedCard = document.querySelector('[data-emp-card="' + empId + '"]');
+    const updatedRevInput = updatedCard ? updatedCard.querySelector('[data-rev-input]') : null;
+    if (updatedRevInput) updatedRevInput.focus();
+    utils.showToast('Đã xóa dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' của ' + empName + '.', 'success');
   }
 
   async function handleSaveDailyRevenue(empId) {
@@ -12400,30 +12503,6 @@
         return;
       }
 
-      const tipBtn = target.closest('[data-action="toggle-tip-pay-mode"]');
-      if (tipBtn) {
-        const empId = tipBtn.getAttribute('data-emp-id') || '';
-        const monthKey = tipBtn.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
-        const visualTimer = setTimeout(function () {
-          if (longPressState && longPressState.el === tipBtn) {
-            tipBtn.classList.add('is-long-pressing');
-          }
-        }, 180);
-        const timer = setTimeout(function () {
-          const capturedEmpId = empId;
-          const capturedMonth = monthKey;
-          cancelLongPress();
-          calSwipeStart = null;
-          lastLongPressTs = Date.now();
-          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            try { navigator.vibrate(25); } catch (err) { /* ignore */ }
-          }
-          openTipPaymentHistoryModal(capturedEmpId, capturedMonth);
-        }, LONG_PRESS_MS);
-        longPressState = { kind: 'tip-history', el: tipBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
-        return;
-      }
-
       const dayBtn = target.closest('[data-action="select-salon-calendar-day"]');
       if (dayBtn && !uiState.salonCashCollectMode) {
         const dateISO = dayBtn.getAttribute('data-date');
@@ -12590,7 +12669,7 @@
       if (
         e.target &&
         e.target.closest &&
-        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
+        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
       ) {
         e.preventDefault();
       }
@@ -14129,8 +14208,13 @@
           return;
         }
         if (action === 'toggle-tip-pay-mode') {
-          if (Date.now() - lastLongPressTs < 500) return;
           handleToggleTipPayMode(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'open-tip-pay-history') {
+          const empId = actEl.getAttribute('data-emp-id') || '';
+          const monthKey = actEl.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+          if (empId) openTipPaymentHistoryModal(empId, monthKey);
           return;
         }
         if (action === 'confirm-tip-pay') {
@@ -14282,6 +14366,19 @@
         }
         if (action === 'save-daily-rev') {
           await handleSaveDailyRevenue(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'collapse-emp-card') {
+          const empId = actEl.getAttribute('data-emp-id');
+          if (empId) {
+            uiState.collapsedCards = uiState.collapsedCards || {};
+            uiState.collapsedCards[empId] = true;
+            renderDaily();
+          }
+          return;
+        }
+        if (action === 'reset-daily-emp') {
+          await handleResetDailyEmployee(actEl.getAttribute('data-emp-id'));
           return;
         }
         if (action === 'toggle-offday') {
