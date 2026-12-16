@@ -3665,6 +3665,15 @@
         titleText += ' · Ứng: ' + utils.formatPLN(dayAdvanceVal, true);
       }
 
+      const empTopHTML =
+        noteDotHTML || starHTML || isTipSelected
+          ? '<div class="emp-cal-top">' +
+            noteDotHTML +
+            starHTML +
+            (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
+            '</div>'
+          : '';
+
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
@@ -3680,14 +3689,10 @@
         '" title="' +
         utils.escapeHTML(titleText) +
         '">' +
-        '<div class="emp-cal-top">' +
-        '<span class="emp-cal-day">' +
+        '<span class="salon-cal-day-bg" aria-hidden="true">' +
         day +
         '</span>' +
-        noteDotHTML +
-        starHTML +
-        (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
-        '</div>' +
+        empTopHTML +
         linesHTML +
         '</button>';
     }

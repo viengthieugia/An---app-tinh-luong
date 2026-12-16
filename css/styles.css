@@ -817,21 +817,17 @@ body {
   gap: 6px;
 }
 
-/* Salon Calendar 3-line cells (Line 1: Cash #111827, Line 2: Card #2563eb, Line 3: Employee Total #dc2626) */
+/* Salon & Employee Calendar 3-line cells */
 .salon-cal-cell {
   position: relative;
   min-height: 60px;
   min-width: 0;
   padding: 4px 2px;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 2px;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.salon-cal-cell:not(.emp-cal-day-cell) {
-  justify-content: center;
 }
 
 .salon-cal-day-bg {
@@ -863,14 +859,14 @@ body {
   color: rgba(185, 28, 28, 0.22);
 }
 
-.salon-cal-cell:not(.emp-cal-day-cell) .emp-cal-top,
-.salon-cal-cell:not(.emp-cal-day-cell) .salon-cal-lines,
-.salon-cal-cell:not(.emp-cal-day-cell) .salon-cal-closed-lbl {
+.salon-cal-cell .emp-cal-top,
+.salon-cal-cell .salon-cal-lines,
+.salon-cal-cell .salon-cal-closed-lbl {
   position: relative;
   z-index: 1;
 }
 
-.salon-cal-cell:not(.emp-cal-day-cell) .salon-cal-lines {
+.salon-cal-cell .salon-cal-lines {
   margin: auto 0;
 }
 
