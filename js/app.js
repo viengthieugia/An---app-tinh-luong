@@ -1212,7 +1212,7 @@
       revenue: kpiCard(
         'Tổng doanh thu',
         utils.formatPLN(totals.revenue, true),
-        'Tháng hiện',
+        'Tháng hiện tại',
         'highlight kpi-value-black',
         'revenue'
       ),

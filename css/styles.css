@@ -4332,7 +4332,7 @@ button.emp-stat-box.is-clickable:active {
   .brand-title {
   cursor: pointer; font-size: 14.5px; }
   .brand-sub { display: none; }
-  .mobile-nav .nav-btn { min-height: 64px; font-size: 10px; gap: 4px; padding: 6px 1px; }
+  .mobile-nav .nav-btn { min-height: 64px; font-size: 9.5px; line-height: 1.15; text-align: center; gap: 4px; padding: 6px 1px; }
   .mobile-nav .nav-icon { font-size: 16px; }
   .mobile-nav .nav-icon .tactile-icon-btn { width: 32px; height: 32px; }
   .mobile-nav .nav-icon .tactile-icon-btn .app-svg-icon.is-pack-tactile { width: 17px; height: 17px; }
