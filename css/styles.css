@@ -827,8 +827,9 @@ body {
   gap: 6px;
 }
 
-/* Salon Calendar 3-line cells (Line 1: Cash #111827, Line 2: Card #9333ea, Line 3: Employee Total #dc2626) */
+/* Salon Calendar 3-line cells (Line 1: Cash #111827, Line 2: Card #2563eb, Line 3: Employee Total #dc2626) */
 .salon-cal-cell {
+  position: relative;
   min-height: 60px;
   min-width: 0;
   padding: 4px 2px;
@@ -837,6 +838,50 @@ body {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.salon-cal-cell:not(.emp-cal-day-cell) {
+  justify-content: center;
+}
+
+.salon-cal-day-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(28px, 6vw, 42px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(15, 23, 42, 0.09);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 0;
+}
+
+.salon-cal-cell.is-sunday .salon-cal-day-bg {
+  color: rgba(220, 38, 38, 0.13);
+}
+
+.salon-cal-cell.is-today .salon-cal-day-bg {
+  color: rgba(67, 56, 202, 0.15);
+}
+
+.salon-cal-cell.is-salon-closed .salon-cal-day-bg {
+  color: rgba(185, 28, 28, 0.14);
+}
+
+.salon-cal-cell:not(.emp-cal-day-cell) .emp-cal-top,
+.salon-cal-cell:not(.emp-cal-day-cell) .salon-cal-lines,
+.salon-cal-cell:not(.emp-cal-day-cell) .salon-cal-closed-lbl {
+  position: relative;
+  z-index: 1;
+}
+
+.salon-cal-cell:not(.emp-cal-day-cell) .salon-cal-lines {
+  margin: auto 0;
 }
 
 .salon-cal-cell .emp-cal-day {

@@ -2977,6 +2977,14 @@
         linesHTML = '<div class="salon-cal-lines">' + line1 + line2 + line3 + '</div>';
       }
 
+      const salonTopHTML =
+        salonStarHTML || isCollectSelected
+          ? '<div class="emp-cal-top">' +
+            salonStarHTML +
+            (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
+            '</div>'
+          : '';
+
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell' +
         (isSunday ? ' is-sunday' : '') +
@@ -2990,13 +2998,10 @@
         '" title="' +
         utils.escapeHTML(titleText) +
         '">' +
-        '<div class="emp-cal-top">' +
-        '<span class="emp-cal-day">' +
+        '<span class="salon-cal-day-bg" aria-hidden="true">' +
         day +
         '</span>' +
-        salonStarHTML +
-        (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
-        '</div>' +
+        salonTopHTML +
         linesHTML +
         '</button>';
     }
