@@ -3364,10 +3364,15 @@
       '">' +
       '  <div class="emp-card-head">' +
       '    <div class="emp-card-head-left">' +
-      '      <h3 class="emp-name">' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">Nghỉ việc</span>' : '') + '</h3>' +
+      '      <h3 class="emp-name">' +
+      utils.escapeHTML(emp.name) +
+      ' <span class="emp-name-base-salary">/ ' +
+      utils.formatPLN(empBaseSalary, false) +
+      '</span>' +
+      (emp.isHidden ? ' <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">Nghỉ việc</span>' : '') +
+      '</h3>' +
       '      <div class="small text-muted emp-meta-line">' +
       '        <span class="emp-meta-period">Kỳ: ' + periodFullRange + '</span>' +
-      '        <span class="emp-meta-base">Cứng: ' + utils.formatPLN(emp.baseSalary, false) + '&nbsp;zł</span>' +
       '      </div>' +
       (!isCollapsed ? collapseBtnHTML : '') +
       '    </div>' +
@@ -6942,22 +6947,15 @@
   function askDuplicateDateResolution(emp, dateISO, oldRev, newRev, oldTip, newTip) {
     return new Promise(function (resolve) {
       openModal({
-        title: 'Trùng ngày đã có dữ liệu',
+        title: '⚠️ Đã có dữ liệu cũ',
         bodyHTML:
           '<p style="margin:0">' +
-          'Nhân viên <strong>' + utils.escapeHTML(emp.name) + '</strong> đã có dữ liệu ngày <strong>' +
-          utils.formatDateVN(dateISO) + '</strong>:' +
+          'Nhân viên <strong>' + utils.escapeHTML(emp.name) + '</strong> đã có dữ liệu cũ ngày <strong>' +
+          utils.formatDateVN(dateISO) + '</strong>. Bạn có muốn ghi đè và lưu mới không?' +
           '</p>' +
           '<div class="payslip-summary-box">' +
-          '  <div class="summary-line"><span>Hiện có</span><strong class="money">DT: ' + utils.formatPLN(oldRev, true) + ' · Tip: ' + utils.formatPLN(oldTip || 0, true) + '</strong></div>' +
-          '  <div class="summary-line"><span>Vừa nhập</span><strong class="money">DT: ' + utils.formatPLN(newRev, true) + ' · Tip: ' + utils.formatPLN(newTip || 0, true) + '</strong></div>' +
-          '  <div class="summary-line"><span>Nếu Cộng dồn</span><strong class="money text-success">DT: ' + utils.formatPLN(oldRev + newRev, true) + ' · Tip: ' + utils.formatPLN((oldTip || 0) + (newTip || 0), true) + '</strong></div>' +
-          '  <div class="summary-line"><span>Nếu Ghi đè</span><strong class="money text-warning">DT: ' + utils.formatPLN(newRev, true) + ' · Tip: ' + utils.formatPLN(newTip || 0, true) + '</strong></div>' +
-          '</div>' +
-          '<div class="form-group">' +
-          '  <label class="form-label">Lý do chỉnh sửa / ghi đè (bắt buộc khi Ghi đè) *</label>' +
-          '  <input id="dup-reason-input" class="input" type="text" placeholder="Ví dụ: Khách bo thêm tip / Nhập nhầm số..." />' +
-          '  <div id="dup-reason-err" class="small text-danger hidden">Khi Ghi đè, bạn bắt buộc phải nhập lý do!</div>' +
+          '  <div class="summary-line"><span>Dữ liệu cũ</span><strong class="money">DT: ' + utils.formatPLN(oldRev, true) + ' · Tip: ' + utils.formatPLN(oldTip || 0, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Dữ liệu mới</span><strong class="money text-warning">DT: ' + utils.formatPLN(newRev, true) + ' · Tip: ' + utils.formatPLN(newTip || 0, true) + '</strong></div>' +
           '</div>',
         buttons: [
           {
@@ -6969,28 +6967,11 @@
             }
           },
           {
-            label: '➕ Cộng dồn',
-            className: 'btn-primary',
-            onClick: function (close, bodyEl) {
-              const reason = bodyEl.querySelector('#dup-reason-input').value.trim();
-              close();
-              resolve({ mode: 'add', reason: reason || 'Cộng dồn doanh thu & tip trong ngày' });
-            }
-          },
-          {
-            label: '✏️ Ghi đè',
+            label: '✏️ Ghi đè & Lưu',
             className: 'btn-warning',
-            onClick: function (close, bodyEl) {
-              const inp = bodyEl.querySelector('#dup-reason-input');
-              const err = bodyEl.querySelector('#dup-reason-err');
-              const reason = inp.value.trim();
-              if (!reason) {
-                err.classList.remove('hidden');
-                inp.focus();
-                return;
-              }
+            onClick: function (close) {
               close();
-              resolve({ mode: 'overwrite', reason: reason });
+              resolve({ mode: 'overwrite', reason: 'Ghi đè dữ liệu ngày đã có' });
             }
           }
         ]
@@ -7621,6 +7602,7 @@
         utils.escapeHTML(initialDate) +
         '" />' +
         '</div>' +
+        '<div id="manual-overwrite-warn" class="manual-overwrite-warn hidden"></div>' +
         '<div class="manual-entry-table-wrap">' +
         '  <table class="manual-entry-table">' +
         '    <thead>' +
@@ -7665,6 +7647,14 @@
           });
           dateInp.addEventListener('change', function () {
             const nextDate = dateInp.value || initialDate;
+            delete bodyEl.dataset.overwriteConfirmed;
+            const warnEl = bodyEl.querySelector('#manual-overwrite-warn');
+            if (warnEl) {
+              warnEl.classList.add('hidden');
+              warnEl.innerHTML = '';
+            }
+            const saveBtn = document.querySelector('#modal-footer #manual-save-btn');
+            if (saveBtn) saveBtn.textContent = '💾 Lưu';
             if (tbody) {
               tbody.innerHTML = buildRowsHTML(nextDate);
               bindRowInputs(bodyEl);
@@ -7676,6 +7666,7 @@
       buttons: [
         { label: 'Hủy', className: 'btn-outline' },
         {
+          id: 'manual-save-btn',
           label: '💾 Lưu',
           className: 'btn-primary',
           onClick: async function (close, bodyEl) {
@@ -7729,6 +7720,57 @@
                 splitTouched: splitTouched,
                 legacyRev: legacyRev
               });
+            }
+
+            const overwriteNames = [];
+            for (let i = 0; i < parsedRows.length; i++) {
+              const r = parsedRows[i];
+              const emp = getEmployee(r.empId);
+              if (!emp) continue;
+              const existing = (state.dailyEntries || []).find(function (e) {
+                return e.employeeId === emp.id && e.date === targetDate;
+              });
+              const oldAdvTotal = (state.advances || [])
+                .filter(function (a) {
+                  return a.employeeId === emp.id && a.date === targetDate;
+                })
+                .reduce(function (s, a) {
+                  return s + Math.trunc(Number(a.amount) || 0);
+                }, 0);
+              const useSplit = r.splitTouched || r.cashVal > 0 || r.cardVal > 0;
+              const nextRev = useSplit ? r.cashVal + r.cardVal : r.legacyRev;
+              const oldRev =
+                existing && !existing.isOffDay && existing.revenue !== null && existing.revenue !== undefined
+                  ? Math.max(0, Math.trunc(Number(existing.revenue) || 0))
+                  : 0;
+              const oldTip = existing ? Math.max(0, Math.trunc(Number(existing.tip) || 0)) : 0;
+              const oldCash = existing && existing.cash !== undefined ? Math.trunc(Number(existing.cash) || 0) : null;
+              const oldCard = existing && existing.card !== undefined ? Math.trunc(Number(existing.card) || 0) : null;
+              const changed =
+                nextRev !== oldRev ||
+                r.tipVal !== oldTip ||
+                r.advVal !== oldAdvTotal ||
+                (useSplit && (r.cashVal !== oldCash || r.cardVal !== oldCard));
+              if (changed && (oldRev > 0 || oldTip > 0 || oldAdvTotal > 0)) {
+                overwriteNames.push(emp.name);
+              }
+            }
+
+            if (overwriteNames.length > 0 && bodyEl.dataset.overwriteConfirmed !== targetDate) {
+              bodyEl.dataset.overwriteConfirmed = targetDate;
+              const warnEl = bodyEl.querySelector('#manual-overwrite-warn');
+              if (warnEl) {
+                warnEl.innerHTML =
+                  '⚠️ <strong>Đã có dữ liệu cũ</strong> ngày <strong>' +
+                  utils.formatDateVN(targetDate) +
+                  '</strong> (' +
+                  utils.escapeHTML(overwriteNames.join(', ')) +
+                  '). Bấm <strong>"💾 Xác nhận ghi đè"</strong> để ghi đè và lưu mới.';
+                warnEl.classList.remove('hidden');
+              }
+              const saveBtn = document.querySelector('#modal-footer #manual-save-btn');
+              if (saveBtn) saveBtn.textContent = '💾 Xác nhận ghi đè';
+              return;
             }
 
             let savedCount = 0;

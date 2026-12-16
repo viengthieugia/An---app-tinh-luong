@@ -2401,6 +2401,12 @@ table.data-table {
   flex-shrink: 0;
 }
 
+.emp-name-base-salary {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .emp-head-right-stack {
   display: flex;
   flex-direction: column;
@@ -5757,6 +5763,17 @@ body.is-admin-dashboard .app-main {
   min-width: 150px;
   font-weight: 700;
   color: #111827;
+}
+
+.manual-overwrite-warn {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .manual-entry-table-wrap {
