@@ -3650,15 +3650,11 @@
       if (hasAdvance) {
         titleText += ' · Ứng: ' + utils.formatPLN(dayAdvanceVal, true);
       }
-      const advBadgeHTML = hasAdvance
-        ? '<span class="emp-cal-adv-badge" title="' +
-          utils.escapeHTML('Ứng: ' + utils.formatPLN(dayAdvanceVal, true)) +
-          '">Ư</span>'
-        : '';
 
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
+        (hasAdvance ? ' is-has-advance' : '') +
         (isToday ? ' is-today' : '') +
         (isOff ? ' is-off' : '') +
         (isSelected ? ' is-selected' : '') +
@@ -3676,7 +3672,6 @@
         day +
         '</span>' +
         noteDotHTML +
-        advBadgeHTML +
         starHTML +
         (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +

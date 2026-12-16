@@ -494,6 +494,30 @@ body {
   color: #dc2626;
 }
 
+.emp-cal-day-cell.is-has-advance {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.emp-cal-day-cell.is-has-advance.is-today {
+  background: #fef2f2;
+  border: 2px solid #4338ca;
+}
+
+.emp-cal-day-cell.is-sunday {
+  background: #fee2e2;
+  border-color: #f87171;
+}
+
+.emp-cal-day-cell.is-sunday .emp-cal-day {
+  color: #b91c1c;
+}
+
+.emp-cal-day-cell.is-sunday.is-today {
+  background: #fee2e2;
+  border: 2px solid #4338ca;
+}
+
 .emp-cal-cell.is-off {
   background: #fffbeb;
   border-color: #fde68a;
@@ -1127,22 +1151,6 @@ body {
   background: #f59e0b;
   display: inline-block;
   flex-shrink: 0;
-}
-
-.emp-cal-adv-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 8px;
-  font-weight: 800;
-  line-height: 1;
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: #ffedd5;
-  color: #c2410c;
-  border: 1px solid #fdba74;
-  flex-shrink: 0;
-  white-space: nowrap;
 }
 
 .emp-note-modal-textarea {
