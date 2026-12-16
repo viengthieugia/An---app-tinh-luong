@@ -2616,22 +2616,19 @@
       '<div class="salon-status-bar' +
       (isClosed ? ' is-closed' : '') +
       '">' +
-      '  <span class="salon-status-label">Trạng thái salon ngày <strong>' +
+      '  <span class="salon-status-label">Mở/Đóng cửa <strong>' +
       utils.formatDateVN(safeDate) +
       '</strong>:</span>' +
       '  <div class="salon-status-btns">' +
-      '    <div class="salon-status-toggle-group">' +
-      '      <button type="button" class="btn btn-xs btn-salon-open' +
-      (!isClosed ? ' active' : '') +
+      '    <button type="button" class="btn btn-xs ' +
+      (isClosed ? 'btn-salon-status-toggle is-closed' : 'btn-outline btn-salon-status-toggle is-open') +
       '" data-action="set-salon-day-status" data-date="' +
       utils.escapeHTML(safeDate) +
-      '" data-closed="0">✅ Làm việc</button>' +
-      '      <button type="button" class="btn btn-xs btn-salon-closed' +
-      (isClosed ? ' active' : '') +
-      '" data-action="set-salon-day-status" data-date="' +
-      utils.escapeHTML(safeDate) +
-      '" data-closed="1">🔴 Đóng cửa</button>' +
-      '    </div>' +
+      '" data-closed="' +
+      (isClosed ? '0' : '1') +
+      '">' +
+      (isClosed ? 'Đóng cửa' : 'Mở cửa') +
+      '</button>' +
       '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
       utils.escapeHTML(safeDate) +
       '">✏️ Nhập thủ công</button>' +
@@ -3053,15 +3050,16 @@
       '  </div>' +
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
-      '    <button type="button" class="btn btn-xs btn-cash-collect' +
+      '    <div class="salon-cal-top-actions">' +
+      '      <button type="button" class="btn btn-xs btn-outline btn-cash-collect' +
       (isCollectMode ? ' active' : '') +
       '" data-action="toggle-cash-collect-mode" data-month="' +
       ymPrefix +
-      '" title="Bấm để chọn các ngày thu tiền mặt · Nhấn giữ 1 giây để xem lịch sử thu tháng ' +
-      (month + 1) +
-      '/' +
-      year +
       '">💵 Thu tiền mặt</button>' +
+      '      <button type="button" class="btn btn-xs btn-outline btn-cash-history" data-action="open-cash-collection-history" data-month="' +
+      ymPrefix +
+      '">📜 Lịch sử thu</button>' +
+      '    </div>' +
       '  </div>' +
       collectBarHTML +
       '  <div class="emp-cal-grid' +
@@ -3075,8 +3073,6 @@
       '    <span class="salon-legend-card"><strong>D2:</strong> thẻ</span>' +
       '    <span>·</span>' +
       '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng thu nhập trong ngày</span>' +
-      '    <span>·</span>' +
-      '    <span class="text-light">Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
       '  </div>' +
       renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
@@ -12988,28 +12984,6 @@
       cancelLongPress();
       if (!target || !target.closest) return;
 
-      const cashBtn = target.closest('[data-action="toggle-cash-collect-mode"]');
-      if (cashBtn) {
-        const monthKey = cashBtn.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
-        const visualTimer = setTimeout(function () {
-          if (longPressState && longPressState.el === cashBtn) {
-            cashBtn.classList.add('is-long-pressing');
-          }
-        }, 180);
-        const timer = setTimeout(function () {
-          const capturedMonth = monthKey;
-          cancelLongPress();
-          calSwipeStart = null;
-          lastLongPressTs = Date.now();
-          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            try { navigator.vibrate(25); } catch (err) { /* ignore */ }
-          }
-          openCashCollectionHistoryModal(capturedMonth);
-        }, LONG_PRESS_MS);
-        longPressState = { kind: 'cash-history', el: cashBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
-        return;
-      }
-
       const tipBtn = target.closest('[data-action="toggle-tip-pay-mode"]');
       if (tipBtn) {
         const empId = tipBtn.getAttribute('data-emp-id') || '';
@@ -13178,7 +13152,7 @@
       if (
         e.target &&
         e.target.closest &&
-        e.target.closest('[data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
+        e.target.closest('[data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
       ) {
         e.preventDefault();
       }
@@ -14704,8 +14678,12 @@
           return;
         }
         if (action === 'toggle-cash-collect-mode') {
-          if (Date.now() - lastLongPressTs < 500) return;
           handleToggleCashCollectMode();
+          return;
+        }
+        if (action === 'open-cash-collection-history') {
+          const monthKey = actEl.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+          openCashCollectionHistoryModal(monthKey);
           return;
         }
         if (action === 'confirm-cash-collect') {
