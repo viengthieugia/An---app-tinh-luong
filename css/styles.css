@@ -486,26 +486,12 @@ body {
 }
 
 .emp-cal-cell.is-sunday {
-  background: #fef2f2;
-  border-color: #fecaca;
-}
-
-.emp-cal-cell.is-sunday .emp-cal-day {
-  color: #dc2626;
-}
-
-.emp-cal-day-cell.is-sunday {
   background: #fee2e2;
   border-color: #f87171;
 }
 
-.emp-cal-day-cell.is-sunday .emp-cal-day {
+.emp-cal-cell.is-sunday .emp-cal-day {
   color: #b91c1c;
-}
-
-.emp-cal-day-cell.is-sunday.is-today {
-  background: #fee2e2;
-  border: 2px solid #4338ca;
 }
 
 .emp-cal-cell.is-off {
@@ -527,7 +513,7 @@ body {
 }
 
 .emp-cal-cell.is-sunday.is-today {
-  background: #fef2f2;
+  background: #fee2e2;
   border: 2px solid #4338ca;
 }
 
@@ -756,6 +742,7 @@ body {
   color: #64748b;
 }
 
+.emp-tip-total-amt,
 .emp-tip-unpaid-amt {
   color: #111827;
   font-weight: 800;

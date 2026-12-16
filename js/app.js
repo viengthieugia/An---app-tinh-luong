@@ -1287,7 +1287,7 @@
       '    <h2 class="page-title">Tổng quan hoạt động tháng hiện tại</h2>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">' + renderAppIcon('daily') + ' Ghi sổ hôm nay</button>' +
+      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">' + renderAppIcon('daily') + ' Ghi sổ</button>' +
       '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">' + renderAppIcon('payroll') + ' Xem bảng lương</button>' +
       '  </div>' +
       '</div>' +
@@ -2718,7 +2718,7 @@
     }
     const rangeLabel = formatCashCollectRangeLabel(rec && rec.dates ? rec.dates : []);
     const amountStr = utils.formatPLN(rec ? rec.totalAmount || 0 : 0, false);
-    return 'Ngày ' + dayPart + ' trả bo ' + amountStr + (rangeLabel ? ' (' + rangeLabel + ')' : '');
+    return 'Ngày ' + dayPart + ' trả tiền Tip ' + amountStr + (rangeLabel ? ' (' + rangeLabel + ')' : '');
   }
 
   function getPaidTipDatesSet(empId, ymPrefix) {
@@ -3099,7 +3099,7 @@
     }
 
     const currentSalonName = typeof getAppName === 'function' ? String(getAppName() || '').trim() : '';
-    const dailyPageTitle = currentSalonName ? 'Nhập dữ liệu sổ ' + currentSalonName : 'Nhập dữ liệu sổ';
+    const dailyPageTitle = currentSalonName ? 'Nhập dữ liệu ' + currentSalonName : 'Nhập dữ liệu';
 
     rootEl.innerHTML =
       '<div class="page-header">' +
@@ -3715,9 +3715,9 @@
     const rateBtnLabel =
       selectedStars >= 1 && selectedStars <= 5 ? '⭐ ' + selectedStars + '★' : '⭐ Đánh giá sao';
 
-    const tipStats = getEmployeePeriodTipStats(emp);
-    const periodTipPaid = tipStats.paid;
-    const periodTipUnpaid = tipStats.unpaid;
+    const tipStats = getEmployeePeriodTipStats(emp) || {};
+    const periodTipTotal = Math.max(0, Math.trunc(Number(tipStats.total) || 0));
+    const periodTipPaid = Math.max(0, Math.trunc(Number(tipStats.paid) || 0));
 
     const tipPayBarHTML = isTipPayMode
       ? '<div class="salon-cash-collect-bar">' +
@@ -3754,13 +3754,13 @@
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '    <div class="emp-tip-bar-right">' +
-      '      <span class="emp-tip-summary-pill" title="Tiền tip kỳ lương: Đã trả / Chưa trả">' +
-      '<span class="emp-tip-paid-amt">' +
-      utils.formatPLN(periodTipPaid, false) +
+      '      <span class="emp-tip-summary-pill" title="Tiền Tip kỳ lương: Tổng / Đã trả">' +
+      '<span class="emp-tip-total-amt">' +
+      utils.formatPLN(periodTipTotal, false) +
       '</span>' +
       ' / ' +
-      '<span class="emp-tip-unpaid-amt">' +
-      utils.formatPLN(periodTipUnpaid, false) +
+      '<span class="emp-tip-paid-amt">' +
+      utils.formatPLN(periodTipPaid, false) +
       '</span>' +
       '</span>' +
       '      <button type="button" class="btn btn-xs btn-cash-collect btn-tip-pay' +
@@ -8513,12 +8513,12 @@
     });
     const tipVal = entry && entry.tip > 0 ? Math.trunc(Number(entry.tip) || 0) : 0;
     if (tipVal <= 0) {
-      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' chưa có tiền bo để trả.', 'warning');
+      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' chưa có tiền Tip để trả.', 'warning');
       return;
     }
     const paidSet = getPaidTipDatesSet(empId, ymPrefix);
     if (paidSet.has(dateISO)) {
-      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' đã trả tiền bo rồi.', 'info');
+      utils.showToast('Ngày ' + utils.formatDateVN(dateISO) + ' đã trả tiền Tip rồi.', 'info');
       return;
     }
     const list = Array.isArray(uiState.empTipPaySelectedDates)
@@ -8557,7 +8557,7 @@
       .sort();
 
     if (!validDates.length) {
-      utils.showToast('Vui lòng chọn ít nhất 1 ngày có tiền bo chưa trả.', 'warning');
+      utils.showToast('Vui lòng chọn ít nhất 1 ngày có tiền Tip chưa trả.', 'warning');
       return;
     }
 
@@ -8590,8 +8590,8 @@
       date: paidDate,
       oldValue: null,
       newValue: record,
-      reason: 'Trả tiền bo nhân viên',
-      description: 'Trả tiền bo (' + emp.name + '): ' + labelText,
+      reason: 'Trả tiền Tip nhân viên',
+      description: 'Trả tiền Tip (' + emp.name + '): ' + labelText,
       mutate: function (st) {
         st.empTipPayments =
           st.empTipPayments && typeof st.empTipPayments === 'object'
@@ -8606,7 +8606,7 @@
 
     uiState.empTipPayModeEmpId = '';
     uiState.empTipPaySelectedDates = [];
-    utils.showToast('Đã trả tiền bo (' + emp.name + '): ' + labelText, 'success', 4500);
+    utils.showToast('Đã trả tiền Tip (' + emp.name + '): ' + labelText, 'success', 4500);
     renderAll();
   }
 
@@ -8622,13 +8622,13 @@
     const empName = emp ? emp.name : targetRec.employeeName || 'Nhân viên';
 
     const conf = await askConfirm({
-      title: 'Xóa lần trả tiền bo',
+      title: 'Xóa lần trả tiền Tip',
       message:
         'Xóa lịch sử "' +
         formatTipPaymentEntryText(targetRec, ym) +
         '" (' +
         utils.escapeHTML(empName) +
-        ') và bỏ gạch ngang dòng tiền bo của các ngày tương ứng?',
+        ') và bỏ gạch ngang dòng tiền Tip của các ngày tương ứng?',
       confirmLabel: '🗑️ Xóa lần trả',
       confirmClass: 'btn-danger'
     });
@@ -8646,8 +8646,8 @@
       date: targetRec.paidDate || '',
       oldValue: targetRec,
       newValue: null,
-      reason: 'Xóa lịch sử trả tiền bo',
-      description: 'Xóa lần trả tiền bo (' + empName + '): ' + formatTipPaymentEntryText(targetRec, ym),
+      reason: 'Xóa lịch sử trả tiền Tip',
+      description: 'Xóa lần trả tiền Tip (' + empName + '): ' + formatTipPaymentEntryText(targetRec, ym),
       mutate: function (st) {
         if (st.empTipPayments && Array.isArray(st.empTipPayments[ym])) {
           st.empTipPayments[ym] = st.empTipPayments[ym].filter(function (r) {
@@ -8659,7 +8659,7 @@
         }
       }
     });
-    utils.showToast('Đã xóa lần trả tiền bo và bỏ gạch ngang dòng tiền bo.', 'info');
+    utils.showToast('Đã xóa lần trả tiền Tip và bỏ gạch ngang dòng tiền Tip.', 'info');
     renderAll();
     if (reopenModalAfter) openTipPaymentHistoryModal(empId || targetRec.employeeId, ym);
   }
@@ -8703,34 +8703,34 @@
               '  </div>' +
               '  <button type="button" class="btn btn-xs btn-outline cash-history-del-btn" data-del-tp-id="' +
               utils.escapeHTML(rec.id) +
-              '" title="Xóa lần trả này & bỏ gạch ngang tiền bo">✕</button>' +
+              '" title="Xóa lần trả này & bỏ gạch ngang tiền Tip">✕</button>' +
               '</div>'
             );
           })
           .join('') +
         '</div>'
-      : '<div class="empty-state" style="padding:18px 12px">Chưa có lần trả tiền bo nào cho ' +
+      : '<div class="empty-state" style="padding:18px 12px">Chưa có lần trả tiền Tip nào cho ' +
         utils.escapeHTML(empName) +
         ' trong tháng ' +
         utils.escapeHTML(monthLabel) +
         '.</div>';
 
     openModal({
-      title: '🪙 Lịch sử trả tiền bo — ' + utils.escapeHTML(empName) + ' (T' + monthLabel + ')',
+      title: '🪙 Lịch sử trả tiền Tip — ' + utils.escapeHTML(empName) + ' (T' + monthLabel + ')',
       bodyHTML:
-        '<div class="small text-muted" style="margin-bottom:6px">Chỉ hiển thị các lần trả tiền bo của <strong>' +
+        '<div class="small text-muted" style="margin-bottom:6px">Chỉ hiển thị các lần trả tiền Tip của <strong>' +
         utils.escapeHTML(empName) +
         '</strong> trong <strong>tháng ' +
         utils.escapeHTML(monthLabel) +
         '</strong>.</div>' +
         listHTML +
         '<div class="payslip-summary-box" style="margin-top:8px">' +
-        '  <div class="summary-line"><span>Số lần trả bo trong tháng ' +
+        '  <div class="summary-line"><span>Số lần trả tiền Tip trong tháng ' +
         utils.escapeHTML(monthLabel) +
         '</span><strong>' +
         records.length +
         ' lần</strong></div>' +
-        '  <div class="summary-line"><span>Tổng tiền bo đã trả tháng ' +
+        '  <div class="summary-line"><span>Tổng tiền Tip đã trả tháng ' +
         utils.escapeHTML(monthLabel) +
         '</span><strong class="money text-primary" style="font-size:15px">' +
         utils.formatPLN(monthTotal, true) +
@@ -14019,7 +14019,7 @@
               '    <div class="fw-bold mb-1" style="font-size:14px;color:var(--indigo)">2. Hướng dẫn thiết lập chế độ chụp / tải ảnh sổ lên</div>' +
               '    <ol style="margin:6px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:5px">' +
               '      <li>Vào mục <strong>🤖 Cài đặt Gemini API (Quét ảnh sổ)</strong> trong Tab Cài đặt, dán API Key, chọn model AI rồi bấm <strong>Kiểm tra &amp; Lưu</strong>.</li>' +
-              '      <li>Mở mục <strong>📝 Ghi sổ hôm nay</strong>, chọn nút <strong>📷 Chụp ảnh sổ</strong> (chụp trực tiếp bằng camera) hoặc <strong>🖼️ Tải ảnh lên</strong> (chọn ảnh có sẵn từ thư viện).</li>' +
+              '      <li>Mở mục <strong>📝 Ghi sổ</strong>, chọn nút <strong>📷 Chụp ảnh sổ</strong> (chụp trực tiếp bằng camera) hoặc <strong>🖼️ Tải ảnh lên</strong> (chọn ảnh có sẵn từ thư viện).</li>' +
               '      <li>Chờ AI tự động đọc và bóc tách số liệu từng ngày, từng nhân viên và cột Salon.</li>' +
               '      <li><strong>Kiểm tra lại toàn bộ bảng xem trước</strong> (ngày, tên nhân viên, doanh thu, tip, tiền mặt/thẻ Salon), chỉnh sửa trực tiếp nếu có sai lệch rồi bấm <strong>Lưu vào sổ</strong>.</li>' +
               '    </ol>' +
