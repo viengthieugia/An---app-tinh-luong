@@ -390,10 +390,16 @@ body {
   gap: 6px;
 }
 
+.salon-badge-total {
+  background: var(--surface, #ffffff);
+  color: #dc2626;
+  border: 1px solid var(--border-strong);
+}
+
 .salon-badge-cash {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fde68a;
+  background: var(--surface, #ffffff);
+  color: #111827;
+  border: 1px solid var(--border-strong);
 }
 
 .salon-cash-collected {
@@ -402,9 +408,9 @@ body {
 }
 
 .salon-badge-card {
-  background: #e0e7ff;
-  color: #3730a3;
-  border: 1px solid #c7d2fe;
+  background: var(--surface, #ffffff);
+  color: #2563eb;
+  border: 1px solid var(--border-strong);
 }
 
 .cal-nav-btn {
@@ -845,7 +851,7 @@ body {
 }
 
 .salon-cal-line.is-card {
-  color: #9333ea;
+  color: #2563eb;
 }
 
 .salon-cal-line.is-cash.is-collected {
@@ -981,7 +987,7 @@ body {
 }
 
 .salon-legend-card {
-  color: #9333ea;
+  color: #2563eb;
   font-weight: 600;
 }
 
@@ -1121,6 +1127,22 @@ body {
   background: #f59e0b;
   display: inline-block;
   flex-shrink: 0;
+}
+
+.emp-cal-adv-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .emp-note-modal-textarea {

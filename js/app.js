@@ -3030,7 +3030,7 @@
       '      <button type="button" class="btn btn-xs btn-outline" data-action="cal-today">Hôm nay</button>' +
       '    </div>' +
       '    <div class="cal-head-right salon-month-summary-badges">' +
-      '      <span class="badge badge-primary money">Tổng: ' + utils.formatPLN(monthlySalonTotal, false) + '</span>' +
+      '      <span class="badge salon-badge-total money">Tổng: ' + utils.formatPLN(monthlySalonTotal, false) + '</span>' +
       '      <span class="badge salon-badge-cash money">TM: <span>' +
       utils.formatPLN(monthlySalonCash, false) +
       '</span> / <span class="salon-cash-collected">' +
@@ -3524,6 +3524,16 @@
       });
     }
 
+    const advanceMap = {};
+    (state && Array.isArray(state.advances) ? state.advances : []).forEach(function (a) {
+      if (a && a.employeeId === emp.id && a.date && a.date.startsWith(ymPrefix)) {
+        const amt = Math.trunc(Number(a.amount) || 0);
+        if (amt > 0) {
+          advanceMap[a.date] = (advanceMap[a.date] || 0) + amt;
+        }
+      }
+    });
+
     const paidTipDatesSet = getPaidTipDatesSet(emp.id, ymPrefix);
     const isTipPayMode = uiState.empTipPayModeEmpId === emp.id;
     if (isTipPayMode) {
@@ -3645,6 +3655,17 @@
       }
       const noteDotHTML = hasNote ? '<span class="emp-cal-note-dot" title="Có ghi chú"></span>' : '';
 
+      const dayAdvanceVal = Math.trunc(Number(advanceMap[iso]) || 0);
+      const hasAdvance = dayAdvanceVal > 0;
+      if (hasAdvance) {
+        titleText += ' · Ứng: ' + utils.formatPLN(dayAdvanceVal, true);
+      }
+      const advBadgeHTML = hasAdvance
+        ? '<span class="emp-cal-adv-badge" title="' +
+          utils.escapeHTML('Ứng: ' + utils.formatPLN(dayAdvanceVal, true)) +
+          '">Ư</span>'
+        : '';
+
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
@@ -3665,6 +3686,7 @@
         day +
         '</span>' +
         noteDotHTML +
+        advBadgeHTML +
         starHTML +
         (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +
