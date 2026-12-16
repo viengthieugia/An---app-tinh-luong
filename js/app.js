@@ -1317,13 +1317,13 @@
     });
   }
 
-  function buildEmployeeInfoCardHTML(workingEmps, resignedEmps) {
-    const allEmps = (workingEmps || []).concat(resignedEmps || []);
+  function buildEmployeeInfoCardHTML(workingEmps) {
+    const allEmps = Array.isArray(workingEmps) ? workingEmps : [];
     if (!allEmps.length) {
       return (
         '<div class="card mb-3">' +
         '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
-        '  <p class="small text-muted mb-0">Chưa có nhân viên nào.</p>' +
+        '  <p class="small text-muted mb-0">Chưa có nhân viên đang làm việc.</p>' +
         '</div>'
       );
     }
@@ -1391,7 +1391,7 @@
       return (
         '<div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(safeSum.startDate) + ' – ' + utils.formatDateVN(safeSum.endDate) + ' ' + statusBadgeHTML(safeSum.status || 'open') + '</strong></div>' +
         '<div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(safeSum.totalRevenue || 0, true) + '</strong></div>' +
-        '<div class="summary-line"><span>Lương theo DT</span><strong class="money text-primary">' + utils.formatPLN(revSal, true) + '</strong></div>' +
+        '<div class="summary-line"><span>Lương theo doanh thu</span><strong class="money text-primary">' + utils.formatPLN(revSal, true) + '</strong></div>' +
         '<div class="summary-line"><span>Tiền thưởng</span><strong class="money ' + (bVal > 0 ? 'text-success' : 'text-muted') + '">' + (bVal > 0 ? '+' + utils.formatPLN(bVal, true) : '0 zł') + '</strong></div>' +
         (showRevRow
           ? '<div class="summary-line"><span>Thưởng/Phạt ĐG sao</span><strong class="money ' + (rNet > 0 ? 'text-success' : rNet < 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 zł') + '</strong></div>'
@@ -1589,6 +1589,7 @@
       '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
       '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu &amp; Cấp mã</button>' +
+      '        <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
       '        <button type="button" id="btn-delete-emp-access" class="btn btn-danger btn-sm' + (empAccessEmail ? '' : ' hidden') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>' +
       '      </div>' +
       '    </div>' +
@@ -1942,17 +1943,14 @@
       '    <h2 class="page-title">' + renderAppIcon('employees') + ' Nhân viên</h2>' +
       '    <p class="page-desc">So sánh doanh thu, tình hình kỳ lương hiện tại và quản lý nhân sự (' + workingEmps.length + ' đang làm' + (resignedEmps.length ? ' · ' + resignedEmps.length + ' nghỉ việc' : '') + ')</p>' +
       '  </div>' +
-      '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="enter-employee-portal">👤 Xem thử giao diện nhân viên</button>' +
-      '  </div>' +
       '</div>' +
 
       // Khối 1 (trên cùng): Tình hình kỳ lương hiện tại
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
-      '      <h3 class="card-title">Bảng lương kỳ hiện tại không có ZUS (' + workingEmps.length + ' nhân viên)</h3>' +
-      '      <div class="small text-muted">Tổng hợp lương theo DT, doanh thu, lương cứng và tổng hợp đánh giá (1–5 sao) trong kỳ</div>' +
+      '      <h3 class="card-title">Bảng lương kỳ hiện tại (' + workingEmps.length + ' nhân viên)</h3>' +
+      '      <div class="small text-muted">Tổng hợp lương nhận, doanh thu, lương cứng và tổng hợp đánh giá (1–5 sao) trong kỳ</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="table-wrap">' +
@@ -1960,7 +1958,7 @@
       '      <thead>' +
       '        <tr>' +
       '          <th>Tên nhân viên</th>' +
-      '          <th class="text-right">Lương DT</th>' +
+      '          <th class="text-right">Lương nhận</th>' +
       '          <th class="text-right">Doanh thu</th>' +
       '          <th class="text-right">Lương cứng</th>' +
       '          <th class="text-right">Đánh giá</th>' +
@@ -2001,7 +1999,7 @@
       '  </div>' +
       '</div>' +
 
-      buildEmployeeInfoCardHTML(workingEmps, resignedEmps) +
+      buildEmployeeInfoCardHTML(workingEmps) +
 
       // Khối 2 (ở giữa): Biểu đồ so sánh doanh thu giữa các nhân viên trong tháng
       '<div id="overview-emp-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-emp-chart">' +
@@ -2068,6 +2066,16 @@
                 : '')
             );
           })()) +
+      '</div>' +
+
+      '<div class="card">' +
+      '  <div class="card-header" style="margin-bottom:0">' +
+      '    <div>' +
+      '      <h3 class="card-title">👤 Xem thử giao diện nhân viên</h3>' +
+      '      <div class="small text-muted">Xem trước màn hình lương cá nhân khi nhân viên đăng nhập vào ứng dụng.</div>' +
+      '    </div>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="enter-employee-portal">👤 Xem thử giao diện nhân viên</button>' +
+      '  </div>' +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -12617,9 +12625,16 @@
     renderAll();
   }
 
-  function handleRestoreResignedEmployee(empId) {
+  async function handleRestoreResignedEmployee(empId) {
     const emp = getEmployee(empId);
     if (!emp || !emp.isHidden) return;
+    const conf = await askConfirm({
+      title: '↩️ Xác nhận khôi phục nhân viên',
+      message: 'Khôi phục "' + (emp.name || 'nhân viên') + '" quay lại danh sách nhân viên đang làm việc?',
+      confirmLabel: '↩️ Khôi phục',
+      confirmClass: 'btn-primary'
+    });
+    if (!conf || !conf.confirmed) return;
     storage.commitMutation(state, {
       action: 'CONFIG',
       entityType: 'employee',
@@ -14640,6 +14655,12 @@
           }
           return;
         }
+        if (action === 'collapse-emp-info-profile') {
+          uiState.employeesSelectedInfoId = '';
+          uiState.empInfoExpandedPastKey = '';
+          renderEmployees();
+          return;
+        }
         if (action === 'select-emp-settings-profile') {
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
@@ -16222,7 +16243,7 @@
           return;
         }
         if (action === 'restore-resigned-emp') {
-          handleRestoreResignedEmployee(actEl.getAttribute('data-emp-id'));
+          await handleRestoreResignedEmployee(actEl.getAttribute('data-emp-id'));
           return;
         }
         if (action === 'permanent-delete-emp') {
