@@ -3185,16 +3185,17 @@
       isOff && entry.revenue !== null && entry.revenue !== undefined && Math.trunc(Number(entry.revenue) || 0) > 0
         ? Math.trunc(Number(entry.revenue) || 0)
         : 0;
-    const hasSplitRev = entry && !isOff && (entry.cash !== undefined || entry.card !== undefined);
-    const cashVal = hasSplitRev && entry.cash > 0 ? Math.trunc(Number(entry.cash) || 0) : 0;
-    const cardVal = hasSplitRev && entry.card > 0 ? Math.trunc(Number(entry.card) || 0) : 0;
+    const hasRev = Boolean(entry && !isOff && entry.revenue !== null && entry.revenue !== undefined);
+    const hasSplitRev = Boolean(entry && !isOff && (entry.cash !== undefined || entry.card !== undefined));
+    const cashVal = hasSplitRev && Number(entry.cash) > 0 ? Math.trunc(Number(entry.cash) || 0) : 0;
+    const cardVal = hasSplitRev && Number(entry.card) > 0 ? Math.trunc(Number(entry.card) || 0) : 0;
     const displayRevVal = hasSplitRev
       ? cashVal + cardVal
       : hasRev
       ? Math.max(0, Math.trunc(Number(entry.revenue) || 0))
       : offDayRev;
     const hasLegacyRevOnly = !hasSplitRev && displayRevVal > 0;
-    const hasTip = entry && entry.tip > 0;
+    const hasTip = Boolean(entry && Number(entry.tip) > 0);
     const dayAdvanceTotal = dayAdvances.reduce(function (s, a) {
       return s + Math.trunc(Number(a.amount) || 0);
     }, 0);
