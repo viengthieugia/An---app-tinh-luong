@@ -126,8 +126,12 @@
         );
       });
     }
+    lines.push('• ZUS (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
     lines.push('--------------------------------');
     lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
+    if (s.payslipNote && String(s.payslipNote).trim()) {
+      lines.push('📝 Ghi chú: ' + String(s.payslipNote).trim());
+    }
     return lines.join('\n');
   }
 
@@ -146,24 +150,26 @@
     const rows = [];
     rows.push([
       'Nhân viên',
-      'Tiền thưởng (PLN)',
-      'Lương cứng (PLN)',
-      'Mốc chia 50/50 (PLN)',
-      'Tổng doanh thu (PLN)',
-      'Lương theo doanh thu (PLN)',
-      'Tiền tip 100% (PLN)',
-      'Thưởng/Phạt đánh giá sao (PLN)',
+      'Tiền thưởng (zł)',
+      'Lương cứng (zł)',
+      'Mốc chia 50/50 (zł)',
+      'Tổng doanh thu (zł)',
+      'Lương theo doanh thu (zł)',
+      'Tiền tip 100% (zł)',
+      'Thưởng/Phạt đánh giá sao (zł)',
       'Số lần bị phạt sao',
-      'Tổng phạt (PLN)',
-      'Tổng tạm ứng (PLN)',
-      'Thực lãnh (PLN)',
-      'Doanh thu còn lại của chủ (PLN)',
+      'Tổng phạt (zł)',
+      'Tổng tạm ứng (zł)',
+      'ZUS (zł)',
+      'Thực lãnh (zł)',
+      'Doanh thu còn lại của chủ (zł)',
       'Từ ngày',
       'Đến ngày',
       'Trạng thái',
       'Ngày làm thực tế',
       'Ngày nghỉ',
-      'Ngày chưa có dữ liệu'
+      'Ngày chưa có dữ liệu',
+      'Ghi chú phiếu lương'
     ]);
 
     summaries.forEach(function (s) {
@@ -181,6 +187,7 @@
         s.badRatingCount || 0,
         s.totalPenalty,
         s.totalAdvance,
+        s.totalZus || 0,
         s.netPay,
         s.ownerRemaining,
         utils.formatDateVN(s.startDate),
@@ -188,7 +195,8 @@
         statusLabelVN(s.status),
         s.workingDays,
         s.offDays,
-        s.noDataDays
+        s.noDataDays,
+        s.payslipNote || ''
       ]);
     });
 
@@ -199,8 +207,8 @@
       'Ngày',
       'Loại',
       'Trạng thái ngày',
-      'Số tiền (PLN)',
-      'Tip (PLN)',
+      'Số tiền (zł)',
+      'Tip (zł)',
       'Đánh giá (sao)',
       'Lý do / Ghi chú'
     ]);
@@ -290,8 +298,32 @@
     const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
+    const noteStr = s.payslipNote && String(s.payslipNote).trim() ? String(s.payslipNote).trim() : '';
     const W = 820;
-    const H = Math.max(588, 438 + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const tempCanvas = document.createElement('canvas');
+    const tempCtx = tempCanvas.getContext('2d');
+    tempCtx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+    const noteLines = [];
+    if (noteStr) {
+      const maxNoteW = W - 96;
+      noteStr.split(/\r?\n/).forEach(function (para) {
+        const words = para.split(/\s+/);
+        let cur = '';
+        words.forEach(function (w) {
+          const test = cur ? cur + ' ' + w : w;
+          if (tempCtx.measureText(test).width > maxNoteW && cur) {
+            noteLines.push(cur);
+            cur = w;
+          } else {
+            cur = test;
+          }
+        });
+        if (cur) noteLines.push(cur);
+      });
+    }
+    const noteBlockH = noteLines.length ? 30 + noteLines.length * 18 + 14 : 0;
+
+    const H = Math.max(612, 462 + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -311,7 +343,7 @@
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 21px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('PHIẾU LƯƠNG NHÂN VIÊN (PLN)', 36, 48);
+    ctx.fillText('PHIẾU LƯƠNG NHÂN VIÊN (zł)', 36, 48);
 
     ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#ccfbf1';
@@ -403,6 +435,7 @@
       );
     }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
+    drawLineRow('ZUS (chi hộ) (-)', '-' + utils.formatPLN(s.totalZus || 0, true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';
     ctx.fillRect(34, y - 4, W - 68, 40);
@@ -416,6 +449,24 @@
     ctx.fillText(utils.formatPLN(s.netPay, true), W - 48, y + 22);
     ctx.textAlign = 'left';
     y += 56;
+
+    if (noteLines.length) {
+      const nBoxH = 26 + noteLines.length * 18 + 8;
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(34, y - 8, W - 68, nBoxH);
+      ctx.strokeStyle = '#fcd34d';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(34, y - 8, W - 68, nBoxH);
+      ctx.fillStyle = '#92400e';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Ghi chú:', 46, y + 10);
+      ctx.fillStyle = '#78350f';
+      ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      noteLines.forEach(function (ln, li) {
+        ctx.fillText(ln, 46, y + 28 + li * 18);
+      });
+      y += nBoxH + 10;
+    }
 
     function drawSectionHeader(title, rightLegend, rightColor) {
       ctx.fillStyle = '#e2e8f0';
@@ -616,6 +667,7 @@
       bonuses: state.bonuses,
       penalties: state.penalties,
       advances: state.advances,
+      zus: state.zus || [],
       ratings: state.ratings || [],
       salonClosedDays: state.salonClosedDays || [],
       salonClosedOverrides: state.salonClosedOverrides || {},

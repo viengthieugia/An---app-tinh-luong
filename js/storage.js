@@ -4,27 +4,32 @@
   const App = (root.App = root.App || {});
   const utils = App.utils;
 
-  const DEFAULT_APP_NAME = 'Sổ Lương';
+  const DEFAULT_APP_NAME = 'Salon của tôi';
   const STORAGE_KEY = 'so_luong_5nv_pln_v1';
   const AI_KEY_STORAGE = 'so_luong_5nv_ai_v1';
   const UNDO_KEY = 'so_luong_5nv_undo_v1';
   const QUOTA_BYTES = 5 * 1024 * 1024; // ~5 MB standard LocalStorage quota
 
-  function createDefaultState() {
-    const defPeriod = utils.getDefaultMonthPeriod(1);
-    const defaultSalaries = [6000, 7000, 8000, 9000, 10000];
-    const employees = [];
-    for (let i = 0; i < 5; i++) {
-      employees.push({
-        id: 'emp_' + (i + 1),
-        name: 'Nhân viên ' + (i + 1),
-        baseSalary: defaultSalaries[i],
-        periodStart: defPeriod.startDate,
-        periodEnd: defPeriod.endDate,
+  function createDefaultEmployees() {
+    const period =
+      utils && typeof utils.getDefaultMonthPeriod === 'function'
+        ? utils.getDefaultMonthPeriod(1)
+        : { startDate: '2026-12-01', endDate: '2026-12-31' };
+    return [1, 2, 3].map(function (idx) {
+      return {
+        id: 'emp_default_' + idx,
+        name: 'Nhân viên ' + idx,
+        baseSalary: 0,
+        periodStart: period.startDate,
+        periodEnd: period.endDate,
         cycleDay: 1,
         isHidden: false
-      });
-    }
+      };
+    });
+  }
+
+  function createDefaultState() {
+    const employees = createDefaultEmployees();
     return {
       version: 2,
       settings: {
@@ -35,7 +40,7 @@
         reviewPenaltyCountMode: 'all',
         reviewBonusCountMode: 'all',
         reviewMode2Enabled: false,
-        goodReviewBonus: 200,
+        goodReviewBonus: 0,
         reviewMode2ExcludeMin: 1,
         reviewMode2ExcludeMax: 3,
         reviewStarRules: {
@@ -52,6 +57,7 @@
       bonuses: [],
       penalties: [],
       advances: [],
+      zus: [],
       ratings: [],
       salonClosedDays: [],
       salonClosedOverrides: {},
@@ -80,6 +86,7 @@
         bonuses: state.bonuses,
         penalties: state.penalties,
         advances: state.advances,
+        zus: state.zus || [],
         ratings: state.ratings || [],
         salonClosedDays: state.salonClosedDays || [],
         salonClosedOverrides: state.salonClosedOverrides || {},
@@ -149,7 +156,7 @@
         return def;
       }
       const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.employees) || parsed.employees.length < 1) {
+      if (!parsed || !Array.isArray(parsed.employees)) {
         return createDefaultState();
       }
       parsed.settings = parsed.settings || {};
@@ -208,7 +215,7 @@
         !Number.isFinite(Number(parsed.settings.goodReviewBonus)) ||
         Number(parsed.settings.goodReviewBonus) < 0
       ) {
-        parsed.settings.goodReviewBonus = 200;
+        parsed.settings.goodReviewBonus = 0;
       } else {
         parsed.settings.goodReviewBonus = Math.trunc(Number(parsed.settings.goodReviewBonus));
       }
@@ -264,6 +271,7 @@
       parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
       parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
+      parsed.zus = Array.isArray(parsed.zus) ? parsed.zus : [];
       parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
       parsed.salonClosedDays = Array.isArray(parsed.salonClosedDays) ? parsed.salonClosedDays : [];
       parsed.salonClosedOverrides =
@@ -327,6 +335,7 @@
       'bonuses',
       'penalties',
       'advances',
+      'zus',
       'ratings',
       'closedPeriods'
     ];
@@ -369,6 +378,9 @@
     try {
       const serialized = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, serialized);
+      if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+        App.supabaseSync.scheduleSyncFromLocalSave(state);
+      }
       return { ok: true };
     } catch (e) {
       if (e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014)) {
@@ -513,6 +525,7 @@
     state.bonuses = before.bonuses;
     state.penalties = before.penalties;
     state.advances = before.advances;
+    state.zus = before.zus || [];
     state.ratings = before.ratings || [];
     state.salonClosedDays = before.salonClosedDays || [];
     state.salonClosedOverrides = before.salonClosedOverrides || {};
@@ -579,6 +592,7 @@
       (state.bonuses && state.bonuses.length > 0) ||
       (state.penalties && state.penalties.length > 0) ||
       (state.advances && state.advances.length > 0) ||
+      (state.zus && state.zus.length > 0) ||
       (state.ratings && state.ratings.length > 0) ||
       (state.salonClosedDays && state.salonClosedDays.length > 0) ||
       (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||
@@ -635,6 +649,7 @@
 
   App.storage = {
     STORAGE_KEY: STORAGE_KEY,
+    createDefaultEmployees: createDefaultEmployees,
     createDefaultState: createDefaultState,
     loadState: loadState,
     pruneOrphanEmployeeRecords: pruneOrphanEmployeeRecords,

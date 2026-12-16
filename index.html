@@ -2,27 +2,83 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sổ Lương (PLN) — Quản Lý Doanh Thu &amp; Tính Lương</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sổ Lương</title>
+  <link rel="manifest" href="/manifest.json?v=14" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Sổ Lương" />
+  <link rel="icon" type="image/png" href="/icon-512.png?v=14" />
+  <link rel="shortcut icon" type="image/png" href="/icon-512.png?v=14" />
+  <link rel="apple-touch-icon" href="/icon-512.png?v=14" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        var adminView = localStorage.getItem('so_luong_admin_view_v1') || '';
+        var activeSid = localStorage.getItem('active_salon_id') || '';
+        var isDash = adminView === 'dashboard' && !activeSid;
+        if (isDash) {
+          document.body.classList.add('is-admin-dashboard');
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', isDash ? '#f1f5f9' : '#ffffff');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <!-- Auth Gate Screen (Login / Pending Activation) -->
+  <section id="auth-gate-screen" class="auth-gate hidden no-print" aria-label="Đăng nhập"></section>
+
   <!-- Header & Navigation (Hidden when printing) -->
   <header class="app-header no-print">
     <div class="header-inner">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">zł</div>
+        <div class="brand-logo" aria-hidden="true">$</div>
         <div>
           <div style="display:flex;align-items:center;gap:4px">
-            <h1 id="header-app-name" class="brand-title">Sổ Lương</h1>
+            <h1 id="header-app-name" class="brand-title"></h1>
             <button id="btn-edit-app-name" class="brand-edit-btn" type="button" title="Đổi tên ứng dụng"><span class="app-icon-slot" data-app-icon="edit">✏️</span></button>
           </div>
-          <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên PLN</p>
+          <script>
+            (function () {
+              try {
+                var el = document.getElementById('header-app-name');
+                if (!el) return;
+                var sid = localStorage.getItem('active_salon_id') || '';
+                var name = '';
+                if (sid) {
+                  var rawMap = localStorage.getItem('so_luong_salon_names_cache_v1');
+                  if (rawMap) {
+                    var map = JSON.parse(rawMap);
+                    if (map && typeof map[sid] === 'string') name = map[sid].trim();
+                  }
+                }
+                if (!name) {
+                  var rawState = localStorage.getItem('so_luong_5nv_pln_v1');
+                  if (rawState) {
+                    var st = JSON.parse(rawState);
+                    if (st && st.settings && typeof st.settings.appName === 'string') {
+                      name = st.settings.appName.trim();
+                    }
+                  }
+                }
+                if (name && name !== 'Sổ Lương' && name !== 'Salon của tôi') {
+                  el.textContent = name;
+                }
+              } catch (e) {}
+            })();
+          </script>
+          <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên zł</p>
         </div>
       </div>
 
       <nav class="desktop-nav" aria-label="Điều hướng chính">
-        <button class="nav-btn active" data-tab="overview">
+        <button class="nav-btn" data-tab="overview">
           <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
         </button>
         <button class="nav-btn" data-tab="payroll">
@@ -40,12 +96,9 @@
       </nav>
 
       <div class="header-actions">
-        <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>
-          <span class="app-icon-slot" data-app-icon="undo">↩️</span> <span class="hide-sm">Hoàn tác</span>
-        </button>
-        <button id="btn-header-apikey" class="btn btn-sm btn-outline" title="Cài đặt Gemini API Key">
-          <span class="app-icon-slot" data-app-icon="key">🔑</span> <span class="hide-sm">API Key</span>
-        </button>
+        <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>Hoàn tác</button>
+        <button id="btn-admin-home" class="btn btn-sm btn-outline hidden" type="button" data-action="admin-exit-salon" title="Quay lại Trang chủ Admin">Trang chủ</button>
+        <button id="btn-header-logout" class="btn btn-sm btn-outline hidden" title="Đăng xuất" data-action="supabase-logout">Đăng xuất</button>
       </div>
     </div>
 
@@ -61,11 +114,13 @@
     <section id="view-salon" class="tab-view" aria-label="Salon"></section>
     <section id="view-employees" class="tab-view" aria-label="Nhân viên"></section>
     <section id="view-settings" class="tab-view" aria-label="Cài đặt"></section>
+    <section id="view-employee-portal" class="tab-view" aria-label="Lương của tôi"></section>
+    <section id="view-admin-dashboard" class="tab-view" aria-label="Trang chủ Admin"></section>
   </main>
 
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav no-print" aria-label="Điều hướng di động">
-    <button class="nav-btn active" data-tab="overview">
+    <button class="nav-btn" data-tab="overview">
       <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
     </button>
     <button class="nav-btn" data-tab="payroll">
@@ -101,12 +156,22 @@
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
   <!-- Application Scripts (classic scripts for file:// & http:// compatibility) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/calc.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/supabase-sync.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/export.js"></script>
   <script src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

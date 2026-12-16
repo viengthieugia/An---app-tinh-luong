@@ -51,7 +51,7 @@
     const n = Math.trunc(Number(amount) || 0);
     const sign = n < 0 ? '-' : '';
     const absStr = Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    return sign + absStr + (withUnit ? ' PLN' : '');
+    return sign + absStr + (withUnit ? ' zł' : '');
   }
 
   function formatSignedPLN(amount, withUnit) {
@@ -241,6 +241,7 @@
     parseVND: parsePLN,
     formatVND: formatPLN,
     formatSignedVND: formatSignedPLN,
+    pad2: pad2,
     todayISO: todayISO,
     parseISODate: parseISODate,
     toISODate: toISODate,
