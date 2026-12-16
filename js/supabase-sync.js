@@ -458,71 +458,53 @@
     }
 
     async function writeWithCol(colName) {
-      const payloadWithWorkDateKey = {
+      const row = {
         user_id: userId,
         salon_id: sid,
         work_date: workDateKey,
-        work_date_key: workDateKey,
         updated_at: nowIso
       };
-      payloadWithWorkDateKey[colName] = payload;
+      row[colName] = payload;
 
-      const { data, error } = await client
+      const res = await client
         .from('daily_records')
-        .upsert(payloadWithWorkDateKey, {
-          onConflict: 'user_id,work_date_key'
-        })
+        .upsert(row, { onConflict: 'user_id,salon_id,work_date' })
         .select();
-      if (!error) return { data: data, error: null };
+      if (!res.error) return res;
 
-      // Fallback if work_date_key column is missing or generated
-      const msg = String(error.message || '');
-      if (/work_date_key/i.test(msg) && /does not exist|generated|cannot insert/i.test(msg)) {
-        const rowNoKey = {
-          user_id: userId,
-          salon_id: sid,
-          work_date: workDateKey,
-          updated_at: nowIso
-        };
-        rowNoKey[colName] = payload;
-        const retryRes = await client
-          .from('daily_records')
-          .upsert(rowNoKey, { onConflict: 'user_id,salon_id,work_date' })
-          .select();
-        if (!retryRes.error) return retryRes;
-        if (!isOnConflictError(retryRes.error)) return retryRes;
-      }
-
-      if (isOnConflictError(error)) {
+      if (isOnConflictError(res.error)) {
         const altRes = await client
           .from('daily_records')
-          .upsert(payloadWithWorkDateKey, { onConflict: 'user_id,salon_id,work_date' })
+          .upsert(row, { onConflict: 'user_id,work_date' })
           .select();
         if (!altRes.error) return altRes;
 
-        const existingRes = await client
-          .from('daily_records')
-          .select('work_date')
-          .eq('user_id', userId)
-          .eq('salon_id', sid)
-          .eq('work_date', workDateKey)
-          .limit(1);
-
-        if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
-          const updFields = { updated_at: nowIso };
-          updFields[colName] = payload;
-          return client
+        if (isOnConflictError(altRes.error)) {
+          const existingRes = await client
             .from('daily_records')
-            .update(updFields)
+            .select('work_date')
             .eq('user_id', userId)
             .eq('salon_id', sid)
             .eq('work_date', workDateKey)
-            .select();
+            .limit(1);
+
+          if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
+            const updFields = { updated_at: nowIso };
+            updFields[colName] = payload;
+            return client
+              .from('daily_records')
+              .update(updFields)
+              .eq('user_id', userId)
+              .eq('salon_id', sid)
+              .eq('work_date', workDateKey)
+              .select();
+          }
+          return client.from('daily_records').insert(row).select();
         }
-        return client.from('daily_records').insert(payloadWithWorkDateKey).select();
+        return altRes;
       }
 
-      return { data: data, error: error };
+      return res;
     }
 
     const firstRes = await writeWithCol('data');
