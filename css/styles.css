@@ -1077,18 +1077,50 @@ body {
   font-size: 12px;
   white-space: nowrap;
   text-align: center;
-}
-
-.btn-salon-status-toggle.is-open {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border-strong);
 }
 
-.btn-salon-status-toggle.is-closed {
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fca5a5;
+.emp-cal-action-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emp-cal-action-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.btn-note-has-content {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.emp-cal-note-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #f59e0b;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.emp-note-modal-textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.45;
+  padding: 10px 12px;
 }
 
 .btn-salon-manual-entry {

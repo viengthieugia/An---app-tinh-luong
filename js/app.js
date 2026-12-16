@@ -2613,22 +2613,13 @@
       selectedDateISO && utils.parseISODate(selectedDateISO) ? selectedDateISO : utils.todayISO();
     const isClosed = isSalonClosedDay(safeDate);
     return (
-      '<div class="salon-status-bar' +
-      (isClosed ? ' is-closed' : '') +
-      '">' +
-      '  <span class="salon-status-label">Mở/Đóng cửa <strong>' +
-      utils.formatDateVN(safeDate) +
-      '</strong>:</span>' +
+      '<div class="salon-status-bar">' +
       '  <div class="salon-status-btns">' +
-      '    <button type="button" class="btn btn-xs ' +
-      (isClosed ? 'btn-salon-status-toggle is-closed' : 'btn-outline btn-salon-status-toggle is-open') +
-      '" data-action="set-salon-day-status" data-date="' +
+      '    <button type="button" class="btn btn-xs btn-outline btn-salon-status-toggle" data-action="set-salon-day-status" data-date="' +
       utils.escapeHTML(safeDate) +
       '" data-closed="' +
       (isClosed ? '0' : '1') +
-      '">' +
-      (isClosed ? 'Đóng cửa' : 'Mở cửa') +
-      '</button>' +
+      '">Đóng/Mở salon</button>' +
       '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
       utils.escapeHTML(safeDate) +
       '">✏️ Nhập thủ công</button>' +
@@ -3460,24 +3451,10 @@
       '        </div>' +
       '      </div>' +
 
-      '      <div class="form-group mt-1">' +
-      '        <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
-      '        <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú..." value="' +
-      utils.escapeHTML(entry ? entry.note || '' : '') +
-      '" />' +
-      '      </div>' +
-
-      '      <div class="emp-action-grid' + (reviewEnabled ? ' is-save-wide' : ' is-single-col') + '">' +
+      '      <div class="emp-action-grid is-single-col">' +
       '        <button type="button" class="btn btn-primary btn-sm emp-save-rev-btn" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       '💾 Lưu doanh thu' +
       '</button>' +
-      (reviewEnabled
-        ? '        <button type="button" class="btn ' +
-          rateBtnCls +
-          ' btn-sm" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-          rateBtnLabel +
-          '</button>'
-        : '') +
       '      </div>' +
       '    </div>' +
       '  </div>' +
@@ -3626,6 +3603,13 @@
         starHTML = '<span class="emp-cal-star ' + sCls + '">' + stars + '★</span>';
       }
 
+      const noteText = entry && typeof entry.note === 'string' ? entry.note.trim() : '';
+      const hasNote = Boolean(noteText);
+      if (hasNote) {
+        titleText += ' · Ghi chú: ' + noteText;
+      }
+      const noteDotHTML = hasNote ? '<span class="emp-cal-note-dot" title="Có ghi chú"></span>' : '';
+
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
@@ -3645,6 +3629,7 @@
         '<span class="emp-cal-day">' +
         day +
         '</span>' +
+        noteDotHTML +
         starHTML +
         (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
         '</div>' +
@@ -3653,7 +3638,22 @@
     }
 
     const selectedEntry = entryMap[selectedDateISO];
-    const selectedIsOff = selectedEntry && selectedEntry.isOffDay === true;
+    const selectedIsOff = Boolean(selectedEntry && selectedEntry.isOffDay === true);
+    const selectedNoteText =
+      selectedEntry && typeof selectedEntry.note === 'string' ? selectedEntry.note.trim() : '';
+    const selectedRatingObj = reviewEnabled ? ratingMap[selectedDateISO] : null;
+    const selectedStars = selectedRatingObj ? Math.trunc(Number(selectedRatingObj.stars) || 0) : 0;
+    const selectedStarRule =
+      selectedStars >= 1 && selectedStars <= 5 ? calc.getStarRule(state, selectedStars) : null;
+    const rateBtnCls = selectedStarRule
+      ? selectedStarRule.type === 'penalty'
+        ? 'btn-danger'
+        : selectedStarRule.type === 'bonus'
+        ? 'btn-success'
+        : 'btn-outline'
+      : 'btn-outline';
+    const rateBtnLabel =
+      selectedStars >= 1 && selectedStars <= 5 ? '⭐ ' + selectedStars + '★' : '⭐ Đánh giá sao';
 
     const tipStats = getEmployeePeriodTipStats(emp);
     const periodTipPaid = tipStats.paid;
@@ -3729,10 +3729,17 @@
       '    <span>·</span>' +
       '    <span class="text-light">Giữ 1s "Trả tiền tip" xem lịch sử</span>' +
       '  </div>' +
-      '  <div class="salon-status-bar">' +
-      '    <span class="salon-status-label">Ngày <strong>' + utils.formatDateVN(selectedDateISO) + '</strong> (' + utils.escapeHTML(emp.name) + '): ' + (selectedIsOff ? '<strong class="text-warning">Đang đánh dấu nghỉ</strong>' : 'Làm việc') + '</span>' +
-      '    <button type="button" class="btn btn-xs ' + (selectedIsOff ? 'btn-warning' : 'btn-outline') + '" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (selectedIsOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '  <div class="emp-cal-action-row">' +
+      '    <button type="button" class="btn btn-xs ' + (selectedIsOff ? 'btn-warning' : 'btn-outline') + ' emp-cal-action-btn" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (selectedIsOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '</button>' +
+      (reviewEnabled
+        ? '    <button type="button" class="btn btn-xs ' + rateBtnCls + ' emp-cal-action-btn" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+          rateBtnLabel +
+          '</button>'
+        : '') +
+      '    <button type="button" class="btn btn-xs ' + (selectedNoteText ? 'btn-note-has-content' : 'btn-outline') + ' emp-cal-action-btn" data-action="open-emp-note-modal" data-emp-id="' + utils.escapeHTML(emp.id) + '" data-date="' + utils.escapeHTML(selectedDateISO) + '">' +
+      (selectedNoteText ? '📝 Ghi chú •' : '📝 Ghi chú') +
       '</button>' +
       '  </div>' +
       '</div>'
@@ -6499,11 +6506,18 @@
     const emp = getEmployee(empId);
     const dateISO = uiState.dailyDate;
 
+    const existing = state.dailyEntries.find(function (e) {
+      return e.employeeId === empId && e.date === dateISO;
+    });
     const cashRaw = cashInput ? cashInput.value.trim() : '';
     const cardRaw = cardInput ? cardInput.value.trim() : '';
     const tipRaw = tipInput ? tipInput.value.trim() : '';
     const advRaw = advInput ? advInput.value.trim() : '';
-    const note = noteInput ? noteInput.value.trim() : '';
+    const note = noteInput
+      ? noteInput.value.trim()
+      : existing && typeof existing.note === 'string'
+      ? existing.note
+      : '';
 
     const cashAmount = cashRaw === '' ? 0 : utils.parsePLN(cashRaw, false);
     const cardAmount = cardRaw === '' ? 0 : utils.parsePLN(cardRaw, false);
@@ -6544,9 +6558,6 @@
     const unlocked = await ensureDateUnlocked(empId, dateISO);
     if (!unlocked) return;
 
-    const existing = state.dailyEntries.find(function (e) {
-      return e.employeeId === empId && e.date === dateISO;
-    });
     const oldAdvTotal = state.advances
       .filter(function (a) { return a.employeeId === empId && a.date === dateISO; })
       .reduce(function (s, a) { return s + Math.trunc(Number(a.amount) || 0); }, 0);
@@ -6996,6 +7007,113 @@
       }
     });
     return true;
+  }
+
+  async function openEmpDailyNoteModal(empId, dateISO) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const safeDate =
+      dateISO && utils.parseISODate(dateISO) ? dateISO : uiState.dailyDate || utils.todayISO();
+    const existing = (state.dailyEntries || []).find(function (e) {
+      return e && e.employeeId === emp.id && e.date === safeDate;
+    });
+    const currentNote = existing && typeof existing.note === 'string' ? existing.note : '';
+
+    openModal({
+      title: '📝 Ghi chú — ' + emp.name + ' (' + utils.formatDateVN(safeDate) + ')',
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label" for="emp-daily-note-textarea">Nội dung ghi chú ngày ' +
+        utils.formatDateVN(safeDate) +
+        '</label>' +
+        '  <textarea id="emp-daily-note-textarea" class="input emp-note-modal-textarea" rows="5" placeholder="Nhập ghi chú cho nhân viên trong ngày...">' +
+        utils.escapeHTML(currentNote) +
+        '</textarea>' +
+        '</div>',
+      footerHTML:
+        '<button type="button" class="btn btn-outline btn-sm" id="emp-note-cancel">Hủy</button>' +
+        (currentNote
+          ? '<button type="button" class="btn btn-outline btn-sm" id="emp-note-clear">🗑️ Xóa ghi chú</button>'
+          : '') +
+        '<button type="button" class="btn btn-primary btn-sm" id="emp-note-save">💾 Lưu ghi chú</button>',
+      onMount: function (bodyEl, footerEl, close) {
+        const textarea = bodyEl.querySelector('#emp-daily-note-textarea');
+        if (textarea) {
+          setTimeout(function () {
+            textarea.focus();
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+          }, 30);
+        }
+        const saveNote = async function (nextRaw) {
+          const unlocked = await ensureDateUnlocked(emp.id, safeDate);
+          if (!unlocked) return;
+          const nextNote = String(nextRaw || '').trim();
+          const curEntry = (state.dailyEntries || []).find(function (e) {
+            return e && e.employeeId === emp.id && e.date === safeDate;
+          });
+          const oldNote = curEntry && typeof curEntry.note === 'string' ? curEntry.note : '';
+          if (nextNote === oldNote) {
+            close();
+            return;
+          }
+          storage.commitMutation(state, {
+            action: curEntry ? 'EDIT' : 'ADD',
+            entityType: 'dailyEntry',
+            entityId: curEntry ? curEntry.id : utils.genId('rev'),
+            employeeId: emp.id,
+            employeeName: emp.name,
+            date: safeDate,
+            oldValue: { note: oldNote },
+            newValue: { note: nextNote },
+            reason: 'Cập nhật ghi chú ngày ' + utils.formatDateVN(safeDate),
+            description: 'Ghi chú ' + emp.name + ' ngày ' + utils.formatDateVN(safeDate),
+            mutate: function (st) {
+              const target = (st.dailyEntries || []).find(function (x) {
+                return x && x.employeeId === emp.id && x.date === safeDate;
+              });
+              if (target) {
+                const hasWork =
+                  target.isOffDay ||
+                  (target.revenue !== null && target.revenue !== undefined) ||
+                  Number(target.tip || 0) > 0;
+                if (!hasWork && !nextNote) {
+                  st.dailyEntries = st.dailyEntries.filter(function (x) {
+                    return x.id !== target.id;
+                  });
+                } else {
+                  target.note = nextNote;
+                }
+              } else if (nextNote) {
+                st.dailyEntries.push({
+                  id: utils.genId('rev'),
+                  employeeId: emp.id,
+                  date: safeDate,
+                  revenue: null,
+                  tip: 0,
+                  isOffDay: false,
+                  note: nextNote
+                });
+              }
+            }
+          });
+          close();
+          renderAll();
+          utils.showToast(
+            nextNote
+              ? 'Đã lưu ghi chú cho ' + emp.name + ' ngày ' + utils.formatDateVN(safeDate)
+              : 'Đã xóa ghi chú ngày ' + utils.formatDateVN(safeDate),
+            'success'
+          );
+        };
+
+        const cancelBtn = footerEl.querySelector('#emp-note-cancel');
+        const clearBtn = footerEl.querySelector('#emp-note-clear');
+        const saveBtn = footerEl.querySelector('#emp-note-save');
+        if (cancelBtn) cancelBtn.addEventListener('click', close);
+        if (clearBtn) clearBtn.addEventListener('click', function () { saveNote(''); });
+        if (saveBtn) saveBtn.addEventListener('click', function () { saveNote(textarea ? textarea.value : ''); });
+      }
+    });
   }
 
   async function handleToggleOffDay(empId) {
@@ -14862,6 +14980,13 @@
         }
         if (action === 'toggle-offday') {
           await handleToggleOffDay(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'open-emp-note-modal') {
+          await openEmpDailyNoteModal(
+            actEl.getAttribute('data-emp-id'),
+            actEl.getAttribute('data-date') || uiState.dailyDate
+          );
           return;
         }
         if (action === 'add-subitem') {
