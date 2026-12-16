@@ -2154,24 +2154,16 @@ button.emp-stat-box.is-clickable:active {
   text-overflow: ellipsis;
 }
 
-.emp-stat-box.is-total .emp-stat-value {
-  color: var(--primary);
+.emp-stat-box .emp-stat-label,
+.emp-stat-box .emp-stat-value,
+.emp-stat-box .emp-stat-sub {
+  color: #111827;
 }
 
-.emp-stat-box.is-half .emp-stat-value {
+.emp-stat-box.is-salary .emp-stat-label,
+.emp-stat-box.is-salary .emp-stat-value,
+.emp-stat-box.is-salary .emp-stat-sub {
   color: var(--indigo);
-}
-
-.emp-stat-box.is-salary .emp-stat-value {
-  color: #be123c;
-}
-
-.emp-stat-box.is-tip .emp-stat-value {
-  color: var(--success);
-}
-
-.emp-stat-box.is-advance .emp-stat-value {
-  color: var(--warning);
 }
 
 .emp-stat-sub {
@@ -2684,6 +2676,14 @@ button.emp-stat-box.is-clickable:active {
 
 .ai-scan-actions {
   flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ai-scan-actions .btn {
+  width: 100%;
+  justify-content: center;
 }
 
 .ai-thumb {
@@ -3952,5 +3952,300 @@ button.emp-stat-box.is-clickable:active {
     color: #dc2626 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+}
+
+/* Daily view UI updates */
+.salon-summary-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.salon-summary-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+  min-width: 0;
+}
+
+.salon-summary-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.salon-summary-value {
+  font-size: 14px;
+  font-weight: 800;
+  color: #111827;
+  margin-top: 2px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-grid-status-btn {
+  grid-column: 6 / span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--surface-alt);
+  border: 1px dashed var(--border-strong);
+  color: #111827;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  padding: 4px;
+}
+
+.cal-grid-status-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.cal-grid-status-btn.is-salon-closed,
+.cal-grid-status-btn.is-off {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.cal-grid-status-dot {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.cal-grid-status-label {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+.daily-five-inputs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.daily-five-inputs .form-group {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.daily-five-inputs .form-label {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #111827;
+}
+
+.daily-five-inputs .input {
+  color: #111827;
+  padding: 7px 6px;
+  font-size: 13px;
+  text-align: right;
+}
+
+.daily-five-inputs .input.daily-total-readonly {
+  color: var(--indigo);
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  font-weight: 800;
+  cursor: default;
+}
+
+.daily-note-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px 86px;
+  gap: 6px;
+  align-items: end;
+}
+
+.daily-note-row .form-group {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.daily-note-row .form-label {
+  font-size: 11px;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daily-note-main .input {
+  color: #111827;
+}
+
+.daily-sub-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #111827;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+  background: var(--surface-alt);
+  padding: 7px 6px;
+  min-height: 36px;
+  width: 100%;
+  cursor: pointer;
+}
+
+div.daily-sub-display {
+  cursor: default;
+}
+
+.manual-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.manual-date-label {
+  font-weight: 700;
+  font-size: 13px;
+  color: #111827;
+  cursor: pointer;
+}
+
+.manual-date-input {
+  width: auto;
+  min-width: 150px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.manual-entry-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.manual-entry-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+}
+
+.manual-entry-table th,
+.manual-entry-table td {
+  padding: 6px 5px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-size: 12px;
+  color: #111827;
+}
+
+.manual-entry-table th {
+  background: var(--surface-alt);
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.manual-entry-table th:first-child,
+.manual-entry-table td:first-child {
+  text-align: left;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.manual-emp-name {
+  font-weight: 700;
+}
+
+.manual-inp {
+  width: 100%;
+  min-width: 66px;
+  padding: 6px 5px;
+  font-size: 13px;
+  text-align: right;
+  color: #111827;
+}
+
+.manual-inp-total {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: var(--indigo);
+  font-weight: 800;
+  cursor: default;
+}
+
+.manual-total-row td {
+  background: var(--surface-alt);
+  font-weight: 800;
+  border-bottom: none;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.salon-day-summary-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-weight: 800;
+  margin-bottom: 10px;
+  color: #111827;
+}
+
+.salon-day-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.salon-day-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: #111827;
+}
+
+@media (max-width: 600px) {
+  .daily-five-inputs {
+    gap: 4px;
+  }
+  .daily-five-inputs .form-label {
+    font-size: 10px;
+  }
+  .daily-five-inputs .input {
+    padding: 6px 3px;
+    font-size: 12px;
+  }
+  .daily-note-row {
+    grid-template-columns: minmax(0, 1fr) 68px 76px;
+    gap: 4px;
+  }
+  .salon-summary-row {
+    gap: 5px;
+  }
+  .salon-summary-value {
+    font-size: 12.5px;
   }
 }
