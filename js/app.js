@@ -2808,8 +2808,6 @@
     );
     const salonRevByDate = {};
     let monthlySalonTotal = 0;
-    let monthlyEmpCashTotal = 0;
-    let monthlyEmpCardTotal = 0;
     const reviewEnabled = calc.isReviewFeatureEnabled(state);
     const starRules = reviewEnabled ? calc.getReviewStarRules(state) : null;
     const mode2 = reviewEnabled ? calc.getReviewMode2Settings(state) : null;
@@ -2821,19 +2819,13 @@
         validEmpIds.has(e.employeeId) &&
         e.date &&
         e.date.startsWith(ymPrefix) &&
-        !e.isOffDay
+        !e.isOffDay &&
+        e.revenue !== null &&
+        e.revenue !== undefined
       ) {
-        if (e.revenue !== null && e.revenue !== undefined) {
-          const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
-          salonRevByDate[e.date] = (salonRevByDate[e.date] || 0) + rev;
-          monthlySalonTotal += rev;
-        }
-        if (e.cash !== null && e.cash !== undefined) {
-          monthlyEmpCashTotal += Math.max(0, Math.trunc(Number(e.cash) || 0));
-        }
-        if (e.card !== null && e.card !== undefined) {
-          monthlyEmpCardTotal += Math.max(0, Math.trunc(Number(e.card) || 0));
-        }
+        const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
+        salonRevByDate[e.date] = (salonRevByDate[e.date] || 0) + rev;
+        monthlySalonTotal += rev;
       }
     });
 
@@ -2937,7 +2929,7 @@
         titleText += ' · ĐG thấp nhất: ' + dayMinStar + '★';
       }
       if (!isCollectMode) {
-        titleText += ' (Nhấp đúp hoặc giữ 1 giây để xem tổng ngày)';
+        titleText += ' (Nhấn giữ 1 giây để sửa TM/Thẻ)';
       }
 
       let linesHTML = '';
@@ -2985,31 +2977,6 @@
         '</button>';
     }
 
-    const salonFinStats = calc.calculateSalonMonthlyFinanceStats(year, month + 1, state);
-    const collectedFromDays = Math.max(0, salonFinStats.totalSalonCash - salonFinStats.uncollectedSalonCash);
-    const monthlyCashCollected =
-      salonFinStats.totalCashCollected > 0 ? salonFinStats.totalCashCollected : collectedFromDays;
-    const isSelectedClosed = isSalonClosedDay(selectedDateISO);
-    cellsHTML +=
-      '<button type="button" class="emp-cal-cell salon-cal-cell cal-grid-status-btn' +
-      (isSelectedClosed ? ' is-salon-closed' : '') +
-      '" data-action="set-salon-day-status" data-date="' +
-      utils.escapeHTML(selectedDateISO) +
-      '" data-closed="' +
-      (isSelectedClosed ? '0' : '1') +
-      '" title="' +
-      utils.escapeHTML(
-        'Ngày ' +
-          utils.formatDateVN(selectedDateISO) +
-          (isSelectedClosed ? ': Đang đóng cửa (bấm để mở)' : ': Đang mở cửa (bấm để đóng)')
-      ) +
-      '">' +
-      '<span class="cal-grid-status-dot">' +
-      (isSelectedClosed ? '🔴' : '🟢') +
-      '</span>' +
-      '<span class="cal-grid-status-label">Đóng/mở cửa</span>' +
-      '</button>';
-
     const collectBarHTML = isCollectMode
       ? '<div class="salon-cash-collect-bar">' +
         '  <div class="salon-cash-collect-info">' +
@@ -3038,29 +3005,12 @@
       '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
       '      <button type="button" class="btn btn-xs btn-outline" data-action="cal-today">Hôm nay</button>' +
       '    </div>' +
-      '  </div>' +
-      '  <div class="salon-summary-row">' +
-      '    <div class="salon-summary-box">' +
-      '      <div class="salon-summary-label">Tổng tháng</div>' +
-      '      <div class="salon-summary-value money">' + utils.formatPLN(monthlySalonTotal, false) + '</div>' +
-      '    </div>' +
-      '    <div class="salon-summary-box">' +
-      '      <div class="salon-summary-label">Tiền mặt</div>' +
-      '      <div class="salon-summary-value money">' +
-      '<span class="salon-cash-collected-num">' +
-      utils.formatPLN(monthlyCashCollected, false) +
-      '</span> / <span>' +
-      utils.formatPLN(monthlyEmpCashTotal, false) +
-      '</span>' +
-      '</div>' +
-      '    </div>' +
-      '    <div class="salon-summary-box">' +
-      '      <div class="salon-summary-label">Tiền thẻ</div>' +
-      '      <div class="salon-summary-value money">' + utils.formatPLN(monthlyEmpCardTotal, false) + '</div>' +
+      '    <div class="cal-head-right">' +
+      '      <span class="badge badge-primary money">Tổng tháng: ' + utils.formatPLN(monthlySalonTotal, true) + '</span>' +
       '    </div>' +
       '  </div>' +
       '  <div class="salon-cal-top-bar">' +
-      '    <span class="small text-light salon-swipe-hint">← Vuốt trái/phải đổi tháng</span>' +
+      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '    <button type="button" class="btn btn-xs btn-cash-collect' +
       (isCollectMode ? ' active' : '') +
       '" data-action="toggle-cash-collect-mode" data-month="' +
@@ -3077,6 +3027,16 @@
       '">' +
       cellsHTML +
       '  </div>' +
+      '  <div class="salon-cal-legend">' +
+      '    <span class="salon-legend-cash"><strong>D1:</strong> tiền mặt</span>' +
+      '    <span>·</span>' +
+      '    <span class="salon-legend-card"><strong>D2:</strong> thẻ</span>' +
+      '    <span>·</span>' +
+      '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng thu nhập trong ngày</span>' +
+      '    <span>·</span>' +
+      '    <span class="text-light">Giữ 1s ngày để sửa TM/Thẻ · Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
+      '  </div>' +
+      renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
     );
   }
@@ -3086,6 +3046,7 @@
     if (!rootEl) return;
 
     const d = uiState.dailyDate;
+    const aiCfg = storage.loadAIConfig();
     const dailyDt = utils.parseISODate(d) || new Date();
     const dailyYm =
       dailyDt.getFullYear() +
@@ -3116,6 +3077,10 @@
 
       // AI Scan Banner Box (API Key setting only lives in Settings tab)
       '<div class="ai-scan-box mb-3">' +
+      '  <div class="ai-scan-info">' +
+      '    <div class="fw-bold">' + renderAppIcon('sparkles') + ' Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
+      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
+      '  </div>' +
       '  <div class="btn-group ai-scan-actions">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
       '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
@@ -3125,7 +3090,6 @@
       '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
       '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
       '    </label>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>' +
       '  </div>' +
       '</div>' +
@@ -3203,23 +3167,6 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
-    rootEl.querySelectorAll('[data-cash-input], [data-card-input]').forEach(function (inp) {
-      inp.addEventListener('input', function () {
-        const card = inp.closest('[data-emp-card]');
-        if (!card) return;
-        const cashEl = card.querySelector('[data-cash-input]');
-        const cardEl = card.querySelector('[data-card-input]');
-        const totalEl = card.querySelector('[data-rev-input]');
-        if (!totalEl) return;
-        totalEl.dataset.splitTouched = '1';
-        const cRaw = cashEl ? cashEl.value.trim() : '';
-        const kRaw = cardEl ? cardEl.value.trim() : '';
-        const cVal = cRaw === '' ? 0 : utils.parsePLN(cRaw, false);
-        const kVal = kRaw === '' ? 0 : utils.parsePLN(kRaw, false);
-        const sum = (isNaN(cVal) ? 0 : cVal) + (isNaN(kVal) ? 0 : kVal);
-        totalEl.value = cRaw === '' && kRaw === '' ? '' : utils.formatPLN(sum, false);
-      });
-    });
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -3432,22 +3379,10 @@
       '    </div>' +
 
       '    <div class="emp-entry-section">' +
-      '      <div class="daily-five-inputs">' +
+      '      <div class="daily-three-inputs">' +
       '        <div class="form-group">' +
-      '          <label class="form-label">Tiền mặt</label>' +
-      '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (entry && !isOff && entry.cash > 0 ? utils.formatPLN(entry.cash) : '') +
-      '" />' +
-      '        </div>' +
-      '        <div class="form-group">' +
-      '          <label class="form-label">Thẻ</label>' +
-      '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (entry && !isOff && entry.card > 0 ? utils.formatPLN(entry.card) : '') +
-      '" />' +
-      '        </div>' +
-      '        <div class="form-group">' +
-      '          <label class="form-label">Tổng TM &amp; Thẻ</label>' +
-      '          <input class="input input-money daily-total-readonly" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" readonly tabindex="-1" placeholder="0" value="' +
+      '          <label class="form-label">Doanh thu</label>' +
+      '          <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
       (hasRev ? utils.formatPLN(entry.revenue) : offDayRev > 0 ? utils.formatPLN(offDayRev) : '') +
       '" />' +
       '        </div>' +
@@ -3465,25 +3400,11 @@
       '        </div>' +
       '      </div>' +
 
-      '      <div class="daily-note-row mt-1">' +
-      '        <div class="form-group daily-note-main">' +
-      '          <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
-      '          <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú..." value="' +
+      '      <div class="form-group mt-1">' +
+      '        <label class="form-label">Ghi chú ngày ' + utils.formatDateVN(dateISO) + '</label>' +
+      '        <input class="input" data-note-input="' + utils.escapeHTML(emp.id) + '" type="text" placeholder="Ghi chú..." value="' +
       utils.escapeHTML(entry ? entry.note || '' : '') +
       '" />' +
-      '        </div>' +
-      '        <div class="form-group daily-note-sub">' +
-      '          <label class="form-label">Đánh giá sao</label>' +
-      '          <button type="button" class="input daily-sub-display" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Bấm để đánh giá sao">' +
-      (ratingStars >= 1 && ratingStars <= 5 ? ratingStars + '★' : '—') +
-      '</button>' +
-      '        </div>' +
-      '        <div class="form-group daily-note-sub">' +
-      '          <label class="form-label">Thu nhập</label>' +
-      '          <div class="input daily-sub-display money" title="Thu nhập ngày (DT ÷ 2 + Tip)">' +
-      utils.formatPLN(dailyEarned, false) +
-      '</div>' +
-      '        </div>' +
       '      </div>' +
 
       '      <div class="emp-action-grid' + (reviewEnabled ? ' is-save-wide' : ' is-single-col') + '">' +
@@ -3673,28 +3594,6 @@
 
     const selectedEntry = entryMap[selectedDateISO];
     const selectedIsOff = selectedEntry && selectedEntry.isOffDay === true;
-    cellsHTML +=
-      '<button type="button" class="emp-cal-cell salon-cal-cell cal-grid-status-btn' +
-      (selectedIsOff ? ' is-off' : '') +
-      '" data-action="toggle-offday" data-emp-id="' +
-      utils.escapeHTML(emp.id) +
-      '" title="' +
-      utils.escapeHTML(
-        'Ngày ' +
-          utils.formatDateVN(selectedDateISO) +
-          ' (' +
-          emp.name +
-          '): ' +
-          (selectedIsOff ? 'Đang đánh dấu nghỉ (bấm để bỏ)' : 'Làm việc (bấm để đánh dấu nghỉ)')
-      ) +
-      '">' +
-      '<span class="cal-grid-status-dot">' +
-      (selectedIsOff ? '↩️' : '🏖️') +
-      '</span>' +
-      '<span class="cal-grid-status-label">' +
-      (selectedIsOff ? 'Bỏ ngày nghỉ' : 'Đánh dấu nghỉ') +
-      '</span>' +
-      '</button>';
 
     const tipStats = getEmployeePeriodTipStats(emp);
     const periodTipPaid = tipStats.paid;
@@ -3762,6 +3661,19 @@
       (isTipPayMode ? ' is-collect-mode' : '') +
       '">' +
       cellsHTML +
+      '  </div>' +
+      '  <div class="salon-cal-legend">' +
+      '    <span class="emp-legend-tip"><strong>D1:</strong> tiền tip</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-rev"><strong>D2:</strong> doanh thu</span>' +
+      '    <span>·</span>' +
+      '    <span class="text-light">Giữ 1s "Trả tiền tip" xem lịch sử</span>' +
+      '  </div>' +
+      '  <div class="salon-status-bar">' +
+      '    <span class="salon-status-label">Ngày <strong>' + utils.formatDateVN(selectedDateISO) + '</strong> (' + utils.escapeHTML(emp.name) + '): ' + (selectedIsOff ? '<strong class="text-warning">Đang đánh dấu nghỉ</strong>' : 'Làm việc') + '</span>' +
+      '    <button type="button" class="btn btn-xs ' + (selectedIsOff ? 'btn-warning' : 'btn-outline') + '" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (selectedIsOff ? '↩️ Bỏ ngày nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '</button>' +
       '  </div>' +
       '</div>'
     );
@@ -5722,23 +5634,6 @@
       '</details>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
-    rootEl.querySelectorAll('[data-cash-input], [data-card-input]').forEach(function (inp) {
-      inp.addEventListener('input', function () {
-        const card = inp.closest('[data-emp-card]');
-        if (!card) return;
-        const cashEl = card.querySelector('[data-cash-input]');
-        const cardEl = card.querySelector('[data-card-input]');
-        const totalEl = card.querySelector('[data-rev-input]');
-        if (!totalEl) return;
-        totalEl.dataset.splitTouched = '1';
-        const cRaw = cashEl ? cashEl.value.trim() : '';
-        const kRaw = cardEl ? cardEl.value.trim() : '';
-        const cVal = cRaw === '' ? 0 : utils.parsePLN(cRaw, false);
-        const kVal = kRaw === '' ? 0 : utils.parsePLN(kRaw, false);
-        const sum = (isNaN(cVal) ? 0 : cVal) + (isNaN(kVal) ? 0 : kVal);
-        totalEl.value = cRaw === '' && kRaw === '' ? '' : utils.formatPLN(sum, false);
-      });
-    });
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -6170,23 +6065,6 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
-    rootEl.querySelectorAll('[data-cash-input], [data-card-input]').forEach(function (inp) {
-      inp.addEventListener('input', function () {
-        const card = inp.closest('[data-emp-card]');
-        if (!card) return;
-        const cashEl = card.querySelector('[data-cash-input]');
-        const cardEl = card.querySelector('[data-card-input]');
-        const totalEl = card.querySelector('[data-rev-input]');
-        if (!totalEl) return;
-        totalEl.dataset.splitTouched = '1';
-        const cRaw = cashEl ? cashEl.value.trim() : '';
-        const kRaw = cardEl ? cardEl.value.trim() : '';
-        const cVal = cRaw === '' ? 0 : utils.parsePLN(cRaw, false);
-        const kVal = kRaw === '' ? 0 : utils.parsePLN(kRaw, false);
-        const sum = (isNaN(cVal) ? 0 : cVal) + (isNaN(kVal) ? 0 : kVal);
-        totalEl.value = cRaw === '' && kRaw === '' ? '' : utils.formatPLN(sum, false);
-      });
-    });
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -6484,50 +6362,9 @@
     }
   }
 
-  function syncSalonFinanceFromDailyEntries(st, dateISO) {
-    if (!st || !dateISO) return;
-    let sumCash = 0;
-    let sumCard = 0;
-    let hasSplit = false;
-    (st.dailyEntries || []).forEach(function (e) {
-      if (e && e.date === dateISO && !e.isOffDay && (e.cash !== undefined || e.card !== undefined)) {
-        hasSplit = true;
-        sumCash += Math.max(0, Math.trunc(Number(e.cash) || 0));
-        sumCard += Math.max(0, Math.trunc(Number(e.card) || 0));
-      }
-    });
-    if (!hasSplit) return;
-    st.salonDailyFinance =
-      st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
-        ? st.salonDailyFinance
-        : {};
-    const prevRec = st.salonDailyFinance[dateISO] || {};
-    st.salonDailyFinance[dateISO] = {
-      cash: sumCash > 0 ? sumCash : null,
-      card: sumCard > 0 ? sumCard : null,
-      cashCollected: Boolean(prevRec.cashCollected && sumCash > 0),
-      cashCollectionId:
-        prevRec.cashCollected && sumCash > 0 ? prevRec.cashCollectionId || null : null
-    };
-  }
-
-  let isSavingDailyRecord = false;
-
-  function setSaveButtonDisabled(disabled) {
-    document.querySelectorAll('#view-daily [data-action="save-daily-rev"]').forEach(function (btn) {
-      btn.disabled = Boolean(disabled);
-    });
-  }
-
   async function handleSaveDailyRevenue(empId) {
-    if (isSavingDailyRecord) return;
-    isSavingDailyRecord = true;
-    setSaveButtonDisabled(true);
-    try {
     const card = document.querySelector('[data-emp-card="' + empId + '"]');
     if (!card) return;
-    const cashInput = card.querySelector('[data-cash-input]');
-    const cardInput = card.querySelector('[data-card-input]');
     const revInput = card.querySelector('[data-rev-input]');
     const tipInput = card.querySelector('[data-tip-input]');
     const advInput = card.querySelector('[data-adv-input]');
@@ -6535,36 +6372,12 @@
     const emp = getEmployee(empId);
     const dateISO = uiState.dailyDate;
 
-    const cashRaw = cashInput ? cashInput.value.trim() : '';
-    const cardRaw = cardInput ? cardInput.value.trim() : '';
-    const splitUsed = Boolean(
-      cashRaw !== '' || cardRaw !== '' || (revInput && revInput.dataset.splitTouched === '1')
-    );
-    const cashAmount = cashRaw === '' ? 0 : utils.parsePLN(cashRaw, false);
-    const cardAmount = cardRaw === '' ? 0 : utils.parsePLN(cardRaw, false);
-    if (cashRaw !== '' && isNaN(cashAmount)) {
-      utils.showToast('Tiền mặt phải là số nguyên PLN không âm.', 'warning');
-      cashInput.focus();
-      return;
-    }
-    if (cardRaw !== '' && isNaN(cardAmount)) {
-      utils.showToast('Tiền thẻ phải là số nguyên PLN không âm.', 'warning');
-      cardInput.focus();
-      return;
-    }
-
-    const revRaw = splitUsed
-      ? cashRaw === '' && cardRaw === ''
-        ? ''
-        : String(cashAmount + cardAmount)
-      : revInput
-      ? revInput.value.trim()
-      : '';
+    const revRaw = revInput ? revInput.value.trim() : '';
     const tipRaw = tipInput ? tipInput.value.trim() : '';
     const advRaw = advInput ? advInput.value.trim() : '';
     const note = noteInput ? noteInput.value.trim() : '';
 
-    const revAmount = splitUsed ? cashAmount + cardAmount : revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
+    const revAmount = revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
     const tipAmount = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
     const advAmount = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
 
@@ -6674,11 +6487,6 @@
           target.isOffDay = false;
           delete target.salonClosedAuto;
           target.revenue = nextEntryRev;
-          if (splitUsed) {
-            target.cash = cashAmount;
-            target.card = cardAmount;
-            syncSalonFinanceFromDailyEntries(st, dateISO);
-          }
           target.tip = tipAmount;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -6799,11 +6607,6 @@
           mutate: function (st) {
             const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
             target.revenue = nextEntryRev;
-            if (splitUsed) {
-              target.cash = cashAmount;
-              target.card = cardAmount;
-              syncSalonFinanceFromDailyEntries(st, dateISO);
-            }
             target.tip = tipAmount;
             target.note = note;
             if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -6861,11 +6664,6 @@
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.revenue = nextRev;
-          if (splitUsed && dupChoice.mode !== 'add') {
-            target.cash = cashAmount;
-            target.card = cardAmount;
-            syncSalonFinanceFromDailyEntries(st, dateISO);
-          }
           target.tip = nextTip;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -6905,7 +6703,7 @@
         (tipAmount ? ', Tip ' + utils.formatPLN(tipAmount, true) : '') +
         (advAmount ? ', Ứng ' + utils.formatPLN(advAmount, true) : ''),
       mutate: function (st) {
-        const newEntry = {
+        st.dailyEntries.push({
           id: newId,
           employeeId: emp.id,
           date: dateISO,
@@ -6913,13 +6711,7 @@
           tip: tipAmount,
           isOffDay: false,
           note: note
-        };
-        if (splitUsed) {
-          newEntry.cash = cashAmount;
-          newEntry.card = cardAmount;
-        }
-        st.dailyEntries.push(newEntry);
-        if (splitUsed) syncSalonFinanceFromDailyEntries(st, dateISO);
+        });
         if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
       }
     });
@@ -6933,10 +6725,6 @@
       'success'
     );
     renderAll();
-    } finally {
-      isSavingDailyRecord = false;
-      setSaveButtonDisabled(false);
-    }
   }
 
   function askDuplicateDateResolution(emp, dateISO, oldRev, newRev, oldTip, newTip) {
@@ -7333,491 +7121,6 @@
       );
     }
     renderAll();
-  }
-
-  function openSalonDaySummaryModal(dateISO) {
-    if (!utils.parseISODate(dateISO)) return;
-    const dt = utils.parseISODate(dateISO) || new Date();
-    const ym =
-      dt.getFullYear() +
-      '-' +
-      (dt.getMonth() + 1 < 10 ? '0' + (dt.getMonth() + 1) : String(dt.getMonth() + 1));
-    const lastDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
-    const periodEmps = calc.getEmployeesForPeriod(ym + '-01', ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay)), state);
-    const emps = periodEmps.length ? periodEmps : getActiveEmployees();
-
-    const entryByEmp = {};
-    (state.dailyEntries || []).forEach(function (e) {
-      if (e && e.date === dateISO && e.employeeId) {
-        entryByEmp[e.employeeId] = e;
-      }
-    });
-
-    let dayTotal = 0;
-    const rowsHTML = emps
-      .map(function (emp) {
-        const entry = entryByEmp[emp.id];
-        const isOff = entry && entry.isOffDay === true;
-        const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
-        const rev = hasRev ? Math.max(0, Math.trunc(Number(entry.revenue) || 0)) : 0;
-        dayTotal += rev;
-        const statusStr = isOff
-          ? '<span class="text-muted">Nghỉ</span>'
-          : '<strong class="money">' + utils.formatPLN(rev, false) + '</strong>';
-        return (
-          '<div class="salon-day-summary-row">' +
-          '  <span>' + utils.escapeHTML(emp.name) + '</span>' +
-          '  <span>' + statusStr + '</span>' +
-          '</div>'
-        );
-      })
-      .join('');
-
-    openModal({
-      title: '📅 Tổng ngày — ' + utils.formatDateVN(dateISO),
-      bodyHTML:
-        '<div class="salon-day-summary-total">' +
-        '  <span>Tổng ngày</span>' +
-        '  <strong class="money">' + utils.formatPLN(dayTotal, false) + '</strong>' +
-        '</div>' +
-        '<div class="salon-day-summary-list">' +
-        (rowsHTML || '<div class="small text-muted">Chưa có nhân viên.</div>') +
-        '</div>',
-      buttons: [{ label: 'Đóng', className: 'btn-primary' }]
-    });
-  }
-
-  function openManualDailyEntryModal() {
-    const initialDate = utils.todayISO();
-
-    function getEmployeesForDate(dateISO) {
-      const dt = utils.parseISODate(dateISO) || new Date();
-      const ym =
-        dt.getFullYear() +
-        '-' +
-        (dt.getMonth() + 1 < 10 ? '0' + (dt.getMonth() + 1) : String(dt.getMonth() + 1));
-      const lastDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
-      const periodEmps = calc.getEmployeesForPeriod(
-        ym + '-01',
-        ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay)),
-        state
-      );
-      return periodEmps.length ? periodEmps : getActiveEmployees();
-    }
-
-    function buildRowsHTML(dateISO) {
-      const emps = getEmployeesForDate(dateISO);
-      return emps
-        .map(function (emp) {
-          const entry = (state.dailyEntries || []).find(function (e) {
-            return e.employeeId === emp.id && e.date === dateISO;
-          });
-          const dayAdvTotal = (state.advances || [])
-            .filter(function (a) {
-              return a.employeeId === emp.id && a.date === dateISO;
-            })
-            .reduce(function (s, a) {
-              return s + Math.trunc(Number(a.amount) || 0);
-            }, 0);
-          const isOff = entry && entry.isOffDay === true;
-          const hasSplit =
-            entry && !isOff && (entry.cash !== undefined || entry.card !== undefined);
-          const cashVal = hasSplit && entry.cash > 0 ? Math.trunc(Number(entry.cash) || 0) : 0;
-          const cardVal = hasSplit && entry.card > 0 ? Math.trunc(Number(entry.card) || 0) : 0;
-          const hasLegacyRev =
-            entry &&
-            !isOff &&
-            !hasSplit &&
-            entry.revenue !== null &&
-            entry.revenue !== undefined &&
-            Math.trunc(Number(entry.revenue) || 0) > 0;
-          const totalVal = hasSplit
-            ? cashVal + cardVal
-            : hasLegacyRev
-            ? Math.trunc(Number(entry.revenue) || 0)
-            : 0;
-          const tipVal = entry && entry.tip > 0 ? Math.trunc(Number(entry.tip) || 0) : 0;
-
-          return (
-            '<tr data-manual-row="1" data-emp-id="' +
-            utils.escapeHTML(emp.id) +
-            '"' +
-            (hasLegacyRev ? ' data-legacy-rev="' + totalVal + '"' : '') +
-            '>' +
-            '  <td class="manual-emp-name">' + utils.escapeHTML(emp.name) + '</td>' +
-            '  <td><input type="text" inputmode="numeric" class="input input-money manual-inp manual-inp-cash" placeholder="0" value="' +
-            (cashVal > 0 ? utils.formatPLN(cashVal) : '') +
-            '" /></td>' +
-            '  <td><input type="text" inputmode="numeric" class="input input-money manual-inp manual-inp-card" placeholder="0" value="' +
-            (cardVal > 0 ? utils.formatPLN(cardVal) : '') +
-            '" /></td>' +
-            '  <td><input type="text" class="input manual-inp manual-inp-total" readonly tabindex="-1" value="' +
-            utils.formatPLN(totalVal, false) +
-            '" /></td>' +
-            '  <td><input type="text" inputmode="numeric" class="input input-money manual-inp manual-inp-tip" placeholder="0" value="' +
-            (tipVal > 0 ? utils.formatPLN(tipVal) : '') +
-            '" /></td>' +
-            '  <td><input type="text" inputmode="numeric" class="input input-money manual-inp manual-inp-adv" placeholder="0" value="' +
-            (dayAdvTotal > 0 ? utils.formatPLN(dayAdvTotal) : '') +
-            '" /></td>' +
-            '</tr>'
-          );
-        })
-        .join('');
-    }
-
-    function parseCellVal(inp) {
-      if (!inp) return 0;
-      const raw = inp.value.trim();
-      if (!raw) return 0;
-      const num = utils.parsePLN(raw, false);
-      return isNaN(num) ? NaN : num;
-    }
-
-    function recalcTable(bodyEl) {
-      let sumCash = 0;
-      let sumCard = 0;
-      let sumTotal = 0;
-      let sumTip = 0;
-      let sumAdv = 0;
-      bodyEl.querySelectorAll('tr[data-manual-row]').forEach(function (tr) {
-        const cashInp = tr.querySelector('.manual-inp-cash');
-        const cardInp = tr.querySelector('.manual-inp-card');
-        const totalInp = tr.querySelector('.manual-inp-total');
-        const tipInp = tr.querySelector('.manual-inp-tip');
-        const advInp = tr.querySelector('.manual-inp-adv');
-
-        const cashRaw = cashInp ? cashInp.value.trim() : '';
-        const cardRaw = cardInp ? cardInp.value.trim() : '';
-        const touched = tr.dataset.splitTouched === '1';
-        const legacyRev = Number(tr.dataset.legacyRev || 0);
-
-        const c = parseCellVal(cashInp);
-        const k = parseCellVal(cardInp);
-        const cashNum = isNaN(c) ? 0 : c;
-        const cardNum = isNaN(k) ? 0 : k;
-        const rowTotal =
-          !touched && cashRaw === '' && cardRaw === '' && legacyRev > 0
-            ? legacyRev
-            : cashNum + cardNum;
-        if (totalInp) totalInp.value = utils.formatPLN(rowTotal, false);
-
-        const tp = parseCellVal(tipInp);
-        const ad = parseCellVal(advInp);
-        sumCash += cashNum;
-        sumCard += cardNum;
-        sumTotal += rowTotal;
-        sumTip += isNaN(tp) ? 0 : tp;
-        sumAdv += isNaN(ad) ? 0 : ad;
-      });
-
-      const elCash = bodyEl.querySelector('#manual-sum-cash');
-      const elCard = bodyEl.querySelector('#manual-sum-card');
-      const elTotal = bodyEl.querySelector('#manual-sum-total');
-      const elTip = bodyEl.querySelector('#manual-sum-tip');
-      const elAdv = bodyEl.querySelector('#manual-sum-adv');
-      if (elCash) elCash.textContent = utils.formatPLN(sumCash, false);
-      if (elCard) elCard.textContent = utils.formatPLN(sumCard, false);
-      if (elTotal) elTotal.textContent = utils.formatPLN(sumTotal, false);
-      if (elTip) elTip.textContent = utils.formatPLN(sumTip, false);
-      if (elAdv) elAdv.textContent = utils.formatPLN(sumAdv, false);
-    }
-
-    function bindRowInputs(bodyEl) {
-      bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
-      bodyEl.querySelectorAll('tr[data-manual-row]').forEach(function (tr) {
-        const cashInp = tr.querySelector('.manual-inp-cash');
-        const cardInp = tr.querySelector('.manual-inp-card');
-        const tipInp = tr.querySelector('.manual-inp-tip');
-        const advInp = tr.querySelector('.manual-inp-adv');
-        [cashInp, cardInp].forEach(function (inp) {
-          if (!inp) return;
-          inp.addEventListener('input', function () {
-            tr.dataset.splitTouched = '1';
-            recalcTable(bodyEl);
-          });
-        });
-        [tipInp, advInp].forEach(function (inp) {
-          if (!inp) return;
-          inp.addEventListener('input', function () {
-            recalcTable(bodyEl);
-          });
-        });
-      });
-      recalcTable(bodyEl);
-    }
-
-    openModal({
-      title: '✏️ Nhập thủ công',
-      large: true,
-      bodyHTML:
-        '<div class="manual-date-row" id="manual-date-row">' +
-        '  <label class="manual-date-label" for="manual-entry-date">📅 Ngày</label>' +
-        '  <input id="manual-entry-date" type="date" class="input manual-date-input" value="' +
-        utils.escapeHTML(initialDate) +
-        '" />' +
-        '</div>' +
-        '<div class="manual-entry-table-wrap">' +
-        '  <table class="manual-entry-table">' +
-        '    <thead>' +
-        '      <tr>' +
-        '        <th>Tên NV</th>' +
-        '        <th>TM</th>' +
-        '        <th>Thẻ</th>' +
-        '        <th>Tổng</th>' +
-        '        <th>Tip</th>' +
-        '        <th>Ứng</th>' +
-        '      </tr>' +
-        '    </thead>' +
-        '    <tbody id="manual-entry-tbody">' +
-        buildRowsHTML(initialDate) +
-        '    </tbody>' +
-        '    <tfoot>' +
-        '      <tr class="manual-total-row">' +
-        '        <td>Tổng ngày của Salon</td>' +
-        '        <td id="manual-sum-cash" class="money">0</td>' +
-        '        <td id="manual-sum-card" class="money">0</td>' +
-        '        <td id="manual-sum-total" class="money">0</td>' +
-        '        <td id="manual-sum-tip" class="money">0</td>' +
-        '        <td id="manual-sum-adv" class="money">0</td>' +
-        '      </tr>' +
-        '    </tfoot>' +
-        '  </table>' +
-        '</div>',
-      onMount: function (bodyEl) {
-        const dateRow = bodyEl.querySelector('#manual-date-row');
-        const dateInp = bodyEl.querySelector('#manual-entry-date');
-        const tbody = bodyEl.querySelector('#manual-entry-tbody');
-        if (dateRow && dateInp) {
-          dateRow.addEventListener('click', function (e) {
-            if (e.target !== dateInp) {
-              if (typeof dateInp.showPicker === 'function') {
-                try { dateInp.showPicker(); } catch (err) { dateInp.focus(); }
-              } else {
-                dateInp.focus();
-                dateInp.click();
-              }
-            }
-          });
-          dateInp.addEventListener('change', function () {
-            const nextDate = dateInp.value || initialDate;
-            if (tbody) {
-              tbody.innerHTML = buildRowsHTML(nextDate);
-              bindRowInputs(bodyEl);
-            }
-          });
-        }
-        bindRowInputs(bodyEl);
-      },
-      buttons: [
-        { label: 'Hủy', className: 'btn-outline' },
-        {
-          label: '💾 Lưu ngày này',
-          className: 'btn-primary',
-          onClick: async function (close, bodyEl) {
-            const dateInp = bodyEl.querySelector('#manual-entry-date');
-            const targetDate = dateInp && dateInp.value ? dateInp.value : initialDate;
-            if (!utils.parseISODate(targetDate)) {
-              utils.showToast('Ngày không hợp lệ.', 'warning');
-              return;
-            }
-
-            const rows = Array.from(bodyEl.querySelectorAll('tr[data-manual-row]'));
-            const parsedRows = [];
-            let totalSalonCash = 0;
-            let totalSalonCard = 0;
-
-            for (let i = 0; i < rows.length; i++) {
-              const tr = rows[i];
-              const empId = tr.getAttribute('data-emp-id');
-              const cashInp = tr.querySelector('.manual-inp-cash');
-              const cardInp = tr.querySelector('.manual-inp-card');
-              const tipInp = tr.querySelector('.manual-inp-tip');
-              const advInp = tr.querySelector('.manual-inp-adv');
-
-              const cashVal = parseCellVal(cashInp);
-              const cardVal = parseCellVal(cardInp);
-              const tipVal = parseCellVal(tipInp);
-              const advVal = parseCellVal(advInp);
-
-              if (isNaN(cashVal) || isNaN(cardVal) || isNaN(tipVal) || isNaN(advVal)) {
-                utils.showToast('Giá trị nhập phải là số nguyên PLN không âm.', 'warning');
-                return;
-              }
-
-              const cashRaw = cashInp ? cashInp.value.trim() : '';
-              const cardRaw = cardInp ? cardInp.value.trim() : '';
-              const tipRaw = tipInp ? tipInp.value.trim() : '';
-              const advRaw = advInp ? advInp.value.trim() : '';
-              const splitTouched = tr.dataset.splitTouched === '1';
-              const legacyRev = Number(tr.dataset.legacyRev || 0);
-
-              totalSalonCash += cashVal;
-              totalSalonCard += cardVal;
-
-              parsedRows.push({
-                empId: empId,
-                cashVal: cashVal,
-                cardVal: cardVal,
-                tipVal: tipVal,
-                advVal: advVal,
-                hasAnyInput: cashRaw !== '' || cardRaw !== '' || tipRaw !== '' || advRaw !== '' || splitTouched,
-                splitTouched: splitTouched,
-                legacyRev: legacyRev
-              });
-            }
-
-            let savedCount = 0;
-            for (let i = 0; i < parsedRows.length; i++) {
-              const r = parsedRows[i];
-              const emp = getEmployee(r.empId);
-              if (!emp) continue;
-
-              const existing = (state.dailyEntries || []).find(function (e) {
-                return e.employeeId === emp.id && e.date === targetDate;
-              });
-              const oldAdvTotal = (state.advances || [])
-                .filter(function (a) {
-                  return a.employeeId === emp.id && a.date === targetDate;
-                })
-                .reduce(function (s, a) {
-                  return s + Math.trunc(Number(a.amount) || 0);
-                }, 0);
-
-              if (!existing && !r.hasAnyInput && oldAdvTotal === 0) continue;
-
-              const useSplit = r.splitTouched || r.cashVal > 0 || r.cardVal > 0;
-              const nextRev = useSplit ? r.cashVal + r.cardVal : r.legacyRev;
-              const oldRev =
-                existing && !existing.isOffDay && existing.revenue !== null && existing.revenue !== undefined
-                  ? Math.max(0, Math.trunc(Number(existing.revenue) || 0))
-                  : 0;
-              const oldTip = existing ? Math.max(0, Math.trunc(Number(existing.tip) || 0)) : 0;
-              const oldCash = existing && existing.cash !== undefined ? Math.trunc(Number(existing.cash) || 0) : null;
-              const oldCard = existing && existing.card !== undefined ? Math.trunc(Number(existing.card) || 0) : null;
-
-              const changed =
-                nextRev !== oldRev ||
-                r.tipVal !== oldTip ||
-                r.advVal !== oldAdvTotal ||
-                (useSplit && (r.cashVal !== oldCash || r.cardVal !== oldCard));
-
-              if (!changed) continue;
-
-              const unlocked = await ensureDateUnlocked(emp.id, targetDate);
-              if (!unlocked) return;
-
-              storage.commitMutation(state, {
-                action: existing ? 'EDIT' : 'ADD',
-                entityType: 'revenue',
-                entityId: existing ? existing.id : utils.genId('rev'),
-                employeeId: emp.id,
-                employeeName: emp.name,
-                date: targetDate,
-                oldValue: existing || null,
-                newValue: {
-                  revenue: nextRev,
-                  cash: useSplit ? r.cashVal : undefined,
-                  card: useSplit ? r.cardVal : undefined,
-                  tip: r.tipVal,
-                  advance: r.advVal
-                },
-                reason: 'Nhập thủ công ngày ' + utils.formatDateVN(targetDate),
-                description: 'Nhập thủ công cho ' + emp.name + ' ngày ' + utils.formatDateVN(targetDate),
-                mutate: function (st) {
-                  if (existing) {
-                    const target = st.dailyEntries.find(function (x) {
-                      return x.id === existing.id;
-                    });
-                    if (target) {
-                      target.isOffDay = false;
-                      delete target.salonClosedAuto;
-                      target.revenue = nextRev;
-                      if (useSplit) {
-                        target.cash = r.cashVal;
-                        target.card = r.cardVal;
-                      }
-                      target.tip = r.tipVal;
-                    }
-                  } else {
-                    const newEntry = {
-                      id: utils.genId('rev'),
-                      employeeId: emp.id,
-                      date: targetDate,
-                      revenue: nextRev,
-                      tip: r.tipVal,
-                      isOffDay: false,
-                      note: ''
-                    };
-                    if (useSplit) {
-                      newEntry.cash = r.cashVal;
-                      newEntry.card = r.cardVal;
-                    }
-                    st.dailyEntries.push(newEntry);
-                  }
-                  if (r.advVal !== oldAdvTotal) {
-                    setAdvanceForDate(st, emp.id, targetDate, r.advVal, '');
-                  }
-                  if (Array.isArray(st.salonClosedDays) && st.salonClosedDays.indexOf(targetDate) !== -1) {
-                    addSalonClosedOverride(st, targetDate, emp.id);
-                    autoOpenSalonIfClosed(st, targetDate);
-                  }
-                }
-              });
-              savedCount++;
-            }
-
-            if (totalSalonCash > 0 || totalSalonCard > 0) {
-              const prevFin = getSalonDayFinance(targetDate);
-              if (totalSalonCash !== (prevFin.cash || 0) || totalSalonCard !== (prevFin.card || 0)) {
-                storage.commitMutation(state, {
-                  action: prevFin.cash !== null || prevFin.card !== null ? 'EDIT' : 'ADD',
-                  entityType: 'salonFinance',
-                  entityId: 'sal_fin_' + targetDate,
-                  employeeId: '',
-                  employeeName: 'Salon',
-                  date: targetDate,
-                  oldValue: prevFin,
-                  newValue: {
-                    cash: totalSalonCash > 0 ? totalSalonCash : null,
-                    card: totalSalonCard > 0 ? totalSalonCard : null,
-                    cashCollected: Boolean(prevFin.cashCollected && totalSalonCash > 0)
-                  },
-                  reason: 'Cập nhật TM & Thẻ từ nhập thủ công',
-                  description: 'Cập nhật TM & Thẻ ngày ' + utils.formatDateVN(targetDate),
-                  mutate: function (st) {
-                    st.salonDailyFinance =
-                      st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
-                        ? st.salonDailyFinance
-                        : {};
-                    const prevRec = st.salonDailyFinance[targetDate] || {};
-                    st.salonDailyFinance[targetDate] = {
-                      cash: totalSalonCash > 0 ? totalSalonCash : null,
-                      card: totalSalonCard > 0 ? totalSalonCard : null,
-                      cashCollected: Boolean(prevRec.cashCollected && totalSalonCash > 0),
-                      cashCollectionId:
-                        prevRec.cashCollected && totalSalonCash > 0
-                          ? prevRec.cashCollectionId || null
-                          : null
-                    };
-                  }
-                });
-              }
-            }
-
-            uiState.dailyDate = targetDate;
-            close();
-            renderAll();
-            utils.showToast(
-              savedCount > 0
-                ? 'Đã lưu dữ liệu thủ công ngày ' + utils.formatDateVN(targetDate) + '.'
-                : 'Không có thay đổi mới.',
-              savedCount > 0 ? 'success' : 'info'
-            );
-          }
-        }
-      ]
-    });
   }
 
   function openEditSalonDayFinanceModal(dateISO) {
@@ -13061,7 +12364,6 @@
     let calLastSwipeTs = 0;
     let longPressState = null;
     let lastLongPressTs = 0;
-    let lastSalonDayClick = { date: '', ts: 0 };
     const LONG_PRESS_MS = 1000;
 
     function cancelLongPress() {
@@ -13139,7 +12441,7 @@
           if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             try { navigator.vibrate(25); } catch (err) { /* ignore */ }
           }
-          openSalonDaySummaryModal(capturedDate);
+          openEditSalonDayFinanceModal(capturedDate);
         }, LONG_PRESS_MS);
         longPressState = { kind: 'salon-day', el: dayBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
       }
@@ -14922,13 +14224,6 @@
           if (uiState.salonCashCollectMode) {
             handleToggleCashCollectDate(clickedDate);
           } else {
-            const now = Date.now();
-            if (lastSalonDayClick.date === clickedDate && now - lastSalonDayClick.ts <= 380) {
-              lastSalonDayClick = { date: '', ts: 0 };
-              openSalonDaySummaryModal(clickedDate);
-              return;
-            }
-            lastSalonDayClick = { date: clickedDate, ts: now };
             uiState.dailyDate = clickedDate;
             renderDaily();
           }
@@ -14983,10 +14278,6 @@
         }
         if (action === 'undo-last') {
           await handleUndoLast();
-          return;
-        }
-        if (action === 'open-manual-daily-entry') {
-          openManualDailyEntryModal();
           return;
         }
         if (action === 'save-daily-rev') {

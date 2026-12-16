@@ -219,36 +219,6 @@
     return String(Math.floor(100000 + Math.random() * 900000));
   }
 
-  function normalizeWorkDateKey(dateInput) {
-    if (dateInput instanceof Date && !isNaN(dateInput.getTime())) {
-      const y = dateInput.getFullYear();
-      const m = dateInput.getMonth() + 1;
-      const d = dateInput.getDate();
-      return y + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (d < 10 ? '0' + d : String(d));
-    }
-    const raw = String(dateInput || '').trim();
-    if (!raw) return '';
-    const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (isoMatch) {
-      const y = isoMatch[1];
-      const m = isoMatch[2].padStart(2, '0');
-      const d = isoMatch[3].padStart(2, '0');
-      return y + '-' + m + '-' + d;
-    }
-    const vnMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (vnMatch) {
-      const d = vnMatch[1].padStart(2, '0');
-      const m = vnMatch[2].padStart(2, '0');
-      const y = vnMatch[3];
-      return y + '-' + m + '-' + d;
-    }
-    const parsed = new Date(raw);
-    if (!isNaN(parsed.getTime())) {
-      return normalizeWorkDateKey(parsed);
-    }
-    return raw;
-  }
-
   function collectAllWorkDatesFromState(st) {
     const dates = new Set();
     if (!st) return dates;
@@ -438,10 +408,6 @@
 
   async function upsertDailyRecord(client, userId, workDate, payload, salonId) {
     const sid = salonId || DEFAULT_SALON_ID;
-    const workDateKey = normalizeWorkDateKey(workDate);
-    if (!workDateKey) {
-      return { data: null, error: new Error('Invalid work_date_key') };
-    }
     const nowIso = new Date().toISOString();
 
     if (isDayPayloadEmpty(payload)) {
@@ -450,7 +416,7 @@
         .delete()
         .eq('user_id', userId)
         .eq('salon_id', sid)
-        .eq('work_date', workDateKey);
+        .eq('work_date', workDate);
       if (!delRes.error) {
         return { error: null, deleted: true };
       }
@@ -461,47 +427,36 @@
       const row = {
         user_id: userId,
         salon_id: sid,
-        work_date: workDateKey,
+        work_date: workDate,
         updated_at: nowIso
       };
       row[colName] = payload;
 
       const res = await client
         .from('daily_records')
-        .upsert(row, { onConflict: 'user_id,salon_id,work_date' })
-        .select();
+        .upsert(row, { onConflict: 'user_id,salon_id,work_date' });
       if (!res.error) return res;
 
       if (isOnConflictError(res.error)) {
-        const altRes = await client
+        const existingRes = await client
           .from('daily_records')
-          .upsert(row, { onConflict: 'user_id,work_date' })
-          .select();
-        if (!altRes.error) return altRes;
+          .select('work_date')
+          .eq('user_id', userId)
+          .eq('salon_id', sid)
+          .eq('work_date', workDate)
+          .limit(1);
 
-        if (isOnConflictError(altRes.error)) {
-          const existingRes = await client
+        if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
+          const updFields = { updated_at: nowIso };
+          updFields[colName] = payload;
+          return client
             .from('daily_records')
-            .select('work_date')
+            .update(updFields)
             .eq('user_id', userId)
             .eq('salon_id', sid)
-            .eq('work_date', workDateKey)
-            .limit(1);
-
-          if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
-            const updFields = { updated_at: nowIso };
-            updFields[colName] = payload;
-            return client
-              .from('daily_records')
-              .update(updFields)
-              .eq('user_id', userId)
-              .eq('salon_id', sid)
-              .eq('work_date', workDateKey)
-              .select();
-          }
-          return client.from('daily_records').insert(row).select();
+            .eq('work_date', workDate);
         }
-        return altRes;
+        return client.from('daily_records').insert(row);
       }
 
       return res;
@@ -705,9 +660,6 @@
   }
 
   async function pushLocalStateToCloud(st) {
-    if (authState.pushInFlight) {
-      return { ok: false, error: 'Đang đồng bộ dữ liệu, vui lòng đợi...' };
-    }
     const client = getClient();
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
     const salonId = getEffectiveSalonId();
@@ -717,7 +669,6 @@
     if (!salonId) {
       return { ok: false, error: 'Vui lòng mở một ô salon trước khi đẩy dữ liệu.' };
     }
-    authState.pushInFlight = true;
     try {
       const settingsPayload = extractSettingsPayload(st);
       const sRes = await upsertUserSettings(client, userId, settingsPayload, salonId);
@@ -726,8 +677,7 @@
 
       const dates = Array.from(collectAllWorkDatesFromState(st));
       for (let i = 0; i < dates.length; i++) {
-        const d = normalizeWorkDateKey(dates[i]);
-        if (!d) continue;
+        const d = dates[i];
         const dPayload = extractDayPayload(st, d);
         const dRes = await upsertDailyRecord(client, userId, d, dPayload, salonId);
         if (dRes.error) return { ok: false, error: dRes.error.message };
@@ -738,8 +688,6 @@
       return { ok: true, daysCount: dates.length };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
-    } finally {
-      authState.pushInFlight = false;
     }
   }
 
