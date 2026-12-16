@@ -3163,6 +3163,7 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -3184,7 +3185,15 @@
       isOff && entry.revenue !== null && entry.revenue !== undefined && Math.trunc(Number(entry.revenue) || 0) > 0
         ? Math.trunc(Number(entry.revenue) || 0)
         : 0;
-    const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
+    const hasSplitRev = entry && !isOff && (entry.cash !== undefined || entry.card !== undefined);
+    const cashVal = hasSplitRev && entry.cash > 0 ? Math.trunc(Number(entry.cash) || 0) : 0;
+    const cardVal = hasSplitRev && entry.card > 0 ? Math.trunc(Number(entry.card) || 0) : 0;
+    const displayRevVal = hasSplitRev
+      ? cashVal + cardVal
+      : hasRev
+      ? Math.max(0, Math.trunc(Number(entry.revenue) || 0))
+      : offDayRev;
+    const hasLegacyRevOnly = !hasSplitRev && displayRevVal > 0;
     const hasTip = entry && entry.tip > 0;
     const dayAdvanceTotal = dayAdvances.reduce(function (s, a) {
       return s + Math.trunc(Number(a.amount) || 0);
@@ -3375,13 +3384,29 @@
       '    </div>' +
 
       '    <div class="emp-entry-section">' +
-      '      <div class="daily-three-inputs">' +
+      '      <div class="daily-three-inputs is-rev-split">' +
       '        <div class="form-group">' +
-      '          <label class="form-label">Doanh thu</label>' +
-      '          <input class="input input-money" data-rev-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
-      (hasRev ? utils.formatPLN(entry.revenue) : offDayRev > 0 ? utils.formatPLN(offDayRev) : '') +
+      '          <label class="form-label">Tm</label>' +
+      '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      (cashVal > 0 ? utils.formatPLN(cashVal) : '') +
       '" />' +
       '        </div>' +
+      '        <div class="form-group">' +
+      '          <label class="form-label">Tiền thẻ</label>' +
+      '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      (cardVal > 0 ? utils.formatPLN(cardVal) : '') +
+      '" />' +
+      '        </div>' +
+      '        <div class="form-group">' +
+      '          <label class="form-label">Doanh thu</label>' +
+      '          <input class="input input-money daily-rev-total-input" data-rev-input="' + utils.escapeHTML(emp.id) + '"' +
+      (hasLegacyRevOnly ? ' data-legacy-rev="' + displayRevVal + '"' : '') +
+      ' type="text" readonly disabled tabindex="-1" placeholder="0" value="' +
+      (displayRevVal > 0 ? utils.formatPLN(displayRevVal) : '') +
+      '" />' +
+      '        </div>' +
+      '      </div>' +
+      '      <div class="daily-two-inputs">' +
       '        <div class="form-group">' +
       '          <label class="form-label">Tip</label>' +
       '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
@@ -5630,6 +5655,7 @@
       '</details>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -6061,6 +6087,7 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -6358,9 +6385,42 @@
     }
   }
 
+  function bindDailySplitRevenueInputs(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('[data-emp-card]').forEach(function (card) {
+      const cashInput = card.querySelector('[data-cash-input]');
+      const cardInput = card.querySelector('[data-card-input]');
+      const revInput = card.querySelector('[data-rev-input]');
+      if (!cashInput || !cardInput || !revInput) return;
+
+      const updateTotal = function () {
+        const cashRaw = cashInput.value.trim();
+        const cardRaw = cardInput.value.trim();
+        const cashNum = cashRaw === '' ? 0 : utils.parsePLN(cashRaw, false);
+        const cardNum = cardRaw === '' ? 0 : utils.parsePLN(cardRaw, false);
+        const total = (isNaN(cashNum) ? 0 : cashNum) + (isNaN(cardNum) ? 0 : cardNum);
+        revInput.value =
+          total > 0 ? utils.formatPLN(total) : cashRaw !== '' || cardRaw !== '' ? '0' : '';
+      };
+
+      [cashInput, cardInput].forEach(function (inp) {
+        if (inp.dataset.splitBound) return;
+        inp.dataset.splitBound = '1';
+        inp.addEventListener('input', function () {
+          const digitsOnly = inp.value.replace(/\D/g, '');
+          if (inp.value !== digitsOnly) inp.value = digitsOnly;
+          card.dataset.splitTouched = '1';
+          updateTotal();
+        });
+      });
+    });
+  }
+
   async function handleSaveDailyRevenue(empId) {
     const card = document.querySelector('[data-emp-card="' + empId + '"]');
     if (!card) return;
+    const cashInput = card.querySelector('[data-cash-input]');
+    const cardInput = card.querySelector('[data-card-input]');
     const revInput = card.querySelector('[data-rev-input]');
     const tipInput = card.querySelector('[data-tip-input]');
     const advInput = card.querySelector('[data-adv-input]');
@@ -6368,18 +6428,25 @@
     const emp = getEmployee(empId);
     const dateISO = uiState.dailyDate;
 
-    const revRaw = revInput ? revInput.value.trim() : '';
+    const cashRaw = cashInput ? cashInput.value.trim() : '';
+    const cardRaw = cardInput ? cardInput.value.trim() : '';
     const tipRaw = tipInput ? tipInput.value.trim() : '';
     const advRaw = advInput ? advInput.value.trim() : '';
     const note = noteInput ? noteInput.value.trim() : '';
 
-    const revAmount = revRaw === '' ? 0 : utils.parsePLN(revRaw, false);
+    const cashAmount = cashRaw === '' ? 0 : utils.parsePLN(cashRaw, false);
+    const cardAmount = cardRaw === '' ? 0 : utils.parsePLN(cardRaw, false);
     const tipAmount = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
     const advAmount = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
 
-    if (revRaw !== '' && isNaN(revAmount)) {
-      utils.showToast('Doanh thu phải là số nguyên zł không âm.', 'warning');
-      revInput.focus();
+    if (cashRaw !== '' && isNaN(cashAmount)) {
+      utils.showToast('Tiền mặt (Tm) phải là số nguyên zł không âm.', 'warning');
+      cashInput.focus();
+      return;
+    }
+    if (cardRaw !== '' && isNaN(cardAmount)) {
+      utils.showToast('Tiền thẻ phải là số nguyên zł không âm.', 'warning');
+      cardInput.focus();
       return;
     }
     if (tipRaw !== '' && isNaN(tipAmount)) {
@@ -6391,6 +6458,16 @@
       utils.showToast('Tiền tạm ứng phải là số nguyên zł không âm.', 'warning');
       advInput.focus();
       return;
+    }
+
+    const splitTouched = card.dataset.splitTouched === '1' || cashRaw !== '' || cardRaw !== '';
+    const legacyRev = revInput ? Math.max(0, Math.trunc(Number(revInput.getAttribute('data-legacy-rev') || 0))) : 0;
+    const revRaw = splitTouched
+      ? (cashRaw !== '' || cardRaw !== '' ? String(cashAmount + cardAmount) : '')
+      : (revInput ? revInput.value.trim() : '');
+    const revAmount = splitTouched ? cashAmount + cardAmount : (revRaw === '' ? 0 : legacyRev);
+    if (revInput) {
+      revInput.value = revAmount > 0 ? utils.formatPLN(revAmount) : revRaw !== '' ? '0' : '';
     }
 
     const unlocked = await ensureDateUnlocked(empId, dateISO);
@@ -6409,7 +6486,13 @@
     const oldRev = oldHasRev ? Math.max(0, Math.trunc(Number(existing.revenue) || 0)) : 0;
     const oldTip = existing ? Math.max(0, Math.trunc(Number(existing.tip) || 0)) : 0;
     const oldNote = existing ? existing.note || '' : '';
-    const revChanged = revAmount !== oldRev;
+    const oldHasSplit = Boolean(
+      existing && !existing.isOffDay && (existing.cash !== undefined || existing.card !== undefined)
+    );
+    const oldCash = oldHasSplit ? Math.max(0, Math.trunc(Number(existing.cash) || 0)) : 0;
+    const oldCard = oldHasSplit ? Math.max(0, Math.trunc(Number(existing.card) || 0)) : 0;
+    const useSplit = splitTouched || oldHasSplit;
+    const revChanged = revAmount !== oldRev || (useSplit && (cashAmount !== oldCash || cardAmount !== oldCard));
     const tipChanged = tipAmount !== oldTip;
     const noteChanged = note !== oldNote;
 
@@ -6483,6 +6566,10 @@
           target.isOffDay = false;
           delete target.salonClosedAuto;
           target.revenue = nextEntryRev;
+          if (useSplit) {
+            target.cash = cashAmount;
+            target.card = cardAmount;
+          }
           target.tip = tipAmount;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -6603,6 +6690,10 @@
           mutate: function (st) {
             const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
             target.revenue = nextEntryRev;
+            if (useSplit) {
+              target.cash = cashAmount;
+              target.card = cardAmount;
+            }
             target.tip = tipAmount;
             target.note = note;
             if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -6660,6 +6751,10 @@
         mutate: function (st) {
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.revenue = nextRev;
+          if (useSplit) {
+            target.cash = dupChoice.mode === 'add' ? oldCash + cashAmount : cashAmount;
+            target.card = dupChoice.mode === 'add' ? oldCard + cardAmount : cardAmount;
+          }
           target.tip = nextTip;
           target.note = note;
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
@@ -6699,7 +6794,7 @@
         (tipAmount ? ', Tip ' + utils.formatPLN(tipAmount, true) : '') +
         (advAmount ? ', Ứng ' + utils.formatPLN(advAmount, true) : ''),
       mutate: function (st) {
-        st.dailyEntries.push({
+        const newEntry = {
           id: newId,
           employeeId: emp.id,
           date: dateISO,
@@ -6707,7 +6802,12 @@
           tip: tipAmount,
           isOffDay: false,
           note: note
-        });
+        };
+        if (useSplit) {
+          newEntry.cash = cashAmount;
+          newEntry.card = cardAmount;
+        }
+        st.dailyEntries.push(newEntry);
         if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
       }
     });
