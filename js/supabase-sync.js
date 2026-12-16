@@ -259,9 +259,6 @@
     Object.keys(st.salonDailyFinance || {}).forEach(function (d) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
     });
-    Object.keys(st.salonCashCollections || {}).forEach(function (d) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
-    });
     return dates;
   }
 

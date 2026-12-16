@@ -5,10 +5,11 @@
   const utils = App.utils;
 
   function applySplitRounding(totalRevenue, roundingMode) {
+    const rev = Math.max(0, Math.trunc(Number(totalRevenue) || 0));
     const mode = roundingMode || 'floor';
-    if (mode === 'ceil') return Math.ceil(totalRevenue / 2);
-    if (mode === 'round') return Math.round(totalRevenue / 2);
-    return Math.floor(totalRevenue / 2);
+    if (mode === 'ceil') return Math.ceil(rev / 2);
+    if (mode === 'round') return Math.round(rev / 2);
+    return Math.floor(rev / 2);
   }
 
   function roundingModeLabel(roundingMode) {

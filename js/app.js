@@ -2884,7 +2884,7 @@
     let collectSelectedTotal = 0;
     collectSelectedSet.forEach(function (iso) {
       const fin = getSalonDayFinance(iso);
-      if (fin.cash !== null) collectSelectedTotal += fin.cash;
+      if (fin.cash !== null) collectSelectedTotal += Math.max(0, Math.trunc(Number(fin.cash) || 0));
     });
 
     const dows = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -3232,13 +3232,9 @@
     const dayRevVal = hasRev ? Math.max(0, Math.trunc(Number(entry.revenue) || 0)) : 0;
     const dayTipVal = hasTip ? Math.max(0, Math.trunc(Number(entry.tip) || 0)) : 0;
     const dailyEarned = calc.applySplitRounding(dayRevVal, roundingMode) + dayTipVal;
-    const monthAccum = calc.calculateEmployeeMonthAccumulated(
-      emp.id,
-      dateISO,
-      utils.todayISO(),
-      state
-    );
     const periodSummary = calc.getActivePeriodSummary(emp, state);
+    const periodTotalRevenue = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalRevenue) || 0));
+    const periodHalfRevenue = calc.applySplitRounding(periodTotalRevenue, roundingMode);
     const periodTip = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalTip) || 0));
     const periodUnpaidTip =
       periodSummary && periodSummary.unpaidTip !== undefined
@@ -3246,8 +3242,8 @@
         : periodTip;
     const periodAdvance = Math.max(0, Math.trunc(Number(periodSummary && periodSummary.totalAdvance) || 0));
     const empBaseSalary = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
-    const splitOrBaseSalary = Math.max(monthAccum.halfRevenue, empBaseSalary);
-    const isUsingSplitSalary = monthAccum.halfRevenue >= empBaseSalary;
+    const splitOrBaseSalary = Math.max(periodHalfRevenue, empBaseSalary);
+    const isUsingSplitSalary = periodHalfRevenue >= empBaseSalary;
     const estimatedSalary = splitOrBaseSalary + periodUnpaidTip - periodAdvance;
     const formatShortPeriod = function (startISO, endISO) {
       const ms = typeof startISO === 'string' && startISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -3384,30 +3380,24 @@
       '    <div class="emp-month-stats-grid">' +
       '      <div class="emp-stat-box is-total" data-emp-stat="total" title="' +
       utils.escapeHTML(
-        monthAccum.isCurrentMonth
-          ? 'Tổng doanh thu lũy kế (' + monthAccum.rangeShortLabel + '), không chia đôi, không tip, không ứng (zł)'
-          : 'Tổng doanh thu trọn tháng ' + monthAccum.month + '/' + monthAccum.year + ', không chia đôi, không tip, không ứng (zł)'
+        'Tổng doanh thu trong kỳ lương ' + periodFullRange + ', không chia đôi, không tip, không ứng (zł)'
       ) +
       '">' +
       '        <div class="emp-stat-label">Tổng DT</div>' +
-      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.totalRevenue, false) + '</div>' +
-      '        <div class="emp-stat-sub">' +
-      (monthAccum.isCurrentMonth
-        ? utils.escapeHTML(monthAccum.rangeShortLabel)
-        : 'T' + monthAccum.month + '/' + monthAccum.year) +
-      '</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(periodTotalRevenue, false) + '</div>' +
+      '        <div class="emp-stat-sub">' + utils.escapeHTML(periodShortRange) + '</div>' +
       '      </div>' +
       '      <div class="emp-stat-box is-half" data-emp-stat="half" title="' +
-      utils.escapeHTML('Ăn chia = Tổng doanh thu ÷ 2 (' + calc.roundingModeLabel(monthAccum.roundingMode) + ') (zł)') +
+      utils.escapeHTML('Ăn chia = Tổng doanh thu ÷ 2 (' + calc.roundingModeLabel(roundingMode) + ') (zł)') +
       '">' +
       '        <div class="emp-stat-label">Ăn chia</div>' +
-      '        <div class="emp-stat-value money">' + utils.formatPLN(monthAccum.halfRevenue, false) + '</div>' +
+      '        <div class="emp-stat-value money">' + utils.formatPLN(periodHalfRevenue, false) + '</div>' +
       '        <div class="emp-stat-sub">= DT ÷ 2</div>' +
       '      </div>' +
       '      <div class="emp-stat-box is-salary" data-emp-stat="salary" title="' +
       utils.escapeHTML(
         'Lương = max(Ăn chia ' +
-          utils.formatPLN(monthAccum.halfRevenue, false) +
+          utils.formatPLN(periodHalfRevenue, false) +
           ', Lương cứng ' +
           utils.formatPLN(empBaseSalary, false) +
           ') + Tip chưa trả ' +
@@ -6522,6 +6512,43 @@
     });
   }
 
+  function reconcileCashCollectionOnCashChange(st, dateISO, prevRec, nextCashVal) {
+    if (!st || !dateISO) return false;
+    const prevCash =
+      prevRec && prevRec.cash !== null && prevRec.cash !== undefined
+        ? Math.max(0, Math.trunc(Number(prevRec.cash) || 0))
+        : 0;
+    const nextCash =
+      nextCashVal !== null && nextCashVal !== undefined
+        ? Math.max(0, Math.trunc(Number(nextCashVal) || 0))
+        : 0;
+    const wasCollected = Boolean(prevRec && prevRec.cashCollected);
+    if (!wasCollected) return false;
+    if (nextCash === prevCash && nextCash > 0) return true;
+
+    const ym = dateISO.slice(0, 7);
+    if (st.salonCashCollections && Array.isArray(st.salonCashCollections[ym])) {
+      const finMap = st.salonDailyFinance && typeof st.salonDailyFinance === 'object' ? st.salonDailyFinance : {};
+      st.salonCashCollections[ym] = st.salonCashCollections[ym]
+        .map(function (rec) {
+          if (!rec || !Array.isArray(rec.dates) || rec.dates.indexOf(dateISO) === -1) return rec;
+          const nextDates = rec.dates.filter(function (d) { return d !== dateISO; });
+          if (!nextDates.length) return null;
+          const nextTotal = nextDates.reduce(function (sum, d) {
+            const fd = finMap[d];
+            const c = fd && fd.cash !== null && fd.cash !== undefined ? Math.max(0, Math.trunc(Number(fd.cash) || 0)) : 0;
+            return sum + c;
+          }, 0);
+          return Object.assign({}, rec, { dates: nextDates, totalAmount: nextTotal });
+        })
+        .filter(Boolean);
+      if (!st.salonCashCollections[ym].length) {
+        delete st.salonCashCollections[ym];
+      }
+    }
+    return false;
+  }
+
   function syncSalonFinanceFromDailyEntries(st, dateISO) {
     if (!st || !dateISO) return;
     let totalCash = 0;
@@ -6541,16 +6568,17 @@
     st.salonDailyFinance =
       st.salonDailyFinance && typeof st.salonDailyFinance === 'object' ? st.salonDailyFinance : {};
     const prevRec = st.salonDailyFinance[dateISO] || {};
+    const keepCollected = reconcileCashCollectionOnCashChange(st, dateISO, prevRec, totalCash > 0 ? totalCash : null);
     if (!hasAnySplit && totalCash === 0 && totalCard === 0) {
-      if (prevRec.cash === null && prevRec.card === null) return;
+      if (prevRec.cash === null && prevRec.card === null && !prevRec.cashCollected) return;
       delete st.salonDailyFinance[dateISO];
       return;
     }
     st.salonDailyFinance[dateISO] = {
       cash: totalCash > 0 ? totalCash : null,
       card: totalCard > 0 ? totalCard : null,
-      cashCollected: Boolean(prevRec.cashCollected && totalCash > 0),
-      cashCollectionId: prevRec.cashCollected && totalCash > 0 ? prevRec.cashCollectionId || null : null
+      cashCollected: keepCollected,
+      cashCollectionId: keepCollected ? prevRec.cashCollectionId || null : null
     };
   }
 
@@ -6648,6 +6676,7 @@
       mutate: function (st) {
         if (existing) {
           st.dailyEntries = (st.dailyEntries || []).filter(function (x) { return x && x.id !== existing.id; });
+          syncSalonFinanceFromDailyEntries(st, dateISO);
         }
         if (oldAdvTotal > 0) {
           setAdvanceForDate(st, emp.id, dateISO, 0, '');
@@ -6714,7 +6743,7 @@
     }
 
     const splitTouched = card.dataset.splitTouched === '1' || cashRaw !== '' || cardRaw !== '';
-    const legacyRev = revInput ? Math.max(0, Math.trunc(Number(revInput.getAttribute('data-legacy-rev') || 0))) : 0;
+    const legacyRev = revInput ? Math.max(0, Math.trunc(Number(revInput.getAttribute('data-legacy-rev') || 0) || 0)) : 0;
     const revRaw = splitTouched
       ? (cashRaw !== '' || cardRaw !== '' ? String(cashAmount + cardAmount) : '')
       : (revInput ? revInput.value.trim() : '');
@@ -7667,7 +7696,7 @@
         const cashRaw = cashInp ? cashInp.value.trim() : '';
         const cardRaw = cardInp ? cardInp.value.trim() : '';
         const touched = tr.dataset.splitTouched === '1';
-        const legacyRev = Number(tr.dataset.legacyRev || 0);
+        const legacyRev = Math.max(0, Math.trunc(Number(tr.dataset.legacyRev || 0) || 0));
 
         const c = parseCellVal(cashInp);
         const k = parseCellVal(cardInp);
@@ -7837,7 +7866,7 @@
               const tipRaw = tipInp ? tipInp.value.trim() : '';
               const advRaw = advInp ? advInp.value.trim() : '';
               const splitTouched = tr.dataset.splitTouched === '1';
-              const legacyRev = Number(tr.dataset.legacyRev || 0);
+              const legacyRev = Math.max(0, Math.trunc(Number(tr.dataset.legacyRev || 0) || 0));
 
               totalSalonCash += cashVal;
               totalSalonCard += cardVal;
@@ -8005,42 +8034,30 @@
               savedCount++;
             }
 
-            if (totalSalonCash > 0 || totalSalonCard > 0) {
-              const prevFin = getSalonDayFinance(targetDate);
-              if (totalSalonCash !== (prevFin.cash || 0) || totalSalonCard !== (prevFin.card || 0)) {
-                storage.commitMutation(state, {
-                  action: prevFin.cash !== null || prevFin.card !== null ? 'EDIT' : 'ADD',
-                  entityType: 'salonFinance',
-                  entityId: 'sal_fin_' + targetDate,
-                  employeeId: '',
-                  employeeName: 'Salon',
-                  date: targetDate,
-                  oldValue: prevFin,
-                  newValue: {
-                    cash: totalSalonCash > 0 ? totalSalonCash : null,
-                    card: totalSalonCard > 0 ? totalSalonCard : null,
-                    cashCollected: Boolean(prevFin.cashCollected && totalSalonCash > 0)
-                  },
-                  reason: 'Cập nhật TM & Thẻ từ nhập thủ công',
-                  description: 'Cập nhật TM & Thẻ ngày ' + utils.formatDateVN(targetDate),
-                  mutate: function (st) {
-                    st.salonDailyFinance =
-                      st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
-                        ? st.salonDailyFinance
-                        : {};
-                    const prevRec = st.salonDailyFinance[targetDate] || {};
-                    st.salonDailyFinance[targetDate] = {
-                      cash: totalSalonCash > 0 ? totalSalonCash : null,
-                      card: totalSalonCard > 0 ? totalSalonCard : null,
-                      cashCollected: Boolean(prevRec.cashCollected && totalSalonCash > 0),
-                      cashCollectionId:
-                        prevRec.cashCollected && totalSalonCash > 0
-                          ? prevRec.cashCollectionId || null
-                          : null
-                    };
-                  }
-                });
-              }
+            const prevFin = getSalonDayFinance(targetDate);
+            const prevCashVal = prevFin.cash !== null ? Math.max(0, Math.trunc(Number(prevFin.cash) || 0)) : 0;
+            const prevCardVal = prevFin.card !== null ? Math.max(0, Math.trunc(Number(prevFin.card) || 0)) : 0;
+            if (totalSalonCash !== prevCashVal || totalSalonCard !== prevCardVal) {
+              const isClearingAll = totalSalonCash === 0 && totalSalonCard === 0;
+              storage.commitMutation(state, {
+                action: isClearingAll ? 'DELETE' : (prevFin.cash !== null || prevFin.card !== null ? 'EDIT' : 'ADD'),
+                entityType: 'salonFinance',
+                entityId: 'sal_fin_' + targetDate,
+                employeeId: '',
+                employeeName: 'Salon',
+                date: targetDate,
+                oldValue: prevFin,
+                newValue: {
+                  cash: totalSalonCash > 0 ? totalSalonCash : null,
+                  card: totalSalonCard > 0 ? totalSalonCard : null,
+                  cashCollected: Boolean(prevFin.cashCollected && totalSalonCash > 0 && totalSalonCash === prevCashVal)
+                },
+                reason: isClearingAll ? 'Xóa TM & Thẻ từ nhập thủ công' : 'Cập nhật TM & Thẻ từ nhập thủ công',
+                description: 'Cập nhật TM & Thẻ ngày ' + utils.formatDateVN(targetDate),
+                mutate: function (st) {
+                  syncSalonFinanceFromDailyEntries(st, targetDate);
+                }
+              });
             }
 
             uiState.dailyDate = targetDate;
@@ -8176,15 +8193,17 @@
                   st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
                     ? st.salonDailyFinance
                     : {};
+                const prevRec = st.salonDailyFinance[dateISO] || {};
+                const reconciledKeepCollected = reconcileCashCollectionOnCashChange(st, dateISO, prevRec, nextCash);
                 if (nextCash === null && nextCard === null) {
                   delete st.salonDailyFinance[dateISO];
                 } else {
-                  const prevRec = st.salonDailyFinance[dateISO] || {};
+                  const finalKeep = Boolean(keepCollected && reconciledKeepCollected);
                   st.salonDailyFinance[dateISO] = {
                     cash: nextCash,
                     card: nextCard,
-                    cashCollected: keepCollected,
-                    cashCollectionId: keepCollected ? prevRec.cashCollectionId || null : null
+                    cashCollected: finalKeep,
+                    cashCollectionId: finalKeep ? prevRec.cashCollectionId || null : null
                   };
                 }
               }
@@ -8266,7 +8285,7 @@
     let totalAmount = 0;
     validDates.forEach(function (iso) {
       const fin = getSalonDayFinance(iso);
-      if (fin.cash !== null) totalAmount += fin.cash;
+      if (fin.cash !== null) totalAmount += Math.max(0, Math.trunc(Number(fin.cash) || 0));
     });
 
     const recId = utils.genId('cc');
@@ -11722,16 +11741,16 @@
               st.salonDailyFinance && typeof st.salonDailyFinance === 'object'
                 ? st.salonDailyFinance
                 : {};
+            const prevRec = st.salonDailyFinance[targetDate] || {};
+            const keepCollected = reconcileCashCollectionOnCashChange(st, targetDate, prevRec, nextCash);
             if (nextCash === null && nextCard === null) {
               delete st.salonDailyFinance[targetDate];
             } else {
-              const prevRec = st.salonDailyFinance[targetDate] || {};
               st.salonDailyFinance[targetDate] = {
                 cash: nextCash,
                 card: nextCard,
-                cashCollected: Boolean(prevRec.cashCollected && nextCash !== null),
-                cashCollectionId:
-                  prevRec.cashCollected && nextCash !== null ? prevRec.cashCollectionId || null : null
+                cashCollected: keepCollected,
+                cashCollectionId: keepCollected ? prevRec.cashCollectionId || null : null
               };
             }
           }
