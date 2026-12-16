@@ -703,8 +703,16 @@ body {
 .emp-tip-bar-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
+  flex-wrap: nowrap;
+}
+
+.emp-tip-bar-right .btn-tip-pay,
+.emp-tip-bar-right .btn-tip-history {
+  padding: 4px 7px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .emp-tip-summary-pill {
@@ -1619,24 +1627,41 @@ body.kpi-drag-lock {
   }
 }
 
-.daily-three-inputs.is-rev-split {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.daily-two-inputs {
+.daily-five-inputs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: 1.18fr 1.18fr 1.22fr 0.78fr 1.14fr;
+  gap: 4px;
   align-items: end;
-  margin-top: 8px;
 }
 
-.daily-two-inputs .form-group {
+.daily-five-inputs .form-group {
   min-width: 0;
 }
 
-.daily-two-inputs .input {
-  padding: 8px 6px;
+.daily-five-inputs .form-label {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daily-five-inputs .input {
+  padding: 7px 4px;
+  font-size: 13px;
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .daily-five-inputs {
+    gap: 3px;
+  }
+  .daily-five-inputs .form-label {
+    font-size: 10px;
+  }
+  .daily-five-inputs .input {
+    font-size: 12.5px;
+    padding: 7px 3px;
+  }
 }
 
 .daily-rev-total-input,
@@ -2496,15 +2521,15 @@ button.emp-stat-box.is-clickable:active {
 }
 
 .emp-stat-box.is-total .emp-stat-value {
-  color: var(--primary);
+  color: #111827;
 }
 
 .emp-stat-box.is-half .emp-stat-value {
-  color: var(--indigo);
+  color: #111827;
 }
 
 .emp-stat-box.is-salary .emp-stat-value {
-  color: #be123c;
+  color: var(--indigo);
 }
 
 .emp-stat-box.is-tip .emp-stat-value {

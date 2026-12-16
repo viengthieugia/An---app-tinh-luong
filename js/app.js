@@ -3414,9 +3414,9 @@
       renderEmployeeMonthlyCalendar(emp, dateISO) +
 
       '    <div class="emp-entry-section">' +
-      '      <div class="daily-three-inputs is-rev-split">' +
+      '      <div class="daily-five-inputs">' +
       '        <div class="form-group">' +
-      '          <label class="form-label">Tm</label>' +
+      '          <label class="form-label">Tiền mặt</label>' +
       '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
       (cashVal > 0 ? utils.formatPLN(cashVal) : '') +
       '" />' +
@@ -3435,8 +3435,6 @@
       (displayRevVal > 0 ? utils.formatPLN(displayRevVal) : '') +
       '" />' +
       '        </div>' +
-      '      </div>' +
-      '      <div class="daily-two-inputs">' +
       '        <div class="form-group">' +
       '          <label class="form-label">Tip</label>' +
       '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
@@ -3709,11 +3707,16 @@
       utils.escapeHTML(emp.id) +
       '" data-month="' +
       ymPrefix +
-      '" title="Bấm để chọn các ngày trả tiền tip · Nhấn giữ 1 giây để xem lịch sử trả tip tháng ' +
+      '" title="Bấm để chọn các ngày trả tiền tip">🪙 Trả tip</button>' +
+      '      <button type="button" class="btn btn-xs btn-outline btn-tip-history" data-action="open-tip-payment-history" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '" data-month="' +
+      ymPrefix +
+      '" title="Xem lịch sử trả tip tháng ' +
       (month + 1) +
       '/' +
       year +
-      '">🪙 Trả tiền tip</button>' +
+      '">📜 Lịch sử</button>' +
       '    </div>' +
       '  </div>' +
       tipPayBarHTML +
@@ -14823,6 +14826,12 @@
         if (action === 'toggle-tip-pay-mode') {
           if (Date.now() - lastLongPressTs < 500) return;
           handleToggleTipPayMode(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'open-tip-payment-history') {
+          const empId = actEl.getAttribute('data-emp-id') || '';
+          const monthKey = actEl.getAttribute('data-month') || (uiState.dailyDate || utils.todayISO()).slice(0, 7);
+          if (empId) openTipPaymentHistoryModal(empId, monthKey);
           return;
         }
         if (action === 'confirm-tip-pay') {
