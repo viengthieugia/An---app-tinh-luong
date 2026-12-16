@@ -6478,7 +6478,19 @@
     }
   }
 
+  let isSavingDailyRecord = false;
+
+  function setSaveButtonDisabled(disabled) {
+    document.querySelectorAll('#view-daily [data-action="save-daily-rev"]').forEach(function (btn) {
+      btn.disabled = Boolean(disabled);
+    });
+  }
+
   async function handleSaveDailyRevenue(empId) {
+    if (isSavingDailyRecord) return;
+    isSavingDailyRecord = true;
+    setSaveButtonDisabled(true);
+    try {
     const card = document.querySelector('[data-emp-card="' + empId + '"]');
     if (!card) return;
     const cashInput = card.querySelector('[data-cash-input]');
@@ -6884,6 +6896,10 @@
       'success'
     );
     renderAll();
+    } finally {
+      isSavingDailyRecord = false;
+      setSaveButtonDisabled(false);
+    }
   }
 
   function askDuplicateDateResolution(emp, dateISO, oldRev, newRev, oldTip, newTip) {
