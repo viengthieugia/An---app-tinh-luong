@@ -219,6 +219,27 @@
     return String(Math.floor(100000 + Math.random() * 900000));
   }
 
+  function normalizeWorkDateKey(dateInput) {
+    if (dateInput instanceof Date && !isNaN(dateInput.getTime())) {
+      const y = dateInput.getFullYear();
+      const m = dateInput.getMonth() + 1;
+      const d = dateInput.getDate();
+      return y + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (d < 10 ? '0' + d : String(d));
+    }
+    const raw = String(dateInput || '').trim();
+    if (!raw) return '';
+    const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      return isoMatch[1] + '-' + isoMatch[2].padStart(2, '0') + '-' + isoMatch[3].padStart(2, '0');
+    }
+    const vnMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (vnMatch) {
+      return vnMatch[3] + '-' + vnMatch[2].padStart(2, '0') + '-' + vnMatch[1].padStart(2, '0');
+    }
+    const parsed = new Date(raw);
+    return !isNaN(parsed.getTime()) ? normalizeWorkDateKey(parsed) : raw;
+  }
+
   function collectAllWorkDatesFromState(st) {
     const dates = new Set();
     if (!st) return dates;
@@ -406,67 +427,112 @@
     }
   }
 
+  const inFlightDailyUpserts = new Map();
+
   async function upsertDailyRecord(client, userId, workDate, payload, salonId) {
     const sid = salonId || DEFAULT_SALON_ID;
-    const nowIso = new Date().toISOString();
-
-    if (isDayPayloadEmpty(payload)) {
-      const delRes = await client
-        .from('daily_records')
-        .delete()
-        .eq('user_id', userId)
-        .eq('salon_id', sid)
-        .eq('work_date', workDate);
-      if (!delRes.error) {
-        return { error: null, deleted: true };
-      }
-      // If delete failed (e.g. RLS), fall through and save empty payload
+    const workDateKey = normalizeWorkDateKey(workDate);
+    if (!workDateKey) {
+      return { data: null, error: new Error('Invalid work_date') };
     }
 
-    async function writeWithCol(colName) {
-      const row = {
-        user_id: userId,
-        salon_id: sid,
-        work_date: workDate,
-        updated_at: nowIso
-      };
-      row[colName] = payload;
+    const inFlightKey = String(userId || '') + '|' + workDateKey;
+    const payloadSignature = JSON.stringify(payload || null) + '|' + String(sid);
+    const existingInFlight = inFlightDailyUpserts.get(inFlightKey);
+    if (existingInFlight) {
+      if (existingInFlight.signature === payloadSignature) {
+        return existingInFlight.promise;
+      }
+      try {
+        await existingInFlight.promise;
+      } catch (e) {
+        // ignore previous failure and proceed with latest payload
+      }
+    }
 
-      const res = await client
-        .from('daily_records')
-        .upsert(row, { onConflict: 'user_id,salon_id,work_date' });
-      if (!res.error) return res;
+    const runUpsert = (async function () {
+      const nowIso = new Date().toISOString();
 
-      if (isOnConflictError(res.error)) {
-        const existingRes = await client
+      if (isDayPayloadEmpty(payload)) {
+        const delRes = await client
           .from('daily_records')
-          .select('work_date')
+          .delete()
           .eq('user_id', userId)
           .eq('salon_id', sid)
-          .eq('work_date', workDate)
-          .limit(1);
-
-        if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
-          const updFields = { updated_at: nowIso };
-          updFields[colName] = payload;
-          return client
-            .from('daily_records')
-            .update(updFields)
-            .eq('user_id', userId)
-            .eq('salon_id', sid)
-            .eq('work_date', workDate);
+          .eq('work_date', workDateKey);
+        if (!delRes.error) {
+          return { error: null, deleted: true };
         }
-        return client.from('daily_records').insert(row);
+        // If delete failed (e.g. RLS), fall through and save empty payload
       }
 
-      return res;
-    }
+      async function writeWithCol(colName) {
+        const row = {
+          user_id: userId,
+          salon_id: sid,
+          work_date: workDateKey,
+          updated_at: nowIso
+        };
+        row[colName] = payload;
 
-    const firstRes = await writeWithCol('data');
-    if (firstRes.error && isMissingDataColError(firstRes.error)) {
-      return writeWithCol('record_data');
+        const res = await client
+          .from('daily_records')
+          .upsert(row, { onConflict: 'user_id,work_date' })
+          .select();
+        if (!res.error) return res;
+
+        if (isOnConflictError(res.error)) {
+          const altRes = await client
+            .from('daily_records')
+            .upsert(row, { onConflict: 'user_id,salon_id,work_date' })
+            .select();
+          if (!altRes.error) return altRes;
+
+          if (isOnConflictError(altRes.error)) {
+            const existingRes = await client
+              .from('daily_records')
+              .select('work_date')
+              .eq('user_id', userId)
+              .eq('work_date', workDateKey)
+              .limit(1);
+
+            if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
+              const updFields = { salon_id: sid, updated_at: nowIso };
+              updFields[colName] = payload;
+              return client
+                .from('daily_records')
+                .update(updFields)
+                .eq('user_id', userId)
+                .eq('work_date', workDateKey)
+                .select();
+            }
+            return client
+              .from('daily_records')
+              .upsert(row, { onConflict: 'user_id,work_date' })
+              .select();
+          }
+          return altRes;
+        }
+
+        return res;
+      }
+
+      const firstRes = await writeWithCol('data');
+      if (firstRes.error && isMissingDataColError(firstRes.error)) {
+        return writeWithCol('record_data');
+      }
+      return firstRes;
+    })();
+
+    const entry = { signature: payloadSignature, promise: runUpsert };
+    inFlightDailyUpserts.set(inFlightKey, entry);
+    try {
+      return await runUpsert;
+    } finally {
+      if (inFlightDailyUpserts.get(inFlightKey) === entry) {
+        inFlightDailyUpserts.delete(inFlightKey);
+      }
     }
-    return firstRes;
   }
 
   async function upsertUserSettings(client, userId, payload, salonId) {
@@ -660,6 +726,9 @@
   }
 
   async function pushLocalStateToCloud(st) {
+    if (authState.pushInFlight || authState.syncInFlight) {
+      return { ok: false, error: 'Đang đồng bộ dữ liệu, vui lòng đợi...' };
+    }
     const client = getClient();
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
     const salonId = getEffectiveSalonId();
@@ -669,25 +738,41 @@
     if (!salonId) {
       return { ok: false, error: 'Vui lòng mở một ô salon trước khi đẩy dữ liệu.' };
     }
+    authState.pushInFlight = true;
     try {
       const settingsPayload = extractSettingsPayload(st);
       const sRes = await upsertUserSettings(client, userId, settingsPayload, salonId);
       if (sRes.error) return { ok: false, error: sRes.error.message };
       authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
 
-      const dates = Array.from(collectAllWorkDatesFromState(st));
-      for (let i = 0; i < dates.length; i++) {
-        const d = dates[i];
+      const normalizedDates = Array.from(
+        new Set(
+          Array.from(collectAllWorkDatesFromState(st))
+            .map(normalizeWorkDateKey)
+            .filter(Boolean)
+        )
+      );
+      for (let i = 0; i < normalizedDates.length; i++) {
+        const d = normalizedDates[i];
         const dPayload = extractDayPayload(st, d);
         const dRes = await upsertDailyRecord(client, userId, d, dPayload, salonId);
         if (dRes.error) return { ok: false, error: dRes.error.message };
         authState.lastSyncedDatesJson[d] = JSON.stringify(dPayload);
+        authState.pendingDates.delete(d);
       }
       markCloudMigratedForUser(userId);
       setDataOwnerUserId(userId);
-      return { ok: true, daysCount: dates.length };
+      return { ok: true, daysCount: normalizedDates.length };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
+    } finally {
+      authState.pushInFlight = false;
+      if (authState.syncAgain) {
+        authState.syncAgain = false;
+        if (authState.pendingSettings || authState.pendingDates.size > 0) {
+          flushPendingSync(authState.latestStateToSync || st);
+        }
+      }
     }
   }
 
@@ -708,7 +793,9 @@
     Object.keys(authState.lastSyncedDatesJson).forEach(function (d) {
       allDates.add(d);
     });
-    allDates.forEach(function (d) {
+    allDates.forEach(function (rawDate) {
+      const d = normalizeWorkDateKey(rawDate);
+      if (!d) return;
       const payloadStr = JSON.stringify(extractDayPayload(st, d));
       if (authState.lastSyncedDatesJson[d] !== payloadStr) {
         authState.pendingDates.add(d);
@@ -730,7 +817,7 @@
     const targetState = st || authState.latestStateToSync;
     if (!client || !userId || !salonId || !targetState || authState.mode !== 'owner') return;
 
-    if (authState.syncInFlight) {
+    if (authState.syncInFlight || authState.pushInFlight) {
       authState.syncAgain = true;
       return;
     }
@@ -755,7 +842,9 @@
         }
       }
 
-      const datesToSync = Array.from(authState.pendingDates);
+      const datesToSync = Array.from(
+        new Set(Array.from(authState.pendingDates).map(normalizeWorkDateKey).filter(Boolean))
+      );
       for (let i = 0; i < datesToSync.length; i++) {
         const d = datesToSync[i];
         const payload = extractDayPayload(targetState, d);
