@@ -2809,6 +2809,7 @@
     const salonRevByDate = {};
     let monthlySalonTotal = 0;
     let monthlySalonCash = 0;
+    let monthlySalonCashCollected = 0;
     let monthlySalonCard = 0;
     const salonCashByDate = {};
     const salonCardByDate = {};
@@ -2843,10 +2844,15 @@
     for (let d = 1; d <= daysInMonth; d++) {
       const dayIso = ymPrefix + '-' + (d < 10 ? '0' + d : String(d));
       const finDay = getSalonDayFinance(dayIso);
-      if (finDay.cash !== null) {
-        monthlySalonCash += Math.max(0, Math.trunc(Number(finDay.cash) || 0));
-      } else if (salonCashByDate[dayIso] !== undefined) {
-        monthlySalonCash += salonCashByDate[dayIso];
+      const dayCashVal =
+        finDay.cash !== null
+          ? Math.max(0, Math.trunc(Number(finDay.cash) || 0))
+          : salonCashByDate[dayIso] !== undefined
+          ? salonCashByDate[dayIso]
+          : 0;
+      monthlySalonCash += dayCashVal;
+      if (finDay.cashCollected && dayCashVal > 0) {
+        monthlySalonCashCollected += dayCashVal;
       }
       if (finDay.card !== null) {
         monthlySalonCard += Math.max(0, Math.trunc(Number(finDay.card) || 0));
@@ -3033,7 +3039,11 @@
       '    </div>' +
       '    <div class="cal-head-right salon-month-summary-badges">' +
       '      <span class="badge badge-primary money">Tổng: ' + utils.formatPLN(monthlySalonTotal, false) + '</span>' +
-      '      <span class="badge salon-badge-cash money">TM: ' + utils.formatPLN(monthlySalonCash, false) + '</span>' +
+      '      <span class="badge salon-badge-cash money">TM: <span>' +
+      utils.formatPLN(monthlySalonCash, false) +
+      '</span> / <span class="salon-cash-collected">' +
+      utils.formatPLN(monthlySalonCashCollected, false) +
+      '</span></span>' +
       '      <span class="badge salon-badge-card money">Thẻ: ' + utils.formatPLN(monthlySalonCard, false) + '</span>' +
       '    </div>' +
       '  </div>' +

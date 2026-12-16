@@ -396,6 +396,11 @@ body {
   border: 1px solid #fde68a;
 }
 
+.salon-cash-collected {
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
 .salon-badge-card {
   background: #e0e7ff;
   color: #3730a3;
