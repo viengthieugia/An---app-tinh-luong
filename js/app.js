@@ -102,6 +102,7 @@
     appNameEditMode: false,
     reviewBonusEditMode: false,
     employeesSelectedInfoId: '',
+    employeesConfigSelectedId: '',
     empInfoExpandedPastKey: '',
     auditLogExpanded: false,
     employeePortalMode: false,
@@ -1607,6 +1608,184 @@
     return counts;
   }
 
+  function buildEmployeeMonthlyBadStarsHTML(empId) {
+    if (!empId) return '<div class="small text-muted">Chưa có sao xấu nào.</div>';
+    const ratings = Array.isArray(state && state.ratings) ? state.ratings : [];
+    const byMonth = {};
+    ratings.forEach(function (r) {
+      if (!r || r.employeeId !== empId || typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return;
+      const st = Math.trunc(Number(r.stars) || 0);
+      if (st < 1 || st > 3) return;
+      const ym = r.date.slice(0, 7);
+      if (!byMonth[ym]) byMonth[ym] = { c1: 0, c2: 0, c3: 0, total: 0 };
+      if (st === 1) byMonth[ym].c1++;
+      else if (st === 2) byMonth[ym].c2++;
+      else if (st === 3) byMonth[ym].c3++;
+      byMonth[ym].total++;
+    });
+    const months = Object.keys(byMonth).sort(function (a, b) {
+      return b.localeCompare(a);
+    });
+    if (!months.length) {
+      return '<div class="small text-muted">Chưa có sao xấu nào.</div>';
+    }
+    return months
+      .map(function (ym) {
+        const m = byMonth[ym];
+        const parts = [];
+        if (m.c1 > 0) parts.push('1★×' + m.c1);
+        if (m.c2 > 0) parts.push('2★×' + m.c2);
+        if (m.c3 > 0) parts.push('3★×' + m.c3);
+        const ymParts = ym.split('-');
+        const label = 'Tháng ' + parseInt(ymParts[1], 10) + '/' + ymParts[0];
+        return (
+          '<div class="summary-line">' +
+          '  <span>' + utils.escapeHTML(label) + '</span>' +
+          '  <span class="text-danger fw-600">' + m.total + ' lần' + (parts.length ? ' (' + parts.join(', ') + ')' : '') + '</span>' +
+          '</div>'
+        );
+      })
+      .join('');
+  }
+
+  function buildEmployeeSettingsCardHTML(workingEmps) {
+    const emps = Array.isArray(workingEmps) ? workingEmps : [];
+    const selectedCfgId = uiState.employeesConfigSelectedId || '';
+    const selEmp = selectedCfgId
+      ? emps.find(function (e) { return e && e.id === selectedCfgId; }) || null
+      : null;
+
+    const gridHTML = emps.length
+      ? '<div class="emp-settings-grid-3">' +
+        emps
+          .map(function (emp, idx) {
+            const isFirst = idx === 0;
+            const isLast = idx === emps.length - 1;
+            const isSel = Boolean(selEmp && emp.id === selEmp.id);
+            const baseSal = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
+            return (
+              '<div class="emp-settings-card-item' + (isSel ? ' is-selected' : '') + '">' +
+              '  <button type="button" class="emp-settings-card-main" data-action="select-emp-settings-profile" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+              '    <div class="emp-settings-card-top">' +
+              '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
+              '      <span class="emp-settings-card-name">' + utils.escapeHTML(emp.name || 'Nhân viên') + '</span>' +
+              '    </div>' +
+              '    <div class="emp-settings-card-sub money">' + utils.formatPLN(baseSal, true) + '</div>' +
+              '  </button>' +
+              '  <div class="emp-settings-card-order">' +
+              '    <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-up" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển lên" aria-label="Di chuyển lên"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
+              '    <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-down" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển xuống" aria-label="Di chuyển xuống"' + (isLast ? ' disabled' : '') + '>▼</button>' +
+              '  </div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<p class="small text-muted mb-0">Chưa có nhân viên nào đang làm việc.</p>';
+
+    let detailHTML = '';
+    if (selEmp) {
+      const supaStaffMap =
+        App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
+          ? App.supabaseSync.authState.ownerStaffByEmpId
+          : {};
+      const empAccessEmail = String(selEmp.email || supaStaffMap[selEmp.id] || '').trim();
+      const autoCode =
+        selEmp.accessCode && /^\d{6}$/.test(String(selEmp.accessCode))
+          ? String(selEmp.accessCode)
+          : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
+      if (!selEmp.accessCode) selEmp.accessCode = autoCode;
+      const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
+      const noteText = typeof selEmp.note === 'string' ? selEmp.note.trim() : '';
+
+      detailHTML =
+        '<div class="emp-settings-detail-panel mt-3" data-emp-settings-detail="' + utils.escapeHTML(selEmp.id) + '">' +
+        '  <div class="emp-settings-detail-head">' +
+        '    <div class="fw-bold">Chi tiết nhân viên: ' + utils.escapeHTML(selEmp.name || '') + '</div>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="select-emp-settings-profile" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">▲ Thu gọn</button>' +
+        '  </div>' +
+        '  <div class="emp-settings-detail-grid">' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-name">Tên nhân viên *</label>' +
+        '      <input id="emp-cfg-name" class="input" type="text" value="' + utils.escapeHTML(selEmp.name || '') + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-phone">Điện thoại (Đt)</label>' +
+        '      <input id="emp-cfg-phone" class="input" type="tel" placeholder="Số điện thoại..." value="' + utils.escapeHTML(selEmp.phone || '') + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-base-salary">Lương cứng (zł)</label>' +
+        '      <input id="emp-cfg-base-salary" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(baseSal) + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-period-start">Từ ngày (kỳ tính lương)</label>' +
+        '      <input id="emp-cfg-period-start" class="input" type="date" value="' + utils.escapeHTML(selEmp.periodStart || '') + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-period-end">Đến ngày (kỳ tính lương)</label>' +
+        '      <input id="emp-cfg-period-end" class="input" type="date" value="' + utils.escapeHTML(selEmp.periodEnd || '') + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-start-work-date">Ngày bắt đầu làm việc</label>' +
+        '      <input id="emp-cfg-start-work-date" class="input" type="date" value="' + utils.escapeHTML(selEmp.startWorkDate || '') + '" />' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="emp-settings-sub-grid mt-2">' +
+        '    <div class="payslip-summary-box">' +
+        '      <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
+        buildEmployeeMonthlyBadStarsHTML(selEmp.id) +
+        '    </div>' +
+        '    <div class="payslip-summary-box">' +
+        '      <div class="fw-bold mb-1">Ghi chú</div>' +
+        '      <button type="button" class="emp-cfg-note-btn" data-action="open-emp-cfg-note-modal" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
+        (noteText
+          ? '<span class="emp-cfg-note-preview">' + utils.escapeHTML(noteText) + '</span>'
+          : '<span class="text-muted">Chưa có ghi chú — bấm để nhập/chỉnh sửa</span>') +
+        '      </button>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="payslip-summary-box mt-2">' +
+        '    <div class="fw-bold mb-1">Email &amp; Mã kích hoạt</div>' +
+        '    <div class="emp-access-grid">' +
+        '      <div class="form-group mb-0">' +
+        '        <label class="form-label" for="emp-cfg-email">Email</label>' +
+        '        <input id="emp-cfg-email" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
+        '      </div>' +
+        '      <div class="form-group mb-0">' +
+        '        <label class="form-label" for="emp-cfg-access-code">Mã kích hoạt (6 chữ số)</label>' +
+        '        <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+        '      </div>' +
+        '      <div class="btn-group emp-access-actions">' +
+        '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">📋 Copy</button>' +
+        '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🔄 Đổi mã mới</button>' +
+        '        <button type="button" class="btn btn-danger btn-sm' + (empAccessEmail ? '' : ' hidden') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🗑️ Xóa TK</button>' +
+        '      </div>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="emp-settings-detail-footer">' +
+        '    <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-settings-detail" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">💾 Lưu</button>' +
+        '  </div>' +
+        '</div>';
+    }
+
+    return (
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">' + renderAppIcon('employees') + ' Cài đặt nhân viên (' + emps.length + ' người)</h3>' +
+      '      <div class="small text-muted">Bấm vào từng nhân viên để xem và chỉnh sửa chi tiết hồ sơ, lương cứng, kỳ tính lương và mã kích hoạt.</div>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
+      '      <button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
+      '    </div>' +
+      '  </div>' +
+      gridHTML +
+      detailHTML +
+      '</div>'
+    );
+  }
+
   function renderEmployees() {
     const rootEl = document.getElementById('view-employees');
     if (!rootEl) return;
@@ -1689,56 +1868,8 @@
       buildOverviewEmployeeChartInnerHTML(workingEmps) +
       '</div>' +
 
-      // Khối 3: Quản lý nhân viên & Nhân viên nghỉ việc
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">' + renderAppIcon('employees') + ' Quản lý nhân viên, Lương cứng (zł) &amp; Kỳ tính lương riêng (' + workingEmps.length + ' người)</h3>' +
-      '      <div class="small text-muted">Có thể thêm/xóa nhân viên (chuyển sang mục Nghỉ việc để bảo toàn số liệu), sắp xếp thứ tự ▲▼, đổi tên, lương cứng và kỳ tính lương.</div>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
-      '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
-      '      <button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (workingEmps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
-      '      <button class="btn btn-primary btn-sm" id="btn-save-employees">💾 Lưu cấu hình nhân viên</button>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="table-wrap">' +
-      '    <table class="data-table settings-emp-table">' +
-      '      <thead><tr>' +
-      '        <th>#</th>' +
-      '        <th>Tên nhân viên</th>' +
-      '        <th>Lương cứng (zł)</th>' +
-      '        <th>Từ ngày</th>' +
-      '        <th>Đến ngày</th>' +
-      '      </tr></thead>' +
-      '      <tbody id="settings-emp-tbody">' +
-      workingEmps
-        .map(function (emp, idx) {
-          const isFirst = idx === 0;
-          const isLast = idx === workingEmps.length - 1;
-          return (
-            '<tr data-emp-setting-row="' + utils.escapeHTML(emp.id) + '">' +
-            '  <td class="emp-order-cell">' +
-            '    <div class="emp-order-controls">' +
-            '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
-            '      <div class="emp-order-btns">' +
-            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-up" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển lên" aria-label="Di chuyển lên"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
-            '        <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-down" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển xuống" aria-label="Di chuyển xuống"' + (isLast ? ' disabled' : '') + '>▼</button>' +
-            '      </div>' +
-            '    </div>' +
-            '  </td>' +
-            '  <td><input class="input" data-field="name" type="text" value="' + utils.escapeHTML(emp.name) + '" /></td>' +
-            '  <td><input class="input input-money" data-field="baseSalary" type="text" inputmode="numeric" value="' + utils.formatPLN(emp.baseSalary) + '" /></td>' +
-            '  <td><input class="input" data-field="periodStart" type="date" value="' + utils.escapeHTML(emp.periodStart) + '" /></td>' +
-            '  <td><input class="input" data-field="periodEnd" type="date" value="' + utils.escapeHTML(emp.periodEnd) + '" /></td>' +
-            '</tr>'
-          );
-        })
-        .join('') +
-      '      </tbody>' +
-      '    </table>' +
-      '  </div>' +
-      '</div>' +
+      // Khối 3: Cài đặt nhân viên & Nhân viên nghỉ việc
+      buildEmployeeSettingsCardHTML(workingEmps) +
 
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
@@ -11828,6 +11959,162 @@
     row.classList.add('emp-row-moved');
   }
 
+  function openEmpConfigNoteModal(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const currentNote = typeof emp.note === 'string' ? emp.note : '';
+    openModal({
+      title: '📝 Ghi chú nhân viên — ' + utils.escapeHTML(emp.name || ''),
+      bodyHTML:
+        '<div class="form-group mb-0">' +
+        '  <label class="form-label" for="emp-cfg-note-textarea">Nội dung ghi chú (chỉ quản lý xem)</label>' +
+        '  <textarea id="emp-cfg-note-textarea" class="input emp-note-modal-textarea" rows="5" placeholder="Nhập ghi chú về nhân viên...">' +
+        utils.escapeHTML(currentNote) +
+        '</textarea>' +
+        '</div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const ta = bodyEl.querySelector('#emp-cfg-note-textarea');
+            const nextNote = ta ? ta.value.trim() : '';
+            storage.commitMutation(state, {
+              action: 'CONFIG',
+              entityType: 'employeeNote',
+              entityId: emp.id,
+              employeeId: emp.id,
+              employeeName: emp.name || '',
+              date: '',
+              oldValue: { note: currentNote },
+              newValue: { note: nextNote },
+              reason: 'Cập nhật ghi chú hồ sơ nhân viên',
+              description: 'Cập nhật ghi chú hồ sơ ' + (emp.name || ''),
+              mutate: function (st) {
+                const target = (st.employees || []).find(function (x) { return x && x.id === emp.id; });
+                if (target) target.note = nextNote;
+              }
+            });
+            close();
+            renderEmployees();
+            utils.showToast('Đã lưu ghi chú cho ' + (emp.name || 'nhân viên') + '.', 'success');
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        const ta = bodyEl.querySelector('#emp-cfg-note-textarea');
+        if (ta) ta.focus();
+      }
+    });
+  }
+
+  async function handleSaveEmployeeSettingsDetail(empId, triggerBtn) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const nameEl = document.getElementById('emp-cfg-name');
+    const phoneEl = document.getElementById('emp-cfg-phone');
+    const baseEl = document.getElementById('emp-cfg-base-salary');
+    const startEl = document.getElementById('emp-cfg-period-start');
+    const endEl = document.getElementById('emp-cfg-period-end');
+    const startWorkEl = document.getElementById('emp-cfg-start-work-date');
+    const emailEl = document.getElementById('emp-cfg-email');
+    const codeEl = document.getElementById('emp-cfg-access-code');
+
+    const name = nameEl ? nameEl.value.trim() : '';
+    const phone = phoneEl ? phoneEl.value.trim() : '';
+    const baseRaw = baseEl ? baseEl.value.trim() : '';
+    const baseSalary = baseRaw === '' ? 0 : utils.parsePLN(baseRaw, false);
+    const periodStart = startEl ? startEl.value : '';
+    const periodEnd = endEl ? endEl.value : '';
+    const startWorkDate = startWorkEl ? startWorkEl.value : '';
+    const emailVal = emailEl ? emailEl.value.trim().toLowerCase() : '';
+    const codeVal = codeEl ? codeEl.value.trim() : String(emp.accessCode || '');
+
+    if (!name) {
+      utils.showToast('Tên nhân viên không được để trống.', 'warning');
+      if (nameEl) nameEl.focus();
+      return;
+    }
+    if (isNaN(baseSalary) || baseSalary < 0) {
+      utils.showToast('Lương cứng của ' + name + ' phải là số nguyên zł không âm.', 'warning');
+      if (baseEl) baseEl.focus();
+      return;
+    }
+    if (!utils.parseISODate(periodStart) || !utils.parseISODate(periodEnd) || periodStart > periodEnd) {
+      utils.showToast('Kỳ tính lương (Từ ngày – Đến ngày) không hợp lệ.', 'warning');
+      return;
+    }
+    if (startWorkDate && !utils.parseISODate(startWorkDate)) {
+      utils.showToast('Ngày bắt đầu làm việc không hợp lệ.', 'warning');
+      return;
+    }
+    if (emailVal && emailVal.indexOf('@') === -1) {
+      utils.showToast('Email nhân viên không hợp lệ.', 'warning');
+      if (emailEl) emailEl.focus();
+      return;
+    }
+
+    const startDayNum = parseInt((periodStart || '').slice(8, 10), 10);
+    const cycleDay = Number.isFinite(startDayNum) ? Math.max(1, Math.min(28, startDayNum)) : emp.cycleDay || 1;
+    const finalCode = /^\d{6}$/.test(codeVal)
+      ? codeVal
+      : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'employee',
+      entityId: emp.id,
+      employeeId: emp.id,
+      employeeName: name,
+      date: '',
+      oldValue: Object.assign({}, emp),
+      newValue: Object.assign({}, emp, {
+        name: name,
+        phone: phone,
+        baseSalary: baseSalary,
+        periodStart: periodStart,
+        periodEnd: periodEnd,
+        startWorkDate: startWorkDate,
+        cycleDay: cycleDay,
+        email: emailVal,
+        accessCode: finalCode
+      }),
+      reason: 'Cập nhật chi tiết hồ sơ nhân viên',
+      description: 'Lưu cài đặt nhân viên ' + name,
+      mutate: function (st) {
+        const target = (st.employees || []).find(function (x) { return x && x.id === emp.id; });
+        if (!target) return;
+        target.name = name;
+        target.phone = phone;
+        target.baseSalary = baseSalary;
+        target.periodStart = periodStart;
+        target.periodEnd = periodEnd;
+        target.startWorkDate = startWorkDate;
+        target.cycleDay = cycleDay;
+        target.email = emailVal;
+        target.accessCode = finalCode;
+      }
+    });
+
+    if (emailVal && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+      if (triggerBtn) triggerBtn.disabled = true;
+      const res = await App.supabaseSync.provisionStaffAccess(getEmployee(emp.id) || emp, finalCode);
+      if (triggerBtn) triggerBtn.disabled = false;
+      const updatedEmp = getEmployee(emp.id);
+      if (res && res.ok) {
+        if (updatedEmp) updatedEmp.codeVersion = res.codeVersion;
+        storage.saveStateRaw(state);
+        utils.showToast('Đã lưu thông tin & đồng bộ mã kích hoạt cho ' + name + '!', 'success');
+      } else {
+        utils.showToast((res && res.error) || 'Đã lưu thông tin nhân viên (chưa đồng bộ được tài khoản).', 'warning');
+      }
+    } else {
+      utils.showToast('Đã lưu thông tin nhân viên ' + name + '!', 'success');
+    }
+    renderAll();
+  }
+
   function handleSaveEmployees() {
     const rows = Array.from(document.querySelectorAll('[data-emp-setting-row]'));
     const updated = [];
@@ -12665,6 +12952,14 @@
 
       const portalPayslipNote = getPortalPayslipNote(emp.id, monthInfo.startDate, monthInfo.endDate, summary);
 
+      const empBaseSalary = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
+      const empPeriodText =
+        (emp.periodStart ? utils.formatDateVN(emp.periodStart) : '—') +
+        ' – ' +
+        (emp.periodEnd ? utils.formatDateVN(emp.periodEnd) : '—');
+      const empStartWorkText = emp.startWorkDate ? utils.formatDateVN(emp.startWorkDate) : 'Chưa cập nhật';
+      const empPhoneText = emp.phone && String(emp.phone).trim() ? String(emp.phone).trim() : 'Chưa cập nhật';
+
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
@@ -12672,6 +12967,21 @@
         '    <p class="page-desc">Chế độ chỉ xem (Read-only) · Dữ liệu cá nhân của ' + utils.escapeHTML(emp.name) + '</p>' +
         '  </div>' +
         topActionBtnHTML +
+        '</div>' +
+
+        '<div class="card mb-3">' +
+        '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
+        '  <div class="emp-portal-profile-grid">' +
+        '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(emp.name || 'Nhân viên') + '</strong></div>' +
+        '    <div class="summary-line"><span>Điện thoại</span><strong>' + utils.escapeHTML(empPhoneText) + '</strong></div>' +
+        '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
+        '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
+        '    <div class="summary-line"><span>Ngày bắt đầu làm việc</span><strong>' + utils.escapeHTML(empStartWorkText) + '</strong></div>' +
+        '  </div>' +
+        '  <div class="payslip-summary-box mt-2">' +
+        '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
+        buildEmployeeMonthlyBadStarsHTML(emp.id) +
+        '  </div>' +
         '</div>' +
 
         '<div class="card mb-3">' +
@@ -13967,6 +14277,106 @@
             uiState.empInfoExpandedPastKey = '';
             renderEmployees();
           }
+          return;
+        }
+        if (action === 'select-emp-settings-profile') {
+          const empId = actEl.getAttribute('data-emp-id');
+          if (empId) {
+            uiState.employeesConfigSelectedId = uiState.employeesConfigSelectedId === empId ? '' : empId;
+            renderEmployees();
+          }
+          return;
+        }
+        if (action === 'open-emp-cfg-note-modal') {
+          openEmpConfigNoteModal(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'save-emp-settings-detail') {
+          await handleSaveEmployeeSettingsDetail(actEl.getAttribute('data-emp-id'), actEl);
+          return;
+        }
+        if (action === 'copy-emp-cfg-access') {
+          const emailInp = document.getElementById('emp-cfg-email');
+          const codeInp = document.getElementById('emp-cfg-access-code');
+          const txt =
+            'Email: ' + (emailInp ? emailInp.value.trim() : '') +
+            ' | Mã kích hoạt: ' + (codeInp ? codeInp.value.trim() : '');
+          utils.copyText(txt).then(function (ok) {
+            if (ok) utils.showToast('Đã sao chép Email và Mã kích hoạt!', 'success');
+          });
+          return;
+        }
+        if (action === 'rotate-emp-cfg-access') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = getEmployee(empId);
+          if (!emp) return;
+          const codeInp = document.getElementById('emp-cfg-access-code');
+          const newCode = App.supabaseSync
+            ? App.supabaseSync.generate6DigitCode()
+            : String(Math.floor(100000 + Math.random() * 900000));
+          emp.accessCode = newCode;
+          if (codeInp) codeInp.value = newCode;
+          storage.saveStateRaw(state);
+          utils.showToast('Đã tạo mã mới (' + newCode + '). Bấm "Lưu" bên dưới để áp dụng!', 'info');
+          return;
+        }
+        if (action === 'delete-emp-cfg-access') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = getEmployee(empId);
+          if (!emp) return;
+          const emailInp = document.getElementById('emp-cfg-email');
+          const supaStaffMap =
+            App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
+              ? App.supabaseSync.authState.ownerStaffByEmpId
+              : {};
+          const emailVal = String(
+            (emailInp && emailInp.value ? emailInp.value : '') || emp.email || supaStaffMap[emp.id] || ''
+          ).trim().toLowerCase();
+          if (!emailVal) {
+            utils.showToast('Chưa có Email nhân viên để xóa.', 'error');
+            return;
+          }
+          askConfirm({
+            title: '🗑️ Xóa tài khoản nhân viên',
+            message: 'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản đăng nhập (' + emailVal + ') của ' + (emp.name || '') + '?',
+            confirmLabel: 'Xóa vĩnh viễn',
+            confirmClass: 'btn-danger'
+          }).then(function (ans) {
+            if (!ans || !ans.confirmed) return;
+            const finishClear = function () {
+              emp.email = '';
+              emp.accessCode = '';
+              emp.codeVersion = 0;
+              storage.saveStateRaw(state);
+              renderEmployees();
+            };
+            if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+              const supaStaffRows = Array.isArray(App.supabaseSync.authState.ownerStaffList)
+                ? App.supabaseSync.authState.ownerStaffList
+                : [];
+              const matchedRow = supaStaffRows.find(function (r) {
+                return r && (r.employee_id === emp.id || String(r.email || '').trim().toLowerCase() === emailVal);
+              });
+              actEl.disabled = true;
+              App.supabaseSync.deleteStaffAccount({
+                id: matchedRow ? matchedRow.id : '',
+                email: emailVal,
+                salonId: matchedRow ? matchedRow.salon_id : '',
+                salonOwnerId: matchedRow ? matchedRow.salon_owner_id : ''
+              }).then(function (res) {
+                actEl.disabled = false;
+                if (res && res.ok) {
+                  finishClear();
+                  utils.showToast('Đã xóa tài khoản đăng nhập của ' + (emp.name || '') + '!', 'success');
+                } else {
+                  utils.showToast((res && res.error) || 'Không thể xóa tài khoản trên Supabase.', 'error', 6000);
+                }
+              });
+            } else {
+              finishClear();
+              utils.showToast('Đã xóa thông tin tài khoản của ' + (emp.name || '') + '!', 'success');
+            }
+          });
           return;
         }
         if (action === 'toggle-emp-info-past-period') {
