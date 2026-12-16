@@ -6657,8 +6657,6 @@
           ' và Tip ' +
           utils.formatPLN(tipAmount, true) +
           '?',
-        requireReason: true,
-        reasonLabel: 'Lý do thay đổi (bắt buộc) *',
         confirmLabel: 'Chuyển sang Ngày làm việc',
         confirmClass: 'btn-primary'
       });
