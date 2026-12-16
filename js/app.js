@@ -103,6 +103,11 @@
     reviewBonusEditMode: false,
     employeesSelectedInfoId: '',
     employeesConfigSelectedId: '',
+    empReorderMode: false,
+    empReorderDraftIds: [],
+    empCfgRatingsOpen: false,
+    empCfgSalaryHistoryOpen: false,
+    resignedEmpsExpanded: false,
     empInfoExpandedPastKey: '',
     auditLogExpanded: false,
     employeePortalMode: false,
@@ -1648,34 +1653,141 @@
       .join('');
   }
 
+  function buildEmployeeMonthlyRatingsGridHTML(empId) {
+    if (!empId) return '<div class="small text-muted">Chưa có đánh giá nào.</div>';
+    const ratings = Array.isArray(state && state.ratings) ? state.ratings : [];
+    const byMonth = {};
+    ratings.forEach(function (r) {
+      if (!r || r.employeeId !== empId || typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return;
+      const st = Math.trunc(Number(r.stars) || 0);
+      if (st < 1 || st > 5) return;
+      const ym = r.date.slice(0, 7);
+      if (!byMonth[ym]) byMonth[ym] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 };
+      byMonth[ym][st]++;
+      byMonth[ym].total++;
+    });
+    const months = Object.keys(byMonth)
+      .sort(function (a, b) { return b.localeCompare(a); })
+      .slice(0, 12);
+    if (!months.length) {
+      return '<div class="small text-muted">Chưa có đánh giá nào.</div>';
+    }
+    return (
+      '<div class="emp-rating-months-grid">' +
+      months
+        .map(function (ym) {
+          const m = byMonth[ym];
+          const ymParts = ym.split('-');
+          const monthLabel = 'Tháng ' + parseInt(ymParts[1], 10) + '/' + ymParts[0];
+          const starsListHTML = [5, 4, 3, 2, 1]
+            .filter(function (st) { return m[st] > 0; })
+            .map(function (st) {
+              const cls = st >= 4 ? 'text-success' : st === 3 ? 'text-warning' : 'text-danger';
+              return '<span class="emp-rating-month-chip ' + cls + '">' + st + '★×' + m[st] + '</span>';
+            })
+            .join('');
+          return (
+            '<div class="emp-rating-month-card">' +
+            '  <div class="emp-rating-month-title">' + utils.escapeHTML(monthLabel) + '</div>' +
+            '  <div class="emp-rating-month-chips">' + (starsListHTML || '<span class="text-muted small">0</span>') + '</div>' +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>'
+    );
+  }
+
+  function buildEmployeeSalaryHistoryHTML(emp) {
+    if (!emp || !emp.id) return '<div class="small text-muted">Chưa có dữ liệu kỳ lương.</div>';
+    const items = [];
+    const seenKeys = new Set();
+    const activeSum = calc.getActivePeriodSummary(emp, state);
+    if (activeSum && activeSum.startDate && activeSum.endDate) {
+      seenKeys.add(activeSum.startDate + '_' + activeSum.endDate);
+      items.push(activeSum);
+    }
+    const pastOpts = buildEmployeePastPeriodOptions(emp).filter(function (o) {
+      return o && (o.hasData || o.snapshot);
+    });
+    pastOpts.forEach(function (o) {
+      const k = o.startDate + '_' + o.endDate;
+      if (seenKeys.has(k)) return;
+      seenKeys.add(k);
+      const sum = o.snapshot
+        ? getPeriodSummaryForRange(emp, o.startDate, o.endDate)
+        : calc.calculateEmployeePayroll(emp, o.startDate, o.endDate, state);
+      if (sum) items.push(sum);
+    });
+
+    if (!items.length) {
+      return '<div class="small text-muted">Chưa có dữ liệu kỳ lương.</div>';
+    }
+    return items
+      .map(function (s) {
+        const netPay = Math.trunc(Number(s && s.netPay) || 0);
+        const zus = Math.max(0, Math.trunc(Number(s && s.totalZus) || 0));
+        const salaryNoZus = netPay + zus;
+        const rangeText =
+          (s.startDate ? utils.formatDateVN(s.startDate) : '—') +
+          ' – ' +
+          (s.endDate ? utils.formatDateVN(s.endDate) : '—');
+        return (
+          '<div class="summary-line">' +
+          '  <span>' + utils.escapeHTML(rangeText) + '</span>' +
+          '  <strong class="money text-primary">' + utils.formatPLN(salaryNoZus, true) + '</strong>' +
+          '</div>'
+        );
+      })
+      .join('');
+  }
+
   function buildEmployeeSettingsCardHTML(workingEmps) {
-    const emps = Array.isArray(workingEmps) ? workingEmps : [];
-    const selectedCfgId = uiState.employeesConfigSelectedId || '';
+    const rawEmps = Array.isArray(workingEmps) ? workingEmps : [];
+    const isReorderMode = Boolean(uiState.empReorderMode);
+    let emps = rawEmps;
+    if (isReorderMode && Array.isArray(uiState.empReorderDraftIds) && uiState.empReorderDraftIds.length) {
+      const byId = {};
+      rawEmps.forEach(function (e) { if (e && e.id) byId[e.id] = e; });
+      const ordered = [];
+      uiState.empReorderDraftIds.forEach(function (id) {
+        if (byId[id]) {
+          ordered.push(byId[id]);
+          delete byId[id];
+        }
+      });
+      rawEmps.forEach(function (e) {
+        if (e && e.id && byId[e.id]) ordered.push(e);
+      });
+      emps = ordered;
+    }
+
+    const selectedCfgId = isReorderMode ? '' : (uiState.employeesConfigSelectedId || '');
     const selEmp = selectedCfgId
       ? emps.find(function (e) { return e && e.id === selectedCfgId; }) || null
       : null;
 
     const gridHTML = emps.length
-      ? '<div class="emp-settings-grid-3">' +
+      ? '<div id="emp-settings-grid" class="emp-settings-grid-3' + (isReorderMode ? ' is-reorder-mode' : '') + '">' +
         emps
           .map(function (emp, idx) {
-            const isFirst = idx === 0;
-            const isLast = idx === emps.length - 1;
             const isSel = Boolean(selEmp && emp.id === selEmp.id);
             const baseSal = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
             return (
-              '<div class="emp-settings-card-item' + (isSel ? ' is-selected' : '') + '">' +
-              '  <button type="button" class="emp-settings-card-main" data-action="select-emp-settings-profile" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+              '<div class="emp-settings-card-item' +
+              (isSel ? ' is-selected' : '') +
+              (isReorderMode ? ' is-draggable' : '') +
+              '" data-emp-reorder-id="' + utils.escapeHTML(emp.id) + '">' +
+              '  <button type="button" class="emp-settings-card-main"' +
+              (isReorderMode ? '' : ' data-action="select-emp-settings-profile"') +
+              ' data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
               '    <div class="emp-settings-card-top">' +
               '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
               '      <span class="emp-settings-card-name">' + utils.escapeHTML(emp.name || 'Nhân viên') + '</span>' +
+              (isReorderMode ? '<span class="emp-drag-handle" title="Nhấn giữ 1s để kéo đổi vị trí">⋮⋮</span>' : '') +
               '    </div>' +
               '    <div class="emp-settings-card-sub money">' + utils.formatPLN(baseSal, true) + '</div>' +
               '  </button>' +
-              '  <div class="emp-settings-card-order">' +
-              '    <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-up" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển lên" aria-label="Di chuyển lên"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
-              '    <button type="button" class="btn btn-xs btn-outline emp-move-btn" data-action="move-emp-down" data-emp-id="' + utils.escapeHTML(emp.id) + '" title="Di chuyển xuống" aria-label="Di chuyển xuống"' + (isLast ? ' disabled' : '') + '>▼</button>' +
-              '  </div>' +
               '</div>'
             );
           })
@@ -1697,12 +1809,14 @@
       if (!selEmp.accessCode) selEmp.accessCode = autoCode;
       const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
       const noteText = typeof selEmp.note === 'string' ? selEmp.note.trim() : '';
+      const ratingsOpen = Boolean(uiState.empCfgRatingsOpen);
+      const salaryHistOpen = Boolean(uiState.empCfgSalaryHistoryOpen);
 
       detailHTML =
         '<div class="emp-settings-detail-panel mt-3" data-emp-settings-detail="' + utils.escapeHTML(selEmp.id) + '">' +
         '  <div class="emp-settings-detail-head">' +
         '    <div class="fw-bold">Chi tiết nhân viên: ' + utils.escapeHTML(selEmp.name || '') + '</div>' +
-        '    <button type="button" class="btn btn-xs btn-outline" data-action="select-emp-settings-profile" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">▲ Thu gọn</button>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="collapse-emp-settings-detail">▲ Thu gọn</button>' +
         '  </div>' +
         '  <div class="emp-settings-detail-grid">' +
         '    <div class="form-group mb-0">' +
@@ -1732,17 +1846,31 @@
         '  </div>' +
         '  <div class="emp-settings-sub-grid mt-2">' +
         '    <div class="payslip-summary-box">' +
-        '      <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
-        buildEmployeeMonthlyBadStarsHTML(selEmp.id) +
+        '      <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-ratings">' +
+        '        <span class="fw-bold">⭐ Lịch sử đánh giá</span>' +
+        '        <span class="small text-muted">' + (ratingsOpen ? '▲ Thu gọn' : '▼ Xem theo tháng') + '</span>' +
+        '      </button>' +
+        (ratingsOpen
+          ? '<div class="mt-2">' + buildEmployeeMonthlyRatingsGridHTML(selEmp.id) + '</div>'
+          : '') +
         '    </div>' +
         '    <div class="payslip-summary-box">' +
-        '      <div class="fw-bold mb-1">Ghi chú</div>' +
-        '      <button type="button" class="emp-cfg-note-btn" data-action="open-emp-cfg-note-modal" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
+        '      <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-salary-history">' +
+        '        <span class="fw-bold">💰 Lịch sử lương</span>' +
+        '        <span class="small text-muted">' + (salaryHistOpen ? '▲ Thu gọn' : '▼ Xem các kỳ lương') + '</span>' +
+        '      </button>' +
+        (salaryHistOpen
+          ? '<div class="mt-2">' + buildEmployeeSalaryHistoryHTML(selEmp) + '</div>'
+          : '') +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="payslip-summary-box mt-2">' +
+        '    <div class="fw-bold mb-1">Ghi chú</div>' +
+        '    <button type="button" class="emp-cfg-note-btn" data-action="open-emp-cfg-note-modal" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
         (noteText
           ? '<span class="emp-cfg-note-preview">' + utils.escapeHTML(noteText) + '</span>'
           : '<span class="text-muted">Chưa có ghi chú — bấm để nhập/chỉnh sửa</span>') +
-        '      </button>' +
-        '    </div>' +
+        '    </button>' +
         '  </div>' +
         '  <div class="payslip-summary-box mt-2">' +
         '    <div class="fw-bold mb-1">Email &amp; Mã kích hoạt</div>' +
@@ -1758,26 +1886,38 @@
         '      <div class="btn-group emp-access-actions">' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">📋 Copy</button>' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🔄 Đổi mã mới</button>' +
+        '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">💾 Lưu và cấp mã</button>' +
         '        <button type="button" class="btn btn-danger btn-sm' + (empAccessEmail ? '' : ' hidden') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🗑️ Xóa TK</button>' +
         '      </div>' +
         '    </div>' +
         '  </div>' +
         '  <div class="emp-settings-detail-footer">' +
+        '    <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-settings-detail">▲ Thu gọn</button>' +
         '    <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-settings-detail" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">💾 Lưu</button>' +
         '  </div>' +
         '</div>';
     }
+
+    const headerButtonsHTML = isReorderMode
+      ? '<button type="button" class="btn btn-primary btn-sm" data-action="save-emp-reorder">💾 Lưu vị trí</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-emp-reorder">Hủy</button>'
+      : '<button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
+        '<button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="toggle-emp-reorder-mode"' + (emps.length <= 1 ? ' disabled' : '') + '>↕️ Sửa vị trí</button>';
 
     return (
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">' + renderAppIcon('employees') + ' Cài đặt nhân viên (' + emps.length + ' người)</h3>' +
-      '      <div class="small text-muted">Bấm vào từng nhân viên để xem và chỉnh sửa chi tiết hồ sơ, lương cứng, kỳ tính lương và mã kích hoạt.</div>' +
+      '      <div class="small text-muted">' +
+      (isReorderMode
+        ? 'Nhấn giữ 1 giây vào ô nhân viên rồi kéo để đổi vị trí, sau đó bấm <strong>Lưu vị trí</strong>.'
+        : 'Bấm vào từng nhân viên để xem và chỉnh sửa chi tiết hồ sơ, lương cứng, kỳ tính lương và mã kích hoạt.') +
+      '</div>' +
       '    </div>' +
       '    <div class="btn-group">' +
-      '      <button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
-      '      <button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
+      headerButtonsHTML +
       '    </div>' +
       '  </div>' +
       gridHTML +
@@ -1880,37 +2020,54 @@
       '  </div>' +
       (resignedEmps.length === 0
         ? '<p class="text-muted small mb-0">Chưa có nhân viên nào trong danh sách nghỉ việc.</p>'
-        : '<div class="table-wrap">' +
-          '  <table class="data-table settings-emp-table">' +
-          '    <thead><tr>' +
-          '      <th>#</th>' +
-          '      <th>Tên nhân viên</th>' +
-          '      <th>Lương cứng (Đã khóa)</th>' +
-          '      <th>Kỳ lương gần nhất</th>' +
-          '      <th class="text-right">Thao tác</th>' +
-          '    </tr></thead>' +
-          '    <tbody>' +
-          resignedEmps
-            .map(function (emp, idx) {
-              return (
-                '<tr data-resigned-emp-row="' + utils.escapeHTML(emp.id) + '">' +
-                '  <td class="num text-muted">' + (idx + 1) + '</td>' +
-                '  <td><strong>' + utils.escapeHTML(emp.name) + '</strong> <span class="badge badge-neutral">Nghỉ việc</span></td>' +
-                '  <td><input class="input input-money" type="text" value="' + utils.formatPLN(emp.baseSalary) + '" disabled title="Mức lương bị khóa khi nhân viên đang nghỉ việc" /> <span class="small text-muted">🔒 Đã khóa</span></td>' +
-                '  <td class="small text-muted">' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + '</td>' +
-                '  <td class="text-right">' +
-                '    <div class="btn-group" style="justify-content:flex-end">' +
-                '      <button type="button" class="btn btn-xs btn-outline" data-action="restore-resigned-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↩️ Khôi phục</button>' +
-                '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>' +
-                '    </div>' +
-                '  </td>' +
-                '</tr>'
-              );
-            })
-            .join('') +
-          '    </tbody>' +
-          '  </table>' +
-          '</div>') +
+        : (function () {
+            const resignedExpanded = Boolean(uiState.resignedEmpsExpanded);
+            const visibleResigned = resignedExpanded ? resignedEmps : resignedEmps.slice(0, 3);
+            const hasMoreResigned = resignedEmps.length > 3;
+            return (
+              '<div class="table-wrap">' +
+              '  <table class="data-table settings-emp-table">' +
+              '    <thead><tr>' +
+              '      <th>#</th>' +
+              '      <th>Tên nhân viên</th>' +
+              '      <th>Lương cứng (Đã khóa)</th>' +
+              '      <th>Kỳ lương gần nhất</th>' +
+              '      <th class="text-right">Thao tác</th>' +
+              '    </tr></thead>' +
+              '    <tbody>' +
+              visibleResigned
+                .map(function (emp, idx) {
+                  return (
+                    '<tr data-resigned-emp-row="' + utils.escapeHTML(emp.id) + '">' +
+                    '  <td class="num text-muted">' + (idx + 1) + '</td>' +
+                    '  <td><strong>' + utils.escapeHTML(emp.name) + '</strong> <span class="badge badge-neutral">Nghỉ việc</span></td>' +
+                    '  <td><input class="input input-money" type="text" value="' + utils.formatPLN(emp.baseSalary) + '" disabled title="Mức lương bị khóa khi nhân viên đang nghỉ việc" /> <span class="small text-muted">🔒 Đã khóa</span></td>' +
+                    '  <td class="small text-muted">' + utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd) + '</td>' +
+                    '  <td class="text-right">' +
+                    '    <div class="emp-resigned-actions-row">' +
+                    '      <button type="button" class="btn btn-xs btn-outline" data-action="view-resigned-emp-info" data-emp-id="' + utils.escapeHTML(emp.id) + '">👁️ Xem thông tin</button>' +
+                    '      <button type="button" class="btn btn-xs btn-outline" data-action="restore-resigned-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↩️ Khôi phục</button>' +
+                    '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>' +
+                    '    </div>' +
+                    '  </td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>' +
+              (hasMoreResigned
+                ? '<div class="emp-resigned-toggle-wrap">' +
+                  '  <button type="button" class="btn btn-xs btn-outline" data-action="toggle-resigned-expand">' +
+                  (resignedExpanded
+                    ? '▲ Thu gọn'
+                    : '▼ Mở rộng (Xem thêm ' + (resignedEmps.length - 3) + ' người)') +
+                  '  </button>' +
+                  '</div>'
+                : '')
+            );
+          })()) +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -12308,44 +12465,97 @@
     renderAll();
   }
 
+  function openResignedEmployeeInfoModal(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const baseSal = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
+    const periodText =
+      (emp.periodStart ? utils.formatDateVN(emp.periodStart) : '—') +
+      ' – ' +
+      (emp.periodEnd ? utils.formatDateVN(emp.periodEnd) : '—');
+    const startWorkText = emp.startWorkDate ? utils.formatDateVN(emp.startWorkDate) : 'Chưa cập nhật';
+    const phoneText = emp.phone && String(emp.phone).trim() ? String(emp.phone).trim() : 'Chưa cập nhật';
+    const noteText = typeof emp.note === 'string' && emp.note.trim() ? emp.note.trim() : 'Chưa có ghi chú.';
+
+    openModal({
+      title: '👤 Thông tin nhân viên nghỉ việc — ' + utils.escapeHTML(emp.name || ''),
+      large: true,
+      bodyHTML:
+        '<div class="payslip-summary-box mb-2">' +
+        '  <div class="fw-bold mb-1">1. Thông tin cơ bản</div>' +
+        '  <div class="emp-portal-profile-grid">' +
+        '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(emp.name || '') + '</strong></div>' +
+        '    <div class="summary-line"><span>Điện thoại</span><strong>' + utils.escapeHTML(phoneText) + '</strong></div>' +
+        '    <div class="summary-line"><span>Lương cứng (Đã khóa)</span><strong class="money">' + utils.formatPLN(baseSal, true) + '</strong></div>' +
+        '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(periodText) + '</strong></div>' +
+        '    <div class="summary-line"><span>Ngày bắt đầu làm việc</span><strong>' + utils.escapeHTML(startWorkText) + '</strong></div>' +
+        '  </div>' +
+        '</div>' +
+        '<div class="payslip-summary-box mb-2">' +
+        '  <div class="fw-bold mb-1">2. Ghi chú</div>' +
+        '  <div class="small" style="white-space:pre-wrap">' + utils.escapeHTML(noteText) + '</div>' +
+        '</div>' +
+        '<div class="payslip-summary-box mb-2">' +
+        '  <div class="fw-bold mb-1">3. Lịch sử đánh giá (tối đa 12 tháng gần nhất)</div>' +
+        buildEmployeeMonthlyRatingsGridHTML(emp.id) +
+        '</div>' +
+        '<div class="payslip-summary-box">' +
+        '  <div class="fw-bold mb-1">4. Lịch sử lương (chưa trừ ZUS)</div>' +
+        buildEmployeeSalaryHistoryHTML(emp) +
+        '</div>',
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+    });
+  }
+
   function handleDeleteEmployeePickerModal() {
     const workingEmps = (state.employees || []).filter(function (e) { return !e.isHidden; });
     if (workingEmps.length <= 1) {
       utils.showToast('Không thể chuyển nhân viên đang làm cuối cùng sang nghỉ việc.', 'warning');
       return;
     }
+    let selectedId = workingEmps[0].id;
     openModal({
       title: '🗑️ Chuyển nhân viên sang Nghỉ việc',
       bodyHTML:
-        '<p class="small text-muted" style="margin:0">Chọn nhân viên cần cho nghỉ việc. Toàn bộ dữ liệu doanh thu, tip, thưởng/phạt, tạm ứng, lịch salon và các kỳ trước đó <strong>vẫn được giữ nguyên</strong> trong mục <strong>Nhân viên nghỉ việc</strong> để không làm sai lệch báo cáo.</p>' +
-        '<div class="form-group">' +
-        '  <label class="form-label">Nhân viên cần chuyển sang Nghỉ việc *</label>' +
-        '  <select id="delete-emp-select" class="select">' +
+        '<p class="small text-muted" style="margin:0 0 10px">Chọn nhân viên cần cho nghỉ việc. Toàn bộ dữ liệu doanh thu, tip, thưởng/phạt, tạm ứng, lịch salon và các kỳ trước đó <strong>vẫn được giữ nguyên</strong> trong mục <strong>Nhân viên nghỉ việc</strong>.</p>' +
+        '<div class="form-group mb-0">' +
+        '  <label class="form-label">Danh sách nhân viên đang làm việc (' + workingEmps.length + ' người) *</label>' +
+        '  <div id="delete-emp-picker-list" class="emp-delete-picker-list">' +
         workingEmps
           .map(function (e, idx) {
+            const checked = idx === 0;
             return (
-              '<option value="' +
-              utils.escapeHTML(e.id) +
-              '">' +
-              (idx + 1) +
-              '. ' +
-              utils.escapeHTML(e.name) +
-              ' — Lương cứng: ' +
-              utils.formatPLN(e.baseSalary, true) +
-              '</option>'
+              '<label class="emp-delete-picker-item' + (checked ? ' is-selected' : '') + '">' +
+              '  <input type="radio" name="delete-emp-radio" value="' + utils.escapeHTML(e.id) + '"' + (checked ? ' checked' : '') + ' />' +
+              '  <span class="emp-delete-picker-name">' + (idx + 1) + '. ' + utils.escapeHTML(e.name || 'Nhân viên') + '</span>' +
+              '</label>'
             );
           })
           .join('') +
-        '  </select>' +
+        '  </div>' +
         '</div>',
+      onMount: function (bodyEl) {
+        const listEl = bodyEl.querySelector('#delete-emp-picker-list');
+        if (!listEl) return;
+        listEl.addEventListener('change', function (ev) {
+          const inp = ev.target;
+          if (!inp || inp.name !== 'delete-emp-radio') return;
+          selectedId = inp.value || '';
+          listEl.querySelectorAll('.emp-delete-picker-item').forEach(function (lbl) {
+            lbl.classList.remove('is-selected');
+          });
+          const parentLbl = inp.closest('.emp-delete-picker-item');
+          if (parentLbl) parentLbl.classList.add('is-selected');
+        });
+      },
       buttons: [
         { label: 'Hủy', className: 'btn-outline' },
         {
           label: 'Chuyển sang Nghỉ việc',
           className: 'btn-danger',
           onClick: function (close, bodyEl) {
-            const sel = bodyEl.querySelector('#delete-emp-select');
-            const targetId = sel ? sel.value : '';
+            const checkedInp = bodyEl.querySelector('input[name="delete-emp-radio"]:checked');
+            const targetId = checkedInp ? checkedInp.value : selectedId;
             close();
             if (targetId) {
               handleDeleteEmployee(targetId);
@@ -14196,6 +14406,157 @@
       });
     })();
 
+    // Long-press (1s) + drag-to-reorder for Employee Settings Grid when in Sửa vị trí mode
+    (function setupEmployeeSettingsDragReorder() {
+      const EMP_LONG_PRESS_MS = 1000;
+      let empDrag = null;
+      let lastEmpTouchTs = 0;
+
+      function cleanupEmpDrag(saveDraft, ev) {
+        if (!empDrag) return;
+        const wasActive = Boolean(empDrag.active);
+        if (wasActive && ev && ev.cancelable) ev.preventDefault();
+        if (empDrag.timer) clearTimeout(empDrag.timer);
+        if (empDrag.ghostEl && empDrag.ghostEl.parentNode) {
+          empDrag.ghostEl.parentNode.removeChild(empDrag.ghostEl);
+        }
+        if (empDrag.cardEl) empDrag.cardEl.classList.remove('is-emp-placeholder');
+        document.body.classList.remove('kpi-drag-lock');
+
+        if (saveDraft && wasActive && empDrag.gridEl) {
+          const cards = Array.from(empDrag.gridEl.querySelectorAll('[data-emp-reorder-id]'));
+          uiState.empReorderDraftIds = cards
+            .map(function (el) { return el.getAttribute('data-emp-reorder-id'); })
+            .filter(Boolean);
+          cards.forEach(function (el, idx) {
+            const numEl = el.querySelector('.emp-order-num');
+            if (numEl) numEl.textContent = String(idx + 1);
+          });
+        }
+        empDrag = null;
+      }
+
+      function activateEmpDrag() {
+        if (!empDrag || empDrag.active) return;
+        const cardEl = empDrag.cardEl;
+        const gridEl = empDrag.gridEl;
+        if (!cardEl || !gridEl) return;
+
+        const rect = cardEl.getBoundingClientRect();
+        const ghostEl = cardEl.cloneNode(true);
+        ghostEl.classList.add('emp-card-ghost');
+        ghostEl.style.left = rect.left + 'px';
+        ghostEl.style.top = rect.top + 'px';
+        ghostEl.style.width = rect.width + 'px';
+        ghostEl.style.height = rect.height + 'px';
+        document.body.appendChild(ghostEl);
+
+        cardEl.classList.add('is-emp-placeholder');
+        document.body.classList.add('kpi-drag-lock');
+        empDrag.active = true;
+        empDrag.ghostEl = ghostEl;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+        }
+      }
+
+      function startEmpDragCandidate(x, y, target) {
+        cleanupEmpDrag(false);
+        if (!uiState.empReorderMode || !target || !target.closest) return;
+        const cardEl = target.closest('#emp-settings-grid [data-emp-reorder-id]');
+        if (!cardEl) return;
+        const gridEl = document.getElementById('emp-settings-grid');
+        if (!gridEl) return;
+
+        const timer = setTimeout(activateEmpDrag, EMP_LONG_PRESS_MS);
+        empDrag = {
+          cardEl: cardEl,
+          gridEl: gridEl,
+          ghostEl: null,
+          startX: x,
+          startY: y,
+          active: false,
+          timer: timer
+        };
+      }
+
+      function moveEmpDrag(x, y, ev) {
+        if (!empDrag) return;
+        const dx = x - empDrag.startX;
+        const dy = y - empDrag.startY;
+        if (!empDrag.active) {
+          if (Math.hypot(dx, dy) > 10) cleanupEmpDrag(false);
+          return;
+        }
+        if (ev && ev.cancelable) ev.preventDefault();
+        if (empDrag.ghostEl) {
+          empDrag.ghostEl.style.transform = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(1.03)';
+        }
+        const cards = Array.from(empDrag.gridEl.querySelectorAll('[data-emp-reorder-id]'));
+        for (let i = 0; i < cards.length; i++) {
+          const other = cards[i];
+          if (other === empDrag.cardEl) continue;
+          const r = other.getBoundingClientRect();
+          if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+            const cardIdx = cards.indexOf(empDrag.cardEl);
+            if (cardIdx < i) {
+              empDrag.gridEl.insertBefore(empDrag.cardEl, other.nextSibling);
+            } else {
+              empDrag.gridEl.insertBefore(empDrag.cardEl, other);
+            }
+            break;
+          }
+        }
+      }
+
+      document.addEventListener(
+        'touchstart',
+        function (e) {
+          lastEmpTouchTs = Date.now();
+          if (e.touches && e.touches.length === 1) {
+            const t = e.touches[0];
+            startEmpDragCandidate(t.clientX, t.clientY, e.target);
+          } else if (empDrag) {
+            cleanupEmpDrag(false);
+          }
+        },
+        { passive: true }
+      );
+      document.addEventListener(
+        'touchmove',
+        function (e) {
+          if (!empDrag) return;
+          if (e.touches && e.touches.length === 1) {
+            const t = e.touches[0];
+            moveEmpDrag(t.clientX, t.clientY, e);
+          }
+        },
+        { passive: false }
+      );
+      document.addEventListener(
+        'touchend',
+        function (e) {
+          lastEmpTouchTs = Date.now();
+          cleanupEmpDrag(true, e);
+        },
+        { passive: false }
+      );
+      document.addEventListener('touchcancel', function () {
+        lastEmpTouchTs = Date.now();
+        cleanupEmpDrag(false);
+      });
+      document.addEventListener('mousedown', function (e) {
+        if (Date.now() - lastEmpTouchTs < 700) return;
+        if (e.button === 0) startEmpDragCandidate(e.clientX, e.clientY, e.target);
+      });
+      document.addEventListener('mousemove', function (e) {
+        if (empDrag) moveEmpDrag(e.clientX, e.clientY, e);
+      });
+      document.addEventListener('mouseup', function (e) {
+        cleanupEmpDrag(true, e);
+      });
+    })();
+
     document.addEventListener('click', async function (e) {
       if (e.target.closest('.payroll-current-table') && Date.now() - lastPayrollColDragEndTs < 600) {
         return;
@@ -14282,9 +14643,140 @@
         if (action === 'select-emp-settings-profile') {
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
-            uiState.employeesConfigSelectedId = uiState.employeesConfigSelectedId === empId ? '' : empId;
+            const isClosing = uiState.employeesConfigSelectedId === empId;
+            uiState.employeesConfigSelectedId = isClosing ? '' : empId;
+            uiState.empCfgRatingsOpen = false;
+            uiState.empCfgSalaryHistoryOpen = false;
             renderEmployees();
           }
+          return;
+        }
+        if (action === 'collapse-emp-settings-detail') {
+          uiState.employeesConfigSelectedId = '';
+          uiState.empCfgRatingsOpen = false;
+          uiState.empCfgSalaryHistoryOpen = false;
+          renderEmployees();
+          return;
+        }
+        if (action === 'toggle-emp-cfg-ratings') {
+          uiState.empCfgRatingsOpen = !uiState.empCfgRatingsOpen;
+          renderEmployees();
+          return;
+        }
+        if (action === 'toggle-emp-cfg-salary-history') {
+          uiState.empCfgSalaryHistoryOpen = !uiState.empCfgSalaryHistoryOpen;
+          renderEmployees();
+          return;
+        }
+        if (action === 'toggle-emp-reorder-mode') {
+          const workingEmps = getActiveEmployees();
+          uiState.empReorderMode = true;
+          uiState.empReorderDraftIds = workingEmps.map(function (e) { return e.id; });
+          uiState.employeesConfigSelectedId = '';
+          renderEmployees();
+          return;
+        }
+        if (action === 'cancel-emp-reorder') {
+          uiState.empReorderMode = false;
+          uiState.empReorderDraftIds = [];
+          renderEmployees();
+          return;
+        }
+        if (action === 'save-emp-reorder') {
+          const gridEl = document.getElementById('emp-settings-grid');
+          const domIds = gridEl
+            ? Array.from(gridEl.querySelectorAll('[data-emp-reorder-id]'))
+                .map(function (el) { return el.getAttribute('data-emp-reorder-id'); })
+                .filter(Boolean)
+            : (Array.isArray(uiState.empReorderDraftIds) ? uiState.empReorderDraftIds.slice() : []);
+          const allEmps = Array.isArray(state.employees) ? state.employees : [];
+          const activeById = {};
+          allEmps.forEach(function (e) {
+            if (e && !e.isHidden && e.id) activeById[e.id] = e;
+          });
+          const reorderedActive = [];
+          domIds.forEach(function (id) {
+            if (activeById[id]) {
+              reorderedActive.push(activeById[id]);
+              delete activeById[id];
+            }
+          });
+          allEmps.forEach(function (e) {
+            if (e && !e.isHidden && e.id && activeById[e.id]) reorderedActive.push(e);
+          });
+          const resignedPreserved = allEmps.filter(function (e) { return Boolean(e && e.isHidden); });
+          const nextEmployees = reorderedActive.concat(resignedPreserved);
+
+          storage.commitMutation(state, {
+            action: 'CONFIG',
+            entityType: 'employees',
+            entityId: 'reorder',
+            employeeId: '',
+            employeeName: reorderedActive.length + ' nhân viên',
+            date: '',
+            oldValue: allEmps,
+            newValue: nextEmployees,
+            reason: 'Sắp xếp vị trí nhân viên',
+            description: 'Cập nhật thứ tự hiển thị nhân viên',
+            mutate: function (st) {
+              st.employees = nextEmployees;
+            }
+          });
+          uiState.empReorderMode = false;
+          uiState.empReorderDraftIds = [];
+          utils.showToast('Đã lưu vị trí nhân viên mới!', 'success');
+          renderAll();
+          return;
+        }
+        if (action === 'save-emp-cfg-access') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = getEmployee(empId);
+          if (!emp) return;
+          const emailInp = document.getElementById('emp-cfg-email');
+          const codeInp = document.getElementById('emp-cfg-access-code');
+          const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
+          if (!emailVal || emailVal.indexOf('@') === -1) {
+            utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
+            if (emailInp) emailInp.focus();
+            return;
+          }
+          const newCode =
+            !codeInp || !/^\d{6}$/.test(codeInp.value.trim())
+              ? (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)))
+              : codeInp.value.trim();
+          emp.email = emailVal;
+          emp.accessCode = newCode;
+          if (codeInp) codeInp.value = newCode;
+
+          if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+            actEl.disabled = true;
+            App.supabaseSync.provisionStaffAccess(emp, newCode).then(function (res) {
+              actEl.disabled = false;
+              if (res && res.ok) {
+                emp.codeVersion = res.codeVersion;
+                storage.saveStateRaw(state);
+                utils.showToast('Đã lưu Email & cấp mã (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
+                renderEmployees();
+              } else {
+                storage.saveStateRaw(state);
+                utils.showToast((res && res.error) || 'Đã lưu local, nhưng chưa đồng bộ được tài khoản.', 'warning');
+              }
+            });
+          } else {
+            emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
+            storage.saveStateRaw(state);
+            utils.showToast('Đã lưu Email & Mã kích hoạt (' + newCode + ')!', 'success');
+            renderEmployees();
+          }
+          return;
+        }
+        if (action === 'view-resigned-emp-info') {
+          openResignedEmployeeInfoModal(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'toggle-resigned-expand') {
+          uiState.resignedEmpsExpanded = !uiState.resignedEmpsExpanded;
+          renderEmployees();
           return;
         }
         if (action === 'open-emp-cfg-note-modal') {

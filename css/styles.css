@@ -5584,9 +5584,128 @@ body.is-auth-gated .mobile-nav {
 .emp-settings-detail-footer {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px dashed var(--border);
+}
+
+.emp-settings-grid-3.is-reorder-mode .emp-settings-card-item {
+  border-style: dashed;
+  cursor: grab;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.emp-settings-card-item.is-emp-placeholder {
+  opacity: 0.3;
+  border: 2px dashed var(--primary) !important;
+}
+
+.emp-card-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+  opacity: 0.94;
+}
+
+.emp-drag-handle {
+  margin-left: auto;
+  color: var(--text-light);
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.emp-cfg-accordion-btn {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+}
+
+.emp-rating-months-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.emp-rating-month-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--surface);
+}
+
+.emp-rating-month-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.emp-rating-month-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.emp-rating-month-chip {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.emp-delete-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.emp-delete-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.emp-delete-picker-item.is-selected {
+  border-color: var(--danger);
+  background: #fef2f2;
+}
+
+.emp-delete-picker-name {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.emp-resigned-actions-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.emp-resigned-toggle-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
 }
 
 .emp-portal-profile-grid {
@@ -5597,6 +5716,9 @@ body.is-auth-gated .mobile-nav {
 
 @media (max-width: 720px) {
   .emp-settings-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .emp-rating-months-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .emp-settings-detail-grid,
