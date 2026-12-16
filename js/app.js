@@ -3270,29 +3270,15 @@
       ? Boolean(uiState.collapsedCards[emp.id])
       : true;
 
-    let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
-    if (isOff) {
-      dayStatusBadge =
-        '<span class="badge badge-open" title="' +
-        (offDayRev > 0
-          ? 'Ngày nghỉ — doanh thu ' + utils.formatPLN(offDayRev, true) + ' chỉ lưu đối chiếu, không cộng vào lương'
-          : 'Ngày nghỉ') +
-        '">🏖️ Ngày nghỉ' +
-        (offDayRev > 0 ? ' · ' + utils.formatPLN(offDayRev, false) : '') +
-        '</span>';
-    } else if (hasRev || hasTip) {
-      dayStatusBadge =
-        '<span class="badge badge-paid">✓ ' +
-        (hasRev ? utils.formatPLN(entry.revenue, true) : '0 zł') +
-        (hasTip ? ' · Tip +' + utils.formatPLN(entry.tip, true) : '') +
-        '</span>' +
-        '<span class="badge badge-daily-earned" title="(Doanh thu chia 2) + Tip">' +
-        utils.formatPLN(dailyEarned, false) +
-        '</span>';
-    }
-
     const reviewEnabled = calc.isReviewFeatureEnabled(state);
-    if (reviewEnabled && ratingStars >= 1 && ratingStars <= 5) {
+    const hasStarRating = Boolean(reviewEnabled && ratingStars >= 1 && ratingStars <= 5);
+    const empDayNoteText =
+      entry && typeof entry.note === 'string' ? entry.note.trim() : '';
+    const hasDayNote = Boolean(empDayNoteText);
+    const dayNetVal = dayRevVal - dayTipVal - dayAdvanceTotal;
+
+    let starMiniBadgeHTML = '';
+    if (hasStarRating) {
       const starRule = calc.getStarRule(state, ratingStars);
       const starBadgeCls =
         starRule.type === 'penalty'
@@ -3300,10 +3286,10 @@
           : starRule.type === 'bonus'
           ? 'badge-star-good'
           : 'badge-neutral';
-      dayStatusBadge +=
+      starMiniBadgeHTML =
         '<span class="badge ' +
         starBadgeCls +
-        '" title="Đánh giá ngày ' +
+        ' emp-mini-flag-badge" title="Đánh giá ngày ' +
         utils.formatDateVN(dateISO) +
         (dayRating && dayRating.note ? ': ' + utils.escapeHTML(dayRating.note) : '') +
         '">⭐ ' +
@@ -3311,18 +3297,47 @@
         '★</span>';
     }
 
-    const pickedStarRule = ratingStars >= 1 && ratingStars <= 5 ? calc.getStarRule(state, ratingStars) : null;
-    const rateBtnCls = pickedStarRule
-      ? pickedStarRule.type === 'penalty'
-        ? 'btn-danger'
-        : pickedStarRule.type === 'bonus'
-        ? 'btn-success'
-        : 'btn-outline'
-      : 'btn-outline';
-    const rateBtnLabel =
-      ratingStars >= 1 && ratingStars <= 5
-        ? '⭐ Đánh giá (' + ratingStars + '★)'
-        : '⭐ Đánh giá sao';
+    const noteMiniBadgeHTML = hasDayNote
+      ? '<button type="button" class="badge emp-mini-note-badge" data-action="open-emp-note-modal" data-emp-id="' +
+        utils.escapeHTML(emp.id) +
+        '" data-date="' +
+        utils.escapeHTML(dateISO) +
+        '" title="Ghi chú: ' +
+        utils.escapeHTML(empDayNoteText) +
+        '">📝</button>'
+      : '';
+
+    const collapseBtnHTML =
+      '<button type="button" class="btn btn-xs btn-outline emp-collapse-btn" data-action="toggle-card-collapse" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '">' +
+      (isCollapsed ? '▼ Mở rộng' : '▲ Thu gọn') +
+      '</button>';
+
+    const headRightHTML = isCollapsed
+      ? collapseBtnHTML + (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '')
+      : '<div class="emp-head-right-stack">' +
+        '  <span class="badge badge-day-net-green money" title="' +
+        utils.escapeHTML(
+          'DT (' +
+            utils.formatPLN(dayRevVal, false) +
+            ') - Tip (' +
+            utils.formatPLN(dayTipVal, false) +
+            ') - Ứng (' +
+            utils.formatPLN(dayAdvanceTotal, false) +
+            ')'
+        ) +
+        '">' +
+        utils.formatPLN(dayNetVal, false) +
+        '</span>' +
+        (starMiniBadgeHTML || noteMiniBadgeHTML
+          ? '  <div class="emp-head-mini-flags">' +
+            starMiniBadgeHTML +
+            noteMiniBadgeHTML +
+            '  </div>'
+          : '') +
+        '</div>' +
+        (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '');
 
     return (
       '<div class="emp-daily-card ' +
@@ -3338,17 +3353,10 @@
       '        <span class="emp-meta-period">Kỳ: ' + periodFullRange + '</span>' +
       '        <span class="emp-meta-base">Cứng: ' + utils.formatPLN(emp.baseSalary, false) + '&nbsp;zł</span>' +
       '      </div>' +
-      '      <button type="button" class="btn btn-xs btn-outline emp-collapse-btn" data-action="toggle-card-collapse" data-emp-id="' +
-      utils.escapeHTML(emp.id) +
-      '">' +
-      (isCollapsed ? '▼ Mở rộng' : '▲ Thu gọn') +
-      '</button>' +
+      (!isCollapsed ? collapseBtnHTML : '') +
       '    </div>' +
       '    <div class="emp-card-head-right">' +
-      '      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
-      dayStatusBadge +
-      '      </div>' +
-      (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '') +
+      headRightHTML +
       '    </div>' +
       '  </div>' +
 
