@@ -2413,8 +2413,12 @@ table.data-table {
   color: #166534;
   border: 1px solid #86efac;
   font-weight: 800;
-  font-size: 13px;
-  padding: 3px 9px;
+  font-size: 11px;
+  padding: 3px 7px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .emp-head-mini-flags {
@@ -2428,6 +2432,14 @@ table.data-table {
 .emp-mini-flag-badge {
   font-size: 10px;
   padding: 1px 6px;
+}
+
+.emp-mini-off-badge {
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 10px;
+  padding: 1px 6px;
+  cursor: pointer;
 }
 
 .emp-mini-note-badge {

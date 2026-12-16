@@ -3307,6 +3307,18 @@
         '">📝</button>'
       : '';
 
+    const offMiniBadgeHTML = isOff
+      ? '<button type="button" class="badge badge-open emp-mini-off-badge" data-action="toggle-offday" data-emp-id="' +
+        utils.escapeHTML(emp.id) +
+        '" title="' +
+        utils.escapeHTML(
+          offDayRev > 0
+            ? 'Ngày nghỉ — doanh thu ' + utils.formatPLN(offDayRev, true) + ' chỉ lưu đối chiếu'
+            : 'Ngày nghỉ (bấm để bỏ đánh dấu nghỉ)'
+        ) +
+        '">🏖️ Nghỉ</button>'
+      : '';
+
     const collapseBtnHTML =
       '<button type="button" class="btn btn-xs btn-outline emp-collapse-btn" data-action="toggle-card-collapse" data-emp-id="' +
       utils.escapeHTML(emp.id) +
@@ -3319,19 +3331,23 @@
       : '<div class="emp-head-right-stack">' +
         '  <span class="badge badge-day-net-green money" title="' +
         utils.escapeHTML(
-          'DT (' +
+          'Tổng ' +
             utils.formatPLN(dayRevVal, false) +
-            ') - Tip (' +
+            ' / Tip ' +
             utils.formatPLN(dayTipVal, false) +
-            ') - Ứng (' +
-            utils.formatPLN(dayAdvanceTotal, false) +
-            ')'
+            ' / Ứng ' +
+            utils.formatPLN(dayAdvanceTotal, false)
         ) +
-        '">' +
-        utils.formatPLN(dayNetVal, false) +
+        '">Tổng ' +
+        utils.formatPLN(dayRevVal, false) +
+        '/Tip ' +
+        utils.formatPLN(dayTipVal, false) +
+        '/Ứng ' +
+        utils.formatPLN(dayAdvanceTotal, false) +
         '</span>' +
-        (starMiniBadgeHTML || noteMiniBadgeHTML
+        (offMiniBadgeHTML || starMiniBadgeHTML || noteMiniBadgeHTML
           ? '  <div class="emp-head-mini-flags">' +
+            offMiniBadgeHTML +
             starMiniBadgeHTML +
             noteMiniBadgeHTML +
             '  </div>'
