@@ -3263,10 +3263,12 @@
     const periodShortRange = formatShortPeriod(emp.periodStart, emp.periodEnd);
     const periodFullRange = utils.formatDateVN(emp.periodStart) + ' – ' + utils.formatDateVN(emp.periodEnd);
 
-    const hasExplicitCollapse = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, emp.id);
+    const hasExplicitCollapse =
+      uiState.collapsedCards &&
+      Object.prototype.hasOwnProperty.call(uiState.collapsedCards, emp.id);
     const isCollapsed = hasExplicitCollapse
       ? Boolean(uiState.collapsedCards[emp.id])
-      : emp.id !== uiState.dailySelectedEmpId;
+      : true;
 
     let dayStatusBadge = '<span class="badge badge-neutral">Chưa có dữ liệu</span>';
     if (isOff) {
@@ -14729,10 +14731,11 @@
         }
         if (action === 'toggle-card-collapse') {
           const empId = actEl.getAttribute('data-emp-id');
+          uiState.collapsedCards = uiState.collapsedCards || {};
           const hasExplicit = Object.prototype.hasOwnProperty.call(uiState.collapsedCards, empId);
           const curCollapsed = hasExplicit
             ? Boolean(uiState.collapsedCards[empId])
-            : empId !== uiState.dailySelectedEmpId;
+            : true;
           uiState.collapsedCards[empId] = !curCollapsed;
           renderDaily();
           return;
