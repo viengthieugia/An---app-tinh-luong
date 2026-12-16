@@ -2675,7 +2675,8 @@ button.emp-stat-box.is-clickable:active {
 }
 
 .ai-scan-actions {
-  flex-shrink: 0;
+  width: 100%;
+  flex: 1 1 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;

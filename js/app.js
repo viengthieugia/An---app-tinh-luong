@@ -3075,7 +3075,6 @@
     if (!rootEl) return;
 
     const d = uiState.dailyDate;
-    const aiCfg = storage.loadAIConfig();
     const dailyDt = utils.parseISODate(d) || new Date();
     const dailyYm =
       dailyDt.getFullYear() +
@@ -3106,10 +3105,6 @@
 
       // AI Scan Banner Box (API Key setting only lives in Settings tab)
       '<div class="ai-scan-box mb-3">' +
-      '  <div class="ai-scan-info">' +
-      '    <div class="fw-bold">' + renderAppIcon('sparkles') + ' Quét ảnh sổ hàng ngày bằng Gemini AI (' + utils.escapeHTML(aiCfg.model) + ')</div>' +
-      '    <div class="small text-muted">Quy ước sổ tay: <strong>⭕ Khoanh tròn / gần tròn</strong> = Doanh thu từng NV &amp; TM / Thẻ (cột Salon, không khoanh = 0) · <strong>⬜ Khung vuông / chữ nhật</strong> = Tiền Tip (cộng thẳng 100%).</div>' +
-      '  </div>' +
       '  <div class="btn-group ai-scan-actions">' +
       '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
       '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
@@ -3119,8 +3114,8 @@
       '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
       '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
       '    </label>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>' +
       '  </div>' +
       '</div>' +
       (uiState.pasteJsonOpen
