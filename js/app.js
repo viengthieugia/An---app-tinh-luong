@@ -2609,25 +2609,32 @@
   }
 
   function renderSalonStatusBarHTML(selectedDateISO) {
-    const isClosed = isSalonClosedDay(selectedDateISO);
+    const safeDate =
+      selectedDateISO && utils.parseISODate(selectedDateISO) ? selectedDateISO : utils.todayISO();
+    const isClosed = isSalonClosedDay(safeDate);
     return (
       '<div class="salon-status-bar' +
       (isClosed ? ' is-closed' : '') +
       '">' +
       '  <span class="salon-status-label">Trạng thái salon ngày <strong>' +
-      utils.formatDateVN(selectedDateISO) +
+      utils.formatDateVN(safeDate) +
       '</strong>:</span>' +
       '  <div class="salon-status-btns">' +
-      '    <button type="button" class="btn btn-xs btn-salon-open' +
+      '    <div class="salon-status-toggle-group">' +
+      '      <button type="button" class="btn btn-xs btn-salon-open' +
       (!isClosed ? ' active' : '') +
       '" data-action="set-salon-day-status" data-date="' +
-      utils.escapeHTML(selectedDateISO) +
-      '" data-closed="0">✅ Salon làm việc</button>' +
-      '    <button type="button" class="btn btn-xs btn-salon-closed' +
+      utils.escapeHTML(safeDate) +
+      '" data-closed="0">✅ Làm việc</button>' +
+      '      <button type="button" class="btn btn-xs btn-salon-closed' +
       (isClosed ? ' active' : '') +
       '" data-action="set-salon-day-status" data-date="' +
-      utils.escapeHTML(selectedDateISO) +
-      '" data-closed="1">🔴 Đóng cửa (nghỉ làm)</button>' +
+      utils.escapeHTML(safeDate) +
+      '" data-closed="1">🔴 Đóng cửa</button>' +
+      '    </div>' +
+      '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
+      utils.escapeHTML(safeDate) +
+      '">✏️ Nhập thủ công</button>' +
       '  </div>' +
       '</div>'
     );
@@ -2960,9 +2967,6 @@
       if (dayMinStar !== null) {
         titleText += ' · ĐG thấp nhất: ' + dayMinStar + '★';
       }
-      if (!isCollectMode) {
-        titleText += ' (Nhấn giữ 1 giây để sửa TM/Thẻ)';
-      }
 
       let linesHTML = '';
       if (isClosed && !hasCash && !hasCard && dayTotal === 0) {
@@ -3072,7 +3076,7 @@
       '    <span>·</span>' +
       '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng thu nhập trong ngày</span>' +
       '    <span>·</span>' +
-      '    <span class="text-light">Giữ 1s ngày để sửa TM/Thẻ · Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
+      '    <span class="text-light">Giữ 1s "Thu tiền mặt" xem lịch sử</span>' +
       '  </div>' +
       renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
@@ -7295,8 +7299,9 @@
     renderAll();
   }
 
-  function openManualDailyEntryModal() {
-    const initialDate = utils.todayISO();
+  function openManualDailyEntryModal(targetDateISO) {
+    const initialDate =
+      targetDateISO && utils.parseISODate(targetDateISO) ? targetDateISO : utils.todayISO();
 
     function getEmployeesForDate(dateISO) {
       const dt = utils.parseISODate(dateISO) || new Date();
@@ -13028,28 +13033,6 @@
         longPressState = { kind: 'tip-history', el: tipBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
         return;
       }
-
-      const dayBtn = target.closest('[data-action="select-salon-calendar-day"]');
-      if (dayBtn && !uiState.salonCashCollectMode) {
-        const dateISO = dayBtn.getAttribute('data-date');
-        if (!dateISO) return;
-        const visualTimer = setTimeout(function () {
-          if (longPressState && longPressState.el === dayBtn) {
-            dayBtn.classList.add('is-long-pressing');
-          }
-        }, 180);
-        const timer = setTimeout(function () {
-          const capturedDate = dateISO;
-          cancelLongPress();
-          calSwipeStart = null;
-          lastLongPressTs = Date.now();
-          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            try { navigator.vibrate(25); } catch (err) { /* ignore */ }
-          }
-          openEditSalonDayFinanceModal(capturedDate);
-        }, LONG_PRESS_MS);
-        longPressState = { kind: 'salon-day', el: dayBtn, x: x, y: y, timer: timer, visualTimer: visualTimer };
-      }
     }
 
     function moveLongPress(x, y) {
@@ -13195,7 +13178,7 @@
       if (
         e.target &&
         e.target.closest &&
-        e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
+        e.target.closest('[data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
       ) {
         e.preventDefault();
       }
@@ -14887,6 +14870,12 @@
         }
         if (action === 'open-manual-daily-entry') {
           openManualDailyEntryModal();
+          return;
+        }
+        if (action === 'open-manual-daily-entry-selected') {
+          const btnDate = actEl.getAttribute('data-date') || uiState.dailyDate;
+          const safeDate = btnDate && utils.parseISODate(btnDate) ? btnDate : utils.todayISO();
+          openManualDailyEntryModal(safeDate);
           return;
         }
         if (action === 'save-daily-rev') {
