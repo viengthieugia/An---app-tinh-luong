@@ -415,18 +415,18 @@ html, body {
 }
 
 .emp-cal-cell.is-salon-closed {
-  background: #991b1b !important;
-  border-color: #7f1d1d !important;
-  color: #ffffff !important;
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
 }
 
 .emp-cal-cell.is-salon-closed .emp-cal-day {
-  color: #ffffff !important;
+  color: #991b1b !important;
 }
 
 .emp-cal-cell.is-salon-closed.is-today {
-  border: 2px solid #fbbf24 !important;
-  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+  border: 2px solid #f59e0b !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
 }
 
 .emp-cal-cell.is-salon-closed.is-today .emp-cal-day {
@@ -435,7 +435,7 @@ html, body {
 }
 
 .emp-cal-cell.is-salon-closed .emp-cal-rev {
-  color: #fecaca !important;
+  color: #b91c1c !important;
 }
 
 .emp-cal-cell.is-selected {
@@ -454,8 +454,8 @@ html, body {
 }
 
 .emp-cal-cell.is-salon-closed.is-selected {
-  border: 2px solid #450a0a !important;
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #991b1b !important;
+  border: 2px solid #dc2626 !important;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(220, 38, 38, 0.3) !important;
 }
 
 .emp-cal-cell.is-salon-closed.is-today.is-selected {
@@ -769,22 +769,22 @@ html, body {
   font-size: 9px;
   font-weight: 700;
   line-height: 1.15;
-  color: #fecaca;
+  color: #b91c1c;
   margin-top: auto;
 }
 
 .emp-cal-cell.is-salon-closed .salon-cal-line.is-cash,
 .emp-cal-cell.is-salon-closed .salon-cal-line.is-card {
-  color: #ffffff;
+  color: #7f1d1d;
 }
 
 .emp-cal-cell.is-salon-closed .salon-cal-line.is-cash.is-collected {
-  color: #fecaca;
+  color: #b91c1c;
   opacity: 0.85;
 }
 
 .emp-cal-cell.is-salon-closed .salon-cal-line.is-rev {
-  color: #fde047;
+  color: #991b1b;
 }
 
 /* Cash Collection selection states */
@@ -3990,6 +3990,10 @@ button.emp-stat-box.is-clickable:active {
   text-overflow: ellipsis;
 }
 
+.salon-cash-collected-num {
+  text-decoration: line-through;
+}
+
 .cal-grid-status-btn {
   grid-column: 6 / span 2;
   display: flex;
@@ -4013,9 +4017,9 @@ button.emp-stat-box.is-clickable:active {
 
 .cal-grid-status-btn.is-salon-closed,
 .cal-grid-status-btn.is-off {
-  background: #fef2f2;
+  background: #fee2e2;
   border-color: #fca5a5;
-  color: #b91c1c;
+  color: #991b1b;
 }
 
 .cal-grid-status-dot {

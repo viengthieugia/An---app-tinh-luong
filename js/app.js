@@ -3036,9 +3036,11 @@
       '    <div class="salon-summary-box">' +
       '      <div class="salon-summary-label">Tiền mặt</div>' +
       '      <div class="salon-summary-value money">' +
+      '<span class="salon-cash-collected-num">' +
       utils.formatPLN(salonFinStats.totalCashCollected, false) +
-      ' - ' +
+      '</span> / <span>' +
       utils.formatPLN(salonFinStats.totalSalonCash, false) +
+      '</span>' +
       '</div>' +
       '    </div>' +
       '    <div class="salon-summary-box">' +
@@ -3047,6 +3049,7 @@
       '    </div>' +
       '  </div>' +
       '  <div class="salon-cal-top-bar">' +
+      '    <span class="small text-light salon-swipe-hint">← Vuốt trái/phải đổi tháng</span>' +
       '    <button type="button" class="btn btn-xs btn-cash-collect' +
       (isCollectMode ? ' active' : '') +
       '" data-action="toggle-cash-collect-mode" data-month="' +
@@ -3056,7 +3059,6 @@
       '/' +
       year +
       '">💵 Thu tiền mặt</button>' +
-      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '  </div>' +
       collectBarHTML +
       '  <div class="emp-cal-grid' +
@@ -13006,6 +13008,7 @@
     let calLastSwipeTs = 0;
     let longPressState = null;
     let lastLongPressTs = 0;
+    let lastSalonDayClick = { date: '', ts: 0 };
     const LONG_PRESS_MS = 1000;
 
     function cancelLongPress() {
@@ -13235,16 +13238,6 @@
         e.target.closest('[data-action="select-salon-calendar-day"], [data-action="toggle-cash-collect-mode"], [data-action="toggle-tip-pay-mode"], #overview-kpi-grid .kpi-card[data-kpi-key], #payroll-current-table-wrap [data-payroll-col]')
       ) {
         e.preventDefault();
-      }
-    });
-
-    document.addEventListener('dblclick', function (e) {
-      if (uiState.salonCashCollectMode) return;
-      const dayBtn = e.target && e.target.closest ? e.target.closest('[data-action="select-salon-calendar-day"]') : null;
-      if (!dayBtn) return;
-      const dateISO = dayBtn.getAttribute('data-date');
-      if (dateISO) {
-        openSalonDaySummaryModal(dateISO);
       }
     });
 
@@ -14876,6 +14869,13 @@
           if (uiState.salonCashCollectMode) {
             handleToggleCashCollectDate(clickedDate);
           } else {
+            const now = Date.now();
+            if (lastSalonDayClick.date === clickedDate && now - lastSalonDayClick.ts <= 380) {
+              lastSalonDayClick = { date: '', ts: 0 };
+              openSalonDaySummaryModal(clickedDate);
+              return;
+            }
+            lastSalonDayClick = { date: clickedDate, ts: now };
             uiState.dailyDate = clickedDate;
             renderDaily();
           }
