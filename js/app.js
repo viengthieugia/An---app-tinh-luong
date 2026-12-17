@@ -5285,24 +5285,40 @@
       isLockedPayslip && typeof s.autoPayslipNote === 'string' ? s.autoPayslipNote.trim() : '';
     const payslipNoteText = getPayslipNote(s);
 
+    const safeEmpNameUpper = String((s && s.employeeName) || 'NHÂN VIÊN').toUpperCase();
+    const safeSalonName = String((typeof getAppName === 'function' ? getAppName() : '') || '').trim() || 'Sổ Lương';
+
     return (
       '<article class="payslip-sheet' + (isExpanded ? '' : ' is-collapsed') + '" data-payslip-key="' + utils.escapeHTML(key) + '">' +
       '  <div class="payslip-top"' + (isExpanded ? '' : ' style="margin-bottom:0;padding-bottom:0;border-bottom:none"') + '>' +
-      '    <div>' +
-      '      <div class="small fw-600 text-muted">' + utils.escapeHTML(getAppName()) + '</div>' +
-      '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(s.employeeName.toUpperCase()) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
-      '      <div class="small text-muted mt-1">' +
-      '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
-      '        · Trạng thái: ' + statusBadgeHTML(s.status) +
-      (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
-      (!isExpanded ? ' · Thực lãnh: <strong class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</strong>' : '') +
-      '      </div>' +
-      (isExpanded
-        ? '      <div class="small text-muted mt-1">' +
+      (!withActions
+        ? '    <div style="width:100%;text-align:center">' +
+          '      <div style="font-size:18px;font-weight:800;line-height:1.3;text-align:center">' + utils.escapeHTML(safeSalonName) + '</div>' +
+          '      <h3 style="margin:2.2em 0 0;font-size:18px;font-weight:800;text-align:center">PHIẾU LƯƠNG: ' + utils.escapeHTML(safeEmpNameUpper) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
+          '      <div class="small text-muted mt-1" style="text-align:center">' +
+          '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
+          '        · Trạng thái: ' + statusBadgeHTML(s.status) +
+          (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
+          '      </div>' +
+          '      <div class="small text-muted mt-1" style="text-align:center">' +
           '        Ngày làm thực tế: <strong>' + s.workingDays + '</strong> · Ngày nghỉ: <strong>' + s.offDays + '</strong> · Ngày chưa có dữ liệu: <strong>' + s.noDataDays + '</strong> (Tổng ' + s.totalPeriodDays + ' ngày trong kỳ)' +
-          '      </div>'
-        : '') +
-      '    </div>' +
+          '      </div>' +
+          '    </div>'
+        : '    <div>' +
+          '      <div class="small fw-600 text-muted">' + utils.escapeHTML(getAppName()) + '</div>' +
+          '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(safeEmpNameUpper) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
+          '      <div class="small text-muted mt-1">' +
+          '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
+          '        · Trạng thái: ' + statusBadgeHTML(s.status) +
+          (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
+          (!isExpanded ? ' · Thực lãnh: <strong class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</strong>' : '') +
+          '      </div>' +
+          (isExpanded
+            ? '      <div class="small text-muted mt-1">' +
+              '        Ngày làm thực tế: <strong>' + s.workingDays + '</strong> · Ngày nghỉ: <strong>' + s.offDays + '</strong> · Ngày chưa có dữ liệu: <strong>' + s.noDataDays + '</strong> (Tổng ' + s.totalPeriodDays + ' ngày trong kỳ)' +
+              '      </div>'
+            : '') +
+          '    </div>') +
       (withActions
         ? '<div class="payslip-actions-row no-print">' +
           '  <button class="btn btn-xs ' + (isExpanded ? 'btn-outline' : 'btn-primary') + '" data-action="toggle-payslip-expand" data-key="' + utils.escapeHTML(key) + '">' + (isExpanded ? '▲ Rút gọn' : '▼ Xem toàn bộ') + '</button>' +

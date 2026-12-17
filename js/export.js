@@ -323,7 +323,7 @@
     }
     const noteBlockH = noteLines.length ? 30 + noteLines.length * 18 + 14 : 0;
 
-    const H = Math.max(612, 462 + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const H = Math.max(628, 478 + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -339,13 +339,22 @@
     ctx.strokeRect(16, 16, W - 32, H - 32);
 
     ctx.fillStyle = '#0f766e';
-    ctx.fillRect(16, 16, W - 32, 74);
+    ctx.fillRect(16, 16, W - 32, 96);
 
+    const salonTitle = appName && String(appName).trim() ? String(appName).trim() : 'Sổ Lương';
+    const empNameSafe =
+      s && s.employeeName && String(s.employeeName).trim() ? String(s.employeeName).trim() : 'Nhân viên';
+
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 21px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('PHIẾU LƯƠNG NHÂN VIÊN (zł)', 36, 48);
+    ctx.fillText(salonTitle, W / 2, 46);
 
-    ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.font = '700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = '#e2f8f5';
+    ctx.fillText('Phiếu lương của ' + empNameSafe, W / 2, 72);
+
+    ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#ccfbf1';
     ctx.fillText(
       'Kỳ lương: ' +
@@ -354,17 +363,12 @@
         utils.formatDateVN(s.endDate) +
         '   |   Trạng thái: ' +
         statusLabelVN(s.status),
-      36,
-      72
+      W / 2,
+      96
     );
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText(s.employeeName, W - 36, 52);
     ctx.textAlign = 'left';
 
-    let y = 116;
+    let y = 132;
 
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(34, y, W - 68, 56);
