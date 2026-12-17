@@ -5132,6 +5132,72 @@
     );
   }
 
+  const PAYSLIP_AUTO_NOTES_ABOVE_BASE = [
+    "Ting ting! Chúc mừng bạn đã chính thức 'đè bẹp' lương cứng. Tháng này nhớ bao cả team trà sữa nhé!",
+    "Đỉnh của chóp! Lương tháng này nhìn muốn 'rơi nước mắt' vì... quá dày. Cứ đà này mấy chốc mà mua nhà mua xe!",
+    "Lương cứng tuổi gì với bạn tháng này! Cảm ơn 'đôi bàn tay vàng' đã giúp khách đẹp lung linh và giúp ví tiền mình rủng rỉnh.",
+    "Nghe đồn tháng này bạn làm việc quên ăn quên ngủ, giờ thì đến lúc 'đếm tiền mỏi tay' rồi nhé. Quá khét luôn!",
+    "Tháng này bạn đúng là 'cá mập' của salon. Tự thưởng cho mình một bữa thật ngon đi, bạn xứng đáng 10 điểm không có nhưng!",
+    'Chúc mừng bạn đã bứt phá xuất sắc tháng này! Thu nhập vượt lương cứng là kết quả hoàn toàn xứng đáng cho sự nỗ lực và tay nghề của bạn.',
+    'Một tháng thật rực rỡ! Cảm ơn bạn đã chăm sóc khách hàng tận tâm để mang về doanh thu và mức lương vượt mong đợi.',
+    'Năng lượng và sự chuyên nghiệp của bạn tháng này quá tuyệt vời! Cứ giữ vững phong độ đỉnh cao này nhé.',
+    'Thành quả ngọt ngào cho những giờ làm việc hết mình! Chúc mừng bạn đã chính thức vượt mốc lương cứng tháng này.',
+    "Tháng này bạn đúng là 'ngôi sao' của salon! Cảm ơn vì những đóng góp tuyệt vời của bạn.",
+    'Công sức của bạn luôn được nhìn thấy và trân trọng. Chúc mừng một tháng làm việc đại thành công!',
+    'Chưa bao giờ bạn làm cả nhà thất vọng! Hy vọng con số vượt trội tháng này sẽ là động lực để bạn chinh phục những mốc cao hơn nữa.'
+  ];
+
+  const PAYSLIP_AUTO_NOTES_BELOW_BASE = [
+    "Đừng buồn nha, tháng này 'nằm im chờ thời', tháng sau vùng lên thành 'thế lực' của salon. Sếp luôn tin bạn làm được!",
+    "Tháng này hơi 'hẻo' xíu nhưng đừng tụt mood. Chăm chỉ cày cuốc thêm chút nữa, tháng sau ting ting kêu giòn tan luôn!",
+    'Cảm ơn bạn đã luôn cố gắng và gắn bó cùng salon tháng qua. Đừng quá áp lực nhé, tháng tới chúng ta cùng nhau tăng tốc!',
+    'Mỗi tháng đều là một bước đệm. Cảm ơn sự chăm chỉ của bạn, chúc bạn tháng mới thật nhiều khách và sớm bứt phá doanh thu!',
+    'Đừng nản lòng nhé! Ai cũng có những tháng chậm lại một chút để lấy đà. Cả team luôn ở đây hỗ trợ bạn trong tháng tới.',
+    'Tay nghề và thái độ của bạn là điều salon luôn trân trọng. Cố gắng thêm một chút nữa, tháng sau chắc chắn bạn sẽ vượt mốc lương cứng!',
+    'Hành trình nào cũng có lúc lên lúc xuống. Giữ vững tinh thần lạc quan, tháng mới khách đông, doanh thu rực rỡ sẽ đến với bạn!',
+    'Tháng này chưa đạt mục tiêu nhưng sự kiên trì của bạn rất đáng khen. Nghỉ ngơi nạp lại năng lượng để tháng tới bùng nổ hơn nhé!',
+    'Mục tiêu vượt lương cứng chỉ cách bạn một bước nữa thôi. Cố gắng lên, cả salon luôn tin tưởng vào năng lực của bạn!',
+    'Cảm ơn bạn đã đồng hành cùng salon suốt tháng qua. Chúc bạn tháng tới luôn vui vẻ, gặp nhiều khách hàng dễ thương và doanh thu thật tốt.',
+    'Con số tháng này chưa nói lên hết năng lực của bạn đâu. Cứ kiên trì trau dồi và tận tâm với khách, thành quả lớn sẽ sớm gõ cửa!',
+    "Chưa vượt lương cứng thì tháng sau vượt! Quan trọng là tinh thần vẫn phải 'chất' và đi làm vẫn vui như đi hội nhé!"
+  ];
+
+  function pickAndRecordAutoPayslipNote(st, empId, isAboveBase) {
+    const pool = isAboveBase ? PAYSLIP_AUTO_NOTES_ABOVE_BASE : PAYSLIP_AUTO_NOTES_BELOW_BASE;
+    if (!pool.length) return '';
+    const groupKey = isAboveBase ? 'above' : 'below';
+    if (!st || !empId) {
+      return pool[Math.floor(Math.random() * pool.length)] || '';
+    }
+    st.settings = st.settings && typeof st.settings === 'object' ? st.settings : {};
+    st.settings.autoPayslipNoteHistory =
+      st.settings.autoPayslipNoteHistory && typeof st.settings.autoPayslipNoteHistory === 'object'
+        ? st.settings.autoPayslipNoteHistory
+        : {};
+    const empHist =
+      st.settings.autoPayslipNoteHistory[empId] && typeof st.settings.autoPayslipNoteHistory[empId] === 'object'
+        ? st.settings.autoPayslipNoteHistory[empId]
+        : { above: [], below: [] };
+    let used = Array.isArray(empHist[groupKey])
+      ? empHist[groupKey].filter(function (idx) {
+          return Number.isInteger(idx) && idx >= 0 && idx < pool.length;
+        })
+      : [];
+    let available = [];
+    for (let i = 0; i < pool.length; i++) {
+      if (used.indexOf(i) === -1) available.push(i);
+    }
+    if (!available.length) {
+      used = [];
+      available = pool.map(function (_, idx) { return idx; });
+    }
+    const pickedIdx = available[Math.floor(Math.random() * available.length)];
+    used.push(pickedIdx);
+    empHist[groupKey] = used.slice(-pool.length);
+    st.settings.autoPayslipNoteHistory[empId] = empHist;
+    return pool[pickedIdx] || '';
+  }
+
   function getPayslipNoteKey(employeeId, startDate, endDate) {
     return String(employeeId || '') + '|' + String(startDate || '') + '|' + String(endDate || '');
   }
@@ -5214,6 +5280,9 @@
     const cardEmp = getEmployee(s.employeeId);
     const isCardResigned = Boolean(cardEmp && cardEmp.isHidden);
     const isExpanded = !withActions || Boolean(uiState.expandedPayslips && uiState.expandedPayslips[key]);
+    const isLockedPayslip = Boolean(s && (s.isSnapshot || s.status === 'locked' || s.status === 'paid'));
+    const autoPayslipNoteText =
+      isLockedPayslip && typeof s.autoPayslipNote === 'string' ? s.autoPayslipNote.trim() : '';
     const payslipNoteText = getPayslipNote(s);
 
     return (
@@ -5277,19 +5346,22 @@
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
       '      <div class="summary-line"><span>ZUS (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
+      (autoPayslipNoteText
+        ? '      <div class="payslip-auto-note-box"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
+        : '') +
       (withActions
         ? '      <div class="payslip-note-editor no-print">' +
           '        <div class="payslip-note-editor-head">' +
-          '          <label class="small fw-600 text-muted" for="payslip-note-input-' + utils.escapeHTML(key) + '">📝 Ghi chú phiếu lương</label>' +
+          '          <label class="small fw-600 text-muted" for="payslip-note-input-' + utils.escapeHTML(key) + '">📝 Ghi chú của salon</label>' +
           '          <button type="button" class="btn btn-xs btn-primary" data-action="save-payslip-note" data-key="' + utils.escapeHTML(key) + '">💾 Lưu ghi chú</button>' +
           '        </div>' +
           '        <textarea id="payslip-note-input-' + utils.escapeHTML(key) + '" class="input payslip-note-input" data-payslip-note-input="' + utils.escapeHTML(key) + '" rows="2" placeholder="Nhập ghi chú gửi nhân viên...">' + utils.escapeHTML(payslipNoteText) + '</textarea>' +
           '      </div>' +
           (payslipNoteText
-            ? '      <div class="payslip-note-readonly print-only"><strong>📝 Ghi chú:</strong> ' + utils.escapeHTML(payslipNoteText) + '</div>'
+            ? '      <div class="payslip-note-readonly print-only"><strong>📝 Ghi chú của salon:</strong> ' + utils.escapeHTML(payslipNoteText) + '</div>'
             : '')
         : payslipNoteText
-        ? '      <div class="payslip-note-readonly"><strong>📝 Ghi chú:</strong> ' + utils.escapeHTML(payslipNoteText) + '</div>'
+        ? '      <div class="payslip-note-readonly"><strong>📝 Ghi chú của salon:</strong> ' + utils.escapeHTML(payslipNoteText) + '</div>'
         : '') +
       '    </div>' +
 
@@ -10610,6 +10682,10 @@
 
     const snapId = utils.genId('per');
     const existingNote = getPayslipNote(summary);
+    const isAboveBase = Boolean(
+      summary && (summary.formulaMode === 'split' || Number(summary.totalRevenue || 0) > Number(summary.splitThreshold || 0))
+    );
+    const autoNote = pickAndRecordAutoPayslipNote(state, emp.id, isAboveBase);
     const snapshot = Object.assign({}, summary, {
       id: snapId,
       snapshotId: snapId,
@@ -10617,6 +10693,7 @@
       status: 'locked',
       lockedAt: new Date().toISOString(),
       paidAt: null,
+      autoPayslipNote: autoNote,
       payslipNote: existingNote
     });
 
@@ -10714,6 +10791,10 @@
 
     const snapId = utils.genId('per');
     const existingNote = getPayslipNote(summary);
+    const isAboveBase = Boolean(
+      summary && (summary.formulaMode === 'split' || Number(summary.totalRevenue || 0) > Number(summary.splitThreshold || 0))
+    );
+    const autoNote = pickAndRecordAutoPayslipNote(state, emp.id, isAboveBase);
     const snapshot = Object.assign({}, summary, {
       id: snapId,
       snapshotId: snapId,
@@ -10721,6 +10802,7 @@
       status: 'locked',
       lockedAt: new Date().toISOString(),
       paidAt: null,
+      autoPayslipNote: autoNote,
       payslipNote: existingNote
     });
 
@@ -13341,6 +13423,12 @@
           '  </select>' +
           '</div>';
 
+      const portalAutoNote =
+        summary &&
+        (summary.isSnapshot || summary.status === 'locked' || summary.status === 'paid') &&
+        typeof summary.autoPayslipNote === 'string'
+          ? summary.autoPayslipNote.trim()
+          : '';
       const portalPayslipNote = getPortalPayslipNote(emp.id, monthInfo.startDate, monthInfo.endDate, summary);
 
       const empBaseSalary = Math.max(0, Math.trunc(Number(emp.baseSalary) || 0));
@@ -13394,8 +13482,11 @@
           '  <div class="emp-portal-net-amount">' + utils.formatPLN(summary.netPay || 0, true) + '</div>' +
           '  <div class="emp-portal-net-sub">Từ ' + utils.formatDateVN(monthInfo.startDate) + ' đến ' + utils.formatDateVN(monthInfo.endDate) + ' · Chỉ xem</div>' +
           '</div>' +
+          (portalAutoNote
+            ? '<div class="emp-portal-payslip-note"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(portalAutoNote) + '</div>'
+            : '') +
           (portalPayslipNote
-            ? '<div class="emp-portal-payslip-note"><strong>📝 Ghi chú phiếu lương:</strong> ' + utils.escapeHTML(portalPayslipNote) + '</div>'
+            ? '<div class="emp-portal-payslip-note"><strong>📝 Ghi chú của salon:</strong> ' + utils.escapeHTML(portalPayslipNote) + '</div>'
             : '') +
 
           '<div class="emp-portal-summary-grid">' +
