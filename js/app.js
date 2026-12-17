@@ -17459,7 +17459,7 @@
         ? '<div class="banner banner-danger mb-3"><span>⚠️ ' + utils.escapeHTML(forcedMsg) + '</span></div>'
         : '') +
       '  <div class="auth-section-box mb-3">' +
-      '    <h3 class="auth-section-title">👑 Chủ</h3>' +
+      '    <h3 class="auth-section-title">👑 Chủ Salon</h3>' +
       '    <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail) hoặc tài khoản Email &amp; Mật khẩu.</p>' +
       '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
       '    <details class="auth-email-details mt-2"' + ownerDetailsOpen + '>' +
