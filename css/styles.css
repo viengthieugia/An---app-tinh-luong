@@ -5048,13 +5048,14 @@ button.emp-stat-box.is-clickable:active {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 10mm;
   }
 
   html, body {
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 11pt;
+    font-size: 22pt;
+    line-height: 1.4;
   }
 
   .no-print {
@@ -5069,7 +5070,7 @@ button.emp-stat-box.is-clickable:active {
     box-shadow: none !important;
     border: 1px solid #333 !important;
     border-radius: 0 !important;
-    padding: 14px !important;
+    padding: 18px !important;
     margin-bottom: 0 !important;
     page-break-after: always;
     break-after: page;
@@ -5080,19 +5081,105 @@ button.emp-stat-box.is-clickable:active {
     break-after: auto;
   }
 
+  #print-area .payslip-top {
+    padding-bottom: 16px !important;
+    margin-bottom: 18px !important;
+  }
+
+  #print-area .payslip-export-salon {
+    font-size: 36px !important;
+    line-height: 1.25 !important;
+  }
+
+  #print-area .payslip-top h3 {
+    font-size: 36px !important;
+    line-height: 1.25 !important;
+    margin: 0.9em 0 0 !important;
+  }
+
+  #print-area .small {
+    font-size: 24px !important;
+    line-height: 1.4 !important;
+  }
+
+  #print-area .grid-2,
+  #print-area .grid-3 {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  #print-area .payslip-summary-box {
+    padding: 16px 18px !important;
+    break-inside: avoid;
+  }
+
+  #print-area .summary-line {
+    font-size: 26px !important;
+    line-height: 1.4 !important;
+    padding: 8px 0 !important;
+    gap: 16px !important;
+    align-items: baseline !important;
+  }
+
+  #print-area .summary-line .money {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  #print-area .summary-line.total {
+    font-size: 32px !important;
+    padding-top: 14px !important;
+    margin-top: 10px !important;
+  }
+
+  #print-area .payslip-auto-note-box {
+    font-size: 25px !important;
+    line-height: 1.45 !important;
+    padding: 12px 14px !important;
+    margin-top: 12px !important;
+  }
+
+  #print-area .payslip-auto-note-box.is-export-prominent {
+    font-size: 31px !important;
+    line-height: 1.45 !important;
+    padding: 14px 16px !important;
+  }
+
+  #print-area .payslip-note-readonly {
+    font-size: 25px !important;
+    line-height: 1.45 !important;
+    padding: 12px 14px !important;
+    margin-top: 12px !important;
+  }
+
   .data-table th, .data-table td {
-    padding: 5px 7px !important;
+    padding: 8px 10px !important;
     border: 1px solid #94a3b8 !important;
-    font-size: 9.5pt !important;
+    font-size: 19pt !important;
+    line-height: 1.35 !important;
   }
 
   .badge {
     border: 1px solid #64748b;
   }
 
+  #print-area .badge {
+    font-size: 22px !important;
+    padding: 4px 10px !important;
+  }
+
+  #print-area .payslip-days-head {
+    gap: 10px !important;
+    margin-bottom: 10px !important;
+  }
+
   .payslip-days-columns {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     border: 1px solid #94a3b8 !important;
+  }
+
+  .payslip-day-col {
+    padding: 8px 10px !important;
   }
 
   .payslip-day-col + .payslip-day-col {
@@ -5100,10 +5187,16 @@ button.emp-stat-box.is-clickable:active {
   }
 
   .payslip-day-row {
-    font-size: 9pt !important;
-    padding: 2px 4px !important;
+    font-size: 18pt !important;
+    line-height: 1.35 !important;
+    padding: 5px 8px !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  #print-area .pl-holiday-tag {
+    font-size: 18px !important;
+    padding: 1px 6px !important;
   }
 
   .payslip-day-row.is-worked {
@@ -5123,9 +5216,16 @@ button.emp-stat-box.is-clickable:active {
   }
 
   .payslip-off-legend {
+    font-size: 22px !important;
+    gap: 8px !important;
     color: #dc2626 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  #print-area .payslip-off-dot {
+    width: 14px !important;
+    height: 14px !important;
   }
 }
 

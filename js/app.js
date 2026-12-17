@@ -5856,8 +5856,11 @@
     const isCardResigned = Boolean(cardEmp && cardEmp.isHidden);
     const isExpanded = !withActions || Boolean(uiState.expandedPayslips && uiState.expandedPayslips[key]);
     const isLockedPayslip = Boolean(s && (s.isSnapshot || s.status === 'locked' || s.status === 'paid'));
-    const autoPayslipNoteText =
+    const rawAutoPayslipNote =
       isLockedPayslip && typeof s.autoPayslipNote === 'string' ? s.autoPayslipNote.trim() : '';
+    const autoPayslipNoteText = rawAutoPayslipNote
+      .replace(/^\s*(?:✨\s*)?Ghi chú tự động\s*[:：\-–—]*\s*/i, '')
+      .trim();
     const payslipNoteText = getPayslipNote(s);
 
     const safeEmpNameUpper = String((s && s.employeeName) || 'NHÂN VIÊN').toUpperCase();
@@ -5868,7 +5871,7 @@
       '  <div class="payslip-top"' + (isExpanded ? '' : ' style="margin-bottom:0;padding-bottom:0;border-bottom:none"') + '>' +
       (!withActions
         ? '    <div style="width:100%;text-align:center">' +
-          '      <div style="font-size:18px;font-weight:800;line-height:1.3;text-align:center">' + utils.escapeHTML(safeSalonName) + '</div>' +
+          '      <div class="payslip-export-salon" style="font-size:18px;font-weight:800;line-height:1.3;text-align:center">' + utils.escapeHTML(safeSalonName) + '</div>' +
           '      <h3 style="margin:2.2em 0 0;font-size:18px;font-weight:800;text-align:center">PHIẾU LƯƠNG: ' + utils.escapeHTML(safeEmpNameUpper) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
           '      <div class="small text-muted mt-1" style="text-align:center">' +
           '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
@@ -5970,7 +5973,7 @@
       '      <div class="summary-line"><span>' + utils.escapeHTML((s && s.isSnapshot && s.zusLabel) ? s.zusLabel : calc.getZusLabel(state)) + ' (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay || 0, true) + '</span></div>' +
       (autoPayslipNoteText
-        ? '      <div class="payslip-auto-note-box' + (!withActions ? ' is-export-prominent' : '') + '"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
+        ? '      <div class="payslip-auto-note-box' + (!withActions ? ' is-export-prominent' : '') + '">' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
         : '') +
       (withActions
         ? '      <div class="payslip-note-editor no-print">' +
@@ -14471,7 +14474,7 @@
           '  <div class="emp-portal-net-sub">Từ ' + utils.formatDateVN(monthInfo.startDate) + ' đến ' + utils.formatDateVN(monthInfo.endDate) + ' · Chỉ xem</div>' +
           '</div>' +
           (portalAutoNote
-            ? '<div class="emp-portal-payslip-note"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(portalAutoNote) + '</div>'
+            ? '<div class="emp-portal-payslip-note">' + utils.escapeHTML(portalAutoNote.replace(/^\s*(?:✨\s*)?Ghi chú tự động\s*[:：\-–—]*\s*/i, '').trim()) + '</div>'
             : '') +
           (portalPayslipNote
             ? '<div class="emp-portal-payslip-note"><strong>📝 Ghi chú của salon:</strong> ' + utils.escapeHTML(portalPayslipNote) + '</div>'
