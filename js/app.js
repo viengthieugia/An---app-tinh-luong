@@ -1245,14 +1245,25 @@
     const todayParts = utils.todayISO().split('-');
     const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
     const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
-    let salonMonthSum = { totalOperatingExpenses: 0, salonNetIncome: 0, totalSalonRevenue: 0, totalEmployeeCost: 0, expenses: [] };
+    let salonMonthSum = {
+      totalOperatingExpenses: 0,
+      salonNetIncome: 0,
+      totalSalonRevenue: 0,
+      totalEmployeeRevenueSalary: 0,
+      totalEmployeeOtherBonus: 0,
+      totalEmployeeReviewNet: 0,
+      totalEmployeeBonus: 0,
+      totalEmployeeCost: 0,
+      employeeRows: [],
+      expenses: []
+    };
     try {
       if (typeof calc.calculateSalonMonthlySummary === 'function') {
         salonMonthSum = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || salonMonthSum;
       }
     } catch (err) { /* safe fallback */ }
-    const opExpVal = Math.max(0, Math.trunc(Number(salonMonthSum.totalOperatingExpenses) || 0));
-    const salonNetVal = Math.trunc(Number(salonMonthSum.salonNetIncome) || 0);
+    const opExpVal = Math.max(0, Math.trunc(Number(salonMonthSum && salonMonthSum.totalOperatingExpenses) || 0));
+    const salonNetVal = Math.trunc(Number(salonMonthSum && salonMonthSum.salonNetIncome) || 0);
 
     const mode1 = calc.getReviewMode1Settings(state);
     const mode2 = calc.getReviewMode2Settings(state);
@@ -1263,9 +1274,9 @@
         ? 'Tính theo chế độ 2'
         : 'Chưa bật chế độ';
 
-    const revSalExpense = Math.max(0, Math.trunc(Number(totals.revenueSalary) || 0));
-    const bonusExpense = Math.max(0, Math.trunc(Number(totals.bonus) || 0));
-    const reviewExpense = Math.trunc(Number(totals.reviewNet) || 0);
+    const revSalExpense = Math.max(0, Math.trunc(Number(salonMonthSum && salonMonthSum.totalEmployeeRevenueSalary) || 0));
+    const bonusExpense = Math.max(0, Math.trunc(Number(salonMonthSum && salonMonthSum.totalEmployeeOtherBonus) || 0));
+    const reviewExpense = Math.trunc(Number(salonMonthSum && salonMonthSum.totalEmployeeReviewNet) || 0);
     const totalExpenseVal = revSalExpense + bonusExpense + opExpVal + reviewExpense;
 
     const kpiCardsMap = {
@@ -1285,7 +1296,7 @@
       ),
       revenueSalary: kpiCard(
         'Tổng tiền lương',
-        '-' + utils.formatPLN(Math.max(0, totals.revenueSalary)),
+        '-' + utils.formatPLN(revSalExpense),
         'Tháng hiện tại',
         'cost-card',
         'revenueSalary'
@@ -2836,21 +2847,31 @@
     }
 
     if (kpiKey === 'revenueSalary') {
+      const todayParts = utils.todayISO().split('-');
+      const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+      const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+      let sMonth = { employeeRows: [], totalEmployeeRevenueSalary: 0 };
+      try {
+        if (typeof calc.calculateSalonMonthlySummary === 'function') {
+          sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
+        }
+      } catch (err) { /* safe fallback */ }
+      const empRows = Array.isArray(sMonth && sMonth.employeeRows) ? sMonth.employeeRows : [];
       let sumSal = 0;
-      const rowsHTML = summaries
-        .map(function (s, idx) {
-          const sal = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
+      const rowsHTML = empRows
+        .map(function (r, idx) {
+          const sal = Math.max(0, Math.trunc(Number(r && r.revenueSalary) || 0));
           sumSal += sal;
           const modeText =
-            s.formulaMode === 'split'
-              ? 'Vượt ăn chia 50/50 (DT ' + utils.formatPLN(s.totalRevenue || 0, false) + ')'
-              : 'Mốc lương cứng (' + utils.formatPLN(s.baseSalary || 0, false) + ')';
+            r && r.formulaMode === 'split'
+              ? 'Vượt ăn chia 50/50 (DT ' + utils.formatPLN((r && r.totalRevenue !== undefined ? r.totalRevenue : r && r.revenue) || 0, false) + ')'
+              : 'Mốc lương cứng (' + utils.formatPLN((r && r.baseSalary) || 0, false) + ')';
           return (
             '<div class="cash-history-item">' +
             '  <div class="cash-history-main">' +
             '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
             '    <div>' +
-            '      <div class="fw-600">' + utils.escapeHTML(s.employeeName) + '</div>' +
+            '      <div class="fw-600">' + utils.escapeHTML((r && r.employeeName) || 'Nhân viên') + (r && r.isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + '</div>' +
             '      <div class="small text-light">' + utils.escapeHTML(modeText) + '</div>' +
             '    </div>' +
             '  </div>' +
@@ -2861,7 +2882,7 @@
         .join('');
 
       openModal({
-        title: '💰 Chi tiết Tổng lương theo DT',
+        title: '💰 Chi tiết Tổng lương theo DT (Tháng ' + ovMonth + '/' + ovYear + ')',
         bodyHTML:
           '<div class="cash-history-list">' +
           (rowsHTML || '<div class="empty-state">Chưa có nhân viên.</div>') +
@@ -3085,21 +3106,21 @@
       const todayParts = utils.todayISO().split('-');
       const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
       const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
-      let sMonth = { totalOperatingExpenses: 0 };
+      let sMonth = {
+        totalOperatingExpenses: 0,
+        totalEmployeeRevenueSalary: 0,
+        totalEmployeeOtherBonus: 0,
+        totalEmployeeReviewNet: 0
+      };
       try {
-        sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
+        if (typeof calc.calculateSalonMonthlySummary === 'function') {
+          sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
+        }
       } catch (err) { /* safe fallback */ }
-      const opExpVal = Math.max(0, Math.trunc(Number(sMonth.totalOperatingExpenses) || 0));
-      const revSalExp = summaries.reduce(function (acc, s) {
-        return acc + Math.max(0, Math.trunc(Number(s && s.revenueSalary) || 0));
-      }, 0);
-      const bonusExp = summaries.reduce(function (acc, s) {
-        return acc + Math.max(0, Math.trunc(Number(s && s.totalBonus) || 0));
-      }, 0);
-      const reviewExp = summaries.reduce(function (acc, s) {
-        const rn = s && s.reviewNet !== undefined ? s.reviewNet : ((s && s.reviewBonus) || 0) - ((s && s.reviewPenalty) || 0);
-        return acc + Math.trunc(Number(rn) || 0);
-      }, 0);
+      const opExpVal = Math.max(0, Math.trunc(Number(sMonth && sMonth.totalOperatingExpenses) || 0));
+      const revSalExp = Math.max(0, Math.trunc(Number(sMonth && sMonth.totalEmployeeRevenueSalary) || 0));
+      const bonusExp = Math.max(0, Math.trunc(Number(sMonth && sMonth.totalEmployeeOtherBonus) || 0));
+      const reviewExp = Math.trunc(Number(sMonth && sMonth.totalEmployeeReviewNet) || 0);
       const totalExpVal = revSalExp + bonusExp + opExpVal + reviewExp;
 
       openModal({
