@@ -321,25 +321,42 @@
    * 3. High-DPI Canvas PNG Payslip Generator (PLN)
    */
   function exportPayslipPNG(s, appName) {
-    const allDays = s.dailyBreakdown || [];
+    const safeS = s && typeof s === 'object' ? s : {};
+    const toInt = function (v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.trunc(n) : 0;
+    };
+    const toNonNegInt = function (v) {
+      return Math.max(0, toInt(v));
+    };
+    const allDays = Array.isArray(safeS.dailyBreakdown) ? safeS.dailyBreakdown : [];
+    const bonuses = Array.isArray(safeS.bonuses) ? safeS.bonuses : [];
+    const penalties = Array.isArray(safeS.penalties) ? safeS.penalties : [];
+    const advances = Array.isArray(safeS.advances) ? safeS.advances : [];
     const formatCompactDM = function (iso) {
       if (!iso || typeof iso !== 'string') return '';
       const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       return m ? parseInt(m[3], 10) + '/' + parseInt(m[2], 10) : iso;
     };
+    const rowH = 48;
+    const padV = 12;
     const dayRows = allDays.length ? Math.ceil(allDays.length / 3) : 0;
-    const daysBlockH = dayRows ? 34 + dayRows * 24 + 22 : 0;
-    const bonusBlockH = s.bonuses && s.bonuses.length ? 30 + s.bonuses.length * 22 + 12 : 0;
-    const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
-    const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
+    const daysBlockH = dayRows ? 68 + dayRows * rowH + 44 : 0;
+    const bonusBlockH = bonuses.length ? 60 + bonuses.length * 44 + 24 : 0;
+    const penaltyBlockH = penalties.length ? 60 + penalties.length * 44 + 24 : 0;
+    const advanceBlockH = advances.length ? 60 + advances.length * 44 + 24 : 0;
 
-    const isLockedSnap = Boolean(s && (s.isSnapshot || s.status === 'locked' || s.status === 'paid'));
-    const autoNoteStr =
-      isLockedSnap && s && typeof s.autoPayslipNote === 'string' && s.autoPayslipNote.trim()
-        ? s.autoPayslipNote.trim()
+    const isLockedSnap = Boolean(safeS.isSnapshot || safeS.status === 'locked' || safeS.status === 'paid');
+    const rawAutoNote =
+      isLockedSnap && typeof safeS.autoPayslipNote === 'string'
+        ? safeS.autoPayslipNote.trim()
         : '';
-    const noteStr = s && s.payslipNote && String(s.payslipNote).trim() ? String(s.payslipNote).trim() : '';
-    const W = 820;
+    const autoNoteStr = rawAutoNote.replace(/^\s*(?:✨\s*)?Ghi chú tự động\s*[:：\-–—]*\s*/i, '').trim();
+    const noteStr =
+      safeS.payslipNote !== undefined && safeS.payslipNote !== null && String(safeS.payslipNote).trim()
+        ? String(safeS.payslipNote).trim()
+        : '';
+    const W = 1640;
     const tempCanvas = document.createElement('canvas');
     const tempCtx = tempCanvas.getContext('2d');
     const wrapLines = function (txt, fontSpec, maxW) {
@@ -362,12 +379,22 @@
       });
       return out;
     };
-    const autoNoteLines = wrapLines(autoNoteStr, '700 15.5px -apple-system, BlinkMacSystemFont, sans-serif', W - 96);
-    const noteLines = wrapLines(noteStr, '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif', W - 96);
-    const autoNoteBlockH = autoNoteLines.length ? 30 + autoNoteLines.length * 22 + 16 : 0;
-    const noteBlockH = noteLines.length ? 30 + noteLines.length * 18 + 14 : 0;
+    const autoNoteLineH = 44;
+    const noteLineH = 36;
+    const autoNoteLines = wrapLines(autoNoteStr, '700 31px -apple-system, BlinkMacSystemFont, sans-serif', W - 192);
+    const noteLines = wrapLines(noteStr, '500 25px -apple-system, BlinkMacSystemFont, sans-serif', W - 192);
+    const autoNoteBlockH = autoNoteLines.length ? 28 + autoNoteLines.length * autoNoteLineH + 28 : 0;
+    const noteBlockH = noteLines.length ? 52 + noteLines.length * noteLineH + 36 : 0;
 
-    const H = Math.max(628, 478 + autoNoteBlockH + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const extraSunPng = toNonNegInt(safeS.extraSundaysCount);
+    const extraHolPng = toNonNegInt(safeS.extraHolidaysCount);
+    const sunRevPng = toNonNegInt(safeS.sundayExtraRev);
+    const holRevPng = toNonNegInt(safeS.holidayExtraRev);
+    const extraRevPng = toNonNegInt(safeS.extraRev || (sunRevPng + holRevPng));
+    const hasFormulaSubLine = safeS.formulaMode !== 'split' && (extraRevPng > 0 || extraSunPng > 0 || extraHolPng > 0);
+    const formulaSubH = hasFormulaSubLine ? 32 : 0;
+
+    const H = Math.max(1256, 956 + formulaSubH + autoNoteBlockH + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 112);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -379,213 +406,211 @@
     ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(16, 16, W - 32, H - 32);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(32, 32, W - 64, H - 64);
 
     ctx.fillStyle = '#0f766e';
-    ctx.fillRect(16, 16, W - 32, 96);
+    ctx.fillRect(32, 32, W - 64, 192);
 
     const salonTitle = appName && String(appName).trim() ? String(appName).trim() : 'Sổ Lương';
     const empNameSafe =
-      s && s.employeeName && String(s.employeeName).trim() ? String(s.employeeName).trim() : 'Nhân viên';
+      safeS.employeeName && String(safeS.employeeName).trim() ? String(safeS.employeeName).trim() : 'Nhân viên';
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 21px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText(salonTitle, W / 2, 46);
+    ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(salonTitle, W / 2, 92, W - 128);
 
-    ctx.font = '700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.font = '700 30px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#e2f8f5';
-    ctx.fillText('Phiếu lương của ' + empNameSafe, W / 2, 72);
+    ctx.fillText('Phiếu lương của ' + empNameSafe, W / 2, 144, W - 128);
 
-    ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.font = '500 25px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#ccfbf1';
     ctx.fillText(
       'Kỳ lương: ' +
-        utils.formatDateVN(s.startDate) +
+        utils.formatDateVN(safeS.startDate) +
         ' - ' +
-        utils.formatDateVN(s.endDate) +
+        utils.formatDateVN(safeS.endDate) +
         '   |   Trạng thái: ' +
-        statusLabelVN(s.status),
+        statusLabelVN(safeS.status),
       W / 2,
-      96
+      192,
+      W - 128
     );
     ctx.textAlign = 'left';
 
-    let y = 132;
+    let y = 264;
 
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(34, y, W - 68, 56);
+    ctx.fillRect(68, y, W - 136, 112);
     ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(34, y, W - 68, 56);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(68, y, W - 136, 112);
 
     ctx.fillStyle = '#334155';
-    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = '600 26px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(
       'Ngày làm thực tế: ' +
-        s.workingDays +
+        toNonNegInt(safeS.workingDays) +
         ' ngày    |    Ngày nghỉ: ' +
-        s.offDays +
+        toNonNegInt(safeS.offDays) +
         ' ngày    |    Chưa có dữ liệu: ' +
-        s.noDataDays +
+        toNonNegInt(safeS.noDataDays) +
         ' ngày',
-      50,
-      y + 22
+      100,
+      y + 44,
+      W - 200
     );
     ctx.fillText(
       'Lương cứng: ' +
-        utils.formatPLN(s.baseSalary, true) +
+        utils.formatPLN(toNonNegInt(safeS.baseSalary), true) +
         '    |    Mốc chia 50/50: ' +
-        utils.formatPLN(s.splitThreshold, true) +
+        utils.formatPLN(toNonNegInt(safeS.splitThreshold), true) +
         '    |    Chế độ: ' +
-        (s.formulaMode === 'split' ? 'Ăn chia 50/50' : 'Nhận lương cứng'),
-      50,
-      y + 43
+        (safeS.formulaMode === 'split' ? 'Ăn chia 50/50' : 'Nhận lương cứng'),
+      100,
+      y + 86,
+      W - 200
     );
 
-    y += 76;
+    y += 152;
 
     function drawLineRow(label, value, bold, color) {
       ctx.fillStyle = color || '#0f172a';
-      ctx.font = (bold ? '800 ' : '500 ') + '14px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(label, 40, y);
+      ctx.font = (bold ? '800 ' : '500 ') + '28px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(label, 80, y, W - 420);
       ctx.textAlign = 'right';
-      ctx.fillText(value, W - 40, y);
+      ctx.fillText(value, W - 80, y);
       ctx.textAlign = 'left';
-      y += 24;
+      y += 48;
     }
 
-    drawLineRow('Tổng doanh thu trong kỳ', utils.formatPLN(s.totalRevenue, true), true, '#0f172a');
-    drawLineRow('Lương theo doanh thu', utils.formatPLN(s.revenueSalary, true), false, '#4338ca');
-    if (s && s.formulaMode !== 'split') {
-      const extraSunPng = Math.max(0, Math.trunc(Number(s.extraSundaysCount) || 0));
-      const extraHolPng = Math.max(0, Math.trunc(Number(s.extraHolidaysCount) || 0));
-      const sunRevPng = Math.max(0, Math.trunc(Number(s.sundayExtraRev) || 0));
-      const holRevPng = Math.max(0, Math.trunc(Number(s.holidayExtraRev) || 0));
-      const extraRevPng = Math.max(0, Math.trunc(Number(s.extraRev) || (sunRevPng + holRevPng)));
-      if (extraRevPng > 0 || extraSunPng > 0 || extraHolPng > 0) {
-        const baseSalPng = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
-        const revSalPng = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
-        const halfExtraPng = Math.max(0, revSalPng - baseSalPng);
-        const partsPng = [];
-        if (extraSunPng > 0) partsPng.push(extraSunPng + ' CN làm thêm');
-        if (extraHolPng > 0) partsPng.push(extraHolPng + ' ngày lễ đi làm');
-        ctx.fillStyle = '#64748b';
-        ctx.font = '500 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(
-          'Lương cứng ' +
-            utils.formatPLN(baseSalPng) +
-            (partsPng.length ? ' · ' + partsPng.join(' + ') : '') +
-            ' → ' +
-            utils.formatPLN(baseSalPng) +
-            ' + (' +
-            utils.formatPLN(sunRevPng) +
-            ' + ' +
-            utils.formatPLN(holRevPng) +
-            ') / 2 = ' +
-            utils.formatPLN(baseSalPng) +
-            ' + ' +
-            utils.formatPLN(halfExtraPng),
-          48,
-          y - 6
-        );
-        y += 16;
-      }
+    drawLineRow('Tổng doanh thu trong kỳ', utils.formatPLN(toNonNegInt(safeS.totalRevenue), true), true, '#0f172a');
+    drawLineRow('Lương theo doanh thu', utils.formatPLN(toNonNegInt(safeS.revenueSalary), true), false, '#4338ca');
+    if (hasFormulaSubLine) {
+      const baseSalPng = toNonNegInt(safeS.baseSalary);
+      const revSalPng = toNonNegInt(safeS.revenueSalary);
+      const halfExtraPng = Math.max(0, revSalPng - baseSalPng);
+      const partsPng = [];
+      if (extraSunPng > 0) partsPng.push(extraSunPng + ' CN làm thêm');
+      if (extraHolPng > 0) partsPng.push(extraHolPng + ' ngày lễ đi làm');
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 23px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(
+        'Lương cứng ' +
+          utils.formatPLN(baseSalPng) +
+          (partsPng.length ? ' · ' + partsPng.join(' + ') : '') +
+          ' → ' +
+          utils.formatPLN(baseSalPng) +
+          ' + (' +
+          utils.formatPLN(sunRevPng) +
+          ' + ' +
+          utils.formatPLN(holRevPng) +
+          ') / 2 = ' +
+          utils.formatPLN(baseSalPng) +
+          ' + ' +
+          utils.formatPLN(halfExtraPng),
+        96,
+        y - 12,
+        W - 192
+      );
+      y += 32;
     }
-    const totalTipPng = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
+    const totalTipPng = toNonNegInt(safeS.totalTip);
     const unpaidTipPng =
-      s.unpaidTip !== undefined
-        ? Math.max(0, Math.trunc(Number(s.unpaidTip) || 0))
-        : Math.max(0, totalTipPng - (s.paidTip || 0));
+      safeS.unpaidTip !== undefined && safeS.unpaidTip !== null
+        ? toNonNegInt(safeS.unpaidTip)
+        : Math.max(0, totalTipPng - toNonNegInt(safeS.paidTip));
     drawLineRow('Tổng tip (tham chiếu)', utils.formatPLN(totalTipPng, true), false, '#64748b');
     drawLineRow('Tip chưa trả (cộng vào lương)', '+' + utils.formatPLN(unpaidTipPng, true), false, '#0f766e');
+    const bonusPng = toNonNegInt(safeS.totalBonus);
     drawLineRow(
       'Tiền thưởng (+)',
-      (s.totalBonus || 0) > 0 ? '+' + utils.formatPLN(s.totalBonus, true) : '0',
+      bonusPng > 0 ? '+' + utils.formatPLN(bonusPng, true) : '0',
       false,
-      (s.totalBonus || 0) > 0 ? '#15803d' : '#64748b'
+      bonusPng > 0 ? '#15803d' : '#64748b'
     );
     const rNetPng =
-      s.reviewNet !== undefined ? s.reviewNet : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
-    if (s.reviewEnabled !== false || rNetPng !== 0) {
+      safeS.reviewNet !== undefined && safeS.reviewNet !== null
+        ? toInt(safeS.reviewNet)
+        : toInt(safeS.reviewBonus) - toInt(safeS.reviewPenalty);
+    const badCntPng = toNonNegInt(safeS.badRatingCount);
+    if (safeS.reviewEnabled !== false || rNetPng !== 0) {
       drawLineRow(
         'Thưởng/Phạt đánh giá sao' +
-          ((s.badRatingCount || 0) > 0 ? ' (' + s.badRatingCount + ' lần bị phạt)' : ''),
+          (badCntPng > 0 ? ' (' + badCntPng + ' lần bị phạt)' : ''),
         rNetPng !== 0 ? utils.formatSignedPLN(rNetPng, true) : '0',
         false,
         rNetPng > 0 ? '#15803d' : rNetPng < 0 ? '#b91c1c' : '#64748b'
       );
     }
-    drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
-    const zusLblPdf = (s && s.isSnapshot && typeof s.zusLabel === 'string' && s.zusLabel.trim())
-      ? s.zusLabel.trim()
-      : ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS');
-    drawLineRow(zusLblPdf + ' (chi hộ) (-)', '-' + utils.formatPLN(s.totalZus || 0, true), false, '#b45309');
+    drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(toNonNegInt(safeS.totalAdvance), true), false, '#b45309');
+    const zusLblPdf = (safeS.isSnapshot && typeof safeS.zusLabel === 'string' && safeS.zusLabel.trim())
+      ? safeS.zusLabel.trim()
+      : ((typeof calc !== 'undefined' && calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS');
+    drawLineRow(zusLblPdf + ' (chi hộ) (-)', '-' + utils.formatPLN(toNonNegInt(safeS.totalZus), true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';
-    ctx.fillRect(34, y - 4, W - 68, 40);
+    ctx.fillRect(68, y - 8, W - 136, 80);
     ctx.strokeStyle = '#0f766e';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(34, y - 4, W - 68, 40);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(68, y - 8, W - 136, 80);
     ctx.fillStyle = '#0f766e';
-    ctx.font = '800 17px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText('THỰC LÃNH', 48, y + 22);
+    ctx.font = '800 34px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText('THỰC LÃNH', 96, y + 44);
     ctx.textAlign = 'right';
-    ctx.fillText(utils.formatPLN(s.netPay, true), W - 48, y + 22);
+    ctx.fillText(utils.formatPLN(toInt(safeS.netPay), true), W - 96, y + 44);
     ctx.textAlign = 'left';
-    y += 56;
+    y += 112;
 
     if (autoNoteLines.length) {
-      const aBoxH = 30 + autoNoteLines.length * 22 + 8;
+      const aBoxH = 28 + autoNoteLines.length * autoNoteLineH + 12;
       ctx.fillStyle = '#f0fdfa';
-      ctx.fillRect(34, y - 8, W - 68, aBoxH);
+      ctx.fillRect(68, y - 16, W - 136, aBoxH);
       ctx.strokeStyle = '#5eead4';
-      ctx.lineWidth = 1.25;
-      ctx.strokeRect(34, y - 8, W - 68, aBoxH);
-      ctx.fillStyle = '#0f766e';
-      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText('✨ Ghi chú tự động:', 46, y + 11);
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(68, y - 16, W - 136, aBoxH);
       ctx.fillStyle = '#115e59';
-      ctx.font = '700 15.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.font = '700 31px -apple-system, BlinkMacSystemFont, sans-serif';
       autoNoteLines.forEach(function (ln, li) {
-        ctx.fillText(ln, 46, y + 32 + li * 22);
+        ctx.fillText(ln, 92, y + 26 + li * autoNoteLineH);
       });
-      y += aBoxH + 8;
+      y += aBoxH + 16;
     }
 
     if (noteLines.length) {
-      const nBoxH = 26 + noteLines.length * 18 + 8;
+      const nBoxH = 52 + noteLines.length * noteLineH + 16;
       ctx.fillStyle = '#fffbeb';
-      ctx.fillRect(34, y - 8, W - 68, nBoxH);
+      ctx.fillRect(68, y - 16, W - 136, nBoxH);
       ctx.strokeStyle = '#fcd34d';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(34, y - 8, W - 68, nBoxH);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(68, y - 16, W - 136, nBoxH);
       ctx.fillStyle = '#92400e';
-      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText('Ghi chú của salon:', 46, y + 10);
+      ctx.font = '700 24px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Ghi chú của salon:', 92, y + 20);
       ctx.fillStyle = '#78350f';
-      ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.font = '500 25px -apple-system, BlinkMacSystemFont, sans-serif';
       noteLines.forEach(function (ln, li) {
-        ctx.fillText(ln, 46, y + 28 + li * 18);
+        ctx.fillText(ln, 92, y + 56 + li * noteLineH);
       });
-      y += nBoxH + 10;
+      y += nBoxH + 20;
     }
 
     function drawSectionHeader(title, rightLegend, rightColor) {
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(34, y - 14, W - 68, 22);
+      ctx.fillRect(68, y - 28, W - 136, 44);
       ctx.fillStyle = '#1e293b';
-      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(title, 42, y + 1);
+      ctx.font = '700 24px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(title, 84, y + 2);
       if (rightLegend) {
         ctx.textAlign = 'right';
         ctx.fillStyle = rightColor || '#64748b';
-        ctx.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(rightLegend, W - 42, y + 1);
+        ctx.font = '700 22px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(rightLegend, W - 84, y + 2);
         ctx.textAlign = 'left';
       }
-      y += 20;
+      y += 40;
     }
 
     function drawRoundRect(x, ry, rw, rh, radius) {
@@ -609,128 +634,131 @@
         '#dc2626'
       );
       const gridCols = 3;
-      const boxX = 34;
-      const boxW = W - 68;
+      const boxX = 68;
+      const boxW = W - 136;
       const colW = boxW / gridCols;
-      const rowH = 24;
-      const padV = 6;
-      const boxY = y - 6;
+      const boxY = y - 12;
       const boxH = dayRows * rowH + padV * 2;
 
-      drawRoundRect(boxX, boxY, boxW, boxH, 8);
+      drawRoundRect(boxX, boxY, boxW, boxH, 16);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       // Subtle vertical column dividers
       ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       for (let c = 1; c < gridCols; c++) {
         const divX = boxX + c * colW;
         ctx.beginPath();
-        ctx.moveTo(divX, boxY + 4);
-        ctx.lineTo(divX, boxY + boxH - 4);
+        ctx.moveTo(divX, boxY + 8);
+        ctx.lineTo(divX, boxY + boxH - 8);
         ctx.stroke();
       }
 
       for (let c = 0; c < gridCols; c++) {
         const colSlice = allDays.slice(c * dayRows, (c + 1) * dayRows);
         const colX = boxX + c * colW;
-        colSlice.forEach(function (d, r) {
+        colSlice.forEach(function (rawD, r) {
+          const d = rawD && typeof rawD === 'object' ? rawD : {};
           const ry = boxY + padV + r * rowH;
           const isOff = d.status === 'off';
           const isWorked = d.status === 'worked';
           const dm = formatCompactDM(d.date);
-          const valText = isOff ? '0' : isWorked ? utils.formatPLN(d.revenue, false) : '—';
+          const valText = isOff ? '0' : isWorked ? utils.formatPLN(toInt(d.revenue), false) : '—';
 
           if (isOff) {
-            drawRoundRect(colX + 6, ry + 2, colW - 12, rowH - 4, 4);
+            drawRoundRect(colX + 12, ry + 4, colW - 24, rowH - 8, 8);
             ctx.fillStyle = '#fef2f2';
             ctx.fill();
           }
 
           if (r < colSlice.length - 1) {
             ctx.strokeStyle = '#f1f5f9';
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(colX + 10, ry + rowH);
-            ctx.lineTo(colX + colW - 10, ry + rowH);
+            ctx.moveTo(colX + 20, ry + rowH);
+            ctx.lineTo(colX + colW - 20, ry + rowH);
             ctx.stroke();
           }
 
           ctx.fillStyle = isOff ? '#dc2626' : isWorked ? '#0f172a' : '#94a3b8';
-          ctx.font = (isOff ? '700 ' : isWorked ? '600 ' : '500 ') + '12.5px -apple-system, BlinkMacSystemFont, sans-serif';
-          ctx.fillText(dm + ' - ' + valText, colX + 14, ry + 16);
+          ctx.font = (isOff ? '700 ' : isWorked ? '600 ' : '500 ') + '25px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillText(dm + ' - ' + valText, colX + 28, ry + 32, colW - 56);
         });
       }
 
-      y = boxY + boxH + 18;
+      y = boxY + boxH + 36;
     }
 
-    if (s.bonuses && s.bonuses.length) {
+    if (bonuses.length) {
       drawSectionHeader('CHI TIẾT CÁC KHOẢN THƯỞNG');
-      s.bonuses.forEach(function (b) {
+      bonuses.forEach(function (rawB) {
+        const b = rawB && typeof rawB === 'object' ? rawB : {};
         const txt =
           utils.formatDateVN(b.date) +
           ' — ' +
           (b.reason || 'Thưởng') +
           (b.note ? ' (' + b.note + ')' : '');
         ctx.fillStyle = '#15803d';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.font = '500 24px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 84, y, W - 380);
         ctx.textAlign = 'right';
-        ctx.fillText('+' + utils.formatPLN(b.amount, true), W - 42, y);
+        ctx.fillText('+' + utils.formatPLN(toNonNegInt(b.amount), true), W - 84, y);
         ctx.textAlign = 'left';
-        y += 22;
+        y += 44;
       });
-      y += 8;
+      y += 16;
     }
 
-    if (s.penalties && s.penalties.length) {
+    if (penalties.length) {
       drawSectionHeader('CHI TIẾT CÁC KHOẢN PHẠT');
-      s.penalties.forEach(function (p) {
+      penalties.forEach(function (rawP) {
+        const p = rawP && typeof rawP === 'object' ? rawP : {};
         const txt =
           utils.formatDateVN(p.date) +
           ' — ' +
           (p.reason || 'Phạt') +
           (p.note ? ' (' + p.note + ')' : '');
         ctx.fillStyle = '#b91c1c';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.font = '500 24px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 84, y, W - 380);
         ctx.textAlign = 'right';
-        ctx.fillText('-' + utils.formatPLN(p.amount, true), W - 42, y);
+        ctx.fillText('-' + utils.formatPLN(toNonNegInt(p.amount), true), W - 84, y);
         ctx.textAlign = 'left';
-        y += 22;
+        y += 44;
       });
-      y += 8;
+      y += 16;
     }
 
-    if (s.advances && s.advances.length) {
+    if (advances.length) {
       drawSectionHeader('CHI TIẾT TẠM ỨNG');
-      s.advances.forEach(function (a) {
+      advances.forEach(function (rawA) {
+        const a = rawA && typeof rawA === 'object' ? rawA : {};
         const txt =
           utils.formatDateVN(a.date) +
           ' — ' +
           (a.reason || 'Tạm ứng') +
           (a.note ? ' (' + a.note + ')' : '');
         ctx.fillStyle = '#b45309';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(txt.slice(0, 62), 42, y);
+        ctx.font = '500 24px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(txt.slice(0, 62), 84, y, W - 380);
         ctx.textAlign = 'right';
-        ctx.fillText('-' + utils.formatPLN(a.amount, true), W - 42, y);
+        ctx.fillText('-' + utils.formatPLN(toNonNegInt(a.amount), true), W - 84, y);
         ctx.textAlign = 'left';
-        y += 22;
+        y += 44;
       });
     }
 
     ctx.fillStyle = '#64748b';
-    ctx.font = '400 11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = '400 22px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(
-      'Xuất từ ' + (appName || 'Sổ Lương') + ' lúc ' + utils.formatDateTimeVN(new Date().toISOString()),
-      36,
-      H - 28
+      'Xuất từ ' + salonTitle + ' lúc ' + utils.formatDateTimeVN(new Date().toISOString()),
+      72,
+      H - 56,
+      W - 144
     );
 
     canvas.toBlob(function (blob) {
@@ -740,14 +768,14 @@
       }
       const fname =
         'phieu-luong-' +
-        safeSlug(s.employeeName) +
+        safeSlug(empNameSafe) +
         '-' +
-        s.startDate +
+        (safeS.startDate || '') +
         '-den-' +
-        s.endDate +
+        (safeS.endDate || '') +
         '.png';
       downloadBlob(blob, fname);
-      utils.showToast('Đã xuất ảnh PNG phiếu lương cho ' + s.employeeName, 'success');
+      utils.showToast('Đã xuất ảnh PNG phiếu lương cho ' + empNameSafe, 'success');
     }, 'image/png');
   }
 
