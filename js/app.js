@@ -6321,7 +6321,7 @@
       '<div class="card-header">' +
       '  <div>' +
       '    <h3 class="card-title">' + renderAppIcon('stats') + ' Biểu đồ so sánh doanh thu giữa các tháng</h3>' +
-      '    <div class="small text-muted">Đồng bộ cùng kiểu biểu đồ Tổng quan (Doanh thu · Còn lại chủ · Lợi nhuận ròng)</div>' +
+      '    <div class="small text-muted">Đồng bộ cùng kiểu biểu đồ Tổng quan (Doanh thu · Lãi ròng)</div>' +
       '  </div>' +
       (visible.length ? '<span class="badge badge-neutral">' + utils.escapeHTML(rangeLabel) + '</span>' : '') +
       '</div>' +
@@ -6331,7 +6331,7 @@
       '  <div id="tooltip-salon-monthly" class="chart-tooltip hidden"></div>' +
       '</div>' +
       (visible.length
-        ? '<div class="small text-muted mt-1">Bấm vào cụm 3 cột của một tháng để xem chi tiết hoặc chuyển sang tháng đó</div>'
+        ? '<div class="small text-muted mt-1">Bấm vào cụm 2 cột của một tháng để xem chi tiết hoặc chuyển sang tháng đó</div>'
         : '') +
       detailBoxHTML
     );

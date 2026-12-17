@@ -16,7 +16,8 @@
   }
 
   function drawVerticalInsideBarLabel(ctx, bx, bw, bottomY, bh, val, allowNegative) {
-    const num = Math.trunc(Number(val) || 0);
+    const rawNum = Number(val);
+    const num = Number.isFinite(rawNum) ? Math.trunc(rawNum) : 0;
     if ((!allowNegative && num <= 0) || (allowNegative && num === 0) || bw < 10 || bh < 16) return;
     const availH = bh - 10;
     let fontSize = Math.min(11, Math.max(8, Math.floor(bw * 0.5)));
@@ -307,8 +308,10 @@
     let minVal = 0;
     data.forEach(function (rawD) {
       const d = rawD && typeof rawD === 'object' ? rawD : {};
-      const rev = Math.max(0, Math.trunc(Number(d.totalRevenue) || 0));
-      const net = Math.trunc(Number(d.salonNetIncome) || 0);
+      const rawRev = Number(d.totalRevenue);
+      const rawNet = Number(d.salonNetIncome);
+      const rev = Math.max(0, Number.isFinite(rawRev) ? Math.trunc(rawRev) : 0);
+      const net = Number.isFinite(rawNet) ? Math.trunc(rawNet) : 0;
       maxVal = Math.max(maxVal, rev, net);
       minVal = Math.min(minVal, net);
     });
@@ -412,14 +415,16 @@
         ctx.fill();
       }
 
-      const revVal = Math.max(0, Math.trunc(Number(d.totalRevenue) || 0));
-      const netVal = Math.trunc(Number(d.salonNetIncome) || 0);
+      const rawRev = Number(d.totalRevenue);
+      const rawNet = Number(d.salonNetIncome);
+      const revVal = Math.max(0, Number.isFinite(rawRev) ? Math.trunc(rawRev) : 0);
+      const netVal = Number.isFinite(rawNet) ? Math.trunc(rawNet) : 0;
 
       drawBar(startX, revVal, '#0f766e', false);
       drawBar(startX + barW + barGap, netVal, '#dc2626', true);
 
       const shortLbl =
-        labelStr && (data.length > 8 || isNarrow)
+        labelStr.length >= 7 && (data.length > 8 || isNarrow)
           ? labelStr.slice(0, 2) + '/' + labelStr.slice(5, 7)
           : labelStr;
       ctx.fillStyle = isSelected ? '#0f766e' : '#334155';
