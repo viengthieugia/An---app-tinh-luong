@@ -1635,7 +1635,8 @@ body {
   min-height: 22px;
 }
 
-#overview-kpi-grid .kpi-card[data-kpi-key] {
+#overview-kpi-grid .kpi-card[data-kpi-key],
+#salon-kpi-grid .kpi-card[data-salon-kpi-key] {
   cursor: pointer;
 }
 

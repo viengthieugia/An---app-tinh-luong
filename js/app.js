@@ -1229,6 +1229,11 @@
         ? 'Tính theo chế độ 2'
         : 'Chưa bật chế độ';
 
+    const revSalExpense = Math.max(0, Math.trunc(Number(totals.revenueSalary) || 0));
+    const bonusExpense = Math.max(0, Math.trunc(Number(totals.bonus) || 0));
+    const reviewExpense = Math.trunc(Number(totals.reviewNet) || 0);
+    const totalExpenseVal = revSalExpense + bonusExpense + opExpVal + reviewExpense;
+
     const kpiCardsMap = {
       revenue: kpiCard(
         'Tổng doanh thu',
@@ -1275,9 +1280,9 @@
         'advance'
       ),
       ownerRemaining: kpiCard(
-        'Doanh thu còn lại',
-        utils.formatPLN(totals.ownerRemaining),
-        'DT-Lương-Thưởng',
+        'Tổng chi',
+        utils.formatPLN(totalExpenseVal),
+        'Lương + Thưởng + VH + ĐG',
         'owner-card kpi-value-green',
         'ownerRemaining'
       ),
@@ -2376,6 +2381,285 @@
     );
   }
 
+  function buildSalonExpensesDetailModalHTML(sMonth, zusLabel) {
+    const safeSum = sMonth || {};
+    const expList = Array.isArray(safeSum.expenses) ? safeSum.expenses : [];
+    const autoZusSupport = Math.max(0, Math.trunc(Number(safeSum.totalZusSalonSupport) || 0));
+    const totalOpExp = Math.max(0, Math.trunc(Number(safeSum.totalOperatingExpenses) || 0));
+    const safeZusLabel = typeof zusLabel === 'string' && zusLabel.trim() ? zusLabel.trim() : 'ZUS';
+
+    const items = [];
+    const rentIdx = expList.findIndex(function (it) {
+      const n = it && typeof it.name === 'string' ? it.name.toLowerCase() : '';
+      const id = it && typeof it.id === 'string' ? it.id : '';
+      return n.indexOf('lokal') !== -1 || n.indexOf('tiền thuê') !== -1 || id.indexOf('exp_rent_') === 0;
+    });
+
+    expList.forEach(function (it, idx) {
+      if (idx === rentIdx) {
+        items.push({ name: 'Hỗ trợ ' + safeZusLabel + ' (Tự động)', amount: autoZusSupport, isAuto: true });
+      }
+      items.push({
+        name: (it && it.name) || 'Khoản chi',
+        amount: Math.max(0, Math.trunc(Number(it && it.amount) || 0)),
+        isAuto: false
+      });
+    });
+    if (rentIdx === -1) {
+      items.unshift({ name: 'Hỗ trợ ' + safeZusLabel + ' (Tự động)', amount: autoZusSupport, isAuto: true });
+    }
+
+    const rowsHTML = items
+      .map(function (it, idx) {
+        return (
+          '<div class="cash-history-item">' +
+          '  <div class="cash-history-main">' +
+          '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+          '    <span class="fw-600">' + utils.escapeHTML(it.name) + '</span>' +
+          '  </div>' +
+          '  <strong class="money ' + (it.amount > 0 ? 'text-danger' : 'text-muted') + '">' +
+          (it.amount > 0 ? '-' + utils.formatPLN(it.amount, true) : '0 zł') +
+          '</strong>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div class="cash-history-list">' +
+      (rowsHTML || '<div class="empty-state">Chưa có khoản chi phí vận hành nào.</div>') +
+      '</div>' +
+      '<div class="payslip-summary-box" style="margin-top:8px">' +
+      '  <div class="summary-line"><span>Tổng chi phí vận hành</span><strong class="money text-danger" style="font-size:15px">-' +
+      utils.formatPLN(totalOpExp, true) +
+      '</strong></div>' +
+      '</div>'
+    );
+  }
+
+  function openSalonKPIDetailModal(kpiKey) {
+    const todayParts = utils.todayISO().split('-');
+    const year = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+    const month = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+    const monthLabel = month + '/' + year;
+    let s = {
+      year: year,
+      month: month,
+      monthKey: year + '-' + (month < 10 ? '0' + month : String(month)),
+      employeeRows: [],
+      totalSalonRevenue: 0,
+      totalEmployeeRevenueSalary: 0,
+      totalEmployeeBonus: 0,
+      totalEmployeeReviewNet: 0,
+      totalEmployeeCost: 0,
+      expenses: [],
+      totalZusSalonSupport: 0,
+      totalOperatingExpenses: 0,
+      salonNetIncome: 0
+    };
+    let fin = {
+      cashCollections: [],
+      cashCollectionCount: 0,
+      totalCashCollected: 0,
+      uncollectedSalonCash: 0,
+      totalSalonCard: 0,
+      cardDaysCount: 0
+    };
+    try {
+      s = calc.calculateSalonMonthlySummary(year, month, state) || s;
+      fin = calc.calculateSalonMonthlyFinanceStats(year, month, state) || fin;
+    } catch (err) { /* safe fallback */ }
+
+    const empRows = Array.isArray(s.employeeRows) ? s.employeeRows : [];
+    const zusLabel = calc.getZusLabel(state);
+
+    if (kpiKey === 'totalRevenue') {
+      const rowsHTML = empRows
+        .map(function (r, idx) {
+          const rev = Math.max(0, Math.trunc(Number(r && r.revenue) || 0));
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <span class="fw-600">' + utils.escapeHTML((r && r.employeeName) || 'Nhân viên') +
+            (r && r.isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + '</span>' +
+            '    <span class="small text-muted">(' + Math.max(0, Math.trunc(Number(r && r.workingDays) || 0)) + ' ngày)</span>' +
+            '  </div>' +
+            '  <strong class="money ' + (rev > 0 ? 'text-primary' : 'text-muted') + '">' + utils.formatPLN(rev, true) + '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '💰 Tổng thu nhập làm được — Tháng ' + monthLabel,
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có dữ liệu doanh thu nhân viên trong tháng ' + monthLabel + '.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line total"><span>Tổng thu nhập làm được</span><strong class="money text-primary">' +
+          utils.formatPLN(Math.max(0, Math.trunc(Number(s.totalSalonRevenue) || 0)), true) +
+          '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'employeeCost') {
+      const rowsHTML = empRows
+        .map(function (r) {
+          const revSal = Math.max(0, Math.trunc(Number(r && r.revenueSalary) || 0));
+          const bonusTot = Math.trunc(Number(r && r.totalBonus) || 0);
+          const payout = Math.max(0, Math.trunc(Number(r && r.totalPayout) || 0));
+          return (
+            '<tr>' +
+            '  <td class="fw-600">' + utils.escapeHTML((r && r.employeeName) || 'Nhân viên') +
+            (r && r.isResigned ? ' <span class="badge badge-neutral">Nghỉ</span>' : '') + '</td>' +
+            '  <td class="text-right money">' + utils.formatPLN(revSal, true) + '</td>' +
+            '  <td class="text-right money ' + (bonusTot > 0 ? 'text-success' : bonusTot < 0 ? 'text-danger' : 'text-muted') + '">' +
+            (bonusTot !== 0 ? utils.formatSignedPLN(bonusTot, true) : '0 zł') + '</td>' +
+            '  <td class="text-right money fw-bold text-danger">-' + utils.formatPLN(payout, true) + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '👥 Tổng chi trả nhân viên — Tháng ' + monthLabel,
+        bodyHTML:
+          (empRows.length
+            ? '<div class="table-wrap"><table class="data-table">' +
+              '  <thead><tr><th>Nhân viên</th><th class="text-right">Lương DT</th><th class="text-right">Thưởng/ĐG</th><th class="text-right">Tổng chi trả</th></tr></thead>' +
+              '  <tbody>' + rowsHTML + '</tbody>' +
+              '</table></div>'
+            : '<div class="empty-state">Chưa có dữ liệu chi trả nhân viên trong tháng ' + monthLabel + '.</div>') +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Tổng lương theo DT</span><strong class="money">' + utils.formatPLN(Math.max(0, Math.trunc(Number(s.totalEmployeeRevenueSalary) || 0)), true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tổng thưởng &amp; ĐG sao</span><strong class="money">' + (s.totalEmployeeBonus ? utils.formatSignedPLN(s.totalEmployeeBonus, true) : '0 zł') + '</strong></div>' +
+          '  <div class="summary-line total"><span>Tổng chi trả nhân viên</span><strong class="money text-danger">-' + utils.formatPLN(Math.max(0, Math.trunc(Number(s.totalEmployeeCost) || 0)), true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'operatingExpenses') {
+      openModal({
+        title: '🧾 Chi phí vận hành salon — Tháng ' + monthLabel,
+        bodyHTML: buildSalonExpensesDetailModalHTML(s, zusLabel),
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'cashCollected') {
+      const collections = Array.isArray(fin.cashCollections) ? fin.cashCollections : [];
+      const rowsHTML = collections
+        .map(function (rec, idx) {
+          const entryText = formatCashCollectionEntryText(rec, s.monthKey);
+          const amt = Math.max(0, Math.trunc(Number(rec && rec.totalAmount) || 0));
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            '    <span class="fw-600">' + utils.escapeHTML(entryText) + '</span>' +
+            '  </div>' +
+            '  <strong class="money text-success">+' + utils.formatPLN(amt, true) + '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '💵 Lịch sử thu tiền mặt — Tháng ' + monthLabel,
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có lần thu tiền mặt nào trong tháng ' + monthLabel + '.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Số lần thu trong tháng</span><strong>' + Math.max(0, Math.trunc(Number(fin.cashCollectionCount) || 0)) + ' lần</strong></div>' +
+          ((fin.uncollectedSalonCash || 0) > 0
+            ? '  <div class="summary-line"><span>Tiền mặt trên lịch chưa thu</span><strong class="money text-warning">' + utils.formatPLN(fin.uncollectedSalonCash, true) + '</strong></div>'
+            : '') +
+          '  <div class="summary-line total"><span>Tổng tiền mặt đã thu</span><strong class="money text-success">' + utils.formatPLN(Math.max(0, Math.trunc(Number(fin.totalCashCollected) || 0)), true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'cardRevenue') {
+      const ymPrefix = s.monthKey + '-';
+      const financeMap =
+        state && state.salonDailyFinance && typeof state.salonDailyFinance === 'object'
+          ? state.salonDailyFinance
+          : {};
+      const cardDays = Object.keys(financeMap)
+        .filter(function (iso) {
+          if (!iso || !iso.startsWith(ymPrefix)) return false;
+          const rec = financeMap[iso];
+          return rec && Math.trunc(Number(rec.card) || 0) > 0;
+        })
+        .sort()
+        .map(function (iso) {
+          return {
+            date: iso,
+            card: Math.max(0, Math.trunc(Number(financeMap[iso].card) || 0))
+          };
+        });
+
+      const tableRowsHTML = cardDays
+        .map(function (row) {
+          return (
+            '<tr>' +
+            '  <td class="fw-600">' + utils.escapeHTML(utils.formatDateVN(row.date)) + '</td>' +
+            '  <td class="text-right money fw-bold text-success">+' + utils.formatPLN(row.card, true) + '</td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '💳 Lịch sử tiền thẻ theo ngày — Tháng ' + monthLabel,
+        bodyHTML:
+          (cardDays.length
+            ? '<div class="table-wrap"><table class="data-table">' +
+              '  <thead><tr><th>Ngày</th><th class="text-right">Tiền thẻ (zł)</th></tr></thead>' +
+              '  <tbody>' + tableRowsHTML + '</tbody>' +
+              '</table></div>'
+            : '<div class="empty-state">Chưa có dữ liệu thanh toán thẻ nào trong tháng ' + monthLabel + '.</div>') +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line"><span>Số ngày có tiền thẻ</span><strong>' + cardDays.length + ' ngày</strong></div>' +
+          '  <div class="summary-line total"><span>Tổng tiền thẻ</span><strong class="money text-success">' + utils.formatPLN(Math.max(0, Math.trunc(Number(fin.totalSalonCard) || 0)), true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'netIncome') {
+      const totalRev = Math.max(0, Math.trunc(Number(s.totalSalonRevenue) || 0));
+      const totalEmp = Math.max(0, Math.trunc(Number(s.totalEmployeeCost) || 0));
+      const totalOp = Math.max(0, Math.trunc(Number(s.totalOperatingExpenses) || 0));
+      const netVal = Math.trunc(Number(s.salonNetIncome) || 0);
+      const isProfit = netVal >= 0;
+
+      openModal({
+        title: '📊 Thu nhập tháng của salon — Tháng ' + monthLabel,
+        bodyHTML:
+          '<div class="payslip-summary-box">' +
+          '  <div class="summary-line"><span>Tổng thu (Tổng thu nhập làm được)</span><strong class="money text-primary">+' + utils.formatPLN(totalRev, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tổng chi (Chi trả nhân viên)</span><strong class="money text-danger">-' + utils.formatPLN(totalEmp, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Chi phí vận hành</span><strong class="money text-danger">-' + utils.formatPLN(totalOp, true) + '</strong></div>' +
+          '  <div class="summary-line total"><span>Tổng thu - Tổng chi - Chi phí vận hành</span><strong class="money ' + (isProfit ? 'text-success' : 'text-danger') + '">' + utils.formatSignedPLN(netVal, true) + ' (' + (isProfit ? 'Lãi' : 'Lỗ') + ')</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+    }
+  }
+
   function openOverviewKPIDetailModal(kpiKey) {
     const activeEmps = getActiveEmployees();
     const summaries = activeEmps.map(function (emp) {
@@ -2730,39 +3014,15 @@
       const todayParts = utils.todayISO().split('-');
       const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
       const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
-      let sMonth = { totalOperatingExpenses: 0, expenses: [] };
+      let sMonth = { totalOperatingExpenses: 0, totalZusSalonSupport: 0, expenses: [] };
       try {
         sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
       } catch (err) { /* safe fallback */ }
-      const expList = Array.isArray(sMonth.expenses) ? sMonth.expenses : [];
-      const rowsHTML = expList
-        .map(function (it, idx) {
-          const amt = Math.max(0, Math.trunc(Number(it && it.amount) || 0));
-          return (
-            '<div class="cash-history-item">' +
-            '  <div class="cash-history-main">' +
-            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
-            '    <span class="fw-600">' + utils.escapeHTML((it && it.name) || 'Khoản chi') + '</span>' +
-            '  </div>' +
-            '  <strong class="money ' + (amt > 0 ? 'text-danger' : 'text-muted') + '">' +
-            (amt > 0 ? '-' + utils.formatPLN(amt, true) : '0 zł') +
-            '</strong>' +
-            '</div>'
-          );
-        })
-        .join('');
+      const zusLabel = calc.getZusLabel(state);
 
       openModal({
         title: '🧾 Chi phí vận hành salon (Tháng ' + ovMonth + '/' + ovYear + ')',
-        bodyHTML:
-          '<div class="cash-history-list">' +
-          (rowsHTML || '<div class="empty-state">Chưa có khoản chi phí vận hành nào.</div>') +
-          '</div>' +
-          '<div class="payslip-summary-box" style="margin-top:8px">' +
-          '  <div class="summary-line"><span>Tổng chi phí vận hành</span><strong class="money text-danger" style="font-size:15px">-' +
-          utils.formatPLN(Math.max(0, Math.trunc(Number(sMonth.totalOperatingExpenses) || 0)), true) +
-          '</strong></div>' +
-          '</div>',
+        bodyHTML: buildSalonExpensesDetailModalHTML(sMonth, zusLabel),
         buttons: [
           {
             label: '🏪 Mở tab Salon',
@@ -2779,15 +3039,35 @@
     }
 
     if (kpiKey === 'ownerRemaining') {
-      const sumOwner = summaries.reduce(function (acc, s) {
-        return acc + Math.trunc(Number(s.ownerRemaining) || 0);
+      const todayParts = utils.todayISO().split('-');
+      const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+      const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+      let sMonth = { totalOperatingExpenses: 0 };
+      try {
+        sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
+      } catch (err) { /* safe fallback */ }
+      const opExpVal = Math.max(0, Math.trunc(Number(sMonth.totalOperatingExpenses) || 0));
+      const revSalExp = summaries.reduce(function (acc, s) {
+        return acc + Math.max(0, Math.trunc(Number(s && s.revenueSalary) || 0));
       }, 0);
+      const bonusExp = summaries.reduce(function (acc, s) {
+        return acc + Math.max(0, Math.trunc(Number(s && s.totalBonus) || 0));
+      }, 0);
+      const reviewExp = summaries.reduce(function (acc, s) {
+        const rn = s && s.reviewNet !== undefined ? s.reviewNet : ((s && s.reviewBonus) || 0) - ((s && s.reviewPenalty) || 0);
+        return acc + Math.trunc(Number(rn) || 0);
+      }, 0);
+      const totalExpVal = revSalExp + bonusExp + opExpVal + reviewExp;
+
       openModal({
-        title: '💼 Chi tiết Doanh thu còn lại',
+        title: '💸 Chi tiết Tổng chi',
         bodyHTML:
           '<div class="payslip-summary-box">' +
-          '  <p style="margin:0 0 10px 0;line-height:1.5">Tổng doanh thu - tổng tiền lương - các loại tiền thưởng, chưa trừ chi phí vận hành salon như tiền thuê lokal, mua đồ...</p>' +
-          '  <div class="summary-line total"><span>Doanh thu còn lại</span><strong class="money" style="color:var(--indigo)">' + utils.formatPLN(sumOwner, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tổng tiền lương</span><strong class="money text-danger">' + utils.formatPLN(revSalExp, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tiền thưởng</span><strong class="money text-danger">' + utils.formatPLN(bonusExp, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Chi phí vận hành (Tháng ' + ovMonth + '/' + ovYear + ')</span><strong class="money text-danger">' + utils.formatPLN(opExpVal, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Thưởng đánh giá</span><strong class="money ' + (reviewExp > 0 ? 'text-danger' : reviewExp < 0 ? 'text-success' : 'text-muted') + '">' + (reviewExp !== 0 ? utils.formatSignedPLN(reviewExp, true) : '0 zł') + '</strong></div>' +
+          '  <div class="summary-line total"><span>Tổng chi</span><strong class="money text-success">' + utils.formatPLN(totalExpVal, true) + '</strong></div>' +
           '</div>',
         buttons: [{ label: 'Đóng', className: 'btn-primary' }]
       });
@@ -15350,6 +15630,15 @@
         if (Date.now() - lastKPIDragEndTs < 450) return;
         const kpiKey = kpiCardEl.getAttribute('data-kpi-key');
         if (kpiKey) openOverviewKPIDetailModal(kpiKey);
+        return;
+      }
+
+      const salonKpiCardEl = e.target.closest('#salon-kpi-grid .kpi-card[data-salon-kpi-key]');
+      if (salonKpiCardEl) {
+        if (uiState.salonKpiEditMode) return;
+        if (Date.now() - lastKPIDragEndTs < 450) return;
+        const salonKpiKey = salonKpiCardEl.getAttribute('data-salon-kpi-key');
+        if (salonKpiKey) openSalonKPIDetailModal(salonKpiKey);
         return;
       }
 
