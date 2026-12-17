@@ -1328,21 +1328,44 @@
     });
   }
 
-  function buildEmployeeRevenueUpdateHistoryHTML(empId) {
-    if (!empId) {
-      return '<div class="small text-muted">Chưa có lịch sử cập nhật doanh thu.</div>';
-    }
+  function getFilteredEmployeeRevenueLogs(empId, opts) {
+    if (!empId) return [];
+    const o = opts || {};
     const logsMap =
       state && state.settings && state.settings.empRevenueUpdateLogs && typeof state.settings.empRevenueUpdateLogs === 'object'
         ? state.settings.empRevenueUpdateLogs
         : {};
-    const logs = Array.isArray(logsMap[empId]) ? logsMap[empId] : [];
-    if (!logs.length) {
-      return '<div class="small text-muted">Chưa có lịch sử cập nhật doanh thu (các lần sửa trong vòng 2 phút đầu sẽ không ghi vào mục này).</div>';
+    const rawLogs = Array.isArray(logsMap[empId]) ? logsMap[empId] : [];
+    const nowMs = Date.now();
+    const minAgeMs = Number(o.minAgeMs) > 0 ? Number(o.minAgeMs) : 0;
+    const sDate = typeof o.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.startDate) ? o.startDate : '';
+    const eDate = typeof o.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.endDate) ? o.endDate : '';
+
+    return rawLogs.filter(function (log) {
+      if (!log) return false;
+      if (sDate && eDate && log.date && (log.date < sDate || log.date > eDate)) return false;
+      if (minAgeMs > 0) {
+        const createdMs = log.createdAt ? new Date(log.createdAt).getTime() : NaN;
+        if (!Number.isFinite(createdMs) || nowMs - createdMs < minAgeMs) return false;
+      }
+      return true;
+    });
+  }
+
+  function buildEmployeeRevenueUpdateHistoryHTML(empId, opts) {
+    const o = opts || {};
+    const validLogs = getFilteredEmployeeRevenueLogs(empId, o);
+    if (!validLogs.length) {
+      const emptyMsg =
+        Number(o.minAgeMs) > 0
+          ? 'Chưa có lịch sử cập nhật doanh thu hợp lệ (chỉ hiển thị sau 5 ngày kể từ lúc sửa).'
+          : 'Chưa có lịch sử cập nhật doanh thu (các lần sửa trong vòng 10 phút đầu không ghi vào mục này).';
+      return '<div class="small text-muted">' + emptyMsg + '</div>';
     }
+    const visibleLogs = o.expanded ? validLogs : validLogs.slice(0, 1);
     return (
       '<div class="emp-rev-logs-list">' +
-      logs
+      visibleLogs
         .map(function (log) {
           if (!log) return '';
           const dt = log.createdAt ? new Date(log.createdAt) : null;
@@ -1633,7 +1656,24 @@
       '    </div>' +
       '  </div>' +
       '  <div class="payslip-summary-box mt-2">' +
-      '    <div class="fw-bold mb-1">5. Tài khoản xem lương của nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
+      '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-info-rev-logs">' +
+      '      <span class="fw-bold">5. Lịch sử cập nhật doanh thu</span>' +
+      (function () {
+        const cnt = getFilteredEmployeeRevenueLogs(emp.id, { startDate: emp.periodStart, endDate: emp.periodEnd }).length;
+        if (cnt <= 1) return '';
+        return '<span class="small text-muted">' + (uiState.empInfoRevLogsOpen ? '▲ Thu gọn' : '▼ Mở rộng (' + cnt + ')') + '</span>';
+      })() +
+      '    </button>' +
+      '    <div class="mt-2">' +
+      buildEmployeeRevenueUpdateHistoryHTML(emp.id, {
+        startDate: emp.periodStart,
+        endDate: emp.periodEnd,
+        expanded: Boolean(uiState.empInfoRevLogsOpen)
+      }) +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="payslip-summary-box mt-2">' +
+      '    <div class="fw-bold mb-1">6. Tài khoản xem lương của nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
       '    <div class="small text-muted mb-2">Nhân viên dùng Email + Mã kích hoạt 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
       '    <div class="emp-access-grid">' +
       '      <div class="form-group mb-0">' +
@@ -1657,15 +1697,6 @@
       '      <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
       '      <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu</button>' +
       '    </div>' +
-      '  </div>' +
-      '  <div class="payslip-summary-box mt-2">' +
-      '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-info-rev-logs">' +
-      '      <span class="fw-bold">6. Lịch sử cập nhật doanh thu</span>' +
-      '      <span class="small text-muted">' + (uiState.empInfoRevLogsOpen ? '▲ Thu gọn' : '▼ Xem lịch sử') + '</span>' +
-      '    </button>' +
-      (uiState.empInfoRevLogsOpen
-        ? '<div class="mt-2">' + buildEmployeeRevenueUpdateHistoryHTML(emp.id) + '</div>'
-        : '') +
       '  </div>' +
       '</div>'
     );
@@ -13607,11 +13638,24 @@
           '<div class="card mt-3">' +
           '  <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-portal-rev-logs">' +
           '    <span class="fw-bold">📜 Lịch sử cập nhật doanh thu</span>' +
-          '    <span class="small text-muted">' + (uiState.empPortalRevLogsOpen ? '▲ Thu gọn' : '▼ Xem lịch sử') + '</span>' +
+          (function () {
+            const cnt = getFilteredEmployeeRevenueLogs(emp.id, {
+              startDate: monthInfo.startDate,
+              endDate: monthInfo.endDate,
+              minAgeMs: 5 * 24 * 60 * 60 * 1000
+            }).length;
+            if (cnt <= 1) return '';
+            return '<span class="small text-muted">' + (uiState.empPortalRevLogsOpen ? '▲ Thu gọn' : '▼ Mở rộng (' + cnt + ')') + '</span>';
+          })() +
           '  </button>' +
-          (uiState.empPortalRevLogsOpen
-            ? '<div class="mt-2">' + buildEmployeeRevenueUpdateHistoryHTML(emp.id) + '</div>'
-            : '') +
+          '  <div class="mt-2">' +
+          buildEmployeeRevenueUpdateHistoryHTML(emp.id, {
+            startDate: monthInfo.startDate,
+            endDate: monthInfo.endDate,
+            minAgeMs: 5 * 24 * 60 * 60 * 1000,
+            expanded: Boolean(uiState.empPortalRevLogsOpen)
+          }) +
+          '  </div>' +
           '</div>';
 
       portalEl.innerHTML =

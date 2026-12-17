@@ -463,7 +463,7 @@
     aiScanImport: true,
     record: true
   };
-  const REV_UPDATE_DELAY_MS = 2 * 60 * 1000;
+  const REV_UPDATE_DELAY_MS = 10 * 60 * 1000;
 
   function getEmpDayNumericSnap(st, empId, dateISO) {
     const entries = Array.isArray(st && st.dailyEntries) ? st.dailyEntries : [];
