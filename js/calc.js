@@ -1516,6 +1516,7 @@
     findOverlappingLockedPeriod: findOverlappingLockedPeriod,
     getSnapshotMonthKey: getSnapshotMonthKey,
     normalizeLockedSnapshot: normalizeLockedSnapshot,
+    getMonthlySummariesForMonth: getMonthlySummariesForMonth,
     getActivePeriodSummary: getActivePeriodSummary,
     hasEmployeeDataInPeriod: hasEmployeeDataInPeriod,
     getEmployeesForPeriod: getEmployeesForPeriod,

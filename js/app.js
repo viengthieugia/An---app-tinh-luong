@@ -795,33 +795,67 @@
     });
   }
 
-  function getOverviewChartEmployees(year, month) {
+  function getOverviewChartMonthlySummaries(year, month) {
     const y = Math.trunc(Number(year) || new Date().getFullYear());
     const m = Math.max(1, Math.min(12, Math.trunc(Number(month) || 1)));
+    if (typeof calc.getMonthlySummariesForMonth === 'function') {
+      const data = calc.getMonthlySummariesForMonth(y, m, state);
+      if (data && Array.isArray(data.summaries) && data.summaries.length) {
+        return data.summaries;
+      }
+    }
     const ym = y + '-' + (m < 10 ? '0' + m : String(m));
     const lastDay = new Date(y, m, 0).getDate();
     const startDate = ym + '-01';
     const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
-    const list = calc.getEmployeesForPeriod(startDate, endDate, state);
-    return list.length ? list : getActiveEmployees();
+    return getActiveEmployees().map(function (emp) {
+      return getPeriodSummaryForRange(emp, startDate, endDate);
+    });
+  }
+
+  function getOverviewChartEmployees(year, month) {
+    const sums = getOverviewChartMonthlySummaries(year, month);
+    const seen = new Set();
+    const out = [];
+    sums.forEach(function (sum) {
+      if (!sum || !sum.employeeId || seen.has(sum.employeeId)) return;
+      seen.add(sum.employeeId);
+      const emp = getEmployee(sum.employeeId);
+      out.push(
+        emp || {
+          id: sum.employeeId,
+          name: sum.employeeName || 'Nhân viên',
+          isHidden: Boolean(sum.isResigned)
+        }
+      );
+    });
+    return out.length ? out : getActiveEmployees();
   }
 
   function getOverviewChartEmployeeSummaries(chartEmps, year, month) {
-    const y = Math.trunc(Number(year) || new Date().getFullYear());
-    const m = Math.max(1, Math.min(12, Math.trunc(Number(month) || 1)));
-    const ym = y + '-' + (m < 10 ? '0' + m : String(m));
-    const lastDay = new Date(y, m, 0).getDate();
-    const startDate = ym + '-01';
-    const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
-    return chartEmps.map(function (emp) {
-      const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
-      const sum = snap
-        ? Object.assign({ totalTip: 0, reviewBonus: 0, badRatingCount: 0, totalBonus: 0 }, snap)
-        : calc.calculateEmployeePayroll(emp, startDate, endDate, state);
-      if (emp.isHidden && sum && sum.employeeName && sum.employeeName.indexOf('Nghỉ việc') === -1) {
-        return Object.assign({}, sum, { employeeName: sum.employeeName + ' (Nghỉ việc)' });
-      }
-      return sum;
+    const sums = getOverviewChartMonthlySummaries(year, month);
+    return sums.map(function (sum) {
+      const safeSum = sum && typeof sum === 'object' ? sum : {};
+      const emp = safeSum.employeeId ? getEmployee(safeSum.employeeId) : null;
+      const isResigned = Boolean(safeSum.isSnapshot ? safeSum.isResigned : (emp && emp.isHidden));
+      const baseName =
+        typeof safeSum.employeeName === 'string' && safeSum.employeeName.trim()
+          ? safeSum.employeeName
+          : (emp && emp.name) || 'Nhân viên';
+      const displayName =
+        isResigned && baseName.indexOf('Nghỉ việc') === -1
+          ? baseName + ' (Nghỉ việc)'
+          : baseName;
+      return Object.assign({}, safeSum, {
+        employeeName: displayName,
+        totalRevenue: Math.max(0, Math.trunc(Number(safeSum.totalRevenue) || 0)),
+        revenueSalary: Math.max(0, Math.trunc(Number(safeSum.revenueSalary) || 0)),
+        splitThreshold: Math.max(0, Math.trunc(Number(safeSum.splitThreshold) || 0)),
+        workingDays: Math.max(0, Math.trunc(Number(safeSum.workingDays) || 0)),
+        totalTip: Math.max(0, Math.trunc(Number(safeSum.totalTip) || 0)),
+        totalBonus: Math.max(0, Math.trunc(Number(safeSum.totalBonus) || 0)),
+        netPay: Math.trunc(Number(safeSum.netPay) || 0)
+      });
     });
   }
 

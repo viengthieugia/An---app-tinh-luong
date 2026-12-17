@@ -64,15 +64,18 @@
     const { ctx, width, height } = setupCanvas(canvas);
     ctx.clearRect(0, 0, width, height);
 
-    const items = summaries || [];
+    const items = Array.isArray(summaries) ? summaries : [];
     const maxVal = Math.max(
       100,
       items.reduce(function (m, s) {
-        return Math.max(m, s.totalRevenue || 0, s.splitThreshold || 0, s.revenueSalary || 0);
+        const rev = Math.max(0, Math.trunc(Number(s && s.totalRevenue) || 0));
+        const thresh = Math.max(0, Math.trunc(Number(s && s.splitThreshold) || 0));
+        const sal = Math.max(0, Math.trunc(Number(s && s.revenueSalary) || 0));
+        return Math.max(m, rev, thresh, sal);
       }, 0)
     );
     const hasAnyRevenue = items.some(function (s) {
-      return (s.totalRevenue || 0) > 0;
+      return Math.max(0, Math.trunc(Number(s && s.totalRevenue) || 0)) > 0;
     });
 
     const isNarrow = width < 460;
@@ -133,11 +136,24 @@
     const barW = Math.min(28, Math.max(8, groupW * 0.28));
     const hitTargets = [];
 
-    items.forEach(function (s, idx) {
+    items.forEach(function (rawS, idx) {
+      const s = rawS && typeof rawS === 'object' ? rawS : {};
+      const totalRev = Math.max(0, Math.trunc(Number(s.totalRevenue) || 0));
+      const revSalary = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
+      const splitThresh = Math.max(0, Math.trunc(Number(s.splitThreshold) || 0));
+      const workingDays = Math.max(0, Math.trunc(Number(s.workingDays) || 0));
+      const totalTip = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
+      const totalBonus = Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
+      const netPay = Math.trunc(Number(s.netPay) || 0);
+      const empName =
+        typeof s.employeeName === 'string' && s.employeeName.trim()
+          ? s.employeeName
+          : 'Nhân viên';
+
       const cx = padL + groupW * idx + groupW / 2;
-      const revH = (Math.max(0, s.totalRevenue) / maxVal) * plotH;
-      const salH = (Math.max(0, s.revenueSalary) / maxVal) * plotH;
-      const threshY = padT + plotH - (Math.max(0, s.splitThreshold) / maxVal) * plotH;
+      const revH = (totalRev / maxVal) * plotH;
+      const salH = (revSalary / maxVal) * plotH;
+      const threshY = padT + plotH - (splitThresh / maxVal) * plotH;
 
       const x1 = cx - barW - 2;
       const y1 = padT + plotH - revH;
@@ -160,12 +176,12 @@
       ctx.lineTo(x2 + barW + 4, threshY);
       ctx.stroke();
 
-      if (s.totalRevenue > 0) {
+      if (totalRev > 0) {
         ctx.fillStyle = '#0f172a';
         ctx.font = (isNarrow ? '700 9.5px' : '700 10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.fillText(formatCompactPLN(s.totalRevenue), cx, Math.min(y1, y2) - 4);
+        ctx.fillText(formatCompactPLN(totalRev), cx, Math.min(y1, y2) - 4);
       }
 
       ctx.fillStyle = '#334155';
@@ -174,11 +190,11 @@
       ctx.textBaseline = 'top';
       const maxChars = isNarrow && items.length > 4 ? 7 : items.length > 6 ? 9 : 13;
       const shortName =
-        s.employeeName.length > maxChars ? s.employeeName.slice(0, maxChars - 1) + '…' : s.employeeName;
+        empName.length > maxChars ? empName.slice(0, maxChars - 1) + '…' : empName;
       ctx.fillText(shortName, cx, padT + plotH + 8);
       ctx.fillStyle = '#64748b';
       ctx.font = (isNarrow ? '500 9.5px' : '500 10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(s.workingDays + ' ngày', cx, padT + plotH + 23);
+      ctx.fillText(workingDays + ' ngày', cx, padT + plotH + 23);
 
       hitTargets.push({
         x: padL + groupW * idx,
@@ -187,37 +203,39 @@
         h: plotH,
         html:
           '<strong>' +
-          utils.escapeHTML(s.employeeName) +
+          utils.escapeHTML(empName) +
           '</strong><br/>' +
           'Doanh thu: <b>' +
-          utils.formatPLN(s.totalRevenue, true) +
+          utils.formatPLN(totalRev) +
           '</b><br/>' +
           'Tip khách: <b>' +
-          utils.formatPLN(s.totalTip || 0, true) +
+          utils.formatPLN(totalTip) +
           '</b><br/>' +
           'Mốc chia 50/50: ' +
-          utils.formatPLN(s.splitThreshold, true) +
+          utils.formatPLN(splitThresh) +
           '<br/>' +
           'Lương theo DT: <b>' +
-          utils.formatPLN(s.revenueSalary, true) +
+          utils.formatPLN(revSalary) +
           '</b><br/>' +
-          ((s.totalBonus || 0) > 0
-            ? 'Tiền thưởng: <b>+' + utils.formatPLN(s.totalBonus, true) + '</b><br/>'
+          (totalBonus > 0
+            ? 'Tiền thưởng: <b>+' + utils.formatPLN(totalBonus) + '</b><br/>'
             : '') +
           (function () {
+            const rb = Math.max(0, Math.trunc(Number(s.reviewBonus) || 0));
+            const rp = Math.max(0, Math.trunc(Number(s.reviewPenalty) || 0));
             const rNet =
-              s.reviewNet !== undefined
-                ? s.reviewNet
-                : (s.reviewBonus || 0) - (s.reviewPenalty || 0);
+              s.reviewNet !== undefined && s.reviewNet !== null
+                ? Math.trunc(Number(s.reviewNet) || 0)
+                : rb - rp;
             if (s.reviewEnabled === false && rNet === 0) return '';
             return (
               'Đánh giá sao: <b>' +
-              (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0') +
+              (rNet !== 0 ? utils.formatSignedPLN(rNet) : '0') +
               '</b><br/>'
             );
           })() +
           'Thực lãnh: ' +
-          utils.formatPLN(s.netPay, true)
+          utils.formatPLN(netPay)
       });
     });
 
