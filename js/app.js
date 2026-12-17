@@ -3325,6 +3325,7 @@
       const isToday = iso === todayISO;
       const isSelected = !isCollectMode && iso === selectedDateISO;
       const isClosed = closedSet.has(iso);
+      const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(iso) : '';
       const dayTotal = salonRevByDate[iso] || 0;
       const fin = getSalonDayFinance(iso);
       const hasCash = fin.cash !== null;
@@ -3375,6 +3376,12 @@
       if (dayMinStar !== null) {
         titleText += ' · ĐG thấp nhất: ' + dayMinStar + '★';
       }
+      if (plHoliday) {
+        titleText += ' · 🇵🇱 Lễ Ba Lan: ' + plHoliday;
+      }
+      const holidayBadgeHTML = plHoliday
+        ? '<span class="pl-holiday-tag" title="' + utils.escapeHTML(plHoliday) + '">Lễ</span>'
+        : '';
 
       let linesHTML = '';
       if (isClosed && !hasCash && !hasCard && dayTotal === 0) {
@@ -3398,8 +3405,9 @@
       }
 
       const salonTopHTML =
-        salonStarHTML || isCollectSelected
+        holidayBadgeHTML || salonStarHTML || isCollectSelected
           ? '<div class="emp-cal-top">' +
+            holidayBadgeHTML +
             salonStarHTML +
             (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
             '</div>'
@@ -3408,6 +3416,7 @@
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell' +
         (isSunday ? ' is-sunday' : '') +
+        (plHoliday ? ' is-holiday' : '') +
         (isToday ? ' is-today' : '') +
         (isClosed ? ' is-salon-closed' : '') +
         (isSelected ? ' is-selected' : '') +
@@ -4012,6 +4021,7 @@
       const isSunday = dow === 0;
       const isToday = iso === todayISO;
       const isSelected = iso === selectedDateISO;
+      const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(iso) : '';
       const entry = entryMap[iso];
       const ratingObj = reviewEnabled ? ratingMap[iso] : null;
       const stars = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : 0;
@@ -4113,10 +4123,17 @@
       if (hasAdvance) {
         titleText += ' · Ứng: ' + utils.formatPLN(dayAdvanceVal, true);
       }
+      if (plHoliday) {
+        titleText += ' · 🇵🇱 Lễ Ba Lan: ' + plHoliday;
+      }
+      const empHolidayBadgeHTML = plHoliday
+        ? '<span class="pl-holiday-tag" title="' + utils.escapeHTML(plHoliday) + '">Lễ</span>'
+        : '';
 
       const empTopHTML =
-        noteDotHTML || starHTML || isTipSelected
+        empHolidayBadgeHTML || noteDotHTML || starHTML || isTipSelected
           ? '<div class="emp-cal-top">' +
+            empHolidayBadgeHTML +
             noteDotHTML +
             starHTML +
             (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
@@ -4126,6 +4143,7 @@
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
+        (plHoliday ? ' is-holiday' : '') +
         (isToday ? ' is-today' : '') +
         (isOff ? ' is-off' : '') +
         (isSelected ? ' is-selected' : '') +
@@ -13476,9 +13494,14 @@
               const isOff = d.status === 'off';
               const wd = getWeekdayLabelVN(d.date);
               const dateText = utils.formatDateVN(d.date) + (wd ? ' · ' + wd : '');
-              const badgeHTML = isOff
-                ? '<span class="badge badge-danger">Nghỉ</span>'
-                : '<span class="badge badge-success">Đi làm</span>';
+              const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '';
+              const badgeHTML =
+                (plHoliday
+                  ? '<span class="badge badge-danger" style="font-size:10px;margin-right:4px" title="' + utils.escapeHTML(plHoliday) + '">🇵🇱 ' + utils.escapeHTML(plHoliday) + '</span>'
+                  : '') +
+                (isOff
+                  ? '<span class="badge badge-danger">Nghỉ</span>'
+                  : '<span class="badge badge-success">Đi làm</span>');
               const noteParts = [];
               if (d.note) noteParts.push(d.note);
               if (d.ratingNote) noteParts.push('Đánh giá: ' + d.ratingNote);

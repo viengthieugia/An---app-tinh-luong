@@ -485,13 +485,32 @@ body {
   border-color: var(--primary);
 }
 
-.emp-cal-cell.is-sunday {
+.emp-cal-cell.is-sunday,
+.emp-cal-cell.is-holiday {
   background: #fee2e2;
   border-color: #f87171;
 }
 
-.emp-cal-cell.is-sunday .emp-cal-day {
+.emp-cal-cell.is-sunday .emp-cal-day,
+.emp-cal-cell.is-holiday .emp-cal-day {
   color: #b91c1c;
+}
+
+.emp-cal-cell.is-holiday .salon-cal-day-bg {
+  color: rgba(220, 38, 38, 0.22);
+}
+
+.pl-holiday-tag {
+  display: inline-block;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #dc2626;
+  color: #ffffff;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .emp-cal-cell.is-off {

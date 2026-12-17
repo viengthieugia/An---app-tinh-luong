@@ -232,6 +232,64 @@
     });
   }
 
+  const _polandHolidayCache = {};
+
+  function computeEasterSundayISO(year) {
+    const y = Math.trunc(Number(year));
+    if (!Number.isFinite(y) || y < 1583 || y > 4099) return '';
+    const a = y % 19;
+    const b = Math.floor(y / 100);
+    const c = y % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return y + '-' + pad2(month) + '-' + pad2(day);
+  }
+
+  function getPolandHolidaysForYear(year) {
+    const y = Math.trunc(Number(year));
+    if (!Number.isFinite(y) || y < 1583 || y > 4099) return {};
+    if (_polandHolidayCache[y]) return _polandHolidayCache[y];
+
+    const map = {};
+    map[y + '-01-01'] = 'Tết Dương lịch (Nowy Rok)';
+    map[y + '-01-06'] = 'Lễ Hiển Linh (Trzech Króli)';
+    map[y + '-05-01'] = 'Quốc tế Lao động (Święto Pracy)';
+    map[y + '-05-03'] = 'Ngày Hiến pháp 3/5 (Konstytucji 3 Maja)';
+    map[y + '-08-15'] = 'Lễ Đức Mẹ Lên Trời (Wniebowzięcie NMP)';
+    map[y + '-11-01'] = 'Lễ Các Thánh (Wszystkich Świętych)';
+    map[y + '-11-11'] = 'Ngày Độc lập (Święto Niepodległości)';
+    map[y + '-12-24'] = 'Đêm Giáng sinh (Wigilia)';
+    map[y + '-12-25'] = 'Giáng sinh ngày 1 (Boże Narodzenie)';
+    map[y + '-12-26'] = 'Giáng sinh ngày 2 (Drugi dzień Świąt)';
+
+    const easterISO = computeEasterSundayISO(y);
+    if (easterISO) {
+      map[easterISO] = 'Lễ Phục sinh (Wielkanoc)';
+      map[addDaysISO(easterISO, 1)] = 'Thứ Hai Phục sinh (Poniedziałek Wielkanocny)';
+      map[addDaysISO(easterISO, 49)] = 'Lễ Ngũ Tuần (Zielone Świątki)';
+      map[addDaysISO(easterISO, 60)] = 'Lễ Mình & Máu Thánh Chúa (Boże Ciało)';
+    }
+
+    _polandHolidayCache[y] = map;
+    return map;
+  }
+
+  function getPolandHoliday(dateISO) {
+    if (typeof dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return '';
+    const y = parseInt(dateISO.slice(0, 4), 10);
+    const map = getPolandHolidaysForYear(y);
+    return (map && map[dateISO]) || '';
+  }
+
   App.utils = {
     genId: genId,
     escapeHTML: escapeHTML,
@@ -252,6 +310,8 @@
     isDateInRange: isDateInRange,
     formatDateVN: formatDateVN,
     formatDateTimeVN: formatDateTimeVN,
+    getPolandHolidaysForYear: getPolandHolidaysForYear,
+    getPolandHoliday: getPolandHoliday,
     showToast: showToast,
     copyText: copyText,
     attachMoneyInputBehavior: attachMoneyInputBehavior
