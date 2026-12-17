@@ -3480,19 +3480,9 @@
   }
 
   function renderSalonStatusBarHTML(selectedDateISO) {
-    const hasSelected = Boolean(selectedDateISO && utils.parseISODate(selectedDateISO));
-    const safeDate = hasSelected ? selectedDateISO : utils.todayISO();
+    const safeDate =
+      selectedDateISO && utils.parseISODate(selectedDateISO) ? selectedDateISO : utils.todayISO();
     const isClosed = isSalonClosedDay(safeDate);
-    const effHoliday =
-      hasSelected && typeof calc.getEffectiveHolidayName === 'function'
-        ? calc.getEffectiveHolidayName(safeDate, state)
-        : '';
-    const isHoliday = Boolean(effHoliday);
-    const holidayBtnLabel = !hasSelected
-      ? 'Bỏ/Tạo ngày lễ'
-      : isHoliday
-      ? 'Bỏ ngày lễ'
-      : 'Tạo ngày lễ';
     return (
       '<div class="salon-status-bar">' +
       '  <div class="salon-status-btns">' +
@@ -3501,13 +3491,6 @@
       '" data-closed="' +
       (isClosed ? '0' : '1') +
       '">Đóng/Mở salon</button>' +
-      '    <button type="button" class="btn btn-xs btn-outline btn-salon-holiday-toggle" data-action="toggle-salon-holiday" data-date="' +
-      utils.escapeHTML(hasSelected ? safeDate : '') +
-      '"' +
-      (hasSelected ? '' : ' disabled aria-disabled="true" style="opacity:0.5;cursor:not-allowed"') +
-      '>' +
-      holidayBtnLabel +
-      '</button>' +
       '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
       utils.escapeHTML(safeDate) +
       '">✏️ Nhập thủ công</button>' +
@@ -8844,6 +8827,28 @@
     });
     utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'success');
     renderAll();
+  }
+
+  async function handleConfirmSalonHolidayLongPress(dateISO, makeHoliday) {
+    if (!dateISO || !utils.parseISODate(dateISO)) return;
+    try {
+      const conf = await askConfirm({
+        title: makeHoliday ? 'Tạo ngày lễ' : 'Bỏ ngày lễ',
+        message: makeHoliday
+          ? 'Xác nhận tạo ngày lễ thủ công cho ngày ' +
+            utils.formatDateVN(dateISO) +
+            '? Nhân viên sẽ mặc định được nghỉ ngày này và đồng bộ theo thời gian thực.'
+          : 'Xác nhận bỏ ngày lễ cho ngày ' +
+            utils.formatDateVN(dateISO) +
+            '? Ngày này sẽ được lưu vào danh sách bỏ qua (không tự bật lại) và đồng bộ lại lịch nhân viên.',
+        confirmLabel: makeHoliday ? 'Tạo ngày lễ' : 'Bỏ ngày lễ',
+        confirmClass: makeHoliday ? 'btn-primary' : 'btn-warning'
+      });
+      if (!conf || !conf.confirmed) return;
+      handleToggleSalonHoliday(dateISO);
+    } catch (err) {
+      console.error('handleConfirmSalonHolidayLongPress error:', err);
+    }
   }
 
   function handleToggleSalonHoliday(dateISO) {
@@ -15189,6 +15194,38 @@
     function startLongPress(x, y, target) {
       cancelLongPress();
       if (!target || !target.closest) return;
+      if (uiState.salonCashCollectMode) return;
+      const salonCell = target.closest('.salon-cal-cell[data-date]');
+      if (!salonCell) return;
+      const dateISO = salonCell.getAttribute('data-date');
+      if (!dateISO || !utils.parseISODate(dateISO)) return;
+
+      const effHoliday =
+        typeof calc.getEffectiveHolidayName === 'function'
+          ? calc.getEffectiveHolidayName(dateISO, state)
+          : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(dateISO) : '');
+      const isHoliday = Boolean(effHoliday);
+      const holdMs = isHoliday ? 1000 : 2000;
+
+      const visualTimer = setTimeout(function () {
+        if (longPressState && longPressState.el === salonCell) {
+          salonCell.classList.add('is-long-pressing');
+        }
+      }, 160);
+
+      const timer = setTimeout(function () {
+        lastLongPressTs = Date.now();
+        cancelLongPress();
+        handleConfirmSalonHolidayLongPress(dateISO, !isHoliday);
+      }, holdMs);
+
+      longPressState = {
+        el: salonCell,
+        x: x,
+        y: y,
+        timer: timer,
+        visualTimer: visualTimer
+      };
     }
 
     function moveLongPress(x, y) {
@@ -15319,6 +15356,18 @@
       cancelLongPress();
       if (e.button === 0) {
         endCalSwipe(e.clientX, e.clientY);
+      }
+    });
+
+    document.addEventListener('mouseout', function (e) {
+      if (
+        longPressState &&
+        longPressState.el &&
+        e.target &&
+        longPressState.el.contains(e.target) &&
+        (!e.relatedTarget || !longPressState.el.contains(e.relatedTarget))
+      ) {
+        cancelLongPress();
       }
     });
 
@@ -17833,11 +17882,6 @@
           const targetDate = actEl.getAttribute('data-date');
           const makeClosed = actEl.getAttribute('data-closed') === '1';
           handleSetSalonDayStatus(targetDate, makeClosed);
-          return;
-        }
-        if (action === 'toggle-salon-holiday') {
-          const targetDate = actEl.getAttribute('data-date');
-          handleToggleSalonHoliday(targetDate);
           return;
         }
         if (action === 'rate-employee-day') {
