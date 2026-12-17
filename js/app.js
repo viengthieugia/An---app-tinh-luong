@@ -94,7 +94,9 @@
     empTipPaySelectedDates: [],
     payrollColEditMode: false,
     overviewKpiEditMode: false,
+    overviewKpiOrderSnapshot: null,
     salonKpiEditMode: false,
+    salonKpiOrderSnapshot: null,
     salonExpenseEditMode: false,
     salonCashHistoryExpanded: false,
     salonMonthPickerOpen: false,
@@ -1230,28 +1232,28 @@
     const kpiCardsMap = {
       revenue: kpiCard(
         'Tổng doanh thu',
-        utils.formatPLN(totals.revenue, true),
+        utils.formatPLN(totals.revenue),
         'Tháng hiện tại',
         'highlight kpi-value-black',
         'revenue'
       ),
       tip: kpiCard(
         'Tổng tiền tip',
-        '+' + utils.formatPLN(totals.tip, true),
+        '+' + utils.formatPLN(totals.tip),
         'Không chia đôi',
         'highlight kpi-value-black',
         'tip'
       ),
       revenueSalary: kpiCard(
         'Tổng tiền lương',
-        '-' + utils.formatPLN(Math.max(0, totals.revenueSalary), true),
+        '-' + utils.formatPLN(Math.max(0, totals.revenueSalary)),
         'Tháng hiện tại',
         'cost-card',
         'revenueSalary'
       ),
       bonus: kpiCard(
         'Tiền thưởng',
-        '-' + utils.formatPLN(Math.max(0, totals.bonus), true),
+        '-' + utils.formatPLN(Math.max(0, totals.bonus)),
         'Tiền thưởng, làm thêm...',
         'cost-card',
         'bonus'
@@ -1259,7 +1261,7 @@
       review: showReview
         ? kpiCard(
             'Thưởng đánh giá',
-            totals.reviewNet !== 0 ? utils.formatSignedPLN(-totals.reviewNet, true) : '0 zł',
+            totals.reviewNet !== 0 ? utils.formatSignedPLN(-totals.reviewNet) : '0',
             reviewModeSub,
             totals.reviewNet < 0 ? 'highlight' : 'cost-card',
             'review'
@@ -1267,28 +1269,28 @@
         : '',
       advance: kpiCard(
         'Tổng tạm ứng',
-        utils.formatPLN(totals.advance, true),
+        utils.formatPLN(totals.advance),
         'Đã thanh toán trước',
         '',
         'advance'
       ),
       ownerRemaining: kpiCard(
         'Doanh thu còn lại',
-        utils.formatPLN(totals.ownerRemaining, true),
+        utils.formatPLN(totals.ownerRemaining),
         'DT-Lương-Thưởng',
         'owner-card kpi-value-green',
         'ownerRemaining'
       ),
       salonExpenses: kpiCard(
         'Chi phí vận hành',
-        '-' + utils.formatPLN(opExpVal, true),
+        '-' + utils.formatPLN(opExpVal),
         'Tháng ' + ovMonth + '/' + ovYear,
         'cost-card',
         'salonExpenses'
       ),
       salonNetIncome: kpiCard(
         'Thu nhập tháng',
-        utils.formatSignedPLN(salonNetVal, true),
+        utils.formatSignedPLN(salonNetVal),
         salonNetVal >= 0 ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)',
         (salonNetVal >= 0 ? 'profit-card' : 'loss-card') + ' kpi-value-indigo',
         'salonNetIncome'
@@ -1322,11 +1324,10 @@
       '    <button type="button" id="overview-kpi-reset-btn" class="btn btn-xs btn-outline' +
       (hasCustomKPIOrder ? '' : ' hidden') +
       '" data-action="reset-overview-kpi-order">↺ Đặt lại</button>' +
-      '    <button type="button" class="btn btn-xs ' +
-      (isOverviewKpiEdit ? 'btn-primary is-kpi-edit-btn-active' : 'btn-outline') +
-      '" data-action="toggle-overview-kpi-edit">' +
-      (isOverviewKpiEdit ? '✓ Lưu vị trí' : '↕️ Sửa vị trí') +
-      '</button>' +
+      (isOverviewKpiEdit
+        ? '<button type="button" class="btn btn-xs btn-outline" data-action="cancel-overview-kpi-edit">Hủy</button>' +
+          '<button type="button" class="btn btn-xs btn-primary is-kpi-edit-btn-active" data-action="toggle-overview-kpi-edit">✓ Lưu vị trí</button>'
+        : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-overview-kpi-edit">↕️ Sửa vị trí</button>') +
       '  </div>' +
       '</div>' +
       '<div id="overview-kpi-grid" class="grid kpi-grid mb-3' + (isOverviewKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
@@ -5975,7 +5976,7 @@
     const isProfit = s.salonNetIncome >= 0;
 
     const kpiExpEl = document.getElementById('salon-kpi-expenses');
-    if (kpiExpEl) kpiExpEl.textContent = '-' + utils.formatPLN(s.totalOperatingExpenses, true);
+    if (kpiExpEl) kpiExpEl.textContent = '-' + utils.formatPLN(s.totalOperatingExpenses);
 
     const kpiNetCard = document.getElementById('salon-kpi-net-card');
     const kpiNetVal = document.getElementById('salon-kpi-net-val');
@@ -5984,7 +5985,7 @@
       kpiNetCard.classList.toggle('profit-card', isProfit);
       kpiNetCard.classList.toggle('loss-card', !isProfit);
     }
-    if (kpiNetVal) kpiNetVal.textContent = utils.formatSignedPLN(s.salonNetIncome, true);
+    if (kpiNetVal) kpiNetVal.textContent = utils.formatSignedPLN(s.salonNetIncome);
     if (kpiNetSub) kpiNetSub.textContent = isProfit ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)';
 
     const expTotalBadge = document.getElementById('salon-exp-total-badge');
@@ -6234,39 +6235,39 @@
           (function () {
             const salonKpiCardsMap = {
               totalRevenue:
-                '<div class="kpi-card highlight" data-salon-kpi-key="totalRevenue">' +
+                '<div class="kpi-card highlight kpi-value-black" data-salon-kpi-key="totalRevenue">' +
                 '  <div class="kpi-label">Tổng thu nhập làm được</div>' +
-                '  <div class="kpi-value">' + utils.formatPLN(s.totalSalonRevenue, true) + '</div>' +
+                '  <div class="kpi-value">' + utils.formatPLN(s.totalSalonRevenue) + '</div>' +
                 '  <div class="kpi-sub">Doanh thu gốc (không tip, ứng, thưởng)</div>' +
                 '</div>',
               cashCollected:
                 '<div class="kpi-card salon-cash-card kpi-value-green" data-salon-kpi-key="cashCollected">' +
                 '  <div class="kpi-label">💵 Tổng tiền mặt đã thu (T' + monthLabel + ')</div>' +
-                '  <div class="kpi-value">' + utils.formatPLN(fin.totalCashCollected, true) + '</div>' +
+                '  <div class="kpi-value">' + utils.formatPLN(fin.totalCashCollected) + '</div>' +
                 '  <div class="kpi-sub">' + utils.escapeHTML(cashSubText) + '</div>' +
                 '</div>',
               employeeCost:
                 '<div class="kpi-card cost-card kpi-value-red" data-salon-kpi-key="employeeCost">' +
                 '  <div class="kpi-label">Tổng chi trả nhân viên</div>' +
-                '  <div class="kpi-value">-' + utils.formatPLN(s.totalEmployeeCost, true) + '</div>' +
+                '  <div class="kpi-value">-' + utils.formatPLN(s.totalEmployeeCost) + '</div>' +
                 '  <div class="kpi-sub">Lương DT ' + utils.formatPLN(s.totalEmployeeRevenueSalary) + ' ' + (s.totalEmployeeBonus >= 0 ? '+ Thưởng ' + utils.formatPLN(s.totalEmployeeBonus) : '- Phạt ĐG ' + utils.formatPLN(Math.abs(s.totalEmployeeBonus))) + '</div>' +
                 '</div>',
               cardRevenue:
                 '<div class="kpi-card salon-card-card kpi-value-green" data-salon-kpi-key="cardRevenue">' +
                 '  <div class="kpi-label">💳 Tổng tiền thẻ (T' + monthLabel + ')</div>' +
-                '  <div class="kpi-value">' + utils.formatPLN(fin.totalSalonCard, true) + '</div>' +
+                '  <div class="kpi-value">' + utils.formatPLN(fin.totalSalonCard) + '</div>' +
                 '  <div class="kpi-sub">' + utils.escapeHTML(cardSubText) + '</div>' +
                 '</div>',
               operatingExpenses:
                 '<div class="kpi-card cost-card kpi-value-red" data-salon-kpi-key="operatingExpenses">' +
                 '  <div class="kpi-label">Chi phí vận hành salon</div>' +
-                '  <div class="kpi-value" id="salon-kpi-expenses">-' + utils.formatPLN(s.totalOperatingExpenses, true) + '</div>' +
+                '  <div class="kpi-value" id="salon-kpi-expenses">-' + utils.formatPLN(s.totalOperatingExpenses) + '</div>' +
                 '  <div class="kpi-sub">' + s.expenses.length + ' khoản chi trong tháng ' + monthLabel + '</div>' +
                 '</div>',
               netIncome:
                 '<div id="salon-kpi-net-card" class="kpi-card ' + (isProfit ? 'profit-card' : 'loss-card') + ' kpi-value-indigo" data-salon-kpi-key="netIncome">' +
                 '  <div class="kpi-label">Thu nhập tháng của salon</div>' +
-                '  <div class="kpi-value" id="salon-kpi-net-val">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
+                '  <div class="kpi-value" id="salon-kpi-net-val">' + utils.formatSignedPLN(s.salonNetIncome) + '</div>' +
                 '  <div class="kpi-sub" id="salon-kpi-net-sub">' + (isProfit ? 'Lợi nhuận ròng (Lãi)' : 'Lợi nhuận ròng (Lỗ)') + '</div>' +
                 '</div>'
             };
@@ -6288,11 +6289,10 @@
               '    <button type="button" id="salon-kpi-reset-btn" class="btn btn-xs btn-outline' +
               (hasCustomSalonOrder ? '' : ' hidden') +
               '" data-action="reset-salon-kpi-order">↺ Đặt lại</button>' +
-              '    <button type="button" class="btn btn-xs ' +
-              (isSalonKpiEdit ? 'btn-primary is-kpi-edit-btn-active' : 'btn-outline') +
-              '" data-action="toggle-salon-kpi-edit">' +
-              (isSalonKpiEdit ? '✓ Lưu vị trí' : '↕️ Sửa vị trí') +
-              '</button>' +
+              (isSalonKpiEdit
+                ? '<button type="button" class="btn btn-xs btn-outline" data-action="cancel-salon-kpi-edit">Hủy</button>' +
+                  '<button type="button" class="btn btn-xs btn-primary is-kpi-edit-btn-active" data-action="toggle-salon-kpi-edit">✓ Lưu vị trí</button>'
+                : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-salon-kpi-edit">↕️ Sửa vị trí</button>') +
               '  </div>' +
               '</div>' +
               '<div id="salon-kpi-grid" class="salon-finance-kpis mb-3' + (isSalonKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
@@ -14800,6 +14800,21 @@
       let kpiDrag = null;
       let lastTouchTs = 0;
 
+      function swapDOMNodes(a, b) {
+        if (!a || !b || a === b || !a.parentNode || a.parentNode !== b.parentNode) return;
+        const parent = a.parentNode;
+        const aNext = a.nextSibling;
+        const bNext = b.nextSibling;
+        if (aNext === b) {
+          parent.insertBefore(b, a);
+        } else if (bNext === a) {
+          parent.insertBefore(a, b);
+        } else {
+          parent.insertBefore(a, bNext);
+          parent.insertBefore(b, aNext);
+        }
+      }
+
       function cleanupKPIDrag(saveOrder, ev) {
         if (!kpiDrag) return;
         const wasActive = Boolean(kpiDrag.active);
@@ -14814,12 +14829,18 @@
         if (kpiDrag.cardEl) {
           kpiDrag.cardEl.classList.remove('is-kpi-placeholder');
         }
+        if (kpiDrag.swapTargetEl) {
+          kpiDrag.swapTargetEl.classList.remove('is-kpi-swap-target');
+        }
         if (kpiDrag.gridEl) {
           kpiDrag.gridEl.classList.remove('is-kpi-grid-dragging');
         }
         document.body.classList.remove('kpi-drag-lock');
 
         if (saveOrder && wasActive && kpiDrag.gridEl) {
+          if (kpiDrag.swapTargetEl && kpiDrag.cardEl && kpiDrag.swapTargetEl !== kpiDrag.cardEl) {
+            swapDOMNodes(kpiDrag.cardEl, kpiDrag.swapTargetEl);
+          }
           const domKeys = Array.from(kpiDrag.gridEl.querySelectorAll('.kpi-card[' + cardAttr + ']'))
             .map(function (el) { return el.getAttribute(cardAttr); })
             .filter(Boolean);
@@ -14884,6 +14905,7 @@
           cardEl: cardEl,
           gridEl: gridEl,
           ghostEl: null,
+          swapTargetEl: null,
           startX: x,
           startY: y,
           active: false,
@@ -14906,19 +14928,22 @@
           kpiDrag.ghostEl.style.transform = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(1.04)';
         }
         const cards = Array.from(kpiDrag.gridEl.querySelectorAll('.kpi-card[' + cardAttr + ']'));
+        let hitCard = null;
         for (let i = 0; i < cards.length; i++) {
           const other = cards[i];
           if (other === kpiDrag.cardEl) continue;
           const r = other.getBoundingClientRect();
           if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-            const cardIdx = cards.indexOf(kpiDrag.cardEl);
-            if (cardIdx < i) {
-              kpiDrag.gridEl.insertBefore(kpiDrag.cardEl, other.nextSibling);
-            } else {
-              kpiDrag.gridEl.insertBefore(kpiDrag.cardEl, other);
-            }
+            hitCard = other;
             break;
           }
+        }
+        if (kpiDrag.swapTargetEl && kpiDrag.swapTargetEl !== hitCard) {
+          kpiDrag.swapTargetEl.classList.remove('is-kpi-swap-target');
+        }
+        kpiDrag.swapTargetEl = hitCard;
+        if (hitCard) {
+          hitCard.classList.add('is-kpi-swap-target');
         }
       }
 
@@ -16559,18 +16584,33 @@
               current.forEach(function (k) { if (merged.indexOf(k) === -1) merged.push(k); });
               saveOverviewKPIOrder(merged);
             }
+            uiState.overviewKpiOrderSnapshot = null;
             uiState.overviewKpiEditMode = false;
             renderOverview();
             utils.showToast('Đã lưu vị trí các ô Tổng quan!', 'success');
           } else {
+            uiState.overviewKpiOrderSnapshot = getOverviewKPIOrder().slice();
             uiState.overviewKpiEditMode = true;
             renderOverview();
           }
           return;
         }
+        if (action === 'cancel-overview-kpi-edit') {
+          if (Array.isArray(uiState.overviewKpiOrderSnapshot)) {
+            saveOverviewKPIOrder(uiState.overviewKpiOrderSnapshot.slice());
+          }
+          uiState.overviewKpiOrderSnapshot = null;
+          uiState.overviewKpiEditMode = false;
+          renderOverview();
+          utils.showToast('Đã hủy thay đổi vị trí Tổng quan.', 'info');
+          return;
+        }
         if (action === 'reset-overview-kpi-order') {
           delete kpiOrderCaches[OVERVIEW_KPI_ORDER_KEY];
           try { localStorage.removeItem(OVERVIEW_KPI_ORDER_KEY); } catch (err) { /* ignore */ }
+          if (uiState.overviewKpiEditMode) {
+            uiState.overviewKpiOrderSnapshot = getOverviewKPIOrder().slice();
+          }
           renderOverview();
           utils.showToast('Đã đặt lại thứ tự mặc định của các ô Tổng quan.', 'info');
           return;
@@ -16588,18 +16628,33 @@
               current.forEach(function (k) { if (merged.indexOf(k) === -1) merged.push(k); });
               saveSalonKPIOrder(merged);
             }
+            uiState.salonKpiOrderSnapshot = null;
             uiState.salonKpiEditMode = false;
             renderSalon();
             utils.showToast('Đã lưu vị trí các ô Tài chính Salon!', 'success');
           } else {
+            uiState.salonKpiOrderSnapshot = getSalonKPIOrder().slice();
             uiState.salonKpiEditMode = true;
             renderSalon();
           }
           return;
         }
+        if (action === 'cancel-salon-kpi-edit') {
+          if (Array.isArray(uiState.salonKpiOrderSnapshot)) {
+            saveSalonKPIOrder(uiState.salonKpiOrderSnapshot.slice());
+          }
+          uiState.salonKpiOrderSnapshot = null;
+          uiState.salonKpiEditMode = false;
+          renderSalon();
+          utils.showToast('Đã hủy thay đổi vị trí Tài chính Salon.', 'info');
+          return;
+        }
         if (action === 'reset-salon-kpi-order') {
           delete kpiOrderCaches[SALON_KPI_ORDER_KEY];
           try { localStorage.removeItem(SALON_KPI_ORDER_KEY); } catch (err) { /* ignore */ }
+          if (uiState.salonKpiEditMode) {
+            uiState.salonKpiOrderSnapshot = getSalonKPIOrder().slice();
+          }
           renderSalon();
           utils.showToast('Đã đặt lại thứ tự mặc định của các ô Tài chính Salon.', 'info');
           return;

@@ -1609,7 +1609,14 @@ body {
   color: var(--text);
 }
 
-#overview-kpi-grid .kpi-value,
+#overview-kpi-grid .kpi-value {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.16;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
 #salon-kpi-grid .kpi-value {
   font-size: 24px;
   font-weight: 900;
@@ -1653,6 +1660,13 @@ body {
   opacity: 0.35;
   border: 2px dashed var(--primary);
   box-shadow: none;
+}
+
+#overview-kpi-grid .kpi-card.is-kpi-swap-target,
+#salon-kpi-grid .kpi-card.is-kpi-swap-target {
+  border: 2px solid var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  transform: scale(1.02);
 }
 
 .kpi-card-ghost {
@@ -4751,7 +4765,7 @@ button.emp-stat-box.is-clickable:active {
   #overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #overview-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
   #overview-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
-  #overview-kpi-grid .kpi-value { font-size: 16px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
+  #overview-kpi-grid .kpi-value { font-size: 17.5px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
   #overview-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
