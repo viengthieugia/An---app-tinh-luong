@@ -140,6 +140,13 @@
     const baseSalary = Math.trunc(
       Number(overrideBaseSalary !== undefined ? overrideBaseSalary : employee.baseSalary) || 0
     );
+    const allowedSundaysOff =
+      employee.allowedSundaysOff !== undefined &&
+      employee.allowedSundaysOff !== null &&
+      employee.allowedSundaysOff !== '' &&
+      Number.isFinite(Number(employee.allowedSundaysOff))
+        ? Math.max(0, Math.trunc(Number(employee.allowedSundaysOff)))
+        : 2;
     const zusSalon = Math.max(0, Math.trunc(Number(employee.zusSalon) || 0));
     const zusEmployee = Math.max(0, Math.trunc(Number(employee.zusEmployee) || 0));
     const zusLabel = getZusLabel(state);
@@ -231,6 +238,21 @@
     let noDataDays = 0;
 
     const allDates = utils.enumerateDatesISO(startDate, endDate);
+    let totalSundaysInPeriod = 0;
+    allDates.forEach(function (date) {
+      const dt = utils.parseISODate(date);
+      if (dt && dt.getDay() === 0) totalSundaysInPeriod++;
+    });
+    const requiredSundays = Math.max(0, totalSundaysInPeriod - allowedSundaysOff);
+
+    let baseRev = 0;
+    let sundayExtraRev = 0;
+    let holidayExtraRev = 0;
+    const workedSundays = [];
+    let workedSundaysCount = 0;
+    let extraSundaysCount = 0;
+    let extraHolidaysCount = 0;
+
     const dailyBreakdown = allDates.map(function (date) {
       const entry = entryByDate[date] || null;
       const ratingObj = ratingByDate[date] || null;
@@ -267,6 +289,28 @@
           totalTip += tip;
           if (tip > 0 && paidTipDateSet.has(date)) paidTip += tip;
           workingDays++;
+          if (rev > 0) {
+            const holidayName =
+              typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(date) : '';
+            const dtObj = utils.parseISODate(date);
+            const isSunday = Boolean(dtObj && dtObj.getDay() === 0);
+            if (holidayName) {
+              holidayExtraRev += rev;
+              extraHolidaysCount++;
+            } else if (isSunday) {
+              workedSundaysCount++;
+              if (workedSundays.length < requiredSundays) {
+                workedSundays.push({ date: date, revenue: rev, isExtra: false });
+                baseRev += rev;
+              } else {
+                workedSundays.push({ date: date, revenue: rev, isExtra: true });
+                sundayExtraRev += rev;
+                extraSundaysCount++;
+              }
+            } else {
+              baseRev += rev;
+            }
+          }
         } else {
           noDataDays++;
         }
@@ -372,15 +416,24 @@
     const reviewPenalty = starPenaltyTotal;
     const reviewNet = reviewBonus - reviewPenalty;
 
-    // Mục 4 formula (exact, unified rounding rule)
+    // Mục 4 formula (exact, unified rounding rule with Sunday quota & Polish holidays)
+    baseRev = Math.max(0, Number(baseRev) || 0);
+    sundayExtraRev = Math.max(0, Number(sundayExtraRev) || 0);
+    holidayExtraRev = Math.max(0, Number(holidayExtraRev) || 0);
+    const extraRev = Math.max(0, Number(sundayExtraRev + holidayExtraRev) || 0);
+    const totalAllRev = Math.max(0, Number(baseRev + extraRev) || 0);
+
     let revenueSalary = 0;
     let formulaMode = 'base'; // 'base' | 'split'
-    if (totalRevenue <= splitThreshold) {
-      revenueSalary = baseSalary;
-      formulaMode = 'base';
-    } else {
-      revenueSalary = applySplitRounding(totalRevenue, roundingMode);
+    if (baseRev / 2 > baseSalary) {
+      revenueSalary = Math.max(0, Number(applySplitRounding(totalAllRev, roundingMode)) || 0);
       formulaMode = 'split';
+    } else {
+      revenueSalary = Math.max(
+        0,
+        Number(baseSalary + applySplitRounding(extraRev, roundingMode)) || 0
+      );
+      formulaMode = 'base';
     }
 
     const unpaidTip = Math.max(0, totalTip - paidTip);
@@ -447,6 +500,16 @@
       offDays: offDays,
       noDataDays: noDataDays,
       totalPeriodDays: allDates.length,
+      allowedSundaysOff: allowedSundaysOff,
+      totalSundaysInPeriod: totalSundaysInPeriod,
+      requiredSundays: requiredSundays,
+      workedSundaysCount: workedSundaysCount,
+      extraSundaysCount: extraSundaysCount,
+      extraHolidaysCount: extraHolidaysCount,
+      baseRev: baseRev,
+      sundayExtraRev: sundayExtraRev,
+      holidayExtraRev: holidayExtraRev,
+      extraRev: extraRev,
       bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
       penalties: penalties.map(function (p) { return Object.assign({}, p); }),
       advances: advances.map(function (a) { return Object.assign({}, a); }),
@@ -616,6 +679,11 @@
         zusEmployee: zusEmployee,
         zusLabel: zusLabel,
         isResigned: Boolean(snap.isResigned),
+        requiredSundays: Math.max(0, Math.trunc(Number(snap.requiredSundays) || 0)),
+        workedSundaysCount: Math.max(0, Math.trunc(Number(snap.workedSundaysCount) || 0)),
+        extraSundaysCount: Math.max(0, Math.trunc(Number(snap.extraSundaysCount) || 0)),
+        extraHolidaysCount: Math.max(0, Math.trunc(Number(snap.extraHolidaysCount) || 0)),
+        extraRev: Math.max(0, Math.trunc(Number(snap.extraRev) || 0)),
         netPay: netPay,
         shopSalaryCost: shopSalaryCost,
         ownerRemaining: ownerRemaining,

@@ -1998,6 +1998,14 @@
       const zusEmpVal = zusEmpFromPeriod;
       const zusTotalVal = zusSalonVal + zusEmpVal;
       const noteText = typeof selEmp.note === 'string' ? selEmp.note.trim() : '';
+      const allowedSundaysOffVal =
+        selEmp &&
+        selEmp.allowedSundaysOff !== undefined &&
+        selEmp.allowedSundaysOff !== null &&
+        selEmp.allowedSundaysOff !== '' &&
+        Number.isFinite(Number(selEmp.allowedSundaysOff))
+          ? Math.max(0, Math.trunc(Number(selEmp.allowedSundaysOff)))
+          : 2;
       const ratingsOpen = Boolean(uiState.empCfgRatingsOpen);
       const salaryHistOpen = Boolean(uiState.empCfgSalaryHistoryOpen);
 
@@ -2048,6 +2056,10 @@
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-start-work-date">Ngày bắt đầu làm việc</label>' +
         '      <input id="emp-cfg-start-work-date" class="input" type="date" value="' + utils.escapeHTML(selEmp.startWorkDate || '') + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-sundays-off">Số Chủ nhật được nghỉ / kỳ</label>' +
+        '      <input id="emp-cfg-sundays-off" class="input" type="number" min="0" max="6" step="1" value="' + allowedSundaysOffVal + '" />' +
         '    </div>' +
         '  </div>' +
         '  <div class="emp-settings-sub-grid mt-2">' +
@@ -13091,6 +13103,7 @@
     const startEl = document.getElementById('emp-cfg-period-start');
     const endEl = document.getElementById('emp-cfg-period-end');
     const startWorkEl = document.getElementById('emp-cfg-start-work-date');
+    const sundaysOffEl = document.getElementById('emp-cfg-sundays-off');
     const emailEl = document.getElementById('emp-cfg-email');
     const codeEl = document.getElementById('emp-cfg-access-code');
 
@@ -13105,6 +13118,15 @@
     const periodStart = startEl ? startEl.value : '';
     const periodEnd = endEl ? endEl.value : '';
     const startWorkDate = startWorkEl ? startWorkEl.value : '';
+    const sundaysOffRaw = sundaysOffEl ? String(sundaysOffEl.value || '').trim() : '';
+    const allowedSundaysOff =
+      sundaysOffRaw === ''
+        ? (emp.allowedSundaysOff !== undefined &&
+          emp.allowedSundaysOff !== null &&
+          Number.isFinite(Number(emp.allowedSundaysOff))
+            ? Math.max(0, Math.trunc(Number(emp.allowedSundaysOff)))
+            : 2)
+        : Math.trunc(Number(sundaysOffRaw));
     const emailVal = emailEl ? emailEl.value.trim().toLowerCase() : '';
     const codeVal = codeEl ? codeEl.value.trim() : String(emp.accessCode || '');
 
@@ -13136,6 +13158,11 @@
       utils.showToast('Ngày bắt đầu làm việc không hợp lệ.', 'warning');
       return;
     }
+    if (!Number.isFinite(allowedSundaysOff) || allowedSundaysOff < 0 || allowedSundaysOff > 6) {
+      utils.showToast('Số ngày Chủ nhật được nghỉ phải từ 0 đến 6.', 'warning');
+      if (sundaysOffEl) sundaysOffEl.focus();
+      return;
+    }
     if (emailVal && emailVal.indexOf('@') === -1) {
       utils.showToast('Email nhân viên không hợp lệ.', 'warning');
       if (emailEl) emailEl.focus();
@@ -13165,6 +13192,7 @@
         periodStart: periodStart,
         periodEnd: periodEnd,
         startWorkDate: startWorkDate,
+        allowedSundaysOff: allowedSundaysOff,
         cycleDay: cycleDay,
         email: emailVal,
         accessCode: finalCode
@@ -13182,6 +13210,7 @@
         target.periodStart = periodStart;
         target.periodEnd = periodEnd;
         target.startWorkDate = startWorkDate;
+        target.allowedSundaysOff = allowedSundaysOff;
         target.cycleDay = cycleDay;
         target.email = emailVal;
         target.accessCode = finalCode;
