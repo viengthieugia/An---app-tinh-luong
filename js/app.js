@@ -1973,9 +1973,9 @@
       if (!selEmp.accessCode) selEmp.accessCode = autoCode;
       const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
       const zusLabel =
-        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
-          ? safeSum.zusLabel.trim()
-          : calc.getZusLabel(state);
+        calc && typeof calc.getZusLabel === 'function'
+          ? calc.getZusLabel(state)
+          : 'ZUS';
       const zusSalonVal = Math.max(0, Math.trunc(Number(selEmp.zusSalon) || 0));
       let zusEmpFromPeriod = 0;
       try {
@@ -3059,9 +3059,9 @@
         sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
       } catch (err) { /* safe fallback */ }
       const zusLabel =
-        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
-          ? safeSum.zusLabel.trim()
-          : calc.getZusLabel(state);
+        sMonth && sMonth.isSnapshot && typeof sMonth.zusLabel === 'string' && sMonth.zusLabel.trim()
+          ? sMonth.zusLabel.trim()
+          : (calc && typeof calc.getZusLabel === 'function' ? calc.getZusLabel(state) : 'ZUS');
 
       openModal({
         title: '🧾 Chi phí vận hành salon (Tháng ' + ovMonth + '/' + ovYear + ')',
@@ -6799,9 +6799,9 @@
         const isExpEdit = Boolean(uiState.salonExpenseEditMode);
         const lockAttrs = isExpEdit ? '' : ' disabled readonly tabindex="-1"';
         const zusLabel =
-        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
-          ? safeSum.zusLabel.trim()
-          : calc.getZusLabel(state);
+          s && s.isSnapshot && typeof s.zusLabel === 'string' && s.zusLabel.trim()
+            ? s.zusLabel.trim()
+            : (calc && typeof calc.getZusLabel === 'function' ? calc.getZusLabel(state) : 'ZUS');
         const autoZusSupport = Math.max(0, Math.trunc(Number(s.totalZusSalonSupport) || 0));
         const autoZusRowHTML =
           '<div class="salon-expense-row is-auto-zus-row">' +
@@ -15051,6 +15051,7 @@
     (function setupPayrollColDragReorder() {
       const COL_LONG_PRESS_MS = 280;
       let colDrag = null;
+      let lastKPITouchTs = 0;
 
       function cleanupColDrag(saveOrder, ev) {
         if (!colDrag) return;
@@ -15211,6 +15212,7 @@
       document.addEventListener(
         'touchstart',
         function (e) {
+          lastKPITouchTs = Date.now();
           if (e.touches && e.touches.length === 1) {
             const t = e.touches[0];
             startColDragCandidate(t.clientX, t.clientY, e.target);
@@ -15234,11 +15236,13 @@
       document.addEventListener(
         'touchend',
         function (e) {
+          lastKPITouchTs = Date.now();
           cleanupColDrag(true, e);
         },
         { passive: false }
       );
       document.addEventListener('touchcancel', function () {
+        lastKPITouchTs = Date.now();
         cleanupColDrag(false);
       });
       document.addEventListener('mousedown', function (e) {
