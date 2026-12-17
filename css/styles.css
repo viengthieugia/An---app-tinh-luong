@@ -5694,6 +5694,15 @@ body.is-auth-gated .mobile-nav {
   font-size: 13.5px;
 }
 
+.emp-btn-disabled-grey,
+.emp-btn-disabled-grey:disabled {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
 .emp-access-actions-4row {
   display: flex;
   flex-wrap: nowrap;
@@ -5786,7 +5795,18 @@ body.is-auth-gated .mobile-nav {
 
 @media (max-width: 720px) {
   .emp-settings-grid-3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .emp-settings-card-item {
+    padding: 6px 7px;
+  }
+  .emp-settings-card-name {
+    font-size: 12px;
+  }
+  .emp-settings-card-sub {
+    font-size: 10.5px;
+    padding-left: 20px;
   }
   .emp-rating-months-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5794,12 +5814,6 @@ body.is-auth-gated .mobile-nav {
   .emp-settings-detail-grid,
   .emp-settings-sub-grid,
   .emp-portal-profile-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 440px) {
-  .emp-settings-grid-3 {
     grid-template-columns: 1fr;
   }
 }

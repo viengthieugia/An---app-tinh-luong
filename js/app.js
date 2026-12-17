@@ -1543,6 +1543,7 @@
         ? App.supabaseSync.authState.ownerStaffByEmpId
         : {};
     const empAccessEmail = String(emp.email || supaStaffMap[emp.id] || '').trim();
+    const hasAccessEmail = Boolean(empAccessEmail && empAccessEmail.indexOf('@') !== -1);
 
     return (
       '<div class="card mb-3">' +
@@ -1590,12 +1591,13 @@
       '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
       '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
-      '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu &amp; Cấp mã</button>' +
-      '        <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
+      '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu và cấp mã</button>' +
+      '        <button type="button" id="btn-delete-emp-access" class="btn btn-sm ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>🗑️ Xóa tài khoản</button>' +
       '      </div>' +
-      '      <div class="emp-access-delete-row' + (empAccessEmail ? '' : ' hidden') + '">' +
-      '        <button type="button" id="btn-delete-emp-access" class="btn btn-danger btn-xs" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa tài khoản</button>' +
-      '      </div>' +
+      '    </div>' +
+      '    <div class="emp-settings-detail-footer">' +
+      '      <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
+      '      <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu</button>' +
       '    </div>' +
       '  </div>' +
       '</div>'
@@ -1807,6 +1809,7 @@
           ? App.supabaseSync.authState.ownerStaffByEmpId
           : {};
       const empAccessEmail = String(selEmp.email || supaStaffMap[selEmp.id] || '').trim();
+      const hasCfgAccessEmail = Boolean(empAccessEmail && empAccessEmail.indexOf('@') !== -1);
       const autoCode =
         selEmp.accessCode && /^\d{6}$/.test(String(selEmp.accessCode))
           ? String(selEmp.accessCode)
@@ -1888,11 +1891,11 @@
         '        <label class="form-label" for="emp-cfg-access-code">Mã kích hoạt (6 chữ số)</label>' +
         '        <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
         '      </div>' +
-        '      <div class="btn-group emp-access-actions">' +
+        '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">📋 Copy</button>' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🔄 Đổi mã mới</button>' +
         '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">💾 Lưu và cấp mã</button>' +
-        '        <button type="button" class="btn btn-danger btn-sm' + (empAccessEmail ? '' : ' hidden') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🗑️ Xóa TK</button>' +
+        '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>🗑️ Xóa tài khoản</button>' +
         '      </div>' +
         '    </div>' +
         '  </div>' +
@@ -2083,6 +2086,23 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    const bindAccessDeleteToggle = function (inputId, btnId) {
+      const inp = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      if (!inp || !btn) return;
+      const syncBtn = function () {
+        const val = String(inp.value || '').trim();
+        const ok = Boolean(val && val.indexOf('@') !== -1);
+        btn.disabled = !ok;
+        btn.classList.toggle('btn-danger', ok);
+        btn.classList.toggle('btn-outline', !ok);
+        btn.classList.toggle('emp-btn-disabled-grey', !ok);
+      };
+      inp.addEventListener('input', syncBtn);
+      syncBtn();
+    };
+    bindAccessDeleteToggle('emp-access-email-input', 'btn-delete-emp-access');
+    bindAccessDeleteToggle('emp-cfg-email', 'btn-delete-emp-cfg-access');
     requestAnimationFrame(drawOverviewEmployeeCharts);
   }
 
@@ -14883,8 +14903,8 @@
           const emailVal = String(
             (emailInp && emailInp.value ? emailInp.value : '') || emp.email || supaStaffMap[emp.id] || ''
           ).trim().toLowerCase();
-          if (!emailVal) {
-            utils.showToast('Chưa có Email nhân viên để xóa.', 'error');
+          if (!emailVal || emailVal.indexOf('@') === -1) {
+            utils.showToast('Chưa có Email nhân viên hợp lệ để xóa.', 'error');
             return;
           }
           askConfirm({
@@ -15699,8 +15719,8 @@
           )
             .trim()
             .toLowerCase();
-          if (!emailVal) {
-            utils.showToast('Chưa có Email nhân viên để xóa.', 'error');
+          if (!emailVal || emailVal.indexOf('@') === -1) {
+            utils.showToast('Chưa có Email nhân viên hợp lệ để xóa.', 'error');
             return;
           }
           askConfirm({
