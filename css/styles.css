@@ -5712,11 +5712,19 @@ body.is-auth-gated .mobile-nav {
 }
 
 .emp-access-actions-4row .btn {
+  white-space: nowrap;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.emp-access-actions-4row .emp-access-btn-compact {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+}
+
+.emp-access-actions-4row .emp-access-btn-wide {
   flex: 1 1 0;
   min-width: 0;
-  white-space: nowrap;
-  padding: 7px 6px;
-  font-size: 12px;
 }
 
 .emp-access-delete-row {

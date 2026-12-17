@@ -1589,10 +1589,10 @@
       '        <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
       '      </div>' +
       '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
-      '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">📋 Copy</button>' +
-      '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi mã mới</button>' +
-      '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu và cấp mã</button>' +
-      '        <button type="button" id="btn-delete-emp-access" class="btn btn-sm ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>🗑️ Xóa tài khoản</button>' +
+      '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy</button>' +
+      '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
+      '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Lưu và cấp mã</button>' +
+      '        <button type="button" id="btn-delete-emp-access" class="btn btn-sm emp-access-btn-wide ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
       '      </div>' +
       '    </div>' +
       '    <div class="emp-settings-detail-footer">' +
@@ -1892,10 +1892,10 @@
         '        <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
         '      </div>' +
         '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
-        '        <button type="button" class="btn btn-outline btn-sm" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">📋 Copy</button>' +
-        '        <button type="button" class="btn btn-outline btn-sm" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">🔄 Đổi mã mới</button>' +
-        '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">💾 Lưu và cấp mã</button>' +
-        '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>🗑️ Xóa tài khoản</button>' +
+        '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Copy</button>' +
+        '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi mã mới</button>' +
+        '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
+        '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
         '      </div>' +
         '    </div>' +
         '  </div>' +
@@ -13235,6 +13235,68 @@
           '</div>'
         : '';
 
+      const rawStartWorkISO = String((emp && (emp.startWorkDate || emp.startDate)) || '').trim();
+      const hasValidStartWork = Boolean(rawStartWorkISO && utils.parseISODate(rawStartWorkISO));
+      const isBeforeStartWork = Boolean(hasValidStartWork && monthInfo.ym < rawStartWorkISO.slice(0, 7));
+      const portalSalonName =
+        (typeof getAppName === 'function' && String(getAppName() || '').trim()) || 'Salon';
+
+      const portalPayrollContentHTML = isBeforeStartWork
+        ? '<div class="card">' +
+          '  <div class="empty-state" style="padding:22px 14px">' +
+          '    Hành trình của bạn tại <strong>' + utils.escapeHTML(portalSalonName) + '</strong> chưa bắt đầu trong tháng này nên chưa có dữ liệu lương.' +
+          '  </div>' +
+          '</div>'
+        : '<div class="emp-portal-net-card">' +
+          '  <div class="emp-portal-net-label">TỔNG THỰC NHẬN · ' + utils.escapeHTML(monthInfo.label.toUpperCase()) + (summary.isSnapshot ? ' (ĐÃ CHỐT)' : '') + '</div>' +
+          '  <div class="emp-portal-net-amount">' + utils.formatPLN(summary.netPay || 0, true) + '</div>' +
+          '  <div class="emp-portal-net-sub">Từ ' + utils.formatDateVN(monthInfo.startDate) + ' đến ' + utils.formatDateVN(monthInfo.endDate) + ' · Chỉ xem</div>' +
+          '</div>' +
+          (portalPayslipNote
+            ? '<div class="emp-portal-payslip-note"><strong>📝 Ghi chú phiếu lương:</strong> ' + utils.escapeHTML(portalPayslipNote) + '</div>'
+            : '') +
+
+          '<div class="emp-portal-summary-grid">' +
+          '  <div class="emp-portal-stat">' +
+          '    <div class="emp-portal-stat-label">Tổng doanh thu tháng</div>' +
+          '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.totalRevenue || 0, true) + '</div>' +
+          '    <div class="emp-portal-stat-sub">' + (summary.workingDays || 0) + ' ngày làm · ' + (summary.offDays || 0) + ' ngày nghỉ</div>' +
+          '  </div>' +
+          '  <div class="emp-portal-stat">' +
+          '    <div class="emp-portal-stat-label">Lương theo doanh thu / CB</div>' +
+          '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.revenueSalary || 0, true) + '</div>' +
+          '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(formulaDesc) + '</div>' +
+          '  </div>' +
+          '  <div class="emp-portal-stat">' +
+          '    <div class="emp-portal-stat-label">Tổng tiền Tip (100%)</div>' +
+          '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.totalTip || 0, true) + '</div>' +
+          '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(tipSub) + '</div>' +
+          '  </div>' +
+          '  <div class="emp-portal-stat">' +
+          '    <div class="emp-portal-stat-label">Tạm ứng / ZUS / Thưởng-Phạt</div>' +
+          '    <div class="emp-portal-stat-value">' + utils.escapeHTML(adjDisplay) + '</div>' +
+          '    <div class="emp-portal-stat-sub">' + (adjustmentLines.length ? utils.escapeHTML(adjustmentLines.join(' · ')) : 'Không phát sinh') + '</div>' +
+          '  </div>' +
+          '  <div class="emp-portal-stat emp-portal-stat-full">' +
+          '    <div class="emp-portal-stat-label">⭐ Đánh giá khách hàng trong kỳ (1–5 sao)</div>' +
+          '    <div class="emp-portal-stat-stars">' + portalStarsHTML + '</div>' +
+          '    <div class="emp-portal-stat-sub">' + (portalStars.total > 0 ? 'Tổng cộng ' + portalStars.total + ' lượt đánh giá' : 'Chưa có đánh giá trong kỳ') + '</div>' +
+          '  </div>' +
+          '</div>' +
+
+          '<div class="card">' +
+          '  <div class="card-header"' + (dailyExpanded ? '' : ' style="margin-bottom:0"') + '>' +
+          '    <div>' +
+          '      <h3 class="card-title">' + renderAppIcon('calendar') + ' Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
+          '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(emp.name) + ' · Không thể chỉnh sửa</div>' +
+          '    </div>' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="toggle-emp-portal-daily">' +
+          (dailyExpanded ? '▲ Thu gọn' : '▼ Xem chi tiết') +
+          '</button>' +
+          '  </div>' +
+          (dailyExpanded ? dailyListHTML : '') +
+          '</div>';
+
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
@@ -13273,55 +13335,7 @@
         '  </div>' +
         '</div>' +
 
-        '<div class="emp-portal-net-card">' +
-        '  <div class="emp-portal-net-label">TỔNG THỰC NHẬN · ' + utils.escapeHTML(monthInfo.label.toUpperCase()) + (summary.isSnapshot ? ' (ĐÃ CHỐT)' : '') + '</div>' +
-        '  <div class="emp-portal-net-amount">' + utils.formatPLN(summary.netPay || 0, true) + '</div>' +
-        '  <div class="emp-portal-net-sub">Từ ' + utils.formatDateVN(monthInfo.startDate) + ' đến ' + utils.formatDateVN(monthInfo.endDate) + ' · Chỉ xem</div>' +
-        '</div>' +
-        (portalPayslipNote
-          ? '<div class="emp-portal-payslip-note"><strong>📝 Ghi chú phiếu lương:</strong> ' + utils.escapeHTML(portalPayslipNote) + '</div>'
-          : '') +
-
-        '<div class="emp-portal-summary-grid">' +
-        '  <div class="emp-portal-stat">' +
-        '    <div class="emp-portal-stat-label">Tổng doanh thu tháng</div>' +
-        '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.totalRevenue || 0, true) + '</div>' +
-        '    <div class="emp-portal-stat-sub">' + (summary.workingDays || 0) + ' ngày làm · ' + (summary.offDays || 0) + ' ngày nghỉ</div>' +
-        '  </div>' +
-        '  <div class="emp-portal-stat">' +
-        '    <div class="emp-portal-stat-label">Lương theo doanh thu / CB</div>' +
-        '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.revenueSalary || 0, true) + '</div>' +
-        '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(formulaDesc) + '</div>' +
-        '  </div>' +
-        '  <div class="emp-portal-stat">' +
-        '    <div class="emp-portal-stat-label">Tổng tiền Tip (100%)</div>' +
-        '    <div class="emp-portal-stat-value">' + utils.formatPLN(summary.totalTip || 0, true) + '</div>' +
-        '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(tipSub) + '</div>' +
-        '  </div>' +
-        '  <div class="emp-portal-stat">' +
-        '    <div class="emp-portal-stat-label">Tạm ứng / ZUS / Thưởng-Phạt</div>' +
-        '    <div class="emp-portal-stat-value">' + utils.escapeHTML(adjDisplay) + '</div>' +
-        '    <div class="emp-portal-stat-sub">' + (adjustmentLines.length ? utils.escapeHTML(adjustmentLines.join(' · ')) : 'Không phát sinh') + '</div>' +
-        '  </div>' +
-        '  <div class="emp-portal-stat emp-portal-stat-full">' +
-        '    <div class="emp-portal-stat-label">⭐ Đánh giá khách hàng trong kỳ (1–5 sao)</div>' +
-        '    <div class="emp-portal-stat-stars">' + portalStarsHTML + '</div>' +
-        '    <div class="emp-portal-stat-sub">' + (portalStars.total > 0 ? 'Tổng cộng ' + portalStars.total + ' lượt đánh giá' : 'Chưa có đánh giá trong kỳ') + '</div>' +
-        '  </div>' +
-        '</div>' +
-
-        '<div class="card">' +
-        '  <div class="card-header"' + (dailyExpanded ? '' : ' style="margin-bottom:0"') + '>' +
-        '    <div>' +
-        '      <h3 class="card-title">' + renderAppIcon('calendar') + ' Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
-        '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(emp.name) + ' · Không thể chỉnh sửa</div>' +
-        '    </div>' +
-        '    <button type="button" class="btn btn-xs btn-outline" data-action="toggle-emp-portal-daily">' +
-        (dailyExpanded ? '▲ Thu gọn' : '▼ Xem chi tiết') +
-        '</button>' +
-        '  </div>' +
-        (dailyExpanded ? dailyListHTML : '') +
-        '</div>';
+        portalPayrollContentHTML;
     } catch (err) {
       console.error(err);
       const errMsg = err && err.message ? err.message : String(err || 'Unknown error');
