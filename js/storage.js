@@ -455,10 +455,122 @@
     }
   }
 
+  const REVENUE_TRACKED_TYPES = {
+    dailyEntry: true,
+    revenue: true,
+    offday: true,
+    advance: true,
+    aiScanImport: true,
+    record: true
+  };
+  const REV_UPDATE_DELAY_MS = 2 * 60 * 1000;
+
+  function getEmpDayNumericSnap(st, empId, dateISO) {
+    const entries = Array.isArray(st && st.dailyEntries) ? st.dailyEntries : [];
+    const advances = Array.isArray(st && st.advances) ? st.advances : [];
+    const entry = entries.find(function (e) {
+      return e && e.employeeId === empId && e.date === dateISO;
+    });
+    const advTotal = advances
+      .filter(function (a) { return a && a.employeeId === empId && a.date === dateISO; })
+      .reduce(function (s, a) { return s + Math.max(0, Math.trunc(Number(a.amount) || 0)); }, 0);
+    const isOff = Boolean(entry && entry.isOffDay === true);
+    const cash = entry && !isOff && entry.cash !== undefined && entry.cash !== null
+      ? Math.max(0, Math.trunc(Number(entry.cash) || 0))
+      : 0;
+    const card = entry && !isOff && entry.card !== undefined && entry.card !== null
+      ? Math.max(0, Math.trunc(Number(entry.card) || 0))
+      : 0;
+    const rev = entry && !isOff && entry.revenue !== undefined && entry.revenue !== null
+      ? Math.max(0, Math.trunc(Number(entry.revenue) || 0))
+      : 0;
+    const tip = entry ? Math.max(0, Math.trunc(Number(entry.tip) || 0)) : 0;
+    return { cash: cash, card: card, revenue: rev, tip: tip, advance: advTotal };
+  }
+
+  function recordEmpRevenueUpdateWithDelay(st, empId, dateISO, beforeSnap, afterSnap) {
+    if (!st || !empId || !dateISO || !beforeSnap || !afterSnap) return;
+    const hasAnyChange =
+      beforeSnap.cash !== afterSnap.cash ||
+      beforeSnap.card !== afterSnap.card ||
+      beforeSnap.revenue !== afterSnap.revenue ||
+      beforeSnap.tip !== afterSnap.tip ||
+      beforeSnap.advance !== afterSnap.advance;
+    if (!hasAnyChange) return;
+
+    st.settings = st.settings && typeof st.settings === 'object' ? st.settings : {};
+    st.settings.empDayLastSavedAt =
+      st.settings.empDayLastSavedAt && typeof st.settings.empDayLastSavedAt === 'object'
+        ? st.settings.empDayLastSavedAt
+        : {};
+    const dayKey = empId + '|' + dateISO;
+    const prevTs = Number(st.settings.empDayLastSavedAt[dayKey]) || 0;
+    const nowTs = Date.now();
+    st.settings.empDayLastSavedAt[dayKey] = nowTs;
+
+    const wasAllZero =
+      beforeSnap.cash === 0 &&
+      beforeSnap.card === 0 &&
+      beforeSnap.revenue === 0 &&
+      beforeSnap.tip === 0 &&
+      beforeSnap.advance === 0;
+    if (!prevTs && wasAllZero) return;
+    if (prevTs <= 0 || nowTs - prevTs < REV_UPDATE_DELAY_MS) return;
+
+    const changes = [];
+    const fmt = function (n) { return utils.formatPLN(n, false); };
+    if (beforeSnap.cash !== afterSnap.cash) {
+      changes.push('TM ' + fmt(beforeSnap.cash) + ' - ' + fmt(afterSnap.cash));
+    }
+    if (beforeSnap.card !== afterSnap.card) {
+      changes.push('Thẻ ' + fmt(beforeSnap.card) + ' - ' + fmt(afterSnap.card));
+    }
+    if (beforeSnap.cash === afterSnap.cash && beforeSnap.card === afterSnap.card && beforeSnap.revenue !== afterSnap.revenue) {
+      changes.push('DT ' + fmt(beforeSnap.revenue) + ' - ' + fmt(afterSnap.revenue));
+    }
+    if (beforeSnap.tip !== afterSnap.tip) {
+      changes.push('Tip ' + fmt(beforeSnap.tip) + ' - ' + fmt(afterSnap.tip));
+    }
+    if (beforeSnap.advance !== afterSnap.advance) {
+      changes.push('Ứng ' + fmt(beforeSnap.advance) + ' - ' + fmt(afterSnap.advance));
+    }
+    if (!changes.length) return;
+
+    st.settings.empRevenueUpdateLogs =
+      st.settings.empRevenueUpdateLogs && typeof st.settings.empRevenueUpdateLogs === 'object'
+        ? st.settings.empRevenueUpdateLogs
+        : {};
+    const empLogs = Array.isArray(st.settings.empRevenueUpdateLogs[empId])
+      ? st.settings.empRevenueUpdateLogs[empId].slice()
+      : [];
+    empLogs.unshift({
+      id: utils.genId('revlog'),
+      date: dateISO,
+      createdAt: new Date(nowTs).toISOString(),
+      changes: changes
+    });
+    if (empLogs.length > 200) empLogs.length = 200;
+    st.settings.empRevenueUpdateLogs[empId] = empLogs;
+  }
+
   function commitMutation(state, options) {
     const beforeSnapshot = cloneBusinessData(state);
+    const shouldTrackRevDelay = Boolean(
+      options &&
+      REVENUE_TRACKED_TYPES[options.entityType] &&
+      options.employeeId &&
+      typeof options.date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(options.date)
+    );
+    const beforeDaySnap = shouldTrackRevDelay
+      ? getEmpDayNumericSnap(state, options.employeeId, options.date)
+      : null;
     const result = options.mutate(state);
     if (result === false) return false;
+    if (shouldTrackRevDelay) {
+      const afterDaySnap = getEmpDayNumericSnap(state, options.employeeId, options.date);
+      recordEmpRevenueUpdateWithDelay(state, options.employeeId, options.date, beforeDaySnap, afterDaySnap);
+    }
 
     const logEntry = {
       id: utils.genId('log'),

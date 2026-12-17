@@ -110,6 +110,8 @@
     reviewBonusEditMode: false,
     employeesSelectedInfoId: '',
     employeesConfigSelectedId: '',
+    empInfoRevLogsOpen: false,
+    empPortalRevLogsOpen: false,
     empReorderMode: false,
     empReorderDraftIds: [],
     empCfgRatingsOpen: false,
@@ -1326,6 +1328,53 @@
     });
   }
 
+  function buildEmployeeRevenueUpdateHistoryHTML(empId) {
+    if (!empId) {
+      return '<div class="small text-muted">Chưa có lịch sử cập nhật doanh thu.</div>';
+    }
+    const logsMap =
+      state && state.settings && state.settings.empRevenueUpdateLogs && typeof state.settings.empRevenueUpdateLogs === 'object'
+        ? state.settings.empRevenueUpdateLogs
+        : {};
+    const logs = Array.isArray(logsMap[empId]) ? logsMap[empId] : [];
+    if (!logs.length) {
+      return '<div class="small text-muted">Chưa có lịch sử cập nhật doanh thu (các lần sửa trong vòng 2 phút đầu sẽ không ghi vào mục này).</div>';
+    }
+    return (
+      '<div class="emp-rev-logs-list">' +
+      logs
+        .map(function (log) {
+          if (!log) return '';
+          const dt = log.createdAt ? new Date(log.createdAt) : null;
+          const timeStr =
+            dt && !isNaN(dt.getTime())
+              ? (dt.getHours() < 10 ? '0' + dt.getHours() : String(dt.getHours())) +
+                ':' +
+                (dt.getMinutes() < 10 ? '0' + dt.getMinutes() : String(dt.getMinutes())) +
+                ' ' +
+                (dt.getDate() < 10 ? '0' + dt.getDate() : String(dt.getDate())) +
+                '/' +
+                (dt.getMonth() + 1 < 10 ? '0' + (dt.getMonth() + 1) : String(dt.getMonth() + 1)) +
+                '/' +
+                dt.getFullYear()
+              : '';
+          const workDateLabel = log.date ? utils.formatDateVN(log.date) : '—';
+          const changesArr = Array.isArray(log.changes) ? log.changes : [];
+          return (
+            '<div class="emp-rev-log-row">' +
+            '  <div class="emp-rev-log-meta">' +
+            '    <span class="fw-600">Ngày ' + utils.escapeHTML(workDateLabel) + '</span>' +
+            (timeStr ? '<span class="small text-muted">Sửa lúc ' + utils.escapeHTML(timeStr) + '</span>' : '') +
+            '  </div>' +
+            '  <div class="emp-rev-log-changes">' + utils.escapeHTML(changesArr.join(' · ') || 'Cập nhật số liệu') + '</div>' +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>'
+    );
+  }
+
   function buildEmployeeInfoCardHTML(workingEmps) {
     const allEmps = Array.isArray(workingEmps) ? workingEmps : [];
     if (!allEmps.length) {
@@ -1608,6 +1657,15 @@
       '      <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
       '      <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu</button>' +
       '    </div>' +
+      '  </div>' +
+      '  <div class="payslip-summary-box mt-2">' +
+      '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-info-rev-logs">' +
+      '      <span class="fw-bold">6. Lịch sử cập nhật doanh thu</span>' +
+      '      <span class="small text-muted">' + (uiState.empInfoRevLogsOpen ? '▲ Thu gọn' : '▼ Xem lịch sử') + '</span>' +
+      '    </button>' +
+      (uiState.empInfoRevLogsOpen
+        ? '<div class="mt-2">' + buildEmployeeRevenueUpdateHistoryHTML(emp.id) + '</div>'
+        : '') +
       '  </div>' +
       '</div>'
     );
@@ -5298,7 +5356,11 @@
           '      <div class="small text-muted mt-1" style="text-align:center">' +
           '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
           '        · Trạng thái: ' + statusBadgeHTML(s.status) +
-          (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
+          (s.isSnapshot && withActions
+            ? ' <button type="button" class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId || key) + '" title="Khôi phục về trạng thái chưa chốt để chỉnh sửa">↩️ Khôi phục</button>'
+            : s.isSnapshot
+            ? ' <span class="badge badge-neutral">Bản chốt cố định</span>'
+            : '') +
           '      </div>' +
           '      <div class="small text-muted mt-1" style="text-align:center">' +
           '        Ngày làm thực tế: <strong>' + s.workingDays + '</strong> · Ngày nghỉ: <strong>' + s.offDays + '</strong> · Ngày chưa có dữ liệu: <strong>' + s.noDataDays + '</strong> (Tổng ' + s.totalPeriodDays + ' ngày trong kỳ)' +
@@ -5310,7 +5372,11 @@
           '      <div class="small text-muted mt-1">' +
           '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
           '        · Trạng thái: ' + statusBadgeHTML(s.status) +
-          (s.isSnapshot ? ' <span class="badge badge-neutral">Bản chốt cố định</span>' : '') +
+          (s.isSnapshot && withActions
+            ? ' <button type="button" class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId || key) + '" title="Khôi phục về trạng thái chưa chốt để chỉnh sửa">↩️ Khôi phục</button>'
+            : s.isSnapshot
+            ? ' <span class="badge badge-neutral">Bản chốt cố định</span>'
+            : '') +
           (!isExpanded ? ' · Thực lãnh: <strong class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</strong>' : '') +
           '      </div>' +
           (isExpanded
@@ -13546,6 +13612,16 @@
           '</button>' +
           '  </div>' +
           (dailyExpanded ? dailyListHTML : '') +
+          '</div>' +
+
+          '<div class="card mt-3">' +
+          '  <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-portal-rev-logs">' +
+          '    <span class="fw-bold">📜 Lịch sử cập nhật doanh thu</span>' +
+          '    <span class="small text-muted">' + (uiState.empPortalRevLogsOpen ? '▲ Thu gọn' : '▼ Xem lịch sử') + '</span>' +
+          '  </button>' +
+          (uiState.empPortalRevLogsOpen
+            ? '<div class="mt-2">' + buildEmployeeRevenueUpdateHistoryHTML(emp.id) + '</div>'
+            : '') +
           '</div>';
 
       portalEl.innerHTML =
@@ -15343,6 +15419,16 @@
             uiState.employeePortalMonthPickerOpen = false;
             renderEmployeePortal();
           }
+          return;
+        }
+        if (action === 'toggle-emp-info-rev-logs') {
+          uiState.empInfoRevLogsOpen = !uiState.empInfoRevLogsOpen;
+          renderEmployees();
+          return;
+        }
+        if (action === 'toggle-emp-portal-rev-logs') {
+          uiState.empPortalRevLogsOpen = !uiState.empPortalRevLogsOpen;
+          renderEmployeePortal();
           return;
         }
         if (action === 'toggle-emp-portal-daily') {
