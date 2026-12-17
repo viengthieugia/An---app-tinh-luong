@@ -5529,7 +5529,8 @@
                     const dm = formatCompactDM(d.date);
                     const isOff = d.status === 'off';
                     const isWorked = d.status === 'worked';
-                    const cls = isOff ? 'is-off' : isWorked ? 'is-worked' : 'is-nodata';
+                    const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '';
+                    const cls = (isOff ? 'is-off' : isWorked ? 'is-worked' : 'is-nodata') + (plHoliday ? ' is-holiday' : '');
                     const valText = isOff
                       ? '0'
                       : isWorked
@@ -5537,6 +5538,7 @@
                       : '—';
                     const titleText =
                       utils.formatDateVN(d.date) +
+                      (plHoliday ? ' · 🇵🇱 Lễ: ' + plHoliday : '') +
                       (isOff
                         ? ' — Ngày nghỉ (0 zł)'
                         : isWorked
@@ -5551,6 +5553,7 @@
                       utils.escapeHTML(titleText) +
                       '">' +
                       utils.escapeHTML(dm + ' - ' + valText) +
+                      (plHoliday ? ' <span class="pl-holiday-tag">Lễ</span>' : '') +
                       '</div>'
                     );
                   })

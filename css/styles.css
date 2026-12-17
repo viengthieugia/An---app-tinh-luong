@@ -531,7 +531,8 @@ body {
   padding: 1px 6px;
 }
 
-.emp-cal-cell.is-sunday.is-today {
+.emp-cal-cell.is-sunday.is-today,
+.emp-cal-cell.is-holiday.is-today {
   background: #fee2e2;
   border: 2px solid #4338ca;
 }
@@ -539,6 +540,16 @@ body {
 .emp-cal-cell.is-off.is-today {
   background: #fffbeb;
   border: 2px solid #4338ca;
+}
+
+.emp-cal-cell.is-off.is-holiday {
+  background: #fee2e2;
+  border-color: #f87171;
+}
+
+.payslip-day-row.is-holiday {
+  color: #dc2626;
+  font-weight: 700;
 }
 
 .emp-cal-cell.is-salon-closed {
