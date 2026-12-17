@@ -61,6 +61,9 @@
       ratings: [],
       salonClosedDays: [],
       salonClosedOverrides: {},
+      manualHolidays: [],
+      ignoredHolidays: [],
+      holidayOffOverrides: {},
       salonDailyFinance: {},
       salonCashCollections: {},
       empTipPayments: {},
@@ -90,6 +93,9 @@
         ratings: state.ratings || [],
         salonClosedDays: state.salonClosedDays || [],
         salonClosedOverrides: state.salonClosedOverrides || {},
+        manualHolidays: state.manualHolidays || [],
+        ignoredHolidays: state.ignoredHolidays || [],
+        holidayOffOverrides: state.holidayOffOverrides || {},
         salonDailyFinance: state.salonDailyFinance || {},
         salonCashCollections: state.salonCashCollections || {},
         empTipPayments: state.empTipPayments || {},
@@ -279,6 +285,14 @@
         typeof parsed.salonClosedOverrides === 'object' &&
         !Array.isArray(parsed.salonClosedOverrides)
           ? parsed.salonClosedOverrides
+          : {};
+      parsed.manualHolidays = Array.isArray(parsed.manualHolidays) ? parsed.manualHolidays : [];
+      parsed.ignoredHolidays = Array.isArray(parsed.ignoredHolidays) ? parsed.ignoredHolidays : [];
+      parsed.holidayOffOverrides =
+        parsed.holidayOffOverrides &&
+        typeof parsed.holidayOffOverrides === 'object' &&
+        !Array.isArray(parsed.holidayOffOverrides)
+          ? parsed.holidayOffOverrides
           : {};
       parsed.salonDailyFinance =
         parsed.salonDailyFinance &&
@@ -641,6 +655,9 @@
     state.ratings = before.ratings || [];
     state.salonClosedDays = before.salonClosedDays || [];
     state.salonClosedOverrides = before.salonClosedOverrides || {};
+    state.manualHolidays = before.manualHolidays || [];
+    state.ignoredHolidays = before.ignoredHolidays || [];
+    state.holidayOffOverrides = before.holidayOffOverrides || {};
     state.salonDailyFinance = before.salonDailyFinance || {};
     state.salonCashCollections = before.salonCashCollections || {};
     state.empTipPayments = before.empTipPayments || {};

@@ -4,6 +4,16 @@
   const App = (root.App = root.App || {});
   const utils = App.utils;
 
+  function getEffectiveHolidayName(dateISO, state) {
+    if (!dateISO || !utils || !utils.parseISODate || !utils.parseISODate(dateISO)) return '';
+    const ignored = Array.isArray(state && state.ignoredHolidays) ? state.ignoredHolidays : [];
+    if (ignored.indexOf(dateISO) !== -1) return '';
+    const manual = Array.isArray(state && state.manualHolidays) ? state.manualHolidays : [];
+    const autoName = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(dateISO) : '';
+    if (manual.indexOf(dateISO) !== -1) return autoName || 'Ngày lễ';
+    return autoName || '';
+  }
+
   function applySplitRounding(totalRevenue, roundingMode) {
     const rev = Math.max(0, Math.trunc(Number(totalRevenue) || 0));
     const mode = roundingMode || 'floor';
@@ -290,8 +300,7 @@
           if (tip > 0 && paidTipDateSet.has(date)) paidTip += tip;
           workingDays++;
           if (rev > 0) {
-            const holidayName =
-              typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(date) : '';
+            const holidayName = getEffectiveHolidayName(date, state);
             const dtObj = utils.parseISODate(date);
             const isSunday = Boolean(dtObj && dtObj.getDay() === 0);
             if (holidayName) {
@@ -315,7 +324,17 @@
           noDataDays++;
         }
       } else {
-        noDataDays++;
+        const effHoliday = getEffectiveHolidayName(date, state);
+        const hOverrides =
+          state && state.holidayOffOverrides && Array.isArray(state.holidayOffOverrides[date])
+            ? state.holidayOffOverrides[date]
+            : [];
+        if (effHoliday && employee.id && hOverrides.indexOf(employee.id) === -1) {
+          status = 'off';
+          offDays++;
+        } else {
+          noDataDays++;
+        }
       }
 
       const starsVal = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : null;
@@ -1577,6 +1596,7 @@
     getStarRule: getStarRule,
     getBonusSlotLabels: getBonusSlotLabels,
     getZusLabel: getZusLabel,
+    getEffectiveHolidayName: getEffectiveHolidayName,
     calculateEmployeePayroll: calculateEmployeePayroll,
     calculateEmployeeMonthAccumulated: calculateEmployeeMonthAccumulated,
     getLockedPeriodForDate: getLockedPeriodForDate,

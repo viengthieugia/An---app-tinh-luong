@@ -3480,9 +3480,19 @@
   }
 
   function renderSalonStatusBarHTML(selectedDateISO) {
-    const safeDate =
-      selectedDateISO && utils.parseISODate(selectedDateISO) ? selectedDateISO : utils.todayISO();
+    const hasSelected = Boolean(selectedDateISO && utils.parseISODate(selectedDateISO));
+    const safeDate = hasSelected ? selectedDateISO : utils.todayISO();
     const isClosed = isSalonClosedDay(safeDate);
+    const effHoliday =
+      hasSelected && typeof calc.getEffectiveHolidayName === 'function'
+        ? calc.getEffectiveHolidayName(safeDate, state)
+        : '';
+    const isHoliday = Boolean(effHoliday);
+    const holidayBtnLabel = !hasSelected
+      ? 'Bỏ/Tạo ngày lễ'
+      : isHoliday
+      ? 'Bỏ ngày lễ'
+      : 'Tạo ngày lễ';
     return (
       '<div class="salon-status-bar">' +
       '  <div class="salon-status-btns">' +
@@ -3491,6 +3501,13 @@
       '" data-closed="' +
       (isClosed ? '0' : '1') +
       '">Đóng/Mở salon</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline btn-salon-holiday-toggle" data-action="toggle-salon-holiday" data-date="' +
+      utils.escapeHTML(hasSelected ? safeDate : '') +
+      '"' +
+      (hasSelected ? '' : ' disabled aria-disabled="true" style="opacity:0.5;cursor:not-allowed"') +
+      '>' +
+      holidayBtnLabel +
+      '</button>' +
       '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
       utils.escapeHTML(safeDate) +
       '">✏️ Nhập thủ công</button>' +
@@ -3776,7 +3793,10 @@
       const isToday = iso === todayISO;
       const isSelected = !isCollectMode && iso === selectedDateISO;
       const isClosed = closedSet.has(iso);
-      const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(iso) : '';
+      const plHoliday =
+        typeof calc.getEffectiveHolidayName === 'function'
+          ? calc.getEffectiveHolidayName(iso, state)
+          : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(iso) : '');
       const dayTotal = salonRevByDate[iso] || 0;
       const fin = getSalonDayFinance(iso);
       const hasCash = fin.cash !== null;
@@ -4489,11 +4509,21 @@
       const isSunday = dow === 0;
       const isToday = iso === todayISO;
       const isSelected = iso === selectedDateISO;
-      const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(iso) : '';
+      const plHoliday =
+        typeof calc.getEffectiveHolidayName === 'function'
+          ? calc.getEffectiveHolidayName(iso, state)
+          : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(iso) : '');
       const entry = entryMap[iso];
       const ratingObj = reviewEnabled ? ratingMap[iso] : null;
       const stars = ratingObj ? Math.trunc(Number(ratingObj.stars) || 0) : 0;
-      const isOff = entry && entry.isOffDay === true;
+      const holidayOverrides =
+        state && state.holidayOffOverrides && Array.isArray(state.holidayOffOverrides[iso])
+          ? state.holidayOffOverrides[iso]
+          : [];
+      const isDefaultHolidayOff = Boolean(
+        plHoliday && !entry && holidayOverrides.indexOf(emp.id) === -1
+      );
+      const isOff = Boolean((entry && entry.isOffDay === true) || isDefaultHolidayOff);
       const offDayRev =
         isOff && entry.revenue !== null && entry.revenue !== undefined && Math.trunc(Number(entry.revenue) || 0) > 0
           ? Math.trunc(Number(entry.revenue) || 0)
@@ -5899,6 +5929,30 @@
       '      <div class="summary-line"><span>Tổng doanh thu trong kỳ</span><span class="money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
       (function () {
+        if (!s || s.formulaMode === 'split') return '';
+        const extraSunCnt = Math.max(0, Math.trunc(Number(s.extraSundaysCount) || 0));
+        const extraHolCnt = Math.max(0, Math.trunc(Number(s.extraHolidaysCount) || 0));
+        const sunRev = Math.max(0, Math.trunc(Number(s.sundayExtraRev) || 0));
+        const holRev = Math.max(0, Math.trunc(Number(s.holidayExtraRev) || 0));
+        const extraRevVal = Math.max(0, Math.trunc(Number(s.extraRev) || (sunRev + holRev)));
+        if (extraRevVal <= 0 && extraSunCnt <= 0 && extraHolCnt <= 0) return '';
+        const baseSalVal = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
+        const revSalVal = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
+        const halfExtraVal = Math.max(0, revSalVal - baseSalVal);
+        const parts = [];
+        if (extraSunCnt > 0) parts.push(extraSunCnt + ' CN làm thêm');
+        if (extraHolCnt > 0) parts.push(extraHolCnt + ' ngày lễ đi làm');
+        return (
+          '      <div class="small text-muted" style="margin:-2px 0 6px 0;line-height:1.4">' +
+          '        Chi tiết: Lương cứng <strong>' + utils.formatPLN(baseSalVal) + '</strong>' +
+          (parts.length ? ' · ' + utils.escapeHTML(parts.join(' + ')) : '') +
+          ' (DT: ' + utils.formatPLN(extraRevVal) + ') → ' +
+          utils.formatPLN(baseSalVal) + ' + (' + utils.formatPLN(sunRev) + ' + ' + utils.formatPLN(holRev) + ') / 2 = ' +
+          utils.formatPLN(baseSalVal) + ' + ' + utils.formatPLN(halfExtraVal) +
+          '      </div>'
+        );
+      })() +
+      (function () {
         const totalTipVal = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
         const paidTipVal = Math.max(0, Math.trunc(Number(s.paidTip) || 0));
         const unpaidTipVal =
@@ -5973,7 +6027,10 @@
                     const dm = formatCompactDM(d.date);
                     const isOff = d.status === 'off';
                     const isWorked = d.status === 'worked';
-                    const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '';
+                    const plHoliday =
+                      typeof calc.getEffectiveHolidayName === 'function'
+                        ? calc.getEffectiveHolidayName(d.date, state)
+                        : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '');
                     const cls = (isOff ? 'is-off' : isWorked ? 'is-worked' : 'is-nodata') + (plHoliday ? ' is-holiday' : '');
                     const valText = isOff
                       ? '0'
@@ -8066,6 +8123,7 @@
           const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
           target.isOffDay = false;
           delete target.salonClosedAuto;
+          delete target.holidayAuto;
           target.revenue = nextEntryRev;
           if (useSplit) {
             target.cash = cashAmount;
@@ -8076,6 +8134,7 @@
           if (advChanged) setAdvanceForDate(st, emp.id, dateISO, advAmount, note);
           if (useSplit) syncSalonFinanceFromDailyEntries(st, dateISO);
           addSalonClosedOverride(st, dateISO, emp.id);
+          addHolidayOffOverride(st, dateISO, emp.id);
           if (wasSalonClosed) {
             autoOpenSalonIfClosed(st, dateISO);
           }
@@ -8388,6 +8447,30 @@
     else delete st.salonClosedOverrides[dateISO];
   }
 
+  function addHolidayOffOverride(st, dateISO, empId) {
+    if (!st || !dateISO || !empId) return;
+    st.holidayOffOverrides =
+      st.holidayOffOverrides && typeof st.holidayOffOverrides === 'object'
+        ? st.holidayOffOverrides
+        : {};
+    const list = Array.isArray(st.holidayOffOverrides[dateISO])
+      ? st.holidayOffOverrides[dateISO].slice()
+      : [];
+    if (list.indexOf(empId) === -1) {
+      list.push(empId);
+      st.holidayOffOverrides[dateISO] = list;
+    }
+  }
+
+  function removeHolidayOffOverride(st, dateISO, empId) {
+    if (!st || !st.holidayOffOverrides || !Array.isArray(st.holidayOffOverrides[dateISO])) return;
+    const filtered = st.holidayOffOverrides[dateISO].filter(function (id) {
+      return id !== empId;
+    });
+    if (filtered.length) st.holidayOffOverrides[dateISO] = filtered;
+    else delete st.holidayOffOverrides[dateISO];
+  }
+
   function autoOpenSalonIfClosed(st, dateISO) {
     if (!st || !Array.isArray(st.salonClosedDays)) return false;
     const idx = st.salonClosedDays.indexOf(dateISO);
@@ -8532,6 +8615,51 @@
     const existing = state.dailyEntries.find(function (e) {
       return e.employeeId === empId && e.date === dateISO;
     });
+    const effHolidayNow =
+      typeof calc.getEffectiveHolidayName === 'function'
+        ? calc.getEffectiveHolidayName(dateISO, state)
+        : '';
+    const hOverridesNow =
+      state && state.holidayOffOverrides && Array.isArray(state.holidayOffOverrides[dateISO])
+        ? state.holidayOffOverrides[dateISO]
+        : [];
+    const isDefaultHolidayOff = Boolean(
+      effHolidayNow && !existing && hOverridesNow.indexOf(empId) === -1
+    );
+
+    if (isDefaultHolidayOff) {
+      const conf = await askConfirm({
+        title: 'Bỏ đánh dấu Ngày nghỉ ngày lễ',
+        message:
+          'Xóa trạng thái nghỉ mặc định ngày lễ của ' +
+          emp.name +
+          ' ngày ' +
+          utils.formatDateVN(dateISO) +
+          ' để nhập doanh thu đi làm?',
+        confirmLabel: 'Bỏ ngày nghỉ',
+        confirmClass: 'btn-primary'
+      });
+      if (!conf.confirmed) return;
+
+      storage.commitMutation(state, {
+        action: 'EDIT',
+        entityType: 'offday',
+        entityId: 'holiday_' + emp.id + '_' + dateISO,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        date: dateISO,
+        oldValue: { isDefaultHolidayOff: true },
+        newValue: { isDefaultHolidayOff: false },
+        reason: 'Bỏ nghỉ mặc định ngày lễ',
+        description: 'Bỏ nghỉ ngày lễ ' + emp.name + ' ' + utils.formatDateVN(dateISO),
+        mutate: function (st) {
+          addHolidayOffOverride(st, dateISO, emp.id);
+        }
+      });
+      utils.showToast('Đã bỏ nghỉ ngày lễ cho ' + emp.name + '.', 'info');
+      renderAll();
+      return;
+    }
 
     if (existing && existing.isOffDay) {
       const wasSalonClosed = isSalonClosedDay(dateISO);
@@ -8587,11 +8715,13 @@
             if (target) {
               target.isOffDay = false;
               delete target.salonClosedAuto;
+              delete target.holidayAuto;
             }
           } else {
             st.dailyEntries = st.dailyEntries.filter(function (x) { return x.id !== existing.id; });
           }
           addSalonClosedOverride(st, dateISO, emp.id);
+          addHolidayOffOverride(st, dateISO, emp.id);
           if (wasSalonClosed) {
             autoOpenSalonIfClosed(st, dateISO);
           }
@@ -8698,9 +8828,110 @@
           });
         }
         removeSalonClosedOverride(st, dateISO, emp.id);
+        removeHolidayOffOverride(st, dateISO, emp.id);
       }
     });
     utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'success');
+    renderAll();
+  }
+
+  function handleToggleSalonHoliday(dateISO) {
+    if (!dateISO || !utils.parseISODate(dateISO)) {
+      utils.showToast('Vui lòng chọn một ngày trên lịch trước.', 'warning');
+      return;
+    }
+    const currentHoliday =
+      typeof calc.getEffectiveHolidayName === 'function'
+        ? calc.getEffectiveHolidayName(dateISO, state)
+        : '';
+    const makeHoliday = !currentHoliday;
+    const isAutoHoliday = Boolean(
+      typeof utils.getPolandHoliday === 'function' && utils.getPolandHoliday(dateISO)
+    );
+
+    storage.commitMutation(state, {
+      action: 'CONFIG',
+      entityType: 'holiday',
+      entityId: dateISO,
+      employeeId: '',
+      employeeName: '',
+      date: dateISO,
+      oldValue: { isHoliday: !makeHoliday },
+      newValue: { isHoliday: makeHoliday },
+      reason: makeHoliday ? 'Tạo ngày lễ thủ công trên lịch salon' : 'Bỏ ngày lễ trên lịch salon',
+      description:
+        (makeHoliday ? 'Tạo ngày lễ ngày ' : 'Bỏ ngày lễ ngày ') + utils.formatDateVN(dateISO),
+      mutate: function (st) {
+        const manual = Array.isArray(st.manualHolidays) ? st.manualHolidays.slice() : [];
+        const ignored = Array.isArray(st.ignoredHolidays) ? st.ignoredHolidays.slice() : [];
+        st.holidayOffOverrides =
+          st.holidayOffOverrides && typeof st.holidayOffOverrides === 'object'
+            ? st.holidayOffOverrides
+            : {};
+
+        if (makeHoliday) {
+          const ignIdx = ignored.indexOf(dateISO);
+          if (ignIdx !== -1) ignored.splice(ignIdx, 1);
+          if (!isAutoHoliday && manual.indexOf(dateISO) === -1) {
+            manual.push(dateISO);
+          }
+          delete st.holidayOffOverrides[dateISO];
+          (st.employees || []).forEach(function (emp) {
+            if (!emp || !emp.id) return;
+            if (calc.getLockedPeriodForDate(emp.id, dateISO, st.closedPeriods)) return;
+            const existing = (st.dailyEntries || []).find(function (e) {
+              return e && e.employeeId === emp.id && e.date === dateISO;
+            });
+            if (existing) {
+              const hasWorkData =
+                (existing.revenue !== null && existing.revenue !== undefined) ||
+                (existing.tip || 0) > 0;
+              if (existing.isOffDay || hasWorkData) return;
+              existing.isOffDay = true;
+              existing.revenue = null;
+              existing.tip = 0;
+              existing.holidayAuto = true;
+            } else {
+              st.dailyEntries.push({
+                id: utils.genId('off'),
+                employeeId: emp.id,
+                date: dateISO,
+                revenue: null,
+                tip: 0,
+                isOffDay: true,
+                note: '',
+                holidayAuto: true
+              });
+            }
+          });
+        } else {
+          const manIdx = manual.indexOf(dateISO);
+          if (manIdx !== -1) manual.splice(manIdx, 1);
+          if (isAutoHoliday && ignored.indexOf(dateISO) === -1) {
+            ignored.push(dateISO);
+          }
+          st.dailyEntries = (st.dailyEntries || []).filter(function (e) {
+            if (e && e.date === dateISO && e.isOffDay && e.holidayAuto) {
+              if (calc.getLockedPeriodForDate(e.employeeId, dateISO, st.closedPeriods)) return true;
+              return false;
+            }
+            return true;
+          });
+          delete st.holidayOffOverrides[dateISO];
+        }
+        manual.sort();
+        ignored.sort();
+        st.manualHolidays = manual;
+        st.ignoredHolidays = ignored;
+      }
+    });
+
+    utils.showToast(
+      makeHoliday
+        ? 'Đã tạo ngày lễ ' + utils.formatDateVN(dateISO) + ' và đồng bộ nghỉ mặc định cho nhân viên.'
+        : 'Đã bỏ ngày lễ ' + utils.formatDateVN(dateISO) + ' và đồng bộ lại lịch nhân viên.',
+      makeHoliday ? 'success' : 'info'
+    );
     renderAll();
   }
 
@@ -12906,6 +13137,7 @@
               addSalonClosedOverride(st, targetDate, emp.id);
               autoOpenSalonIfClosed(st, targetDate);
             }
+            addHolidayOffOverride(st, targetDate, emp.id);
           }
 
           if (row.advance > 0) {
@@ -14103,7 +14335,10 @@
               const isOff = d.status === 'off';
               const wd = getWeekdayLabelVN(d.date);
               const dateText = utils.formatDateVN(d.date) + (wd ? ' · ' + wd : '');
-              const plHoliday = typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '';
+              const plHoliday =
+                typeof calc.getEffectiveHolidayName === 'function'
+                  ? calc.getEffectiveHolidayName(d.date, state)
+                  : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '');
               const badgeHTML =
                 (plHoliday
                   ? '<span class="badge badge-danger" style="font-size:10px;margin-right:4px" title="' + utils.escapeHTML(plHoliday) + '">🇵🇱 ' + utils.escapeHTML(plHoliday) + '</span>'
@@ -17587,6 +17822,11 @@
           const targetDate = actEl.getAttribute('data-date');
           const makeClosed = actEl.getAttribute('data-closed') === '1';
           handleSetSalonDayStatus(targetDate, makeClosed);
+          return;
+        }
+        if (action === 'toggle-salon-holiday') {
+          const targetDate = actEl.getAttribute('data-date');
+          handleToggleSalonHoliday(targetDate);
           return;
         }
         if (action === 'rate-employee-day') {

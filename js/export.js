@@ -68,6 +68,38 @@
         '): ' +
         utils.formatPLN(s.revenueSalary, true)
     );
+    (function () {
+      if (!s || s.formulaMode === 'split') return;
+      const extraSunCnt = Math.max(0, Math.trunc(Number(s.extraSundaysCount) || 0));
+      const extraHolCnt = Math.max(0, Math.trunc(Number(s.extraHolidaysCount) || 0));
+      const sunRev = Math.max(0, Math.trunc(Number(s.sundayExtraRev) || 0));
+      const holRev = Math.max(0, Math.trunc(Number(s.holidayExtraRev) || 0));
+      const extraRevVal = Math.max(0, Math.trunc(Number(s.extraRev) || (sunRev + holRev)));
+      if (extraRevVal <= 0 && extraSunCnt <= 0 && extraHolCnt <= 0) return;
+      const baseSalVal = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
+      const revSalVal = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
+      const halfExtraVal = Math.max(0, revSalVal - baseSalVal);
+      const parts = [];
+      if (extraSunCnt > 0) parts.push(extraSunCnt + ' CN làm thêm');
+      if (extraHolCnt > 0) parts.push(extraHolCnt + ' ngày lễ đi làm');
+      lines.push(
+        '  ↳ Lương cứng ' +
+          utils.formatPLN(baseSalVal) +
+          (parts.length ? ' · ' + parts.join(' + ') : '') +
+          ' (DT: ' +
+          utils.formatPLN(extraRevVal) +
+          ') → ' +
+          utils.formatPLN(baseSalVal) +
+          ' + (' +
+          utils.formatPLN(sunRev) +
+          ' + ' +
+          utils.formatPLN(holRev) +
+          ') / 2 = ' +
+          utils.formatPLN(baseSalVal) +
+          ' + ' +
+          utils.formatPLN(halfExtraVal)
+      );
+    })();
     const totalTipShare = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
     const unpaidTipShare =
       s.unpaidTip !== undefined
@@ -426,6 +458,41 @@
 
     drawLineRow('Tổng doanh thu trong kỳ', utils.formatPLN(s.totalRevenue, true), true, '#0f172a');
     drawLineRow('Lương theo doanh thu', utils.formatPLN(s.revenueSalary, true), false, '#4338ca');
+    if (s && s.formulaMode !== 'split') {
+      const extraSunPng = Math.max(0, Math.trunc(Number(s.extraSundaysCount) || 0));
+      const extraHolPng = Math.max(0, Math.trunc(Number(s.extraHolidaysCount) || 0));
+      const sunRevPng = Math.max(0, Math.trunc(Number(s.sundayExtraRev) || 0));
+      const holRevPng = Math.max(0, Math.trunc(Number(s.holidayExtraRev) || 0));
+      const extraRevPng = Math.max(0, Math.trunc(Number(s.extraRev) || (sunRevPng + holRevPng)));
+      if (extraRevPng > 0 || extraSunPng > 0 || extraHolPng > 0) {
+        const baseSalPng = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
+        const revSalPng = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
+        const halfExtraPng = Math.max(0, revSalPng - baseSalPng);
+        const partsPng = [];
+        if (extraSunPng > 0) partsPng.push(extraSunPng + ' CN làm thêm');
+        if (extraHolPng > 0) partsPng.push(extraHolPng + ' ngày lễ đi làm');
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(
+          'Lương cứng ' +
+            utils.formatPLN(baseSalPng) +
+            (partsPng.length ? ' · ' + partsPng.join(' + ') : '') +
+            ' → ' +
+            utils.formatPLN(baseSalPng) +
+            ' + (' +
+            utils.formatPLN(sunRevPng) +
+            ' + ' +
+            utils.formatPLN(holRevPng) +
+            ') / 2 = ' +
+            utils.formatPLN(baseSalPng) +
+            ' + ' +
+            utils.formatPLN(halfExtraPng),
+          48,
+          y - 6
+        );
+        y += 16;
+      }
+    }
     const totalTipPng = Math.max(0, Math.trunc(Number(s.totalTip) || 0));
     const unpaidTipPng =
       s.unpaidTip !== undefined
