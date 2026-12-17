@@ -136,6 +136,39 @@
     const barW = Math.min(28, Math.max(8, groupW * 0.28));
     const hitTargets = [];
 
+    function drawVerticalInsideBarLabel(bx, bw, bottomY, bh, val) {
+      const safeVal = Math.max(0, Math.trunc(Number(val) || 0));
+      if (safeVal <= 0 || bw < 10 || bh < 16) return;
+      const availH = bh - 10;
+      let fontSize = Math.min(11, Math.max(8, Math.floor(bw * 0.5)));
+      const fontFamily = ' -apple-system, BlinkMacSystemFont, sans-serif';
+      let label = utils.formatPLN(safeVal);
+      ctx.save();
+      ctx.font = '700 ' + fontSize + 'px' + fontFamily;
+      if (ctx.measureText(label).width > availH) {
+        const compact = formatCompactPLN(safeVal);
+        if (ctx.measureText(compact).width <= availH) {
+          label = compact;
+        } else {
+          fontSize = 7.5;
+          ctx.font = '700 ' + fontSize + 'px' + fontFamily;
+          if (ctx.measureText(compact).width <= availH) {
+            label = compact;
+          } else {
+            ctx.restore();
+            return;
+          }
+        }
+      }
+      ctx.translate(bx + bw / 2, bottomY - 5);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0);
+      ctx.restore();
+    }
+
     items.forEach(function (rawS, idx) {
       const s = rawS && typeof rawS === 'object' ? rawS : {};
       const totalRev = Math.max(0, Math.trunc(Number(s.totalRevenue) || 0));
@@ -161,6 +194,7 @@
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(x1, y1, barW, revH, [4, 4, 0, 0]) : ctx.rect(x1, y1, barW, revH);
       ctx.fill();
+      drawVerticalInsideBarLabel(x1, barW, padT + plotH, revH, totalRev);
 
       const x2 = cx + 2;
       const y2 = padT + plotH - salH;
@@ -168,6 +202,7 @@
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(x2, y2, barW, salH, [4, 4, 0, 0]) : ctx.rect(x2, y2, barW, salH);
       ctx.fill();
+      drawVerticalInsideBarLabel(x2, barW, padT + plotH, salH, revSalary);
 
       ctx.strokeStyle = '#d97706';
       ctx.lineWidth = 2;
@@ -175,14 +210,6 @@
       ctx.moveTo(x1 - 4, threshY);
       ctx.lineTo(x2 + barW + 4, threshY);
       ctx.stroke();
-
-      if (totalRev > 0) {
-        ctx.fillStyle = '#0f172a';
-        ctx.font = (isNarrow ? '700 9.5px' : '700 10px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(formatCompactPLN(totalRev), cx, Math.min(y1, y2) - 4);
-      }
 
       ctx.fillStyle = '#334155';
       ctx.font = (isNarrow ? '600 10.5px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
