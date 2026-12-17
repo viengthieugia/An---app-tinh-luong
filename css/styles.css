@@ -1609,7 +1609,16 @@ body {
   color: var(--text);
 }
 
-/* Overview KPI Long-Press Drag Reorder */
+#overview-kpi-grid .kpi-value,
+#salon-kpi-grid .kpi-value {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.18;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Overview & Salon KPI Long-Press Drag Reorder */
 .overview-kpi-toolbar {
   display: flex;
   align-items: center;
@@ -1621,17 +1630,26 @@ body {
 
 #overview-kpi-grid .kpi-card[data-kpi-key] {
   cursor: pointer;
+}
+
+#overview-kpi-grid.is-kpi-edit-mode .kpi-card[data-kpi-key],
+#salon-kpi-grid.is-kpi-edit-mode .kpi-card[data-salon-kpi-key] {
+  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  border-style: dashed;
+  border-color: var(--primary);
   transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 
-#overview-kpi-grid.is-kpi-grid-dragging {
+#overview-kpi-grid.is-kpi-grid-dragging,
+#salon-kpi-grid.is-kpi-grid-dragging {
   touch-action: none;
 }
 
-#overview-kpi-grid .kpi-card.is-kpi-placeholder {
+#overview-kpi-grid .kpi-card.is-kpi-placeholder,
+#salon-kpi-grid .kpi-card.is-kpi-placeholder {
   opacity: 0.35;
   border: 2px dashed var(--primary);
   box-shadow: none;
@@ -4239,6 +4257,14 @@ button.emp-stat-box.is-clickable:active {
   color: var(--indigo);
 }
 
+.kpi-card.kpi-value-green .kpi-value {
+  color: var(--success);
+}
+
+.kpi-card.kpi-value-red .kpi-value {
+  color: var(--danger);
+}
+
 .salon-net-hero {
   border-radius: var(--radius);
   padding: 18px 20px;
@@ -4725,7 +4751,7 @@ button.emp-stat-box.is-clickable:active {
   #overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #overview-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
   #overview-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
-  #overview-kpi-grid .kpi-value { font-size: 13.5px; line-height: 1.2; word-break: break-word; }
+  #overview-kpi-grid .kpi-value { font-size: 16px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
   #overview-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
@@ -4743,7 +4769,7 @@ button.emp-stat-box.is-clickable:active {
   .salon-finance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .salon-finance-kpis .kpi-card { padding: 10px 8px; gap: 2px; }
   .salon-finance-kpis .kpi-label { font-size: 11px; line-height: 1.25; }
-  .salon-finance-kpis .kpi-value { font-size: 15px; line-height: 1.25; word-break: break-word; }
+  .salon-finance-kpis .kpi-value { font-size: 17px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.2; word-break: break-word; overflow-wrap: anywhere; }
   .salon-finance-kpis .kpi-sub { font-size: 10px; line-height: 1.25; }
   .salon-chart-container { height: 220px; }
   .overview-detail-chart-container { height: 205px; }

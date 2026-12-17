@@ -114,6 +114,7 @@
             k === 'salon_app_icon_pack_v1' ||
             k === 'salon_app_icon_pack_deleted_v1' ||
             k === 'salon_overview_kpi_order_v1' ||
+            k === 'salon_finance_kpi_order_v1' ||
             k === 'salon_payroll_current_col_order_v1' ||
             k === 'admin_account_tiles_order_v1' ||
             (!o.clearLastUid && k === ADMIN_VIEW_KEY) ||
