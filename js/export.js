@@ -298,32 +298,41 @@
     const penaltyBlockH = s.penalties && s.penalties.length ? 30 + s.penalties.length * 22 + 12 : 0;
     const advanceBlockH = s.advances && s.advances.length ? 30 + s.advances.length * 22 + 12 : 0;
 
-    const noteStr = s.payslipNote && String(s.payslipNote).trim() ? String(s.payslipNote).trim() : '';
+    const isLockedSnap = Boolean(s && (s.isSnapshot || s.status === 'locked' || s.status === 'paid'));
+    const autoNoteStr =
+      isLockedSnap && s && typeof s.autoPayslipNote === 'string' && s.autoPayslipNote.trim()
+        ? s.autoPayslipNote.trim()
+        : '';
+    const noteStr = s && s.payslipNote && String(s.payslipNote).trim() ? String(s.payslipNote).trim() : '';
     const W = 820;
     const tempCanvas = document.createElement('canvas');
     const tempCtx = tempCanvas.getContext('2d');
-    tempCtx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
-    const noteLines = [];
-    if (noteStr) {
-      const maxNoteW = W - 96;
-      noteStr.split(/\r?\n/).forEach(function (para) {
+    const wrapLines = function (txt, fontSpec, maxW) {
+      const out = [];
+      if (!txt) return out;
+      tempCtx.font = fontSpec;
+      txt.split(/\r?\n/).forEach(function (para) {
         const words = para.split(/\s+/);
         let cur = '';
         words.forEach(function (w) {
           const test = cur ? cur + ' ' + w : w;
-          if (tempCtx.measureText(test).width > maxNoteW && cur) {
-            noteLines.push(cur);
+          if (tempCtx.measureText(test).width > maxW && cur) {
+            out.push(cur);
             cur = w;
           } else {
             cur = test;
           }
         });
-        if (cur) noteLines.push(cur);
+        if (cur) out.push(cur);
       });
-    }
+      return out;
+    };
+    const autoNoteLines = wrapLines(autoNoteStr, '700 15.5px -apple-system, BlinkMacSystemFont, sans-serif', W - 96);
+    const noteLines = wrapLines(noteStr, '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif', W - 96);
+    const autoNoteBlockH = autoNoteLines.length ? 30 + autoNoteLines.length * 22 + 16 : 0;
     const noteBlockH = noteLines.length ? 30 + noteLines.length * 18 + 14 : 0;
 
-    const H = Math.max(628, 478 + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
+    const H = Math.max(628, 478 + autoNoteBlockH + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 56);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -454,6 +463,24 @@
     ctx.textAlign = 'left';
     y += 56;
 
+    if (autoNoteLines.length) {
+      const aBoxH = 30 + autoNoteLines.length * 22 + 8;
+      ctx.fillStyle = '#f0fdfa';
+      ctx.fillRect(34, y - 8, W - 68, aBoxH);
+      ctx.strokeStyle = '#5eead4';
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(34, y - 8, W - 68, aBoxH);
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('✨ Ghi chú tự động:', 46, y + 11);
+      ctx.fillStyle = '#115e59';
+      ctx.font = '700 15.5px -apple-system, BlinkMacSystemFont, sans-serif';
+      autoNoteLines.forEach(function (ln, li) {
+        ctx.fillText(ln, 46, y + 32 + li * 22);
+      });
+      y += aBoxH + 8;
+    }
+
     if (noteLines.length) {
       const nBoxH = 26 + noteLines.length * 18 + 8;
       ctx.fillStyle = '#fffbeb';
@@ -463,7 +490,7 @@
       ctx.strokeRect(34, y - 8, W - 68, nBoxH);
       ctx.fillStyle = '#92400e';
       ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText('Ghi chú:', 46, y + 10);
+      ctx.fillText('Ghi chú của salon:', 46, y + 10);
       ctx.fillStyle = '#78350f';
       ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
       noteLines.forEach(function (ln, li) {

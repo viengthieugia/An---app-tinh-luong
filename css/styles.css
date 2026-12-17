@@ -2941,6 +2941,14 @@ button.emp-stat-box.is-clickable:active {
   line-height: 1.45;
 }
 
+.payslip-auto-note-box.is-export-prominent {
+  padding: 10px 12px;
+  border-width: 1.5px;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 .payslip-note-editor {
   margin-top: 10px;
   padding-top: 10px;

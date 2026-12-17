@@ -5363,7 +5363,7 @@
       '      <div class="summary-line"><span>ZUS (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
       (autoPayslipNoteText
-        ? '      <div class="payslip-auto-note-box"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
+        ? '      <div class="payslip-auto-note-box' + (!withActions ? ' is-export-prominent' : '') + '"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
         : '') +
       (withActions
         ? '      <div class="payslip-note-editor no-print">' +
@@ -6898,15 +6898,17 @@
                     '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
                     '  <td class="text-right">' +
                     '    <div class="btn-group" style="justify-content:flex-end">' +
-                    '      <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
-                    (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
-                    '      </button>' +
+                    (!isMainAdmin || !approved
+                      ? '      <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                        (approved ? '🔒 Khóa lại' : '✅ Kích hoạt') +
+                        '      </button>'
+                      : '') +
                     (!isMainAdmin
                       ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'admin') + '" title="' + (isRowAdmin ? 'Hạ xuống user' : 'Nâng lên admin') + '">' +
                         (isRowAdmin ? '⬇️ User' : '⬆️ Admin') +
                         '</button>' +
                         '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
-                      : '') +
+                      : '<span class="badge badge-info">Admin chính</span>') +
                     '    </div>' +
                     '  </td>' +
                     '</tr>'
@@ -13727,15 +13729,17 @@
                 '  <td>' + (approved ? '<span class="badge badge-success">Đã kích hoạt</span>' : '<span class="badge badge-warning">Chờ duyệt</span>') + '</td>' +
                 '  <td class="text-right">' +
                 '    <div class="admin-actions-inline">' +
-                '      <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
-                (approved ? 'Khóa lại' : 'Kích hoạt') +
-                '      </button>' +
+                (!isMainAdmin || !approved
+                  ? '      <button type="button" class="btn btn-xs ' + (approved ? 'btn-outline' : 'btn-primary') + '" data-action="admin-toggle-approve" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-approved="' + (approved ? '0' : '1') + '">' +
+                    (approved ? 'Khóa lại' : 'Kích hoạt') +
+                    '      </button>'
+                  : '') +
                 (!isMainAdmin
                   ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'admin') + '">' +
                     (isRowAdmin ? 'User' : 'Admin') +
                     '</button>' +
                     '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">Xóa</button>'
-                  : '') +
+                  : '<span class="badge badge-info">Admin chính</span>') +
                 '    </div>' +
                 '  </td>' +
                 '</tr>'
@@ -15577,6 +15581,19 @@
           if (!App.supabaseSync) return;
           const profileId = actEl.getAttribute('data-profile-id');
           const nextApproved = actEl.getAttribute('data-next-approved') === '1';
+          const adminProfiles =
+            App.supabaseSync.authState && Array.isArray(App.supabaseSync.authState.adminProfiles)
+              ? App.supabaseSync.authState.adminProfiles
+              : [];
+          const targetProfile = adminProfiles.find(function (p) { return p && p.id === profileId; });
+          if (
+            targetProfile &&
+            String(targetProfile.email || '').trim().toLowerCase() === 'viengthieugia@gmail.com' &&
+            !nextApproved
+          ) {
+            utils.showToast('Không thể khóa tài khoản Admin chính.', 'error');
+            return;
+          }
           actEl.disabled = true;
           App.supabaseSync.setProfileApproved(profileId, nextApproved).then(function (res) {
             actEl.disabled = false;
@@ -15598,21 +15615,73 @@
           if (!App.supabaseSync) return;
           const profileId = actEl.getAttribute('data-profile-id') || '';
           const nextRole = actEl.getAttribute('data-next-role') === 'admin' ? 'admin' : 'user';
-          actEl.disabled = true;
-          App.supabaseSync.setProfileRole(profileId, nextRole).then(function (res) {
-            actEl.disabled = false;
-            if (res && res.ok) {
-              utils.showToast('Đã cập nhật vai trò thành "' + nextRole + '"!', 'success');
-              if (isAdminDashboardActive()) {
-                renderAdminDashboard();
-                if (uiState.adminActiveModal === 'owners') openAdminOwnersModal();
+          const applyRoleChange = function () {
+            actEl.disabled = true;
+            App.supabaseSync.setProfileRole(profileId, nextRole).then(function (res) {
+              actEl.disabled = false;
+              if (res && res.ok) {
+                utils.showToast('Đã cập nhật vai trò thành "' + nextRole + '"!', 'success');
+                if (isAdminDashboardActive()) {
+                  renderAdminDashboard();
+                  if (uiState.adminActiveModal === 'owners') openAdminOwnersModal();
+                } else {
+                  renderSettings();
+                }
               } else {
-                renderSettings();
+                utils.showToast((res && res.error) || 'Không thể đổi vai trò.', 'error');
               }
-            } else {
-              utils.showToast((res && res.error) || 'Không thể đổi vai trò.', 'error');
-            }
-          });
+            });
+          };
+          if (nextRole === 'admin') {
+            const prevModal = uiState.adminActiveModal;
+            openModal({
+              title: '🔐 Xác thực cấp quyền Admin',
+              bodyHTML:
+                '<p class="small text-muted" style="margin:0 0 10px">Vui lòng nhập mật khẩu xác thực (số điện thoại Admin) để kích hoạt quyền <strong>Admin</strong>.</p>' +
+                '<div class="form-group mb-0">' +
+                '  <label class="form-label" for="admin-role-pw-input">Mật khẩu xác thực *</label>' +
+                '  <input id="admin-role-pw-input" class="input" type="password" inputmode="numeric" placeholder="Nhập số điện thoại Admin..." autocomplete="off" />' +
+                '  <div id="admin-role-pw-err" class="small text-danger hidden" style="margin-top:6px">Mật khẩu xác thực không đúng. Không thể kích hoạt quyền Admin.</div>' +
+                '</div>',
+              buttons: [
+                {
+                  label: 'Hủy',
+                  className: 'btn-outline',
+                  onClick: function (close) {
+                    close();
+                    if (prevModal === 'owners') openAdminOwnersModal();
+                  }
+                },
+                {
+                  label: 'Xác nhận kích hoạt Admin',
+                  className: 'btn-primary',
+                  onClick: function (close, bodyEl) {
+                    const pwInp = bodyEl.querySelector('#admin-role-pw-input');
+                    const errEl = bodyEl.querySelector('#admin-role-pw-err');
+                    const cleaned = String((pwInp && pwInp.value) || '').replace(/\s+/g, '').trim();
+                    if (cleaned !== '515151555') {
+                      if (errEl) {
+                        errEl.textContent = cleaned
+                          ? 'Mật khẩu xác thực không đúng. Không thể kích hoạt quyền Admin.'
+                          : 'Vui lòng nhập mật khẩu xác thực để kích hoạt quyền Admin.';
+                        errEl.classList.remove('hidden');
+                      }
+                      if (pwInp) pwInp.focus();
+                      return;
+                    }
+                    close();
+                    applyRoleChange();
+                  }
+                }
+              ],
+              onMount: function (bodyEl) {
+                const pwInp = bodyEl.querySelector('#admin-role-pw-input');
+                if (pwInp) pwInp.focus();
+              }
+            });
+            return;
+          }
+          applyRoleChange();
           return;
         }
         if (action === 'admin-delete-staff') {
