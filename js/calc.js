@@ -135,9 +135,14 @@
    * Days marked isOffDay are excluded from totalRevenue (even if a reference revenue amount is preserved on the entry).
    */
   function calculateEmployeePayroll(employee, startDate, endDate, state, overrideBaseSalary) {
+    employee = employee && typeof employee === 'object' ? employee : {};
+    state = state && typeof state === 'object' ? state : {};
     const baseSalary = Math.trunc(
       Number(overrideBaseSalary !== undefined ? overrideBaseSalary : employee.baseSalary) || 0
     );
+    const zusSalon = Math.max(0, Math.trunc(Number(employee.zusSalon) || 0));
+    const zusEmployee = Math.max(0, Math.trunc(Number(employee.zusEmployee) || 0));
+    const zusLabel = getZusLabel(state);
     const splitThreshold = baseSalary * 2;
     const roundingMode =
       (state && state.settings && state.settings.roundingMode) || 'floor';
@@ -428,6 +433,10 @@
       totalPenalty: totalPenalty,
       totalAdvance: totalAdvance,
       totalZus: totalZus,
+      zusSalon: zusSalon,
+      zusEmployee: zusEmployee,
+      zusLabel: zusLabel,
+      isResigned: Boolean(employee.isHidden),
       netPay: netPay,
       ownerRemaining: ownerRemaining,
       shopSalaryCost: shopSalaryCost,
@@ -493,6 +502,131 @@
     return null;
   }
 
+  function isLockedSnapshot(p) {
+    return Boolean(p && (p.status === 'locked' || p.status === 'paid'));
+  }
+
+  /**
+   * Cash Flow Method 1 (Dòng tiền thực chi):
+   * Attribute a locked/paid snapshot to the calendar month of its settlement/endDate
+   * (falling back to startDate), without prorating daily entries across months.
+   */
+  function getSnapshotMonthKey(snap) {
+    if (!snap) return '';
+    const ref =
+      typeof snap.endDate === 'string' && snap.endDate.length >= 7
+        ? snap.endDate
+        : typeof snap.startDate === 'string' && snap.startDate.length >= 7
+        ? snap.startDate
+        : '';
+    return ref ? ref.slice(0, 7) : '';
+  }
+
+  /**
+   * Safely hydrate a frozen snapshot with safe defaults for legacy records
+   * so missing fields never produce undefined/null/NaN crashes.
+   */
+  function normalizeLockedSnapshot(snap, state) {
+    if (!snap || typeof snap !== 'object') return null;
+    const baseSal = Math.max(0, Math.trunc(Number(snap.baseSalary) || 0));
+    const totalRev = Math.max(0, Math.trunc(Number(snap.totalRevenue) || 0));
+    const revSal = Math.max(0, Math.trunc(Number(snap.revenueSalary) || 0));
+    const totalTip = Math.max(0, Math.trunc(Number(snap.totalTip) || 0));
+    const paidTip = Math.max(0, Math.trunc(Number(snap.paidTip) || 0));
+    const unpaidTip =
+      snap.unpaidTip !== undefined && snap.unpaidTip !== null
+        ? Math.max(0, Math.trunc(Number(snap.unpaidTip) || 0))
+        : Math.max(0, totalTip - paidTip);
+    const totalBonus = Math.max(0, Math.trunc(Number(snap.totalBonus) || 0));
+    const rbSnap = Math.max(0, Math.trunc(Number(snap.reviewBonus) || 0));
+    const rpSnap = Math.max(0, Math.trunc(Number(snap.reviewPenalty) || 0));
+    const rNetSnap =
+      snap.reviewNet !== undefined && snap.reviewNet !== null
+        ? Math.trunc(Number(snap.reviewNet) || 0)
+        : rbSnap - rpSnap;
+    const totalPenalty = Math.max(0, Math.trunc(Number(snap.totalPenalty) || 0));
+    const totalAdvance = Math.max(0, Math.trunc(Number(snap.totalAdvance) || 0));
+    const totalZus = Math.max(0, Math.trunc(Number(snap.totalZus) || 0));
+    const zusSalon = Math.max(0, Math.trunc(Number(snap.zusSalon) || 0));
+    const zusEmployee =
+      snap.zusEmployee !== undefined && snap.zusEmployee !== null
+        ? Math.max(0, Math.trunc(Number(snap.zusEmployee) || 0))
+        : totalZus;
+    const zusLabel =
+      typeof snap.zusLabel === 'string' && snap.zusLabel.trim()
+        ? snap.zusLabel.trim()
+        : getZusLabel(state);
+    const netPay = Math.trunc(Number(snap.netPay) || 0);
+    const shopSalaryCost =
+      snap.shopSalaryCost !== undefined && snap.shopSalaryCost !== null
+        ? Math.trunc(Number(snap.shopSalaryCost) || 0)
+        : revSal + totalBonus + rNetSnap;
+    const ownerRemaining =
+      snap.ownerRemaining !== undefined && snap.ownerRemaining !== null
+        ? Math.trunc(Number(snap.ownerRemaining) || 0)
+        : totalRev - shopSalaryCost;
+
+    return Object.assign(
+      {
+        reviewEnabled: isReviewFeatureEnabled(state),
+        reviewBonusConfig: 0,
+        reviewBonusEligible: false,
+        badRatingCount: 0,
+        goodRatingCount: 0,
+        mode2BadRatingCount: 0,
+        workingDays: 0,
+        offDays: 0,
+        noDataDays: 0,
+        totalPeriodDays: 0,
+        bonuses: [],
+        penalties: [],
+        advances: [],
+        zusEntries: [],
+        ratings: [],
+        dailyBreakdown: []
+      },
+      snap,
+      {
+        isSnapshot: true,
+        snapshotId: snap.id || snap.snapshotId || null,
+        employeeName:
+          typeof snap.employeeName === 'string' && snap.employeeName.trim()
+            ? snap.employeeName
+            : 'Nhân viên',
+        baseSalary: baseSal,
+        splitThreshold:
+          snap.splitThreshold !== undefined && snap.splitThreshold !== null
+            ? Math.max(0, Math.trunc(Number(snap.splitThreshold) || 0))
+            : baseSal * 2,
+        roundingMode: snap.roundingMode || 'floor',
+        formulaMode: snap.formulaMode || 'base',
+        totalRevenue: totalRev,
+        totalTip: totalTip,
+        paidTip: paidTip,
+        unpaidTip: unpaidTip,
+        revenueSalary: revSal,
+        totalBonus: totalBonus,
+        reviewBonus: rbSnap,
+        reviewPenalty: rpSnap,
+        reviewNet: rNetSnap,
+        totalPenalty: totalPenalty,
+        totalAdvance: totalAdvance,
+        totalZus: totalZus,
+        zusSalon: zusSalon,
+        zusEmployee: zusEmployee,
+        zusLabel: zusLabel,
+        isResigned: Boolean(snap.isResigned),
+        netPay: netPay,
+        shopSalaryCost: shopSalaryCost,
+        ownerRemaining: ownerRemaining,
+        shopPayBeforeTip:
+          snap.shopPayBeforeTip !== undefined && snap.shopPayBeforeTip !== null
+            ? Math.trunc(Number(snap.shopPayBeforeTip) || 0)
+            : netPay - unpaidTip
+      }
+    );
+  }
+
   function getActivePeriodSummary(employee, state) {
     const snap = findClosedPeriodExact(
       employee.id,
@@ -501,32 +635,7 @@
       state.closedPeriods
     );
     if (snap) {
-      const rbSnap = Math.max(0, Math.trunc(Number(snap.reviewBonus) || 0));
-      const rpSnap = Math.max(0, Math.trunc(Number(snap.reviewPenalty) || 0));
-      const rNetSnap =
-        snap.reviewNet !== undefined ? Math.trunc(Number(snap.reviewNet) || 0) : rbSnap - rpSnap;
-      // Ensure backward compatibility with any old snapshots missing totalTip or review fields
-      return Object.assign(
-        {
-          totalTip: 0,
-          paidTip: snap.paidTip !== undefined ? snap.paidTip : 0,
-          unpaidTip: snap.unpaidTip !== undefined ? snap.unpaidTip : (snap.totalTip || 0),
-          totalBonus: 0,
-          reviewEnabled: isReviewFeatureEnabled(state),
-          reviewBonus: rbSnap,
-          reviewPenalty: rpSnap,
-          reviewNet: rNetSnap,
-          reviewBonusConfig: 0,
-          reviewBonusEligible: false,
-          badRatingCount: 0,
-          goodRatingCount: 0,
-          bonuses: [],
-          ratings: [],
-          shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0)
-        },
-        snap,
-        { isSnapshot: true, snapshotId: snap.id }
-      );
+      return normalizeLockedSnapshot(snap, state);
     }
     return calculateEmployeePayroll(employee, employee.periodStart, employee.periodEnd, state);
   }
@@ -569,10 +678,61 @@
     });
   }
 
+  /**
+   * Cash Flow Method 1 (Dòng tiền thực chi) monthly summary collector:
+   * - Locked/paid snapshots whose settlement month matches `ym` are read directly (immutable).
+   * - Open employees without a locked snapshot in `ym` are computed live only if they belong to `ym`
+   *   (have data in [startDate, endDate], active period in `ym`, or active in current month).
+   */
+  function getMonthlySummariesForMonth(year, month, state) {
+    state = state && typeof state === 'object' ? state : {};
+    const y = Math.trunc(Number(year));
+    const m = Math.max(1, Math.min(12, Math.trunc(Number(month))));
+    const ym = y + '-' + (m < 10 ? '0' + m : String(m));
+    const lastDay = new Date(y, m, 0).getDate();
+    const startDate = ym + '-01';
+    const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+    const todayMonthKey = utils.todayISO().slice(0, 7);
+
+    const summaries = [];
+    const lockedEmpIds = new Set();
+
+    (Array.isArray(state.closedPeriods) ? state.closedPeriods : []).forEach(function (p) {
+      if (!isLockedSnapshot(p)) return;
+      if (getSnapshotMonthKey(p) !== ym) return;
+      const norm = normalizeLockedSnapshot(p, state);
+      if (!norm) return;
+      summaries.push(norm);
+      if (norm.employeeId) lockedEmpIds.add(norm.employeeId);
+    });
+
+    const allEmps = Array.isArray(state.employees) ? state.employees : [];
+    const isTodayMonth = ym === todayMonthKey;
+    allEmps.forEach(function (emp) {
+      if (!emp || !emp.id || lockedEmpIds.has(emp.id)) return;
+      const isActivePeriodInMonth =
+        !emp.isHidden &&
+        ((typeof emp.periodEnd === 'string' && emp.periodEnd.slice(0, 7) === ym) ||
+          (typeof emp.periodStart === 'string' && emp.periodStart.slice(0, 7) === ym));
+      const hasData = hasEmployeeDataInPeriod(emp.id, startDate, endDate, state);
+      if (hasData || isActivePeriodInMonth || (isTodayMonth && !emp.isHidden)) {
+        summaries.push(calculateEmployeePayroll(emp, startDate, endDate, state));
+      }
+    });
+
+    return {
+      year: y,
+      month: m,
+      monthKey: ym,
+      startDate: startDate,
+      endDate: endDate,
+      summaries: summaries
+    };
+  }
+
   function calculateMonthlyAggregates(state) {
-    const allEmps = (state && Array.isArray(state.employees) ? state.employees : []);
-    const activeEmps = allEmps.filter(function (e) { return !e.isHidden; });
-    const targetEmps = activeEmps.length ? activeEmps : allEmps.slice(0, 1);
+    state = state && typeof state === 'object' ? state : {};
+    const allEmps = Array.isArray(state.employees) ? state.employees : [];
     const validEmpIds = new Set(
       allEmps.map(function (emp) {
         return emp.id;
@@ -605,7 +765,10 @@
       }
     });
     (state.closedPeriods || []).forEach(function (c) {
-      if (c.employeeId && validEmpIds.has(c.employeeId) && c.startDate && c.startDate.length >= 7) {
+      if (isLockedSnapshot(c)) {
+        const snapYm = getSnapshotMonthKey(c);
+        if (snapYm) monthSet.add(snapYm);
+      } else if (c && c.employeeId && validEmpIds.has(c.employeeId) && c.startDate && c.startDate.length >= 7) {
         monthSet.add(c.startDate.slice(0, 7));
       }
     });
@@ -654,49 +817,35 @@
       let totalPenalty = 0;
       let totalAdvance = 0;
       let totalZus = 0;
+      let totalZusSalonSupport = 0;
       let totalNetPay = 0;
       let totalOwnerRemaining = 0;
 
-      const monthEmps = getEmployeesForPeriod(startDate, endDate, state);
-      const empsForMonth = monthEmps.length ? monthEmps : targetEmps;
-
-      empsForMonth.forEach(function (emp) {
-        const snap = findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
-        const summary = snap
-          ? Object.assign(
-              {
-                totalTip: 0,
-                totalBonus: 0,
-                reviewBonus: 0,
-                reviewPenalty: 0,
-                totalPenalty: 0,
-                totalAdvance: 0,
-                totalZus: 0
-              },
-              snap
-            )
-          : calculateEmployeePayroll(emp, startDate, endDate, state);
+      const monthData = getMonthlySummariesForMonth(year, month, state);
+      monthData.summaries.forEach(function (summary) {
         const rb = Math.max(0, Math.trunc(Number(summary.reviewBonus) || 0));
         const rp = Math.max(0, Math.trunc(Number(summary.reviewPenalty) || 0));
         const rNet = summary.reviewNet !== undefined ? Math.trunc(Number(summary.reviewNet) || 0) : rb - rp;
-        totalRevenue += summary.totalRevenue;
-        totalTip += summary.totalTip;
-        totalSalary += summary.revenueSalary;
-        totalBonus += summary.totalBonus || 0;
+        totalRevenue += Math.max(0, Math.trunc(Number(summary.totalRevenue) || 0));
+        totalTip += Math.max(0, Math.trunc(Number(summary.totalTip) || 0));
+        totalSalary += Math.max(0, Math.trunc(Number(summary.revenueSalary) || 0));
+        totalBonus += Math.max(0, Math.trunc(Number(summary.totalBonus) || 0));
         totalReviewBonus += rb;
         totalReviewPenalty += rp;
         totalReviewNet += rNet;
-        totalPenalty += summary.totalPenalty || 0;
-        totalAdvance += summary.totalAdvance || 0;
-        totalZus += summary.totalZus || 0;
-        totalNetPay += summary.netPay;
-        totalOwnerRemaining += summary.ownerRemaining;
+        totalPenalty += Math.max(0, Math.trunc(Number(summary.totalPenalty) || 0));
+        totalAdvance += Math.max(0, Math.trunc(Number(summary.totalAdvance) || 0));
+        totalZus += Math.max(0, Math.trunc(Number(summary.totalZus) || 0));
+        totalZusSalonSupport += Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
+        totalNetPay += Math.trunc(Number(summary.netPay) || 0);
+        totalOwnerRemaining += Math.trunc(Number(summary.ownerRemaining) || 0);
       });
 
       const expenses = getSalonExpensesForMonth(state, ym);
-      const totalOperatingExpenses = expenses.reduce(function (s, item) {
+      const manualExpensesTotal = expenses.reduce(function (s, item) {
         return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
       }, 0);
+      const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport;
       const fin = calculateSalonMonthlyFinanceStats(year, month, state);
       const totalAllBonus = totalBonus + totalReviewNet;
       const totalEmployeeCost = totalSalary + totalAllBonus;
@@ -987,16 +1136,19 @@
    *   where totalEmployeeCost = totalEmployeeRevenueSalary + totalEmployeeOtherBonus + totalEmployeeReviewNet
    */
   function calculateSalonMonthlySummary(year, month, state) {
-    const y = Math.trunc(Number(year));
-    const m = Math.max(1, Math.min(12, Math.trunc(Number(month))));
-    const ym = y + '-' + (m < 10 ? '0' + m : String(m));
-    const lastDay = new Date(y, m, 0).getDate();
-    const startDate = ym + '-01';
-    const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
+    state = state && typeof state === 'object' ? state : {};
+    const monthData = getMonthlySummariesForMonth(year, month, state);
+    const y = monthData.year;
+    const m = monthData.month;
+    const ym = monthData.monthKey;
+    const startDate = monthData.startDate;
+    const endDate = monthData.endDate;
 
-    const allEmps = (state && state.employees) || [];
-    const periodEmps = getEmployeesForPeriod(startDate, endDate, state);
-    const targetEmps = periodEmps.length ? periodEmps : allEmps.slice(0, 1);
+    const allEmps = Array.isArray(state.employees) ? state.employees : [];
+    const empById = {};
+    allEmps.forEach(function (e) {
+      if (e && e.id) empById[e.id] = e;
+    });
     const reviewEnabled = isReviewFeatureEnabled(state);
 
     let totalSalonRevenue = 0;
@@ -1005,24 +1157,10 @@
     let totalEmployeeReviewPenalty = 0;
     let totalEmployeeReviewNet = 0;
     let totalEmployeeOtherBonus = 0;
+    let totalZusSalonSupport = 0;
 
-    const employeeRows = targetEmps.map(function (emp) {
-      const snap = findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
-      const summary = snap
-        ? Object.assign(
-            {
-              totalTip: 0,
-              reviewBonus: 0,
-              reviewPenalty: 0,
-              reviewBonusConfig: 0,
-              reviewBonusEligible: false,
-              badRatingCount: 0,
-              totalBonus: 0
-            },
-            snap
-          )
-        : calculateEmployeePayroll(emp, startDate, endDate, state);
-
+    const employeeRows = monthData.summaries.map(function (summary) {
+      const empObj = summary.employeeId ? empById[summary.employeeId] : null;
       const revenue = Math.max(0, Math.trunc(Number(summary.totalRevenue) || 0));
       const revenueSalary = Math.max(0, Math.trunc(Number(summary.revenueSalary) || 0));
       const reviewBonus = Math.max(0, Math.trunc(Number(summary.reviewBonus) || 0));
@@ -1034,6 +1172,7 @@
       const otherBonus = Math.max(0, Math.trunc(Number(summary.totalBonus) || 0));
       const totalBonus = otherBonus + reviewNet;
       const totalPayout = revenueSalary + totalBonus;
+      const zusSalonVal = Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
 
       totalSalonRevenue += revenue;
       totalEmployeeRevenueSalary += revenueSalary;
@@ -1041,15 +1180,17 @@
       totalEmployeeReviewPenalty += reviewPenalty;
       totalEmployeeReviewNet += reviewNet;
       totalEmployeeOtherBonus += otherBonus;
+      totalZusSalonSupport += zusSalonVal;
 
       return {
-        employeeId: emp.id,
-        employeeName: emp.name,
-        isResigned: Boolean(emp.isHidden),
+        employeeId: summary.employeeId || (empObj && empObj.id) || '',
+        employeeName: summary.employeeName || (empObj && empObj.name) || 'Nhân viên',
+        isResigned: Boolean(summary.isSnapshot ? summary.isResigned : (empObj && empObj.isHidden)),
+        isSnapshot: Boolean(summary.isSnapshot),
         workingDays: summary.workingDays || 0,
         offDays: summary.offDays || 0,
-        baseSalary: summary.baseSalary,
-        splitThreshold: summary.splitThreshold,
+        baseSalary: Math.max(0, Math.trunc(Number(summary.baseSalary) || 0)),
+        splitThreshold: Math.max(0, Math.trunc(Number(summary.splitThreshold) || 0)),
         formulaMode: summary.formulaMode || 'base',
         revenue: revenue,
         revenueSalary: revenueSalary,
@@ -1060,7 +1201,8 @@
         goodRatingCount: summary.goodRatingCount || 0,
         otherBonus: otherBonus,
         totalBonus: totalBonus,
-        totalPayout: totalPayout
+        totalPayout: totalPayout,
+        zusSalon: zusSalonVal
       };
     });
 
@@ -1070,10 +1212,6 @@
     const expenses = getSalonExpensesForMonth(state, ym);
     const manualExpensesTotal = expenses.reduce(function (s, item) {
       return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
-    }, 0);
-    const totalZusSalonSupport = (allEmps || []).reduce(function (sum, emp) {
-      if (!emp || emp.isHidden) return sum;
-      return sum + Math.max(0, Math.trunc(Number(emp.zusSalon) || 0));
     }, 0);
     const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport;
 
@@ -1225,22 +1363,47 @@
       const startDate = ym + '-01';
       const endDate = ym + '-' + (lastDay < 10 ? '0' + lastDay : String(lastDay));
 
-      const snap = findClosedPeriodExact(employee.id, startDate, endDate, state.closedPeriods);
-      const summary = snap
-        ? Object.assign(
-            {
-              totalTip: 0,
-              reviewBonus: 0,
-              totalBonus: 0,
-              totalPenalty: 0,
-              totalAdvance: 0
-            },
-            snap
-          )
-        : calculateEmployeePayroll(employee, startDate, endDate, state);
+      const monthSnaps = (Array.isArray(state && state.closedPeriods) ? state.closedPeriods : []).filter(function (p) {
+        return isLockedSnapshot(p) && p.employeeId === employee.id && getSnapshotMonthKey(p) === ym;
+      });
+      let summary = null;
+      if (monthSnaps.length === 1) {
+        summary = normalizeLockedSnapshot(monthSnaps[0], state);
+      } else if (monthSnaps.length > 1) {
+        summary = monthSnaps.reduce(
+          function (acc, p) {
+            const norm = normalizeLockedSnapshot(p, state);
+            acc.workingDays += norm.workingDays || 0;
+            acc.offDays += norm.offDays || 0;
+            acc.totalRevenue += norm.totalRevenue || 0;
+            acc.totalTip += norm.totalTip || 0;
+            acc.revenueSalary += norm.revenueSalary || 0;
+            acc.reviewBonus += norm.reviewBonus || 0;
+            acc.totalBonus += norm.totalBonus || 0;
+            acc.totalPenalty += norm.totalPenalty || 0;
+            acc.totalAdvance += norm.totalAdvance || 0;
+            acc.netPay += norm.netPay || 0;
+            return acc;
+          },
+          {
+            workingDays: 0,
+            offDays: 0,
+            totalRevenue: 0,
+            totalTip: 0,
+            revenueSalary: 0,
+            reviewBonus: 0,
+            totalBonus: 0,
+            totalPenalty: 0,
+            totalAdvance: 0,
+            netPay: 0
+          }
+        );
+      } else {
+        summary = calculateEmployeePayroll(employee, startDate, endDate, state);
+      }
 
       const hasData =
-        Boolean(snap) ||
+        monthSnaps.length > 0 ||
         (summary.workingDays || 0) > 0 ||
         (summary.totalRevenue || 0) > 0 ||
         (summary.totalTip || 0) > 0 ||
@@ -1351,6 +1514,8 @@
     getLockedPeriodForDate: getLockedPeriodForDate,
     findClosedPeriodExact: findClosedPeriodExact,
     findOverlappingLockedPeriod: findOverlappingLockedPeriod,
+    getSnapshotMonthKey: getSnapshotMonthKey,
+    normalizeLockedSnapshot: normalizeLockedSnapshot,
     getActivePeriodSummary: getActivePeriodSummary,
     hasEmployeeDataInPeriod: hasEmployeeDataInPeriod,
     getEmployeesForPeriod: getEmployeesForPeriod,

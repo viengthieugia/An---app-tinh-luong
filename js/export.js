@@ -126,7 +126,9 @@
         );
       });
     }
-    const zusLbl = (calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS';
+    const zusLbl = (s && s.isSnapshot && typeof s.zusLabel === 'string' && s.zusLabel.trim())
+      ? s.zusLabel.trim()
+      : ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS');
     lines.push('• ' + zusLbl + ' (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
     lines.push('--------------------------------');
     lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
@@ -449,7 +451,9 @@
       );
     }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
-    const zusLblPdf = (calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS';
+    const zusLblPdf = (s && s.isSnapshot && typeof s.zusLabel === 'string' && s.zusLabel.trim())
+      ? s.zusLabel.trim()
+      : ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS');
     drawLineRow(zusLblPdf + ' (chi hộ) (-)', '-' + utils.formatPLN(s.totalZus || 0, true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';

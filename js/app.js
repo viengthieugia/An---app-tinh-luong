@@ -1489,7 +1489,10 @@
         ? revSal + unpaidTip + bVal + rNet - penVal - advVal
         : Math.trunc(Number(safeSum.netPay) || 0);
 
-      const zusLabel = calc.getZusLabel(state);
+      const zusLabel =
+        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
+          ? safeSum.zusLabel.trim()
+          : calc.getZusLabel(state);
       return (
         '<div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(safeSum.startDate) + ' – ' + utils.formatDateVN(safeSum.endDate) + ' ' + statusBadgeHTML(safeSum.status || 'open') + '</strong></div>' +
         '<div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(safeSum.totalRevenue || 0, true) + '</strong></div>' +
@@ -1935,7 +1938,10 @@
           : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
       if (!selEmp.accessCode) selEmp.accessCode = autoCode;
       const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
-      const zusLabel = calc.getZusLabel(state);
+      const zusLabel =
+        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
+          ? safeSum.zusLabel.trim()
+          : calc.getZusLabel(state);
       const zusSalonVal = Math.max(0, Math.trunc(Number(selEmp.zusSalon) || 0));
       let zusEmpFromPeriod = 0;
       try {
@@ -3018,7 +3024,10 @@
       try {
         sMonth = calc.calculateSalonMonthlySummary(ovYear, ovMonth, state) || sMonth;
       } catch (err) { /* safe fallback */ }
-      const zusLabel = calc.getZusLabel(state);
+      const zusLabel =
+        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
+          ? safeSum.zusLabel.trim()
+          : calc.getZusLabel(state);
 
       openModal({
         title: '🧾 Chi phí vận hành salon (Tháng ' + ovMonth + '/' + ovYear + ')',
@@ -4765,32 +4774,7 @@
   function getPeriodSummaryForRange(emp, startDate, endDate) {
     const snap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
     if (snap) {
-      const rbSnap = Math.max(0, Math.trunc(Number(snap.reviewBonus) || 0));
-      const rpSnap = Math.max(0, Math.trunc(Number(snap.reviewPenalty) || 0));
-      const rNetSnap =
-        snap.reviewNet !== undefined ? Math.trunc(Number(snap.reviewNet) || 0) : rbSnap - rpSnap;
-      const bonusSnap = snap.totalBonus || 0;
-      return Object.assign(
-        {
-          totalTip: 0,
-          paidTip: snap.paidTip !== undefined ? snap.paidTip : 0,
-          unpaidTip: snap.unpaidTip !== undefined ? snap.unpaidTip : (snap.totalTip || 0),
-          totalBonus: 0,
-          reviewEnabled: calc.isReviewFeatureEnabled(state),
-          reviewBonus: rbSnap,
-          reviewPenalty: rpSnap,
-          reviewNet: rNetSnap,
-          reviewBonusConfig: 0,
-          reviewBonusEligible: false,
-          badRatingCount: 0,
-          bonuses: [],
-          ratings: [],
-          shopSalaryCost: snap.revenueSalary + rNetSnap + bonusSnap,
-          shopPayBeforeTip: (snap.netPay || 0) - (snap.totalTip || 0)
-        },
-        snap,
-        { isSnapshot: true, snapshotId: snap.id }
-      );
+      return calc.normalizeLockedSnapshot(snap, state);
     }
     return calc.calculateEmployeePayroll(emp, startDate, endDate, state);
   }
@@ -5867,9 +5851,9 @@
       (showReview
         ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (' + utils.escapeHTML(rbNoteText) + ')</span><span class="money fw-600 ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0') + '</span></div>'
         : '') +
-      '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
-      '      <div class="summary-line"><span>' + utils.escapeHTML(calc.getZusLabel(state)) + ' (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
-      '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
+      '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</span></div>' +
+      '      <div class="summary-line"><span>' + utils.escapeHTML((s && s.isSnapshot && s.zusLabel) ? s.zusLabel : calc.getZusLabel(state)) + ' (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
+      '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay || 0, true) + '</span></div>' +
       (autoPayslipNoteText
         ? '      <div class="payslip-auto-note-box' + (!withActions ? ' is-export-prominent' : '') + '"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
         : '') +
@@ -6780,7 +6764,10 @@
       (function () {
         const isExpEdit = Boolean(uiState.salonExpenseEditMode);
         const lockAttrs = isExpEdit ? '' : ' disabled readonly tabindex="-1"';
-        const zusLabel = calc.getZusLabel(state);
+        const zusLabel =
+        safeSum && safeSum.isSnapshot && typeof safeSum.zusLabel === 'string' && safeSum.zusLabel.trim()
+          ? safeSum.zusLabel.trim()
+          : calc.getZusLabel(state);
         const autoZusSupport = Math.max(0, Math.trunc(Number(s.totalZusSalonSupport) || 0));
         const autoZusRowHTML =
           '<div class="salon-expense-row is-auto-zus-row">' +
@@ -13144,26 +13131,29 @@
         target.email = emailVal;
         target.accessCode = finalCode;
 
-        // 2-way sync Ô 2 ("Nhân viên") -> state.zus for the active payroll period
-        const zusLabelNow = calc.getZusLabel(st);
-        const existingPeriodZus = (st.zus || []).filter(function (z) {
-          return z && z.employeeId === emp.id && utils.isDateInRange(z.date, periodStart, periodEnd);
-        });
-        const existingNoteObj = existingPeriodZus.find(function (z) { return z && z.note; });
-        const preservedNote = existingNoteObj ? existingNoteObj.note : '';
-        st.zus = (st.zus || []).filter(function (z) {
-          return !(z && z.employeeId === emp.id && utils.isDateInRange(z.date, periodStart, periodEnd));
-        });
-        if (zusEmployee > 0) {
-          st.zus.push({
-            id: utils.genId('zus'),
-            employeeId: emp.id,
-            date: periodEnd,
-            amount: zusEmployee,
-            reason: zusLabelNow,
-            note: preservedNote,
-            periodKey: periodStart + '|' + periodEnd
+        // 2-way sync Ô 2 ("Nhân viên") -> state.zus for the active payroll period (only if period is NOT locked)
+        const isLockedActive = calc.findOverlappingLockedPeriod(emp.id, periodStart, periodEnd, st.closedPeriods);
+        if (!isLockedActive) {
+          const zusLabelNow = calc.getZusLabel(st);
+          const existingPeriodZus = (st.zus || []).filter(function (z) {
+            return z && z.employeeId === emp.id && utils.isDateInRange(z.date, periodStart, periodEnd);
           });
+          const existingNoteObj = existingPeriodZus.find(function (z) { return z && z.note; });
+          const preservedNote = existingNoteObj ? existingNoteObj.note : '';
+          st.zus = (st.zus || []).filter(function (z) {
+            return !(z && z.employeeId === emp.id && utils.isDateInRange(z.date, periodStart, periodEnd));
+          });
+          if (zusEmployee > 0) {
+            st.zus.push({
+              id: utils.genId('zus'),
+              employeeId: emp.id,
+              date: periodEnd,
+              amount: zusEmployee,
+              reason: zusLabelNow,
+              note: preservedNote,
+              periodKey: periodStart + '|' + periodEnd
+            });
+          }
         }
       }
     });
