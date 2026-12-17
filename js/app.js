@@ -95,6 +95,9 @@
     payrollColEditMode: false,
     salonExpenseEditMode: false,
     salonCashHistoryExpanded: false,
+    salonMonthPickerOpen: false,
+    salonMonthPickerYear: 0,
+    salonMonthlyHistoryExpanded: false,
     pasteJsonOpen: false,
     pasteJsonPromptOpen: false,
     pendingIconPack: '',
@@ -5570,17 +5573,26 @@
   }
 
   function buildSalonMonthlyHistoryInnerHTML(allMonths, activeMonthKey) {
-    const descMonths = allMonths.slice().reverse();
+    const descMonths = (Array.isArray(allMonths) ? allMonths : []).slice().sort(function (a, b) {
+      return String((b && b.monthKey) || '').localeCompare(String((a && a.monthKey) || ''));
+    });
+    const isExpanded = Boolean(uiState.salonMonthlyHistoryExpanded);
     const totalNetAll = descMonths.reduce(function (sum, m) {
       return sum + (Number(m.salonNetIncome) || 0);
     }, 0);
     const totalNetCls = totalNetAll >= 0 ? 'badge-paid' : 'badge-danger';
 
+    let visibleMonths = descMonths;
+    if (!isExpanded && descMonths.length > 0) {
+      const matched = descMonths.find(function (m) { return m && m.monthKey === activeMonthKey; });
+      visibleMonths = [matched || descMonths[0]];
+    }
+
     const listHTML =
       descMonths.length === 0
         ? '<div class="empty-state" style="padding:16px 12px">Chưa có dữ liệu thu nhập tháng nào được ghi nhận.</div>'
         : '<div class="salon-hist-list">' +
-          descMonths
+          visibleMonths
             .map(function (m) {
               const isActive = m.monthKey === activeMonthKey;
               const netVal = Number(m.salonNetIncome) || 0;
@@ -5617,22 +5629,26 @@
           '</div>';
 
     return (
-      '<summary class="payroll-accordion-summary">' +
+      '<div class="card-header">' +
       '  <div>' +
       '    <h3 class="card-title">' + renderAppIcon('history') + ' Lịch sử thu nhập các tháng</h3>' +
-      '    <div class="small text-muted">Lưu trữ &amp; hiển thị đầy đủ mọi tháng có dữ liệu · Chạm để xem chi tiết</div>' +
+      '    <div class="small text-muted">' +
+      (isExpanded
+        ? 'Hiển thị tất cả các tháng từ mới nhất · Chạm để xem chi tiết'
+        : 'Đang thu gọn (hiển thị tháng hiện tại/mới nhất) · Chạm Mở rộng để xem tất cả') +
+      '</div>' +
       '  </div>' +
-      '  <span class="payroll-accordion-meta">' +
+      '  <div class="btn-group">' +
       '    <span class="badge badge-neutral">' + descMonths.length + ' tháng</span>' +
       (descMonths.length > 0
         ? '<span class="badge ' + totalNetCls + ' money">Tổng LN: ' + utils.formatSignedPLN(totalNetAll, true) + '</span>'
         : '') +
-      '    <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
-      '  </span>' +
-      '</summary>' +
-      '<div class="payroll-accordion-body">' +
-      listHTML +
-      '</div>'
+      (descMonths.length > 1
+        ? '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-salon-monthly-history">' + (isExpanded ? '▲ Thu gọn' : '▼ Mở rộng') + '</button>'
+        : '') +
+      '  </div>' +
+      '</div>' +
+      listHTML
     );
   }
 
@@ -5850,6 +5866,33 @@
     const bonusImpactCls = bonusImpactVal < 0 ? 'text-danger' : bonusImpactVal > 0 ? 'text-success' : 'text-muted';
     const bonusImpactText = bonusImpactVal !== 0 ? utils.formatSignedPLN(bonusImpactVal, true) : '0 zł';
 
+    const pickerOpen = Boolean(uiState.salonMonthPickerOpen);
+    const pickerYear =
+      Number.isFinite(Number(uiState.salonMonthPickerYear)) && Number(uiState.salonMonthPickerYear) >= 2020
+        ? Math.trunc(Number(uiState.salonMonthPickerYear))
+        : s.year;
+    const salonMonthPickerHTML = pickerOpen
+      ? '<div class="card mb-3">' +
+        '  <div class="emp-portal-month-picker-year-row">' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="salon-picker-prev-year" aria-label="Năm trước">◀</button>' +
+        '    <span class="fw-bold">Năm ' + pickerYear + '</span>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="salon-picker-next-year" aria-label="Năm sau">▶</button>' +
+        '  </div>' +
+        '  <div class="salon-month-grid-4">' +
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+          .map(function (mNum) {
+            const isSel = pickerYear === s.year && mNum === s.month;
+            return (
+              '<button type="button" class="btn btn-xs ' +
+              (isSel ? 'btn-primary' : 'btn-outline') +
+              ' salon-month-cell" data-action="select-salon-month" data-year="' + pickerYear + '" data-month="' + mNum + '">Tháng ' + mNum + '</button>'
+            );
+          })
+          .join('') +
+        '  </div>' +
+        '</div>'
+      : '';
+
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
@@ -5857,15 +5900,15 @@
       '    <p class="page-desc">Tổng doanh thu làm được, tiền mặt đã thu, tiền thẻ, chi trả nhân viên, chi phí vận hành và lợi nhuận ròng</p>' +
       '  </div>' +
       '  <div class="salon-filter-bar">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-prev-month" title="Tháng trước">◀</button>' +
-      '    <select id="salon-month-select" class="select" aria-label="Chọn tháng">' +
-      monthOptionsHTML +
-      '    </select>' +
-      '    <input id="salon-year-input" class="input num" type="number" min="2020" max="2099" value="' + s.year + '" aria-label="Chọn năm" />' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-next-month" title="Tháng tiếp theo">▶</button>' +
+      '    <button type="button" class="salon-month-picker-btn" data-action="toggle-salon-month-picker">' +
+      '      <span>📅 Tháng ' + monthLabel + '</span>' +
+      '      <span class="small text-muted">' + (pickerOpen ? '▲' : '▼') + '</span>' +
+      '    </button>' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-this-month">Tháng này</button>' +
       '  </div>' +
       '</div>' +
+
+      salonMonthPickerHTML +
 
       (!hasMonthData
         ? '<div class="card mb-3"><div class="empty-state" style="padding:28px 16px">Tháng này đang trống trơn! Có vẻ salon chưa hoạt động hoặc số liệu lương và doanh thu chưa được nhập lên.</div></div>'
@@ -6110,7 +6153,7 @@
       '    </div>' +
       '    <div id="salon-net-amount" class="salon-net-amount">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
       '  </div>' +
-      '</div>') +
+      '</div>' +
 
       // Bottom Section 5: Synced Monthly Comparison Chart (same structure as Overview tab)
       '<div id="salon-monthly-chart-section" class="card mb-3 cal-swipeable salon-monthly-chart-card" data-cal-type="salon-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
@@ -6118,9 +6161,9 @@
       '</div>' +
 
       // Bottom Section 6: Unlimited Monthly Income History Box (collapsed by default)
-      '<details id="salon-monthly-history-section" class="card payroll-accordion">' +
+      '<div id="salon-monthly-history-section" class="card">' +
       buildSalonMonthlyHistoryInnerHTML(allMonthlyData, s.monthKey) +
-      '</details>';
+      '</div>');
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
     bindDailySplitRevenueInputs(rootEl);
@@ -16154,6 +16197,45 @@
           const parts = utils.todayISO().split('-');
           uiState.salonYear = parseInt(parts[0], 10);
           uiState.salonMonth = parseInt(parts[1], 10);
+          uiState.salonMonthPickerYear = uiState.salonYear;
+          uiState.salonMonthPickerOpen = false;
+          renderSalon();
+          return;
+        }
+        if (action === 'toggle-salon-month-picker') {
+          uiState.salonMonthPickerOpen = !uiState.salonMonthPickerOpen;
+          if (uiState.salonMonthPickerOpen) {
+            uiState.salonMonthPickerYear = uiState.salonYear || new Date().getFullYear();
+          }
+          renderSalon();
+          return;
+        }
+        if (action === 'salon-picker-prev-year') {
+          const curY = Number(uiState.salonMonthPickerYear) || uiState.salonYear || new Date().getFullYear();
+          uiState.salonMonthPickerYear = Math.max(2020, curY - 1);
+          renderSalon();
+          return;
+        }
+        if (action === 'salon-picker-next-year') {
+          const curY = Number(uiState.salonMonthPickerYear) || uiState.salonYear || new Date().getFullYear();
+          uiState.salonMonthPickerYear = Math.min(2099, curY + 1);
+          renderSalon();
+          return;
+        }
+        if (action === 'select-salon-month') {
+          const yr = parseInt(actEl.getAttribute('data-year'), 10);
+          const mo = parseInt(actEl.getAttribute('data-month'), 10);
+          if (Number.isFinite(yr) && Number.isFinite(mo) && mo >= 1 && mo <= 12) {
+            uiState.salonYear = yr;
+            uiState.salonMonth = mo;
+            uiState.salonMonthPickerYear = yr;
+            uiState.salonMonthPickerOpen = false;
+            renderSalon();
+          }
+          return;
+        }
+        if (action === 'toggle-salon-monthly-history') {
+          uiState.salonMonthlyHistoryExpanded = !uiState.salonMonthlyHistoryExpanded;
           renderSalon();
           return;
         }
