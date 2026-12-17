@@ -4008,7 +4008,9 @@
     const rootEl = document.getElementById('view-daily');
     if (!rootEl) return;
 
-    const d = uiState.dailyDate;
+    try {
+    const safeDailyEntries = Array.isArray(state && state.dailyEntries) ? state.dailyEntries : [];
+    const d = uiState.dailyDate || utils.todayISO();
     const dailyDt = utils.parseISODate(d) || new Date();
     const dailyYm =
       dailyDt.getFullYear() +
@@ -4093,8 +4095,8 @@
       '  <div class="quick-emp-grid">' +
       activeEmps
         .map(function (emp, idx) {
-          const entry = state.dailyEntries.find(function (e) {
-            return e.employeeId === emp.id && e.date === d;
+          const entry = safeDailyEntries.find(function (e) {
+            return e && e.employeeId === emp.id && e.date === d;
           });
           const doneMark = entry ? (entry.isOffDay ? '🏖️' : '✓') : '';
           return (
@@ -4145,6 +4147,11 @@
     }
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
+    } catch (err) {
+      console.error('renderDaily error:', err);
+      rootEl.innerHTML =
+        '<div class="card"><div class="empty-state">Không thể hiển thị tab Ghi sổ. Vui lòng tải lại trang.</div></div>';
+    }
   }
 
   function renderEmployeeDailyCard(emp, dateISO) {
@@ -4525,7 +4532,11 @@
       );
       const isOff = Boolean((entry && entry.isOffDay === true) || isDefaultHolidayOff);
       const offDayRev =
-        isOff && entry.revenue !== null && entry.revenue !== undefined && Math.trunc(Number(entry.revenue) || 0) > 0
+        isOff &&
+        entry &&
+        entry.revenue !== null &&
+        entry.revenue !== undefined &&
+        Math.trunc(Number(entry.revenue) || 0) > 0
           ? Math.trunc(Number(entry.revenue) || 0)
           : 0;
       const hasRev = entry && !isOff && entry.revenue !== null && entry.revenue !== undefined;
