@@ -5796,6 +5796,34 @@ body.is-auth-gated .mobile-nav {
   justify-content: center;
 }
 
+.daily-cal-month-trigger {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  padding: 3px 6px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.daily-cal-month-trigger:hover {
+  background: var(--surface-alt);
+  border-color: var(--border-strong);
+}
+
+.daily-month-picker-box {
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+
 .emp-access-delete-row {
   grid-column: 1 / -1;
   display: flex;

@@ -98,6 +98,10 @@
     salonMonthPickerOpen: false,
     salonMonthPickerYear: 0,
     salonMonthlyHistoryExpanded: false,
+    dailySalonMonthPickerOpen: false,
+    dailySalonMonthPickerYear: 0,
+    dailyEmpMonthPickerEmpId: '',
+    dailyEmpMonthPickerYear: 0,
     pasteJsonOpen: false,
     pasteJsonPromptOpen: false,
     pendingIconPack: '',
@@ -3352,13 +3356,41 @@
         '</div>'
       : '';
 
+    const salonPickerOpen = Boolean(uiState.dailySalonMonthPickerOpen);
+    const salonPickerYear =
+      Number.isFinite(Number(uiState.dailySalonMonthPickerYear)) && Number(uiState.dailySalonMonthPickerYear) >= 2020
+        ? Math.trunc(Number(uiState.dailySalonMonthPickerYear))
+        : year;
+    const salonPickerHTML = salonPickerOpen
+      ? '<div class="daily-month-picker-box">' +
+        '  <div class="emp-portal-month-picker-year-row">' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="daily-salon-picker-prev-year" aria-label="Năm trước">◀</button>' +
+        '    <span class="fw-bold">Năm ' + salonPickerYear + '</span>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="daily-salon-picker-next-year" aria-label="Năm sau">▶</button>' +
+        '  </div>' +
+        '  <div class="salon-month-grid-4">' +
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+          .map(function (mNum) {
+            const isSel = salonPickerYear === year && mNum === month + 1;
+            return (
+              '<button type="button" class="btn btn-xs ' +
+              (isSel ? 'btn-primary' : 'btn-outline') +
+              ' salon-month-cell" data-action="select-daily-cal-month" data-year="' + salonPickerYear + '" data-month="' + mNum + '">Tháng ' + mNum + '</button>'
+            );
+          })
+          .join('') +
+        '  </div>' +
+        '</div>'
+      : '';
+
     return (
       '<div class="salon-cal-card cal-swipeable" data-cal-type="salon">' +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
-      '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
-      '      <span class="fw-bold">' + renderAppIcon('calendar') + ' Tổng thu salon — Tháng ' + (month + 1) + '/' + year + '</span>' +
-      '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
+      '      <button type="button" class="daily-cal-month-trigger fw-bold" data-action="toggle-daily-salon-month-picker">' +
+      renderAppIcon('calendar') + ' Tổng thu salon — Tháng ' + (month + 1) + '/' + year +
+      ' <span class="small text-muted">' + (salonPickerOpen ? '▲' : '▼') + '</span>' +
+      '</button>' +
       '      <button type="button" class="btn btn-xs btn-outline" data-action="cal-today">Hôm nay</button>' +
       '    </div>' +
       '    <div class="cal-head-right salon-month-summary-badges">' +
@@ -3371,6 +3403,7 @@
       '      <span class="badge salon-badge-card money">Thẻ: ' + utils.formatPLN(monthlySalonCard, false) + '</span>' +
       '    </div>' +
       '  </div>' +
+      salonPickerHTML +
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '    <div class="salon-cal-top-actions">' +
@@ -4067,17 +4100,46 @@
         '</div>'
       : '';
 
+    const empPickerOpen = uiState.dailyEmpMonthPickerEmpId === emp.id;
+    const empPickerYear =
+      Number.isFinite(Number(uiState.dailyEmpMonthPickerYear)) && Number(uiState.dailyEmpMonthPickerYear) >= 2020
+        ? Math.trunc(Number(uiState.dailyEmpMonthPickerYear))
+        : year;
+    const empPickerHTML = empPickerOpen
+      ? '<div class="daily-month-picker-box">' +
+        '  <div class="emp-portal-month-picker-year-row">' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="daily-emp-picker-prev-year" aria-label="Năm trước">◀</button>' +
+        '    <span class="fw-bold">Năm ' + empPickerYear + '</span>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-action="daily-emp-picker-next-year" aria-label="Năm sau">▶</button>' +
+        '  </div>' +
+        '  <div class="salon-month-grid-4">' +
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+          .map(function (mNum) {
+            const isSel = empPickerYear === year && mNum === month + 1;
+            return (
+              '<button type="button" class="btn btn-xs ' +
+              (isSel ? 'btn-primary' : 'btn-outline') +
+              ' salon-month-cell" data-action="select-daily-cal-month" data-year="' + empPickerYear + '" data-month="' + mNum + '">Tháng ' + mNum + '</button>'
+            );
+          })
+          .join('') +
+        '  </div>' +
+        '</div>'
+      : '';
+
     return (
       '<div class="emp-cal-wrap cal-swipeable" data-cal-type="emp" data-emp-id="' +
       utils.escapeHTML(emp.id) +
       '">' +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
-      '      <button type="button" class="cal-nav-btn" data-action="cal-prev-month" title="Tháng trước">◀</button>' +
-      '      <span class="small fw-bold">' + renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name) + '</span>' +
-      '      <button type="button" class="cal-nav-btn" data-action="cal-next-month" title="Tháng tiếp theo">▶</button>' +
+      '      <button type="button" class="daily-cal-month-trigger small fw-bold" data-action="toggle-daily-emp-month-picker" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name || '') +
+      ' <span class="text-muted">' + (empPickerOpen ? '▲' : '▼') + '</span>' +
+      '</button>' +
       '    </div>' +
       '  </div>' +
+      empPickerHTML +
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '    <div class="emp-tip-bar-right">' +
@@ -16139,7 +16201,77 @@
           uiState.salonCashCollectSelectedDates = [];
           uiState.empTipPayModeEmpId = '';
           uiState.empTipPaySelectedDates = [];
+          uiState.dailySalonMonthPickerOpen = false;
+          uiState.dailyEmpMonthPickerEmpId = '';
           renderDaily();
+          return;
+        }
+        if (action === 'toggle-daily-salon-month-picker') {
+          const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+          uiState.dailySalonMonthPickerOpen = !uiState.dailySalonMonthPickerOpen;
+          if (uiState.dailySalonMonthPickerOpen) {
+            uiState.dailySalonMonthPickerYear = curDt.getFullYear();
+          }
+          renderDaily();
+          return;
+        }
+        if (action === 'daily-salon-picker-prev-year') {
+          const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+          const curY = Number(uiState.dailySalonMonthPickerYear) || curDt.getFullYear();
+          uiState.dailySalonMonthPickerYear = Math.max(2020, curY - 1);
+          renderDaily();
+          return;
+        }
+        if (action === 'daily-salon-picker-next-year') {
+          const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+          const curY = Number(uiState.dailySalonMonthPickerYear) || curDt.getFullYear();
+          uiState.dailySalonMonthPickerYear = Math.min(2099, curY + 1);
+          renderDaily();
+          return;
+        }
+        if (action === 'toggle-daily-emp-month-picker') {
+          const empId = actEl.getAttribute('data-emp-id') || '';
+          const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+          uiState.dailyEmpMonthPickerEmpId = uiState.dailyEmpMonthPickerEmpId === empId ? '' : empId;
+          if (uiState.dailyEmpMonthPickerEmpId) {
+            uiState.dailyEmpMonthPickerYear = curDt.getFullYear();
+          }
+          renderDaily();
+          return;
+        }
+        if (action === 'daily-emp-picker-prev-year') {
+          const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+          const curY = Number(uiState.dailyEmpMonthPickerYear) || curDt.getFullYear();
+          uiState.dailyEmpMonthPickerYear = Math.max(2020, curY - 1);
+          renderDaily();
+          return;
+        }
+        if (action === 'daily-emp-picker-next-year') {
+          const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+          const curY = Number(uiState.dailyEmpMonthPickerYear) || curDt.getFullYear();
+          uiState.dailyEmpMonthPickerYear = Math.min(2099, curY + 1);
+          renderDaily();
+          return;
+        }
+        if (action === 'select-daily-cal-month') {
+          const yr = parseInt(actEl.getAttribute('data-year'), 10);
+          const mo = parseInt(actEl.getAttribute('data-month'), 10);
+          if (Number.isFinite(yr) && Number.isFinite(mo) && mo >= 1 && mo <= 12) {
+            const safeY = Math.max(2020, Math.min(2099, yr));
+            const curDt = utils.parseISODate(uiState.dailyDate) || new Date();
+            const maxD = new Date(safeY, mo, 0).getDate();
+            const safeD = Math.max(1, Math.min(maxD, curDt.getDate()));
+            const mStr = mo < 10 ? '0' + mo : String(mo);
+            const dStr = safeD < 10 ? '0' + safeD : String(safeD);
+            uiState.dailyDate = safeY + '-' + mStr + '-' + dStr;
+            uiState.salonCashCollectMode = false;
+            uiState.salonCashCollectSelectedDates = [];
+            uiState.empTipPayModeEmpId = '';
+            uiState.empTipPaySelectedDates = [];
+            uiState.dailySalonMonthPickerOpen = false;
+            uiState.dailyEmpMonthPickerEmpId = '';
+            renderDaily();
+          }
           return;
         }
         if (action === 'toggle-cash-collect-mode') {
