@@ -126,7 +126,8 @@
         );
       });
     }
-    lines.push('• ZUS (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
+    const zusLbl = (calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS';
+    lines.push('• ' + zusLbl + ' (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
     lines.push('--------------------------------');
     lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
     if (s.payslipNote && String(s.payslipNote).trim()) {
@@ -160,7 +161,7 @@
       'Số lần bị phạt sao',
       'Tổng phạt (zł)',
       'Tổng tạm ứng (zł)',
-      'ZUS (zł)',
+      ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS') + ' (zł)',
       'Thực lãnh (zł)',
       'Doanh thu còn lại của chủ (zł)',
       'Từ ngày',
@@ -448,7 +449,8 @@
       );
     }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(s.totalAdvance, true), false, '#b45309');
-    drawLineRow('ZUS (chi hộ) (-)', '-' + utils.formatPLN(s.totalZus || 0, true), false, '#b45309');
+    const zusLblPdf = (calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS';
+    drawLineRow(zusLblPdf + ' (chi hộ) (-)', '-' + utils.formatPLN(s.totalZus || 0, true), false, '#b45309');
 
     ctx.fillStyle = '#f0fdfa';
     ctx.fillRect(34, y - 4, W - 68, 40);

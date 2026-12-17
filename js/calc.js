@@ -971,6 +971,14 @@
     return getDefaultSalonExpenses(monthKey);
   }
 
+  function getZusLabel(state) {
+    const raw =
+      state && state.settings && typeof state.settings.zusLabel === 'string'
+        ? state.settings.zusLabel.trim()
+        : '';
+    return raw || 'ZUS';
+  }
+
   /**
    * Compute monthly Salon revenue, employee payout (excluding tips & advances),
    * operating expenses, and net profit/loss.
@@ -1060,9 +1068,14 @@
     const totalEmployeeCost = totalEmployeeRevenueSalary + totalEmployeeBonus;
 
     const expenses = getSalonExpensesForMonth(state, ym);
-    const totalOperatingExpenses = expenses.reduce(function (s, item) {
+    const manualExpensesTotal = expenses.reduce(function (s, item) {
       return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
     }, 0);
+    const totalZusSalonSupport = (allEmps || []).reduce(function (sum, emp) {
+      if (!emp || emp.isHidden) return sum;
+      return sum + Math.max(0, Math.trunc(Number(emp.zusSalon) || 0));
+    }, 0);
+    const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport;
 
     const salonNetIncome =
       totalSalonRevenue -
@@ -1086,6 +1099,7 @@
       totalEmployeeBonus: totalEmployeeBonus,
       totalEmployeeCost: totalEmployeeCost,
       expenses: expenses,
+      totalZusSalonSupport: totalZusSalonSupport,
       totalOperatingExpenses: totalOperatingExpenses,
       salonNetIncome: salonNetIncome
     };
@@ -1331,6 +1345,7 @@
     getReviewStarRules: getReviewStarRules,
     getStarRule: getStarRule,
     getBonusSlotLabels: getBonusSlotLabels,
+    getZusLabel: getZusLabel,
     calculateEmployeePayroll: calculateEmployeePayroll,
     calculateEmployeeMonthAccumulated: calculateEmployeeMonthAccumulated,
     getLockedPeriodForDate: getLockedPeriodForDate,

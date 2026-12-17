@@ -3663,6 +3663,29 @@ button.emp-stat-box.is-clickable:active {
   grid-template-columns: minmax(0, 1.5fr) minmax(120px, 1fr);
 }
 
+.salon-expense-row.is-auto-zus-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(120px, 1fr);
+  background: var(--surface);
+  border-style: dashed;
+}
+
+.salon-expense-auto-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.salon-expense-row.is-auto-zus-row .input[disabled],
+.salon-expense-row.is-auto-zus-row .input[readonly] {
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: var(--border);
+  opacity: 0.92;
+  cursor: default;
+  pointer-events: none;
+}
+
 .salon-expense-list.is-locked button[disabled] {
   display: none;
 }
@@ -5640,6 +5663,36 @@ body.is-auth-gated .mobile-nav {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+
+.emp-cfg-zus-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.emp-cfg-zus-label-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.emp-cfg-zus-edit-btn {
+  padding: 2px 6px;
+  min-height: 22px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.emp-cfg-zus-total-input {
+  background: var(--surface-alt);
+  font-weight: 800;
+  color: var(--primary);
+  cursor: default;
 }
 
 .emp-settings-sub-grid {

@@ -1484,6 +1484,7 @@
         ? revSal + unpaidTip + bVal + rNet - penVal - advVal
         : Math.trunc(Number(safeSum.netPay) || 0);
 
+      const zusLabel = calc.getZusLabel(state);
       return (
         '<div class="summary-line"><span>Kỳ lương</span><strong>' + utils.formatDateVN(safeSum.startDate) + ' – ' + utils.formatDateVN(safeSum.endDate) + ' ' + statusBadgeHTML(safeSum.status || 'open') + '</strong></div>' +
         '<div class="summary-line"><span>Doanh thu</span><strong class="money">' + utils.formatPLN(safeSum.totalRevenue || 0, true) + '</strong></div>' +
@@ -1495,7 +1496,7 @@
         '<div class="summary-line"><span>Tip chưa trả / Tổng tip</span><strong class="money text-success">' + utils.formatPLN(unpaidTip, false) + ' / ' + utils.formatPLN(totTip, false) + ' zł</strong></div>' +
         '<div class="summary-line"><span>Tạm ứng</span><strong class="money text-warning">-' + utils.formatPLN(advVal, true) + '</strong></div>' +
         (!excludeZus
-          ? '<div class="summary-line"><span>ZUS (chi hộ)</span><strong class="money text-warning">-' + utils.formatPLN(zusVal, true) + '</strong></div>'
+          ? '<div class="summary-line"><span>' + utils.escapeHTML(zusLabel) + ' (chi hộ)</span><strong class="money text-warning">-' + utils.formatPLN(zusVal, true) + '</strong></div>'
           : '') +
         '<div class="summary-line total"><span>Thực lãnh</span><strong class="money text-danger">' + utils.formatPLN(displayNetPay, true) + '</strong></div>'
       );
@@ -1652,8 +1653,8 @@
       '  </div>' +
       '  <div class="grid grid-2">' +
       '    <div class="payslip-summary-box">' +
-      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại không ZUS — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
-      buildPeriodDetailLinesHTML(activeSum, { excludeZus: true }) +
+      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
+      buildPeriodDetailLinesHTML(activeSum) +
       '    </div>' +
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">2. Các kỳ lương trước (' + pastSummaries.length + ')</div>' +
@@ -1929,6 +1930,17 @@
           : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
       if (!selEmp.accessCode) selEmp.accessCode = autoCode;
       const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
+      const zusLabel = calc.getZusLabel(state);
+      const zusSalonVal = Math.max(0, Math.trunc(Number(selEmp.zusSalon) || 0));
+      let zusEmpFromPeriod = 0;
+      try {
+        const activePeriodSum = calc.getActivePeriodSummary(selEmp, state);
+        zusEmpFromPeriod = Math.max(0, Math.trunc(Number(activePeriodSum && activePeriodSum.totalZus) || 0));
+      } catch (err) {
+        zusEmpFromPeriod = Math.max(0, Math.trunc(Number(selEmp.zusEmployee) || 0));
+      }
+      const zusEmpVal = zusEmpFromPeriod;
+      const zusTotalVal = zusSalonVal + zusEmpVal;
       const noteText = typeof selEmp.note === 'string' ? selEmp.note.trim() : '';
       const ratingsOpen = Boolean(uiState.empCfgRatingsOpen);
       const salaryHistOpen = Boolean(uiState.empCfgSalaryHistoryOpen);
@@ -1951,6 +1963,23 @@
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-base-salary">Lương cứng (zł)</label>' +
         '      <input id="emp-cfg-base-salary" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(baseSal) + '" />' +
+        '    </div>' +
+        '    <div class="emp-cfg-zus-row">' +
+        '      <div class="form-group mb-0">' +
+        '        <label class="form-label" for="emp-cfg-zus-salon">Salon (zł)</label>' +
+        '        <input id="emp-cfg-zus-salon" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + (zusSalonVal > 0 ? utils.formatPLN(zusSalonVal) : '') + '" />' +
+        '      </div>' +
+        '      <div class="form-group mb-0">' +
+        '        <label class="form-label" for="emp-cfg-zus-employee">Nhân viên (zł)</label>' +
+        '        <input id="emp-cfg-zus-employee" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + (zusEmpVal > 0 ? utils.formatPLN(zusEmpVal) : '') + '" />' +
+        '      </div>' +
+        '      <div class="form-group mb-0">' +
+        '        <div class="emp-cfg-zus-label-head">' +
+        '          <label class="form-label mb-0">' + utils.escapeHTML(zusLabel) + ' (zł)</label>' +
+        '          <button type="button" class="btn btn-xs btn-outline emp-cfg-zus-edit-btn" data-action="edit-zus-label" title="Đổi tên mục ' + utils.escapeHTML(zusLabel) + '">✏️</button>' +
+        '        </div>' +
+        '        <input id="emp-cfg-zus-total" class="input input-money emp-cfg-zus-total-input" type="text" readonly tabindex="-1" value="' + utils.formatPLN(zusTotalVal) + '" />' +
+        '      </div>' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-start">Từ ngày (kỳ tính lương)</label>' +
@@ -2201,6 +2230,23 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
+    const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
+    const zusTotalInp = document.getElementById('emp-cfg-zus-total');
+    if (zusSalonInp && zusEmpInp && zusTotalInp) {
+      const updateZusTotalPreview = function () {
+        const sRaw = String(zusSalonInp.value || '').trim();
+        const eRaw = String(zusEmpInp.value || '').trim();
+        const sNum = sRaw === '' ? 0 : utils.parsePLN(sRaw, false);
+        const eNum = eRaw === '' ? 0 : utils.parsePLN(eRaw, false);
+        const safeSum =
+          (Number.isFinite(sNum) && sNum > 0 ? Math.trunc(sNum) : 0) +
+          (Number.isFinite(eNum) && eNum > 0 ? Math.trunc(eNum) : 0);
+        zusTotalInp.value = utils.formatPLN(safeSum);
+      };
+      zusSalonInp.addEventListener('input', updateZusTotalPreview);
+      zusEmpInp.addEventListener('input', updateZusTotalPreview);
+    }
     const bindAccessDeleteToggle = function (inputId, btnId) {
       const inp = document.getElementById(inputId);
       const btn = document.getElementById(btnId);
@@ -3704,6 +3750,23 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
+    const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
+    const zusTotalInp = document.getElementById('emp-cfg-zus-total');
+    if (zusSalonInp && zusEmpInp && zusTotalInp) {
+      const updateZusTotalPreview = function () {
+        const sRaw = String(zusSalonInp.value || '').trim();
+        const eRaw = String(zusEmpInp.value || '').trim();
+        const sNum = sRaw === '' ? 0 : utils.parsePLN(sRaw, false);
+        const eNum = eRaw === '' ? 0 : utils.parsePLN(eRaw, false);
+        const safeSum =
+          (Number.isFinite(sNum) && sNum > 0 ? Math.trunc(sNum) : 0) +
+          (Number.isFinite(eNum) && eNum > 0 ? Math.trunc(eNum) : 0);
+        zusTotalInp.value = utils.formatPLN(safeSum);
+      };
+      zusSalonInp.addEventListener('input', updateZusTotalPreview);
+      zusEmpInp.addEventListener('input', updateZusTotalPreview);
+    }
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
   }
@@ -4701,6 +4764,7 @@
       return key !== 'review' || showReviewCol;
     });
 
+    const zusLabel = calc.getZusLabel(state);
     const payrollHeaderMap = {
       employee: { cls: '', label: 'Nhân viên' },
       netPay: { cls: 'text-right', label: 'Thực lãnh' },
@@ -4710,7 +4774,7 @@
       unpaidTip: { cls: 'text-right', label: 'Tip chưa trả' },
       review: { cls: 'text-right', label: 'Thưởng/Phạt ĐG' },
       advance: { cls: 'text-right', label: 'Tạm ứng' },
-      zus: { cls: 'text-right', label: 'ZUS' },
+      zus: { cls: 'text-right', label: utils.escapeHTML(zusLabel) },
       bonus: { cls: 'text-right', label: 'Tiền thưởng' },
       ownerRemaining: { cls: 'text-right', label: 'Chủ còn lại' },
       actions: { cls: 'text-right', label: 'Thao tác' },
@@ -4749,7 +4813,7 @@
 
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
-      '    <h3 class="card-title">Bảng lương kỳ hiện tại có ZUS (' + activeEmps.length + ' nhân viên)</h3>' +
+      '    <h3 class="card-title">Bảng lương kỳ hiện tại có ' + utils.escapeHTML(zusLabel) + ' (' + activeEmps.length + ' nhân viên)</h3>' +
       '    <span class="small text-muted">Bấm vào ô Tiền thưởng (gồm CN 1, CN 2, CN 3) để chỉnh · Chốt lương sẽ lưu snapshot cố định</span>' +
       '  </div>' +
       '  <div class="overview-kpi-toolbar">' +
@@ -5524,7 +5588,7 @@
         ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (' + utils.escapeHTML(rbNoteText) + ')</span><span class="money fw-600 ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 zł') + '</span></div>'
         : '') +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance, true) + '</span></div>' +
-      '      <div class="summary-line"><span>ZUS (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
+      '      <div class="summary-line"><span>' + utils.escapeHTML(calc.getZusLabel(state)) + ' (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay, true) + '</span></div>' +
       (autoPayslipNoteText
         ? '      <div class="payslip-auto-note-box' + (!withActions ? ' is-export-prominent' : '') + '"><strong>✨ Ghi chú tự động:</strong> ' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
@@ -6436,6 +6500,43 @@
       (function () {
         const isExpEdit = Boolean(uiState.salonExpenseEditMode);
         const lockAttrs = isExpEdit ? '' : ' disabled readonly tabindex="-1"';
+        const zusLabel = calc.getZusLabel(state);
+        const autoZusSupport = Math.max(0, Math.trunc(Number(s.totalZusSalonSupport) || 0));
+        const autoZusRowHTML =
+          '<div class="salon-expense-row is-auto-zus-row">' +
+          '  <div class="salon-expense-auto-label">' +
+          '    <span class="fw-600">Hỗ trợ ' + utils.escapeHTML(zusLabel) + '</span>' +
+          '    <span class="small text-muted">Tự động cộng từ Salon hỗ trợ ' + utils.escapeHTML(zusLabel) + ' của nhân viên</span>' +
+          '  </div>' +
+          '  <div class="salon-expense-amount-wrap">' +
+          '    <input class="input input-money" type="text" value="' + utils.formatPLN(autoZusSupport) + '" disabled readonly tabindex="-1" />' +
+          '    <span class="salon-expense-unit">zł</span>' +
+          '  </div>' +
+          '</div>';
+        const expenseRowHTMLs = s.expenses.map(function (item) {
+          return (
+            '<div class="salon-expense-row" data-salon-exp-row="' + utils.escapeHTML(item.id) + '">' +
+            '  <input class="input" type="text" data-salon-exp-name="' + utils.escapeHTML(item.id) + '" placeholder="Tên khoản chi (VD: Tiền điện nước, thuế...)" value="' + utils.escapeHTML(item.name) + '"' + lockAttrs + ' />' +
+            '  <div class="salon-expense-amount-wrap">' +
+            '    <input class="input input-money" type="text" inputmode="numeric" data-salon-exp-amount="' + utils.escapeHTML(item.id) + '" placeholder="0" value="' + (item.amount > 0 ? utils.formatPLN(item.amount) : '') + '"' + lockAttrs + ' />' +
+            '    <span class="salon-expense-unit">zł</span>' +
+            '  </div>' +
+            (isExpEdit
+              ? '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này">✕</button>'
+              : '') +
+            '</div>'
+          );
+        });
+        const rentIdx = s.expenses.findIndex(function (it) {
+          const n = it && typeof it.name === 'string' ? it.name.toLowerCase() : '';
+          const id = it && typeof it.id === 'string' ? it.id : '';
+          return n.indexOf('lokal') !== -1 || n.indexOf('tiền thuê') !== -1 || id.indexOf('exp_rent_') === 0;
+        });
+        if (rentIdx !== -1) {
+          expenseRowHTMLs.splice(rentIdx, 0, autoZusRowHTML);
+        } else {
+          expenseRowHTMLs.unshift(autoZusRowHTML);
+        }
         return (
           '<div class="card mb-3">' +
           '  <div class="card-header">' +
@@ -6456,32 +6557,18 @@
               '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
           '    </div>' +
           '  </div>' +
+          '<div class="salon-expense-list' +
+          (isExpEdit ? '' : ' is-locked') +
+          '">' +
+          expenseRowHTMLs.join('') +
+          '</div>' +
           (s.expenses.length === 0
-            ? '<p class="small text-muted mb-1">Chưa có khoản chi phí vận hành nào cho tháng ' +
+            ? '<p class="small text-muted mt-1 mb-0">Chưa có khoản chi phí nhập tay nào cho tháng ' +
               monthLabel +
               '.' +
               (isExpEdit ? ' Bấm <strong>+ Thêm khoản chi</strong> để thêm mới.' : ' Bấm <strong>Chỉnh sửa</strong> để thêm khoản chi.') +
               '</p>'
-            : '<div class="salon-expense-list' +
-              (isExpEdit ? '' : ' is-locked') +
-              '">' +
-              s.expenses
-                .map(function (item) {
-                  return (
-                    '<div class="salon-expense-row" data-salon-exp-row="' + utils.escapeHTML(item.id) + '">' +
-                    '  <input class="input" type="text" data-salon-exp-name="' + utils.escapeHTML(item.id) + '" placeholder="Tên khoản chi (VD: Tiền điện nước, thuế...)" value="' + utils.escapeHTML(item.name) + '"' + lockAttrs + ' />' +
-                    '  <div class="salon-expense-amount-wrap">' +
-                    '    <input class="input input-money" type="text" inputmode="numeric" data-salon-exp-amount="' + utils.escapeHTML(item.id) + '" placeholder="0" value="' + (item.amount > 0 ? utils.formatPLN(item.amount) : '') + '"' + lockAttrs + ' />' +
-                    '    <span class="salon-expense-unit">zł</span>' +
-                    '  </div>' +
-                    (isExpEdit
-                      ? '  <button type="button" class="btn btn-xs btn-danger" data-action="delete-salon-expense" data-exp-id="' + utils.escapeHTML(item.id) + '" title="Xóa khoản chi này">✕</button>'
-                      : '') +
-                    '</div>'
-                  );
-                })
-                .join('') +
-              '</div>') +
+            : '') +
           '</div>'
         );
       })() +
@@ -6518,6 +6605,23 @@
       '</div>');
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
+    const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
+    const zusTotalInp = document.getElementById('emp-cfg-zus-total');
+    if (zusSalonInp && zusEmpInp && zusTotalInp) {
+      const updateZusTotalPreview = function () {
+        const sRaw = String(zusSalonInp.value || '').trim();
+        const eRaw = String(zusEmpInp.value || '').trim();
+        const sNum = sRaw === '' ? 0 : utils.parsePLN(sRaw, false);
+        const eNum = eRaw === '' ? 0 : utils.parsePLN(eRaw, false);
+        const safeSum =
+          (Number.isFinite(sNum) && sNum > 0 ? Math.trunc(sNum) : 0) +
+          (Number.isFinite(eNum) && eNum > 0 ? Math.trunc(eNum) : 0);
+        zusTotalInp.value = utils.formatPLN(safeSum);
+      };
+      zusSalonInp.addEventListener('input', updateZusTotalPreview);
+      zusEmpInp.addEventListener('input', updateZusTotalPreview);
+    }
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
   }
@@ -6950,6 +7054,23 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
+    const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
+    const zusTotalInp = document.getElementById('emp-cfg-zus-total');
+    if (zusSalonInp && zusEmpInp && zusTotalInp) {
+      const updateZusTotalPreview = function () {
+        const sRaw = String(zusSalonInp.value || '').trim();
+        const eRaw = String(zusEmpInp.value || '').trim();
+        const sNum = sRaw === '' ? 0 : utils.parsePLN(sRaw, false);
+        const eNum = eRaw === '' ? 0 : utils.parsePLN(eRaw, false);
+        const safeSum =
+          (Number.isFinite(sNum) && sNum > 0 ? Math.trunc(sNum) : 0) +
+          (Number.isFinite(eNum) && eNum > 0 ? Math.trunc(eNum) : 0);
+        zusTotalInp.value = utils.formatPLN(safeSum);
+      };
+      zusSalonInp.addEventListener('input', updateZusTotalPreview);
+      zusEmpInp.addEventListener('input', updateZusTotalPreview);
+    }
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
   }
@@ -10739,6 +10860,7 @@
       return;
     }
 
+    const zusLabel = calc.getZusLabel(state);
     const periodKey = startDate + '|' + endDate;
     const periodZus = (state.zus || []).filter(function (z) {
       return z.employeeId === emp.id && utils.isDateInRange(z.date, startDate, endDate);
@@ -10749,15 +10871,15 @@
     const firstNote = periodZus.find(function (z) { return z.note; });
 
     openModal({
-      title: '🏥 ZUS (Chi hộ) — ' + emp.name,
+      title: '🏥 ' + zusLabel + ' (Chi hộ) — ' + emp.name,
       bodyHTML:
         '<div class="small text-muted">Kỳ lương: <strong>' +
         utils.formatDateVN(startDate) +
         ' – ' +
         utils.formatDateVN(endDate) +
-        '</strong> · Khoản ZUS công ty chi hộ sẽ được trừ vào Thực lãnh của nhân viên và không cộng vào doanh thu hay thu nhập của Salon.</div>' +
+        '</strong> · Khoản ' + utils.escapeHTML(zusLabel) + ' công ty chi hộ sẽ được trừ vào Thực lãnh của nhân viên và đồng bộ 2 chiều với Cài đặt nhân viên.</div>' +
         '<div class="form-group mt-2">' +
-        '  <label class="form-label">Số tiền ZUS (zł)</label>' +
+        '  <label class="form-label">Số tiền ' + utils.escapeHTML(zusLabel) + ' (zł)</label>' +
         '  <div class="salon-expense-amount-wrap">' +
         '    <input id="zus-modal-amount" class="input input-money" type="text" inputmode="numeric" value="' + (oldTotal > 0 ? utils.formatPLN(oldTotal) : '') + '" placeholder="0" />' +
         '    <span class="salon-expense-unit">zł</span>' +
@@ -10765,13 +10887,13 @@
         '</div>' +
         '<div class="form-group">' +
         '  <label class="form-label">Ghi chú (tùy chọn)</label>' +
-        '  <input id="zus-modal-note" class="input" type="text" value="' + utils.escapeHTML(firstNote ? firstNote.note : '') + '" placeholder="Ví dụ: Đóng ZUS tháng..." />' +
+        '  <input id="zus-modal-note" class="input" type="text" value="' + utils.escapeHTML(firstNote ? firstNote.note : '') + '" placeholder="Ví dụ: Đóng ' + utils.escapeHTML(zusLabel) + ' tháng..." />' +
         '</div>' +
         '<div id="zus-modal-err" class="small text-danger hidden"></div>',
       buttons: [
         { label: 'Hủy', className: 'btn-outline' },
         {
-          label: '💾 Lưu ZUS',
+          label: '💾 Lưu ' + zusLabel,
           className: 'btn-primary',
           onClick: async function (close, bodyEl) {
             const errEl = bodyEl.querySelector('#zus-modal-err');
@@ -10780,7 +10902,7 @@
             const rawAmt = amtInp ? amtInp.value.trim() : '';
             const amt = rawAmt === '' ? 0 : utils.parsePLN(rawAmt, false);
             if (rawAmt !== '' && (isNaN(amt) || amt < 0)) {
-              errEl.textContent = 'Số tiền ZUS phải là số nguyên zł không âm.';
+              errEl.textContent = 'Số tiền ' + zusLabel + ' phải là số nguyên zł không âm.';
               errEl.classList.remove('hidden');
               if (amtInp) amtInp.focus();
               return;
@@ -10801,8 +10923,8 @@
               date: endDate,
               oldValue: { totalZus: oldTotal },
               newValue: { totalZus: amt, note: note },
-              reason: 'Cập nhật ZUS kỳ ' + utils.formatDateVN(startDate) + ' - ' + utils.formatDateVN(endDate),
-              description: 'Cập nhật ZUS ' + emp.name + ': ' + utils.formatPLN(amt, true),
+              reason: 'Cập nhật ' + zusLabel + ' kỳ ' + utils.formatDateVN(startDate) + ' - ' + utils.formatDateVN(endDate),
+              description: 'Cập nhật ' + zusLabel + ' ' + emp.name + ': ' + utils.formatPLN(amt, true),
               mutate: function (st) {
                 st.zus = (st.zus || []).filter(function (z) {
                   if (oldIds.has(z.id)) return false;
@@ -10817,10 +10939,14 @@
                     employeeId: emp.id,
                     date: endDate,
                     amount: amt,
-                    reason: 'ZUS',
+                    reason: zusLabel,
                     note: note,
                     periodKey: periodKey
                   });
+                }
+                const empTarget = (st.employees || []).find(function (x) { return x && x.id === emp.id; });
+                if (empTarget) {
+                  empTarget.zusEmployee = amt;
                 }
               }
             });
@@ -10828,8 +10954,8 @@
             close();
             utils.showToast(
               amt > 0
-                ? 'Đã lưu ZUS cho ' + emp.name + ': ' + utils.formatPLN(amt, true)
-                : 'Đã cập nhật ZUS về 0 zł cho ' + emp.name,
+                ? 'Đã lưu ' + zusLabel + ' cho ' + emp.name + ': ' + utils.formatPLN(amt, true)
+                : 'Đã cập nhật ' + zusLabel + ' về 0 zł cho ' + emp.name,
               'success'
             );
             renderAll();
@@ -12638,6 +12764,8 @@
     const nameEl = document.getElementById('emp-cfg-name');
     const phoneEl = document.getElementById('emp-cfg-phone');
     const baseEl = document.getElementById('emp-cfg-base-salary');
+    const zusSalonEl = document.getElementById('emp-cfg-zus-salon');
+    const zusEmpEl = document.getElementById('emp-cfg-zus-employee');
     const startEl = document.getElementById('emp-cfg-period-start');
     const endEl = document.getElementById('emp-cfg-period-end');
     const startWorkEl = document.getElementById('emp-cfg-start-work-date');
@@ -12648,6 +12776,10 @@
     const phone = phoneEl ? phoneEl.value.trim() : '';
     const baseRaw = baseEl ? baseEl.value.trim() : '';
     const baseSalary = baseRaw === '' ? 0 : utils.parsePLN(baseRaw, false);
+    const zusSalonRaw = zusSalonEl ? zusSalonEl.value.trim() : '';
+    const zusSalon = zusSalonRaw === '' ? 0 : utils.parsePLN(zusSalonRaw, false);
+    const zusEmpRaw = zusEmpEl ? zusEmpEl.value.trim() : '';
+    const zusEmployee = zusEmpRaw === '' ? 0 : utils.parsePLN(zusEmpRaw, false);
     const periodStart = startEl ? startEl.value : '';
     const periodEnd = endEl ? endEl.value : '';
     const startWorkDate = startWorkEl ? startWorkEl.value : '';
@@ -12662,6 +12794,16 @@
     if (isNaN(baseSalary) || baseSalary < 0) {
       utils.showToast('Lương cứng của ' + name + ' phải là số nguyên zł không âm.', 'warning');
       if (baseEl) baseEl.focus();
+      return;
+    }
+    if (isNaN(zusSalon) || zusSalon < 0) {
+      utils.showToast('Tiền Salon hỗ trợ phải là số nguyên zł không âm.', 'warning');
+      if (zusSalonEl) zusSalonEl.focus();
+      return;
+    }
+    if (isNaN(zusEmployee) || zusEmployee < 0) {
+      utils.showToast('Tiền nhân viên đóng phải là số nguyên zł không âm.', 'warning');
+      if (zusEmpEl) zusEmpEl.focus();
       return;
     }
     if (!utils.parseISODate(periodStart) || !utils.parseISODate(periodEnd) || periodStart > periodEnd) {
@@ -12696,6 +12838,8 @@
         name: name,
         phone: phone,
         baseSalary: baseSalary,
+        zusSalon: zusSalon,
+        zusEmployee: zusEmployee,
         periodStart: periodStart,
         periodEnd: periodEnd,
         startWorkDate: startWorkDate,
@@ -12711,12 +12855,36 @@
         target.name = name;
         target.phone = phone;
         target.baseSalary = baseSalary;
+        target.zusSalon = zusSalon;
+        target.zusEmployee = zusEmployee;
         target.periodStart = periodStart;
         target.periodEnd = periodEnd;
         target.startWorkDate = startWorkDate;
         target.cycleDay = cycleDay;
         target.email = emailVal;
         target.accessCode = finalCode;
+
+        // 2-way sync Ô 2 ("Nhân viên") -> state.zus for the active payroll period
+        const zusLabelNow = calc.getZusLabel(st);
+        const existingPeriodZus = (st.zus || []).filter(function (z) {
+          return z && z.employeeId === emp.id && utils.isDateInRange(z.date, periodStart, periodEnd);
+        });
+        const existingNoteObj = existingPeriodZus.find(function (z) { return z && z.note; });
+        const preservedNote = existingNoteObj ? existingNoteObj.note : '';
+        st.zus = (st.zus || []).filter(function (z) {
+          return !(z && z.employeeId === emp.id && utils.isDateInRange(z.date, periodStart, periodEnd));
+        });
+        if (zusEmployee > 0) {
+          st.zus.push({
+            id: utils.genId('zus'),
+            employeeId: emp.id,
+            date: periodEnd,
+            amount: zusEmployee,
+            reason: zusLabelNow,
+            note: preservedNote,
+            periodKey: periodStart + '|' + periodEnd
+          });
+        }
       }
     });
 
@@ -15398,6 +15566,53 @@
         if (action === 'toggle-resigned-expand') {
           uiState.resignedEmpsExpanded = !uiState.resignedEmpsExpanded;
           renderEmployees();
+          return;
+        }
+        if (action === 'edit-zus-label') {
+          const currentLabel = calc.getZusLabel(state);
+          openModal({
+            title: '✏️ Đổi tên mục ' + currentLabel,
+            bodyHTML:
+              '<div class="small text-muted mb-2">Tên này sẽ tự động đồng bộ sang Cài đặt nhân viên, Thông tin nhân viên, Bảng lương, Phiếu lương và Chi phí vận hành salon.</div>' +
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="zus-label-modal-input">Tên hiển thị mới *</label>' +
+              '  <input id="zus-label-modal-input" class="input" type="text" maxlength="30" value="' + utils.escapeHTML(currentLabel) + '" placeholder="Ví dụ: ZUS, Nhậu..." />' +
+              '</div>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: '💾 Lưu tên',
+                className: 'btn-primary',
+                onClick: function (close, bodyEl) {
+                  const inp = bodyEl.querySelector('#zus-label-modal-input');
+                  const nextLabel = (inp ? inp.value.trim() : '') || 'ZUS';
+                  storage.commitMutation(state, {
+                    action: 'CONFIG',
+                    entityType: 'settings',
+                    entityId: 'zusLabel',
+                    employeeId: '',
+                    employeeName: 'Salon',
+                    date: '',
+                    oldValue: { zusLabel: currentLabel },
+                    newValue: { zusLabel: nextLabel },
+                    reason: 'Đổi tên mục ZUS thành ' + nextLabel,
+                    description: 'Đổi tên mục ' + currentLabel + ' -> ' + nextLabel,
+                    mutate: function (st) {
+                      st.settings = st.settings && typeof st.settings === 'object' ? st.settings : {};
+                      st.settings.zusLabel = nextLabel;
+                    }
+                  });
+                  close();
+                  utils.showToast('Đã đổi tên mục thành "' + nextLabel + '"!', 'success');
+                  renderAll();
+                }
+              }
+            ],
+            onMount: function (bodyEl) {
+              const inp = bodyEl.querySelector('#zus-label-modal-input');
+              if (inp) setTimeout(function () { inp.focus(); inp.select(); }, 40);
+            }
+          });
           return;
         }
         if (action === 'open-emp-cfg-note-modal') {
