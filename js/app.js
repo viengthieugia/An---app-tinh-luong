@@ -17459,12 +17459,12 @@
         ? '<div class="banner banner-danger mb-3"><span>⚠️ ' + utils.escapeHTML(forcedMsg) + '</span></div>'
         : '') +
       '  <div class="auth-section-box mb-3">' +
-      '    <h3 class="auth-section-title">👑 Chủ tiệm / Admin</h3>' +
+      '    <h3 class="auth-section-title">👑 Chủ</h3>' +
       '    <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail) hoặc tài khoản Email &amp; Mật khẩu.</p>' +
       '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
       '    <details class="auth-email-details mt-2"' + ownerDetailsOpen + '>' +
       '      <summary class="auth-email-summary">Đăng nhập / Đăng ký bằng Email &amp; Mật khẩu</summary>' +
-      '      <div class="mt-2">' +
+      '      <form id="auth-owner-form" class="mt-2" novalidate>' +
       '        <div class="form-group">' +
       '          <label class="form-label" for="auth-owner-email">Email</label>' +
       '          <input id="auth-owner-email" type="email" class="input" value="' + utils.escapeHTML(savedOwner ? savedOwner.email : '') + '" placeholder="chutiem@example.com" autocomplete="email" />' +
@@ -17492,10 +17492,10 @@
       '          <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-action="supabase-login-owner-pw">Đăng nhập</button>' +
       '          <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-action="supabase-signup-owner-pw">Đăng ký mới</button>' +
       '        </div>' +
-      '      </div>' +
+      '      </form>' +
       '    </details>' +
       '  </div>' +
-      '  <div class="auth-section-box">' +
+      '  <form id="auth-staff-form" class="auth-section-box" novalidate>' +
       '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
       '    <div class="form-group">' +
       '      <label class="form-label" for="auth-staff-email">Email nhân viên</label>' +
@@ -17513,27 +17513,43 @@
       '      <span>Lưu thông tin đăng nhập cho lần sau</span>' +
       '    </label>' +
       '    <p id="auth-staff-error" class="small text-danger hidden mb-2"></p>' +
-      '    <button type="button" class="btn btn-outline" style="width:100%" data-action="supabase-login-staff">Xem bảng lương</button>' +
-      '  </div>' +
+      '    <button type="submit" class="btn btn-outline" style="width:100%" data-action="supabase-login-staff">Xem bảng lương</button>' +
+      '  </form>' +
       '</div>';
   }
 
+  let lastHandledAuthMode = '';
+
   function handleSupabaseAuthChanged(authState) {
-    if (!authState || authState.mode === 'anonymous' || authState.mode === 'pending') {
+    const nextMode = authState ? authState.mode : 'offline';
+    const isFreshLogin = lastAuthTransition(lastHandledAuthMode, nextMode);
+    lastHandledAuthMode = nextMode;
+
+    if (!authState || nextMode === 'anonymous' || nextMode === 'pending') {
       uiState.employeePortalMode = false;
       uiState.employeePortalEmpId = '';
     }
     renderAuthGateScreen(authState);
     if (!authState) return;
-    if (authState.mode === 'staff') {
+    if (nextMode === 'staff') {
       uiState.employeePortalMode = true;
       uiState.employeePortalEmpId = (authState.staffAccess && authState.staffAccess.employee_id) || '';
       renderAll();
       return;
     }
-    if (authState.mode === 'owner') {
+    if (nextMode === 'owner') {
       uiState.employeePortalMode = false;
       uiState.employeePortalEmpId = '';
+      if (isFreshLogin) {
+        if (authState.isAdmin) {
+          if (authState.adminView !== 'dashboard' && App.supabaseSync && typeof App.supabaseSync.exitAdminSalon === 'function') {
+            App.supabaseSync.exitAdminSalon();
+            return;
+          }
+        } else {
+          uiState.activeTab = 'overview';
+        }
+      }
       if (authState.isAdmin && authState.adminView === 'dashboard' && App.supabaseSync) {
         App.supabaseSync.loadAdminProfiles().then(function () {
           if (isAdminDashboardActive()) renderAdminDashboard();
@@ -17542,13 +17558,62 @@
       renderAll();
       return;
     }
-    if (authState.mode === 'offline') {
+    if (nextMode === 'offline') {
       renderAll();
     }
   }
 
+  function lastAuthTransition(prevMode, nextMode) {
+    return (prevMode === 'anonymous' || prevMode === 'pending') && nextMode === 'owner';
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     bindGlobalEvents();
+    document.addEventListener('submit', function (e) {
+      const form = e.target;
+      if (!form || !form.id) return;
+      if (form.id === 'auth-owner-form') {
+        e.preventDefault();
+        const confirmInp = document.getElementById('auth-owner-password-confirm');
+        const isSignupMode = Boolean(confirmInp && !confirmInp.disabled);
+        const btn = form.querySelector(
+          isSignupMode
+            ? '[data-action="supabase-signup-owner-pw"]'
+            : '[data-action="supabase-login-owner-pw"]'
+        );
+        if (btn && !btn.disabled) btn.click();
+        return;
+      }
+      if (form.id === 'auth-staff-form') {
+        e.preventDefault();
+        const btn = form.querySelector('[data-action="supabase-login-staff"]');
+        if (btn && !btn.disabled) btn.click();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const ownerForm = t.closest('#auth-owner-form');
+      if (ownerForm && t.tagName === 'INPUT') {
+        e.preventDefault();
+        const confirmInp = document.getElementById('auth-owner-password-confirm');
+        const isSignupMode = Boolean(confirmInp && !confirmInp.disabled);
+        const btn = ownerForm.querySelector(
+          isSignupMode
+            ? '[data-action="supabase-signup-owner-pw"]'
+            : '[data-action="supabase-login-owner-pw"]'
+        );
+        if (btn && !btn.disabled) btn.click();
+        return;
+      }
+      const staffForm = t.closest('#auth-staff-form');
+      if (staffForm && t.tagName === 'INPUT') {
+        e.preventDefault();
+        const btn = staffForm.querySelector('[data-action="supabase-login-staff"]');
+        if (btn && !btn.disabled) btn.click();
+      }
+    });
     renderSystemChrome();
     applyAppIconPackToChrome();
     switchTab(uiState.activeTab);
