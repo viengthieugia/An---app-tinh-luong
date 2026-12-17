@@ -47,17 +47,17 @@
   /**
    * Format integer PLN with dot thousand separators: e.g. 6000 -> "6.000" or "6.000 PLN"
    */
-  function formatPLN(amount, withUnit) {
+  function formatPLN(amount) {
     const n = Math.trunc(Number(amount) || 0);
     const sign = n < 0 ? '-' : '';
     const absStr = Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    return sign + absStr + (withUnit ? ' zł' : '');
+    return sign + absStr;
   }
 
-  function formatSignedPLN(amount, withUnit) {
+  function formatSignedPLN(amount) {
     const n = Math.trunc(Number(amount) || 0);
     const prefix = n > 0 ? '+' : '';
-    return prefix + formatPLN(n, withUnit);
+    return prefix + formatPLN(n);
   }
 
   function pad2(n) {

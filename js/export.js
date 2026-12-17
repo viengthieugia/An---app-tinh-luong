@@ -82,7 +82,7 @@
       if (!showRev) return;
       lines.push(
         '• Thưởng/Phạt đánh giá sao: ' +
-          (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') +
+          (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0') +
           ((s.badRatingCount || 0) > 0 ? ' (Có ' + s.badRatingCount + ' đánh giá bị phạt)' : '')
       );
     })();
@@ -151,19 +151,19 @@
     const rows = [];
     rows.push([
       'Nhân viên',
-      'Tiền thưởng (zł)',
-      'Lương cứng (zł)',
-      'Mốc chia 50/50 (zł)',
-      'Tổng doanh thu (zł)',
-      'Lương theo doanh thu (zł)',
-      'Tiền tip 100% (zł)',
-      'Thưởng/Phạt đánh giá sao (zł)',
+      'Tiền thưởng',
+      'Lương cứng',
+      'Mốc chia 50/50',
+      'Tổng doanh thu',
+      'Lương theo doanh thu',
+      'Tiền tip 100%',
+      'Thưởng/Phạt đánh giá sao',
       'Số lần bị phạt sao',
-      'Tổng phạt (zł)',
-      'Tổng tạm ứng (zł)',
-      ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS') + ' (zł)',
-      'Thực lãnh (zł)',
-      'Doanh thu còn lại của chủ (zł)',
+      'Tổng phạt',
+      'Tổng tạm ứng',
+      ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS') + '',
+      'Thực lãnh',
+      'Doanh thu còn lại của chủ',
       'Từ ngày',
       'Đến ngày',
       'Trạng thái',
@@ -208,8 +208,8 @@
       'Ngày',
       'Loại',
       'Trạng thái ngày',
-      'Số tiền (zł)',
-      'Tip (zł)',
+      'Số tiền',
+      'Tip',
       'Đánh giá (sao)',
       'Lý do / Ghi chú'
     ]);
@@ -433,7 +433,7 @@
     drawLineRow('Tip chưa trả (cộng vào lương)', '+' + utils.formatPLN(unpaidTipPng, true), false, '#0f766e');
     drawLineRow(
       'Tiền thưởng (+)',
-      (s.totalBonus || 0) > 0 ? '+' + utils.formatPLN(s.totalBonus, true) : '0 PLN',
+      (s.totalBonus || 0) > 0 ? '+' + utils.formatPLN(s.totalBonus, true) : '0',
       false,
       (s.totalBonus || 0) > 0 ? '#15803d' : '#64748b'
     );
@@ -443,7 +443,7 @@
       drawLineRow(
         'Thưởng/Phạt đánh giá sao' +
           ((s.badRatingCount || 0) > 0 ? ' (' + s.badRatingCount + ' lần bị phạt)' : ''),
-        rNetPng !== 0 ? utils.formatSignedPLN(rNetPng, true) : '0 PLN',
+        rNetPng !== 0 ? utils.formatSignedPLN(rNetPng, true) : '0',
         false,
         rNetPng > 0 ? '#15803d' : rNetPng < 0 ? '#b91c1c' : '#64748b'
       );

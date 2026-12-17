@@ -212,7 +212,7 @@
             if (s.reviewEnabled === false && rNet === 0) return '';
             return (
               'Đánh giá sao: <b>' +
-              (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0 PLN') +
+              (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0') +
               '</b><br/>'
             );
           })() +
