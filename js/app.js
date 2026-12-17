@@ -4641,7 +4641,7 @@
     rootEl.innerHTML =
       '<div class="page-header">' +
       '  <div>' +
-      '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng (zł)</h2>' +
+      '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng</h2>' +
       '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled && mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
       '  </div>' +
       '  <div class="btn-group">' +
@@ -11010,23 +11010,13 @@
     if (!snap) return;
 
     const conf = await askConfirm({
-      title: 'Mở khóa kỳ lương đã chốt',
-      message:
-        'Kỳ lương ' +
-        utils.formatDateVN(snap.startDate) +
-        ' – ' +
-        utils.formatDateVN(snap.endDate) +
-        ' của ' +
-        snap.employeeName +
-        ' đang ở trạng thái [' +
-        exporter.statusLabelVN(snap.status) +
-        ']. Mở khóa sẽ cho phép chỉnh sửa dữ liệu trong kỳ và tính lại khi chốt mới.',
-      requireReason: true,
-      reasonLabel: 'Lý do mở khóa (bắt buộc) *',
-      confirmLabel: '🔓 Xác nhận mở khóa',
+      title: 'Khôi phục phiếu lương',
+      message: 'Bạn có muốn khôi phục phiếu lương không?',
+      requireReason: false,
+      confirmLabel: 'Xác nhận',
       confirmClass: 'btn-warning'
     });
-    if (!conf.confirmed) return;
+    if (!conf || !conf.confirmed) return;
 
     storage.commitMutation(state, {
       action: 'UNLOCK',
@@ -11037,10 +11027,10 @@
       date: snap.startDate + ' -> ' + snap.endDate,
       oldValue: { status: snap.status, netPay: snap.netPay },
       newValue: { status: 'open' },
-      reason: conf.reason,
-      description: 'Mở khóa kỳ lương ' + snap.employeeName,
+      reason: 'Khôi phục phiếu lương đã chốt',
+      description: 'Khôi phục phiếu lương ' + (snap.employeeName || ''),
       mutate: function (st) {
-        st.closedPeriods = st.closedPeriods.filter(function (p) { return p.id !== snapshotId; });
+        st.closedPeriods = (st.closedPeriods || []).filter(function (p) { return p && p.id !== snapshotId; });
       }
     });
 
