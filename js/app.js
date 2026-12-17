@@ -1586,11 +1586,13 @@
       '      </div>' +
       '      <div class="form-group mb-0">' +
       '        <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
-      '        <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+      '        <div class="emp-code-inline-row">' +
+      '          <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+      '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
+      '        </div>' +
       '      </div>' +
-      '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
+      '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
       '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy</button>' +
-      '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
       '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Lưu và cấp mã</button>' +
       '        <button type="button" id="btn-delete-emp-access" class="btn btn-sm emp-access-btn-wide ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
       '      </div>' +
@@ -1889,11 +1891,13 @@
         '      </div>' +
         '      <div class="form-group mb-0">' +
         '        <label class="form-label" for="emp-cfg-access-code">Mã kích hoạt (6 chữ số)</label>' +
-        '        <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+        '        <div class="emp-code-inline-row">' +
+        '          <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+        '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi mã mới</button>' +
+        '        </div>' +
         '      </div>' +
-        '      <div class="btn-group emp-access-actions emp-access-actions-4row">' +
+        '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
         '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Copy</button>' +
-        '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi mã mới</button>' +
         '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
         '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
         '      </div>' +
@@ -5744,6 +5748,37 @@
         return (r.reviewNet || 0) !== 0;
       });
 
+    const ymPrefix = s.monthKey || (s.year + '-' + (s.month < 10 ? '0' + s.month : String(s.month)));
+    const hasMonthEntries = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).some(function (e) {
+      if (!e || typeof e.date !== 'string' || !e.date.startsWith(ymPrefix)) return false;
+      const rev = Math.max(0, Math.trunc(Number(e.revenue) || 0));
+      const cash = Math.max(0, Math.trunc(Number(e.cash) || 0));
+      const card = Math.max(0, Math.trunc(Number(e.card) || 0));
+      const tip = Math.max(0, Math.trunc(Number(e.tip) || 0));
+      return rev > 0 || cash > 0 || card > 0 || tip > 0;
+    });
+    const hasMonthAdvances = (Array.isArray(state && state.advances) ? state.advances : []).some(function (a) {
+      return a && typeof a.date === 'string' && a.date.startsWith(ymPrefix) && Math.trunc(Number(a.amount) || 0) > 0;
+    });
+    const hasMonthBonusesOrPenalties =
+      (Array.isArray(state && state.bonuses) ? state.bonuses : []).some(function (b) {
+        return b && typeof b.date === 'string' && b.date.startsWith(ymPrefix) && Math.trunc(Number(b.amount) || 0) > 0;
+      }) ||
+      (Array.isArray(state && state.penalties) ? state.penalties : []).some(function (p) {
+        return p && typeof p.date === 'string' && p.date.startsWith(ymPrefix) && Math.trunc(Number(p.amount) || 0) > 0;
+      });
+    const hasMonthFinance =
+      Math.trunc(Number(fin && fin.totalSalonCash) || 0) > 0 ||
+      Math.trunc(Number(fin && fin.totalSalonCard) || 0) > 0 ||
+      (Array.isArray(fin && fin.cashCollections) && fin.cashCollections.length > 0);
+    const hasMonthData = Boolean(
+      hasMonthEntries ||
+      hasMonthAdvances ||
+      hasMonthBonusesOrPenalties ||
+      hasMonthFinance ||
+      Math.trunc(Number(s && s.totalSalonRevenue) || 0) > 0
+    );
+
     const monthOptionsHTML = Array.from({ length: 12 }, function (_, idx) {
       const m = idx + 1;
       return (
@@ -5832,8 +5867,10 @@
       '  </div>' +
       '</div>' +
 
-      // Top KPI summary cards
-      '<div class="grid kpi-grid mb-3">' +
+      (!hasMonthData
+        ? '<div class="card mb-3"><div class="empty-state" style="padding:28px 16px">Tháng này đang trống trơn! Có vẻ salon chưa hoạt động hoặc số liệu lương và doanh thu chưa được nhập lên.</div></div>'
+        : // Top KPI summary cards
+          '<div class="grid kpi-grid mb-3">' +
       '  <div class="kpi-card highlight">' +
       '    <div class="kpi-label">Tổng thu nhập làm được</div>' +
       '    <div class="kpi-value">' + utils.formatPLN(s.totalSalonRevenue, true) + '</div>' +
@@ -6073,7 +6110,7 @@
       '    </div>' +
       '    <div id="salon-net-amount" class="salon-net-amount">' + utils.formatSignedPLN(s.salonNetIncome, true) + '</div>' +
       '  </div>' +
-      '</div>' +
+      '</div>') +
 
       // Bottom Section 5: Synced Monthly Comparison Chart (same structure as Overview tab)
       '<div id="salon-monthly-chart-section" class="card mb-3 cal-swipeable salon-monthly-chart-card" data-cal-type="salon-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +

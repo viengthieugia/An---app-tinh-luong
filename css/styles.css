@@ -5703,6 +5703,23 @@ body.is-auth-gated .mobile-nav {
   opacity: 0.85;
 }
 
+.emp-code-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-access-code-half {
+  width: 96px;
+  max-width: 50%;
+  flex: 0 0 auto;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.emp-access-actions-3row,
 .emp-access-actions-4row {
   display: flex;
   flex-wrap: nowrap;
@@ -5711,17 +5728,20 @@ body.is-auth-gated .mobile-nav {
   grid-column: 1 / -1;
 }
 
+.emp-access-actions-3row .btn,
 .emp-access-actions-4row .btn {
   white-space: nowrap;
   padding: 7px 8px;
   font-size: 12px;
 }
 
+.emp-access-actions-3row .emp-access-btn-compact,
 .emp-access-actions-4row .emp-access-btn-compact {
   flex: 0 0 auto;
   padding: 7px 10px;
 }
 
+.emp-access-actions-3row .emp-access-btn-wide,
 .emp-access-actions-4row .emp-access-btn-wide {
   flex: 1 1 0;
   min-width: 0;
