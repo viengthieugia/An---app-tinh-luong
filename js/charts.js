@@ -15,6 +15,39 @@
     return utils.formatPLN(val);
   }
 
+  function drawVerticalInsideBarLabel(ctx, bx, bw, bottomY, bh, val, allowNegative) {
+    const num = Math.trunc(Number(val) || 0);
+    if ((!allowNegative && num <= 0) || (allowNegative && num === 0) || bw < 10 || bh < 16) return;
+    const availH = bh - 10;
+    let fontSize = Math.min(11, Math.max(8, Math.floor(bw * 0.5)));
+    const fontFamily = ' -apple-system, BlinkMacSystemFont, sans-serif';
+    let label = allowNegative && num < 0 ? '-' + utils.formatPLN(Math.abs(num)) : utils.formatPLN(Math.abs(num));
+    ctx.save();
+    ctx.font = '700 ' + fontSize + 'px' + fontFamily;
+    if (ctx.measureText(label).width > availH) {
+      const compact = formatCompactPLN(num);
+      if (ctx.measureText(compact).width <= availH) {
+        label = compact;
+      } else {
+        fontSize = 7.5;
+        ctx.font = '700 ' + fontSize + 'px' + fontFamily;
+        if (ctx.measureText(compact).width <= availH) {
+          label = compact;
+        } else {
+          ctx.restore();
+          return;
+        }
+      }
+    }
+    ctx.translate(bx + bw / 2, bottomY - 5);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 0);
+    ctx.restore();
+  }
+
   function setupCanvas(canvas) {
     const rect = canvas.parentElement.getBoundingClientRect();
     const width = Math.max(280, Math.floor(rect.width));
@@ -136,39 +169,6 @@
     const barW = Math.min(28, Math.max(8, groupW * 0.28));
     const hitTargets = [];
 
-    function drawVerticalInsideBarLabel(bx, bw, bottomY, bh, val) {
-      const safeVal = Math.max(0, Math.trunc(Number(val) || 0));
-      if (safeVal <= 0 || bw < 10 || bh < 16) return;
-      const availH = bh - 10;
-      let fontSize = Math.min(11, Math.max(8, Math.floor(bw * 0.5)));
-      const fontFamily = ' -apple-system, BlinkMacSystemFont, sans-serif';
-      let label = utils.formatPLN(safeVal);
-      ctx.save();
-      ctx.font = '700 ' + fontSize + 'px' + fontFamily;
-      if (ctx.measureText(label).width > availH) {
-        const compact = formatCompactPLN(safeVal);
-        if (ctx.measureText(compact).width <= availH) {
-          label = compact;
-        } else {
-          fontSize = 7.5;
-          ctx.font = '700 ' + fontSize + 'px' + fontFamily;
-          if (ctx.measureText(compact).width <= availH) {
-            label = compact;
-          } else {
-            ctx.restore();
-            return;
-          }
-        }
-      }
-      ctx.translate(bx + bw / 2, bottomY - 5);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 0);
-      ctx.restore();
-    }
-
     items.forEach(function (rawS, idx) {
       const s = rawS && typeof rawS === 'object' ? rawS : {};
       const totalRev = Math.max(0, Math.trunc(Number(s.totalRevenue) || 0));
@@ -194,7 +194,7 @@
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(x1, y1, barW, revH, [4, 4, 0, 0]) : ctx.rect(x1, y1, barW, revH);
       ctx.fill();
-      drawVerticalInsideBarLabel(x1, barW, padT + plotH, revH, totalRev);
+      drawVerticalInsideBarLabel(ctx, x1, barW, padT + plotH, revH, totalRev, false);
 
       const x2 = cx + 2;
       const y2 = padT + plotH - salH;
@@ -202,7 +202,7 @@
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(x2, y2, barW, salH, [4, 4, 0, 0]) : ctx.rect(x2, y2, barW, salH);
       ctx.fill();
-      drawVerticalInsideBarLabel(x2, barW, padT + plotH, salH, revSalary);
+      drawVerticalInsideBarLabel(ctx, x2, barW, padT + plotH, salH, revSalary, false);
 
       ctx.strokeStyle = '#d97706';
       ctx.lineWidth = 2;
@@ -305,14 +305,12 @@
 
     let maxVal = 100;
     let minVal = 0;
-    data.forEach(function (d) {
-      maxVal = Math.max(
-        maxVal,
-        d.totalRevenue || 0,
-        d.totalOwnerRemaining || 0,
-        d.salonNetIncome || 0
-      );
-      minVal = Math.min(minVal, d.totalOwnerRemaining || 0, d.salonNetIncome || 0);
+    data.forEach(function (rawD) {
+      const d = rawD && typeof rawD === 'object' ? rawD : {};
+      const rev = Math.max(0, Math.trunc(Number(d.totalRevenue) || 0));
+      const net = Math.trunc(Number(d.salonNetIncome) || 0);
+      maxVal = Math.max(maxVal, rev, net);
+      minVal = Math.min(minVal, net);
     });
     const span = Math.max(100, maxVal - minVal);
 
@@ -325,15 +323,14 @@
     const plotH = Math.max(80, height - padT - padB);
     const zeroY = padT + (maxVal / span) * plotH;
 
-    // Compact 3-item legend
+    // Compact 2-item legend
     ctx.font = (isNarrow ? '600 10px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     let lx = padL;
     const legendItems = [
-      { color: '#0f766e', label: isNarrow ? 'Doanh thu' : 'Tổng doanh thu' },
-      { color: '#4338ca', label: isNarrow ? 'Còn lại chủ' : 'Còn lại của chủ' },
-      { color: '#dc2626', label: isNarrow ? 'LN ròng' : 'Lợi nhuận ròng' }
+      { color: '#0f766e', label: 'Doanh thu' },
+      { color: '#dc2626', label: 'Lãi ròng' }
     ];
     legendItems.forEach(function (item) {
       const textW = ctx.measureText(item.label).width;
@@ -376,13 +373,12 @@
     const onSelectMonth = opts && typeof opts.onSelectMonth === 'function' ? opts.onSelectMonth : null;
 
     const groupW = plotW / data.length;
-    const barGap = isNarrow ? 1.5 : 2;
-    // Narrow each of the 3 bars to roughly half of the previous 26px/0.28 sizing
-    const barW = Math.min(13, Math.max(4, Math.floor((groupW * 0.54) / 3)));
-    const clusterW = barW * 3 + barGap * 2;
+    const barGap = isNarrow ? 2 : 3;
+    const barW = Math.min(26, Math.max(8, Math.floor((groupW * 0.62) / 2)));
+    const clusterW = barW * 2 + barGap;
     const hitTargets = [];
 
-    function drawBar(bx, val, color) {
+    function drawBar(bx, val, color, allowNegative) {
       const h = (Math.abs(val) / span) * plotH;
       if (h < 0.5) return zeroY;
       const by = val >= 0 ? zeroY - h : zeroY;
@@ -391,13 +387,18 @@
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(bx, by, barW, h, radii) : ctx.rect(bx, by, barW, h);
       ctx.fill();
+      const labelBottomY = val >= 0 ? zeroY : zeroY + h;
+      drawVerticalInsideBarLabel(ctx, bx, barW, labelBottomY, h, val, allowNegative);
       return val >= 0 ? by : zeroY;
     }
 
-    data.forEach(function (d, idx) {
+    data.forEach(function (rawD, idx) {
+      const d = rawD && typeof rawD === 'object' ? rawD : {};
+      const labelStr = typeof d.label === 'string' && d.label.trim() ? d.label : '';
+      const monthKeyStr = typeof d.monthKey === 'string' ? d.monthKey : '';
       const cx = padL + groupW * idx + groupW / 2;
       const startX = cx - clusterW / 2;
-      const isSelected = Boolean(selectedMonthKey && d.monthKey === selectedMonthKey);
+      const isSelected = Boolean(selectedMonthKey && monthKeyStr === selectedMonthKey);
 
       if (isSelected) {
         const hlW = Math.max(clusterW + 8, Math.min(groupW - 2, clusterW + 14));
@@ -411,27 +412,16 @@
         ctx.fill();
       }
 
-      const revVal = Math.max(0, Number(d.totalRevenue) || 0);
-      const ownVal = Number(d.totalOwnerRemaining) || 0;
-      const netVal = Number(d.salonNetIncome) || 0;
+      const revVal = Math.max(0, Math.trunc(Number(d.totalRevenue) || 0));
+      const netVal = Math.trunc(Number(d.salonNetIncome) || 0);
 
-      const y1 = drawBar(startX, revVal, '#0f766e');
-      const y2 = drawBar(startX + barW + barGap, ownVal, '#4338ca');
-      const y3 = drawBar(startX + (barW + barGap) * 2, netVal, '#dc2626');
-
-      if (revVal > 0 && (groupW >= 34 || isSelected)) {
-        const topY = Math.min(y1, y2, y3);
-        ctx.fillStyle = isSelected ? '#0f766e' : '#0f172a';
-        ctx.font = (isSelected ? '800 ' : '700 ') + (isNarrow ? '9px' : '9.5px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(formatCompactPLN(revVal), cx, Math.max(padT + 10, topY - 4));
-      }
+      drawBar(startX, revVal, '#0f766e', false);
+      drawBar(startX + barW + barGap, netVal, '#dc2626', true);
 
       const shortLbl =
-        data.length > 8 || isNarrow
-          ? d.label.slice(0, 2) + '/' + d.label.slice(5, 7)
-          : d.label;
+        labelStr && (data.length > 8 || isNarrow)
+          ? labelStr.slice(0, 2) + '/' + labelStr.slice(5, 7)
+          : labelStr;
       ctx.fillStyle = isSelected ? '#0f766e' : '#334155';
       ctx.font = (isSelected ? '800 ' : '600 ') + (isNarrow ? '9.5px' : '10.5px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
@@ -439,22 +429,19 @@
       ctx.fillText(shortLbl, cx, padT + plotH + 7);
 
       hitTargets.push({
-        monthKey: d.monthKey,
+        monthKey: monthKeyStr,
         x: padL + groupW * idx,
         y: padT - 4,
         w: groupW,
         h: plotH + 28,
         html:
           '<strong>Tháng ' +
-          utils.escapeHTML(d.label) +
+          utils.escapeHTML(labelStr) +
           '</strong><br/>' +
-          'Tổng doanh thu: <b>' +
+          'Doanh thu: <b>' +
           utils.formatPLN(revVal, true) +
           '</b><br/>' +
-          'Còn lại của chủ: <b>' +
-          utils.formatPLN(ownVal, true) +
-          '</b><br/>' +
-          'Lợi nhuận ròng: <b>' +
+          'Lãi ròng: <b>' +
           utils.formatSignedPLN(netVal, true) +
           '</b>'
       });

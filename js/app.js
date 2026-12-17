@@ -1134,7 +1134,7 @@
       '  <div id="tooltip-monthly-rev" class="chart-tooltip hidden"></div>' +
       '</div>' +
       (visible.length
-        ? '<div class="small text-muted mt-1">Bấm vào cụm 3 cột của một tháng để xem bảng chi tiết tháng đó</div>'
+        ? '<div class="small text-muted mt-1">Bấm vào cụm 2 cột của một tháng để xem bảng chi tiết tháng đó</div>'
         : '') +
       detailBoxHTML
     );
