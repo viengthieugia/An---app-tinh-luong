@@ -723,14 +723,16 @@
       }
       const parsedEnd = supaAuth.trialEndsAt ? Date.parse(String(supaAuth.trialEndsAt)) : NaN;
       if (!Number.isFinite(parsedEnd)) {
-        badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 7 ngày - 0 giờ - 0 phút';
-        badgeEl.classList.remove('hidden', 'is-urgent');
+        badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 0 ngày - 0 giờ - 0 phút';
+        badgeEl.classList.remove('hidden');
+        badgeEl.classList.add('is-urgent');
         return;
       }
       const diffMs = Math.max(0, parsedEnd - Date.now());
       if (diffMs <= 0) {
-        badgeEl.classList.add('hidden');
-        badgeEl.textContent = '';
+        badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 0 ngày - 0 giờ - 0 phút';
+        badgeEl.classList.remove('hidden');
+        badgeEl.classList.add('is-urgent');
         stopTrialCountdownTimer();
         if (App.supabaseSync && typeof App.supabaseSync.enforceTrialExpired === 'function') {
           App.supabaseSync.enforceTrialExpired();
@@ -760,7 +762,7 @@
       !(supaAuth.profile && supaAuth.profile.is_approved === true)
     );
     if (shouldRun && trialCountdownTimer === null) {
-      trialCountdownTimer = setInterval(updateTrialCountdownBadge, 60000);
+      trialCountdownTimer = setInterval(updateTrialCountdownBadge, 30000);
     } else if (!shouldRun) {
       stopTrialCountdownTimer();
     }
