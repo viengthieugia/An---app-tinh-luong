@@ -2488,6 +2488,7 @@
     bindAccessDeleteToggle('emp-access-email-input', 'btn-delete-emp-access');
     bindAccessDeleteToggle('emp-cfg-email', 'btn-delete-emp-cfg-access');
     requestAnimationFrame(drawOverviewEmployeeCharts);
+    applyInspectLockToDom();
   }
 
   const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
@@ -13501,6 +13502,10 @@
   }
 
   async function handleSaveEmployeeSettingsDetail(empId, triggerBtn) {
+    if (getSuperAdminInspectFlags().isLockedReadOnly) {
+      utils.showToast('Đang ở chế độ Chỉ xem. Nhấn "Chỉnh sửa" và nhập mã xác thực để thao tác.', 'warning');
+      return;
+    }
     const emp = getEmployee(empId);
     if (!emp) return;
     const nameEl = document.getElementById('emp-cfg-name');
@@ -15596,13 +15601,29 @@
         '[data-action="save-payslip-note"]',
         '.emp-cfg-note-btn',
         '[data-payslip-note-input]',
-        // 6. Nhập email cài đặt nhân viên
+        // 6. Nhập email & cài đặt nhân viên
+        '#view-employees input',
+        '#view-employees textarea',
+        '#view-employees select',
         '#emp-cfg-email',
         '#emp-access-email-input',
+        '[data-action="save-emp-settings-detail"]',
+        '[data-action="edit-emp-zus"]',
+        '[data-action="edit-emp-bonus"]',
+        '[data-action="edit-emp-period"]',
         '[data-action="save-emp-access"]',
         '[data-action="save-emp-cfg-access"]',
         '[data-action="rotate-emp-access"]',
         '[data-action="rotate-emp-cfg-access"]',
+        '[data-action="delete-emp-access"]',
+        '[data-action="delete-emp-cfg-access"]',
+        '[data-action="move-emp-up"]',
+        '[data-action="move-emp-down"]',
+        '[data-action="toggle-emp-reorder-mode"]',
+        '[data-action="save-emp-reorder"]',
+        '[data-action="restore-resigned-emp"]',
+        '[data-action="permanent-delete-emp"]',
+        '#btn-add-employee',
         '#btn-delete-emp-access',
         '#btn-delete-emp-cfg-access',
         // 7. Cài đặt Gemini API
@@ -15618,6 +15639,9 @@
       document.querySelectorAll(lockSelectors.join(', ')).forEach(function (el) {
         if (!el) return;
         el.disabled = true;
+        if ('readOnly' in el) {
+          try { el.readOnly = true; } catch (e) { /* ignore */ }
+        }
         el.setAttribute('aria-disabled', 'true');
         el.classList.add('is-inspect-locked-ctrl');
         if (el.tagName === 'INPUT' && el.type === 'file') {
@@ -19669,7 +19693,7 @@
         if (target.closest('#btn-inspect-edit, #btn-inspect-exit-logo, #btn-inspect-exit-action, #btn-admin-home')) return true;
         if (target.closest('.nav-btn, [data-tab], [data-goto-tab], .quick-tab-btn, .cal-nav-btn, .ai-day-tab')) return true;
         if (target.closest('details, summary, .emp-settings-card-main, .emp-info-pill, .emp-info-past-row, .emp-cfg-accordion-btn, .salon-month-picker-btn, .emp-portal-month-picker-btn')) return true;
-        if (target.closest('#past-period-select, #past-period-start, #past-period-end, #btn-past-apply-range, #btn-past-step-next, #btn-past-step-prev, #btn-print-all-payslips')) return true;
+        if (target.closest('#past-period-select, #past-period-start, #past-period-end, #btn-past-apply-range, #btn-past-step-next, #btn-past-step-prev, #btn-print-all-payslips, [data-action="toggle-payslip-expand"], [data-action="payslip-pdf"], [data-action="payslip-png"], [data-action="view-archive-payslip"], [data-action="view-past-periods"], [data-action="view-snapshot-payslip"], [data-action="open-past-payslip"]')) return true;
         if (
           target.closest('select') &&
           !target.closest('#settings-theme-select, #settings-icon-pack-select, #settings-review-mode2-min, #settings-review-mode2-max, #settings-rounding-mode, #settings-ai-model') &&
@@ -19681,6 +19705,13 @@
       }
 
       const READ_ONLY_SAFE_ACTIONS = {
+        'toggle-payslip-expand': true,
+        'payslip-pdf': true,
+        'payslip-png': true,
+        'view-archive-payslip': true,
+        'view-past-periods': true,
+        'view-snapshot-payslip': true,
+        'open-past-payslip': true,
         'set-overview-detail-metric': true,
         'reset-emp-view-period': true,
         'reset-all-view-periods': true,
