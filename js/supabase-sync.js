@@ -19,6 +19,10 @@
   const MAX_ADMIN_SALONS = 8;
   const MAX_SUPER_ADMINS = 5;
   const PRIMARY_ADMIN_EMAIL = 'viengthieugia@gmail.com';
+  function isAdminRole(role) {
+    const r = String(role || '').trim().toLowerCase();
+    return r === 'super_admin' || r === 'admin';
+  }
   const INSPECT_EDIT_PIN = '515151555';
   const CLEAN_RESET_VERSION = 'clean_reset_2026_12_15_v1';
   const DEFAULT_ADMIN_SALONS = [
@@ -200,6 +204,7 @@
     salonNetIncomesLoading: false,
     ownerSalonMetaMap: {},
     inspectingOwner: null,
+    sharedAdminOwnerId: '',
     inspectDiagnostic: '',
     profileSessionVersion: null,
     wasApprovedOwner: false,
@@ -335,7 +340,7 @@
 
       const roleLower = String(profile.role || '').trim().toLowerCase();
       const em = normalizeEmail(profile.email);
-      if (roleLower === 'admin' || em === PRIMARY_ADMIN_EMAIL || profile.is_approved === true || profile.is_locked === true) {
+      if (isAdminRole(roleLower) || em === PRIMARY_ADMIN_EMAIL || profile.is_approved === true || profile.is_locked === true) {
         return {
           isTrial: false,
           isExpired: false,
@@ -932,9 +937,19 @@
     }
   }
 
+  function getAdminSalonOwnerId() {
+    if (authState.isAdmin && authState.sharedAdminOwnerId) {
+      return authState.sharedAdminOwnerId;
+    }
+    return authState.session && authState.session.user ? authState.session.user.id : '';
+  }
+
   function getEffectiveOwnerId() {
     if (authState.inspectingOwner && authState.inspectingOwner.ownerId) {
       return authState.inspectingOwner.ownerId;
+    }
+    if (authState.isAdmin && authState.sharedAdminOwnerId) {
+      return authState.sharedAdminOwnerId;
     }
     return authState.session && authState.session.user ? authState.session.user.id : '';
   }
@@ -1254,6 +1269,7 @@
       authState.salonNetIncomes = {};
       authState.ownerSalonMetaMap = {};
       authState.inspectingOwner = null;
+      authState.sharedAdminOwnerId = '';
       authState.forcedLogoutMessage = String(message || '');
       clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
       authState.profileSessionVersion = null;
@@ -1835,7 +1851,7 @@
       const isPrimaryAdmin = email === PRIMARY_ADMIN_EMAIL;
       const isLocked = !isPrimaryAdmin && Boolean(profile && profile.is_locked === true);
       authState.isAdmin = !isLocked && Boolean(
-        (profile && profile.role === 'admin') || isPrimaryAdmin
+        (profile && isAdminRole(profile.role)) || isPrimaryAdmin
       );
       const trialInfo = computeTrialInfo(profile, session.user.id);
       if (
@@ -1894,7 +1910,25 @@
       }
 
       if (authState.isAdmin) {
-        await loadAdminSalons(session.user.id);
+        if (isPrimaryAdmin) {
+          authState.sharedAdminOwnerId = session.user.id;
+        } else {
+          try {
+            const primRes = await client
+              .from('profiles')
+              .select('id')
+              .ilike('email', PRIMARY_ADMIN_EMAIL)
+              .limit(1);
+            const primRow = primRes && !primRes.error && Array.isArray(primRes.data) && primRes.data.length > 0
+              ? primRes.data[0]
+              : null;
+            authState.sharedAdminOwnerId = (primRow && primRow.id) || session.user.id;
+          } catch (e) {
+            authState.sharedAdminOwnerId = session.user.id;
+          }
+        }
+        const sharedAdminId = getAdminSalonOwnerId();
+        await loadAdminSalons(sharedAdminId);
         const shouldGoDashboard = Boolean(authState.forceLandingOnLogin);
         authState.forceLandingOnLogin = false;
         const savedInspect = shouldGoDashboard ? null : loadInspectSession(session.user.id);
@@ -1928,7 +1962,7 @@
           authState.adminView = 'dashboard';
           clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: currentUid });
           await loadAdminProfiles();
-          await loadSalonNetIncomes(session.user.id, authState.adminSalons);
+          await loadSalonNetIncomes(sharedAdminId, authState.adminSalons);
           if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
         }
         return;
@@ -2445,7 +2479,9 @@
     }
     inspectRequestSeq++;
     const client = getClient();
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!client || !adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
       return { ok: false, error: 'Không có quyền truy cập salon này.' };
     }
@@ -2816,7 +2852,7 @@
 
   async function exitInspectToSuperAdmin(getStateFn) {
     inspectRequestSeq++;
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = getAdminSalonOwnerId();
     if (!authState.isAdmin) return;
     if (authState.activeSalonId && !isReadOnlyInspect() && typeof getStateFn === 'function') {
       try { await flushPendingSync(getStateFn()); } catch (e) { /* ignore */ }
@@ -2840,7 +2876,9 @@
 
   async function exitAdminSalon(getStateFn) {
     inspectRequestSeq++;
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!authState.isAdmin && !authState.isMultiSalonOwner) return;
     if (authState.activeSalonId && !isReadOnlyInspect() && typeof getStateFn === 'function') {
       try { await flushPendingSync(getStateFn()); } catch (e) { /* ignore */ }
@@ -2879,7 +2917,9 @@
 
   async function createAdminSalon(name) {
     const client = getClient();
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!client || !adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
       return { ok: false, error: 'Không có quyền tạo salon.' };
     }
@@ -2912,7 +2952,9 @@
 
   async function renameAdminSalon(salonId, newName) {
     const client = getClient();
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!client || !adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
       return { ok: false, error: 'Không có quyền đổi tên salon.' };
     }
@@ -2951,7 +2993,9 @@
   }
 
   async function moveAdminSalon(salonId, direction) {
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
       return { ok: false, error: 'Không có quyền.' };
     }
@@ -2967,7 +3011,9 @@
   }
 
   async function swapAdminSalons(fromId, toId) {
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
       return { ok: false, error: 'Không có quyền.' };
     }
@@ -2984,7 +3030,9 @@
 
   async function deleteAdminSalon(salonId) {
     const client = getClient();
-    const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
+    const adminId = authState.isAdmin
+      ? getAdminSalonOwnerId()
+      : (authState.session && authState.session.user ? authState.session.user.id : '');
     if (!client || !adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
       return { ok: false, error: 'Không có quyền xóa salon.' };
     }
@@ -3267,7 +3315,7 @@
       if (!p) return false;
       const roleLower = String(p.role || '').trim().toLowerCase();
       const em = normalizeEmail(p.email);
-      return roleLower === 'admin' || em === PRIMARY_ADMIN_EMAIL;
+      return isAdminRole(roleLower) || em === PRIMARY_ADMIN_EMAIL;
     });
   }
 
@@ -3385,28 +3433,34 @@
     const client = getClient();
     if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Super Admin.' };
     const target = (authState.adminProfiles || []).find(function (p) { return p && p.id === profileId; });
-    if (target && normalizeEmail(target.email) === PRIMARY_ADMIN_EMAIL && nextRole !== 'admin') {
+    if (target && normalizeEmail(target.email) === PRIMARY_ADMIN_EMAIL && !isAdminRole(nextRole)) {
       return { ok: false, error: 'Không thể hạ quyền tài khoản Super Admin gốc.' };
     }
-    const roleVal = nextRole === 'admin' ? 'admin' : 'user';
-    if (roleVal === 'admin') {
+    const roleVal = isAdminRole(nextRole) ? 'super_admin' : 'user';
+    if (isAdminRole(roleVal)) {
       const currentAdmins = getSuperAdminProfiles();
       const alreadyAdmin = currentAdmins.some(function (p) { return p && p.id === profileId; });
       if (!alreadyAdmin && currentAdmins.length >= MAX_SUPER_ADMINS) {
         return { ok: false, error: 'Đã đạt giới hạn tối đa 5 tài khoản Super Admin.' };
       }
     }
-    const patch = roleVal === 'admin'
-      ? { role: 'admin', is_approved: true, is_locked: false }
+    const patch = isAdminRole(roleVal)
+      ? { role: 'super_admin', is_approved: true, is_locked: false }
       : { role: 'user' };
     let res = await client
       .from('profiles')
       .update(patch)
       .eq('id', profileId);
+    if (res.error && /check|constraint|enum|role/i.test(res.error.message || '') && roleVal === 'super_admin') {
+      res = await client
+        .from('profiles')
+        .update({ role: 'admin', is_approved: true, is_locked: false })
+        .eq('id', profileId);
+    }
     if (res.error && /is_locked/i.test(res.error.message || '')) {
       res = await client
         .from('profiles')
-        .update(roleVal === 'admin' ? { role: 'admin', is_approved: true } : { role: 'user' })
+        .update(isAdminRole(roleVal) ? { role: roleVal, is_approved: true } : { role: 'user' })
         .eq('id', profileId);
     }
     if (res.error) return { ok: false, error: res.error.message };
@@ -3543,7 +3597,7 @@
               const p = profMatch.data[i];
               if (!p || !p.id) continue;
               const pRole = String(p.role || '').trim().toLowerCase();
-              if (pRole === 'admin' || p.is_approved === true) continue;
+              if (isAdminRole(pRole) || p.is_approved === true) continue;
               await client
                 .from('profiles')
                 .update({ role: 'staff', is_approved: false })
@@ -3579,7 +3633,7 @@
       if (Array.isArray(authState.adminProfiles) && normEmail) {
         authState.adminProfiles = authState.adminProfiles.filter(function (p) {
           if (!p) return false;
-          if (normalizeEmail(p.email) === normEmail && !p.is_approved && String(p.role || '').toLowerCase() !== 'admin') {
+          if (normalizeEmail(p.email) === normEmail && !p.is_approved && !isAdminRole(p.role)) {
             return false;
           }
           return true;
