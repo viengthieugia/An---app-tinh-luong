@@ -557,11 +557,24 @@
 
   function getRowJson(row, preferredKeys) {
     if (!row || typeof row !== 'object') return null;
+    let firstObj = null;
     for (let i = 0; i < preferredKeys.length; i++) {
       const k = preferredKeys[i];
-      if (row[k] !== undefined && row[k] !== null) return row[k];
+      let val = row[k];
+      if (val === undefined || val === null) continue;
+      if (typeof val === 'string') {
+        try {
+          val = JSON.parse(val);
+        } catch (e) {
+          val = null;
+        }
+      }
+      if (val && typeof val === 'object') {
+        if (Object.keys(val).length > 0) return val;
+        if (!firstObj) firstObj = val;
+      }
     }
-    return null;
+    return firstObj;
   }
 
   function isDayPayloadEmpty(payload) {
@@ -3034,7 +3047,6 @@
         client
           .from('user_settings')
           .select('*')
-          .order('created_at', { ascending: true })
       ]);
       const res = results[0];
       const staffRes = results[1];
@@ -3047,30 +3059,37 @@
         const metaRowsByOwner = {};
         const salonRowsByOwner = {};
         settingsRes.data.forEach(function (row) {
-          if (!row || !row.user_id) return;
-          const uid = row.user_id;
-          const sid = row.salon_id || DEFAULT_SALON_ID;
-          const payload = getRowJson(row, ['data', 'settings_data', 'settings', 'payload']);
-          if (sid === ADMIN_SALONS_META_ID) {
-            if (payload && Array.isArray(payload.salons)) {
-              metaRowsByOwner[uid] = payload.salons;
+          try {
+            if (!row || !row.user_id) return;
+            const uid = row.user_id;
+            const sid = row.salon_id || DEFAULT_SALON_ID;
+            const payload = getRowJson(row, ['data', 'settings_data', 'settings', 'payload']);
+            if (sid === ADMIN_SALONS_META_ID) {
+              if (payload && Array.isArray(payload.salons)) {
+                metaRowsByOwner[uid] = payload.salons;
+              }
+              return;
             }
-            return;
-          }
-          const settingsObj = payload && payload.settings && typeof payload.settings === 'object' ? payload.settings : payload;
-          const extractedName = settingsObj ? String(settingsObj.name || settingsObj.appName || '').trim() : '';
-          if (!salonRowsByOwner[uid]) salonRowsByOwner[uid] = [];
-          const existingIdx = salonRowsByOwner[uid].findIndex(function (x) { return x.id === sid; });
-          const createdTs = Date.parse(String(row.created_at || row.updated_at || '')) || 0;
-          if (existingIdx === -1) {
-            salonRowsByOwner[uid].push({
-              id: sid,
-              name: extractedName && extractedName !== 'Sổ Lương' ? extractedName : '',
-              createdTs: createdTs
-            });
-          } else if (extractedName && extractedName !== 'Sổ Lương' && extractedName !== 'Salon của tôi') {
-            salonRowsByOwner[uid][existingIdx].name = extractedName;
-          }
+            const settingsObj =
+              payload && payload.settings && typeof payload.settings === 'object'
+                ? payload.settings
+                : payload;
+            const extractedName = settingsObj
+              ? String(settingsObj.appName || settingsObj.name || '').trim()
+              : '';
+            if (!salonRowsByOwner[uid]) salonRowsByOwner[uid] = [];
+            const existingIdx = salonRowsByOwner[uid].findIndex(function (x) { return x.id === sid; });
+            const createdTs = Date.parse(String(row.created_at || row.updated_at || '')) || 0;
+            if (existingIdx === -1) {
+              salonRowsByOwner[uid].push({
+                id: sid,
+                name: extractedName && extractedName !== 'Sổ Lương' ? extractedName : '',
+                createdTs: createdTs
+              });
+            } else if (extractedName && extractedName !== 'Sổ Lương' && extractedName !== 'Salon của tôi') {
+              salonRowsByOwner[uid][existingIdx].name = extractedName;
+            }
+          } catch (e) { /* ignore malformed row */ }
         });
         Object.keys(Object.assign({}, metaRowsByOwner, salonRowsByOwner)).forEach(function (uid) {
           const metaList = Array.isArray(metaRowsByOwner[uid]) ? metaRowsByOwner[uid].slice() : [];
