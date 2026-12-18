@@ -19820,6 +19820,11 @@
         updateTrialCountdownBadge();
       }
     });
+    window.addEventListener('focus', function () {
+      if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
+        App.supabaseSync.checkOwnerLockStatus();
+      }
+    });
     window.addEventListener('pagehide', stopTrialCountdownTimer);
 
     renderSystemChrome();

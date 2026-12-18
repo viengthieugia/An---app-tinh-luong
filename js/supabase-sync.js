@@ -201,6 +201,7 @@
     ownerSalonMetaMap: {},
     inspectingOwner: null,
     inspectDiagnostic: '',
+    profileSessionVersion: null,
     forceLandingOnLogin: false,
     forcedLogoutMessage: '',
     loading: false,
@@ -1241,6 +1242,14 @@
       authState.inspectingOwner = null;
       authState.forcedLogoutMessage = String(message || '');
       clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+      authState.profileSessionVersion = null;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          Object.keys(sessionStorage).forEach(function (k) {
+            if (k.indexOf('so_luong_') === 0) sessionStorage.removeItem(k);
+          });
+        }
+      } catch (e) { /* ignore */ }
       if (client) {
         try { await client.auth.signOut(); } catch (e) { /* ignore */ }
       }
@@ -1271,13 +1280,25 @@
       const email = normalizeEmail(authState.session && authState.session.user && authState.session.user.email);
       if (!client || !uid || email === PRIMARY_ADMIN_EMAIL) return false;
       if (authState.mode !== 'owner' && authState.mode !== 'pending') return false;
-      const res = await client
+      let res = await client
         .from('profiles')
-        .select('is_locked, is_approved, role, trial_started_at, trial_ends_at')
+        .select('is_locked, is_approved, role, trial_started_at, trial_ends_at, session_version, revoked_at')
         .eq('id', uid)
         .maybeSingle();
+      if (res && res.error && /session_version|revoked_at/i.test(res.error.message || '')) {
+        res = await client
+          .from('profiles')
+          .select('is_locked, is_approved, role, trial_started_at, trial_ends_at')
+          .eq('id', uid)
+          .maybeSingle();
+      }
       if (res && !res.error && res.data) {
-        if (res.data.is_locked === true) {
+        const versionBumped =
+          authState.profileSessionVersion !== null &&
+          res.data.session_version !== undefined &&
+          res.data.session_version !== null &&
+          Number(res.data.session_version) > authState.profileSessionVersion;
+        if (res.data.is_locked === true || versionBumped) {
           enforceAccountLocked();
           return true;
         }
@@ -1308,7 +1329,12 @@
             const row = payload && payload.new ? payload.new : null;
             if (!row) return;
             const em = normalizeEmail(row.email || (authState.session && authState.session.user && authState.session.user.email));
-            if (em !== PRIMARY_ADMIN_EMAIL && row.is_locked === true) {
+            const versionBumped =
+              authState.profileSessionVersion !== null &&
+              row.session_version !== undefined &&
+              row.session_version !== null &&
+              Number(row.session_version) > authState.profileSessionVersion;
+            if (em !== PRIMARY_ADMIN_EMAIL && (row.is_locked === true || versionBumped)) {
               enforceAccountLocked();
             }
           }
@@ -1322,10 +1348,9 @@
         .subscribe();
 
       lockPollTimer = setInterval(function () {
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
         if (authState.inspectingOwner) return;
         checkOwnerLockStatus();
-      }, 20000);
+      }, 15000);
     } catch (e) { /* ignore */ }
   }
 
@@ -1842,6 +1867,10 @@
 
       authState.mode = 'owner';
       authState.accountStatus = authState.isTrial ? 'trial' : 'active';
+      authState.profileSessionVersion =
+        profile && profile.session_version !== undefined && profile.session_version !== null
+          ? Number(profile.session_version)
+          : null;
       if (!isPrimaryAdmin) {
         subscribeOwnerProfileRealtime(session.user.id);
       }
@@ -3158,10 +3187,20 @@
     if (target && normalizeEmail(target.email) === PRIMARY_ADMIN_EMAIL) {
       return { ok: false, error: 'Không thể khóa tài khoản Super Admin gốc.' };
     }
-    const res = await client
+    const nextVersion = Math.max(1, Math.trunc(Number(target && target.session_version) || 1) + 1);
+    const patch = locked
+      ? { is_locked: true, revoked_at: new Date().toISOString(), session_version: nextVersion }
+      : { is_locked: false };
+    let res = await client
       .from('profiles')
-      .update({ is_locked: Boolean(locked) })
+      .update(patch)
       .eq('id', profileId);
+    if (res.error && /revoked_at|session_version/i.test(res.error.message || '')) {
+      res = await client
+        .from('profiles')
+        .update({ is_locked: Boolean(locked) })
+        .eq('id', profileId);
+    }
     if (res.error) return { ok: false, error: res.error.message };
     if (locked && profileId) {
       try {
