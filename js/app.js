@@ -19836,6 +19836,17 @@
         onStateReplaced: function (newState) {
           state = newState;
           uiState.selectedEmpId = '';
+          uiState.employeesConfigSelectedId = '';
+          uiState.employeesInfoSelectedId = '';
+          uiState.empCfgRatingsOpen = false;
+          uiState.empCfgSalaryHistoryOpen = false;
+          uiState.empInfoPastPeriodOpen = false;
+          uiState.empInfoRevLogsOpen = false;
+          uiState.salonMonthlyHistoryOpen = false;
+          uiState.salonCashHistoryOpen = false;
+          uiState.auditLogExpanded = false;
+          uiState.overviewEmpDetailId = '';
+          uiState.payslipSnapshotId = '';
           uiState.payrollViewPeriod = {};
           uiState.payslipCustomPeriod = null;
           uiState.expandedPayslips = {};

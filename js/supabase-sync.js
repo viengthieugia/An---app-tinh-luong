@@ -2329,6 +2329,8 @@
     return result;
   }
 
+  let inspectRequestSeq = 0;
+
   async function openAdminSalon(salonId, getStateFn, initialName) {
     if (authState.inspectingOwner && authState.inspectingOwner.ownerId) {
       return await inspectOwnerSalon(
@@ -2339,6 +2341,7 @@
         { openDirectSalon: true }
       );
     }
+    inspectRequestSeq++;
     const client = getClient();
     const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
     if (!client || !adminId || (!authState.isAdmin && !authState.isMultiSalonOwner)) {
@@ -2475,21 +2478,32 @@
       return { ok: false, error: 'Thiếu thông tin chủ salon.' };
     }
 
+    const reqId = ++inspectRequestSeq;
     cleanupRealtime();
     const o = opts || {};
 
-    // Determine owner's salonLimit & salons list (always fetch fresh meta from DB for ownerId)
-    const targetProfile = (authState.adminProfiles || []).find(function (p) { return p && p.id === ownerId; });
-    const ownerLimit = Math.max(1, Math.min(MAX_ADMIN_SALONS, Math.trunc(Number(targetProfile && targetProfile.salon_limit) || 1)));
+    // Determine owner's salonLimit & salons list (always fetch fresh profile + meta from DB for ownerId)
+    let targetProfile = (authState.adminProfiles || []).find(function (p) { return p && p.id === ownerId; }) || null;
     let ownerSalons = [];
     try {
-      const freshMetaRes = await client
-        .from('user_settings')
-        .select('*')
-        .eq('user_id', ownerId)
-        .eq('salon_id', ADMIN_SALONS_META_ID)
-        .order('updated_at', { ascending: false })
-        .limit(1);
+      const [freshProfRes, freshMetaRes] = await Promise.all([
+        client
+          .from('profiles')
+          .select('id, email, full_name, salon_limit, is_approved, is_locked')
+          .eq('id', ownerId)
+          .maybeSingle(),
+        client
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', ownerId)
+          .eq('salon_id', ADMIN_SALONS_META_ID)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+      ]);
+      if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
+      if (freshProfRes && !freshProfRes.error && freshProfRes.data) {
+        targetProfile = freshProfRes.data;
+      }
       const freshMetaRow =
         freshMetaRes && !freshMetaRes.error && Array.isArray(freshMetaRes.data) && freshMetaRes.data.length > 0
           ? freshMetaRes.data[0]
@@ -2511,6 +2525,9 @@
           });
       }
     } catch (e) { /* ignore and fallback to ownerSalonMetaMap */ }
+    if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
+    const effectiveOwnerEmail = String((targetProfile && targetProfile.email) || ownerEmail || '').trim();
+    const ownerLimit = Math.max(1, Math.min(MAX_ADMIN_SALONS, Math.trunc(Number(targetProfile && targetProfile.salon_limit) || 1)));
     if (!ownerSalons.length) {
       const metaInfo = (authState.ownerSalonMetaMap && authState.ownerSalonMetaMap[ownerId]) || null;
       ownerSalons = metaInfo && Array.isArray(metaInfo.salons) && metaInfo.salons.length
@@ -2527,7 +2544,7 @@
           : Boolean(authState.inspectingOwner && authState.inspectingOwner.ownerId === ownerId && authState.inspectingOwner.unlocked);
       authState.inspectingOwner = {
         ownerId: ownerId,
-        ownerEmail: ownerEmail || '',
+        ownerEmail: effectiveOwnerEmail,
         salonId: '',
         salonName: '',
         salons: ownerSalons,
@@ -2543,9 +2560,10 @@
       authState.adminView = 'dashboard';
       setActiveSalonId('');
       setSavedAdminView('dashboard');
-      clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId });
+      clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: adminId, clearSalonNames: true });
       saveInspectSession(adminId, authState.inspectingOwner);
       await loadSalonNetIncomes(ownerId, authState.adminSalons);
+      if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
       return { ok: true, view: 'dashboard' };
     }
@@ -2564,7 +2582,7 @@
         : Boolean(authState.inspectingOwner && authState.inspectingOwner.ownerId === ownerId && authState.inspectingOwner.unlocked);
     authState.inspectingOwner = {
       ownerId: ownerId,
-      ownerEmail: ownerEmail || '',
+      ownerEmail: effectiveOwnerEmail,
       salonId: sid,
       salonName: resolvedName,
       salons: ownerSalons,
@@ -2581,8 +2599,6 @@
     clearLocalAccountData({
       resetInMemoryState: true,
       nextOwnerId: adminId,
-      nextSalonId: sid,
-      nextSalonName: resolvedName,
       clearSalonNames: true
     });
     authState.lastSyncedDatesJson = {};
@@ -2597,6 +2613,7 @@
 
     try {
       const cloudRes = await fetchCloudStateForOwner(ownerId, curState, sid);
+      if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
       authState.cloudLoadFailed = false;
       const loadedState = cloudRes && cloudRes.state ? cloudRes.state : curState;
       const finalName = resolveSalonDisplayName({
@@ -2651,6 +2668,7 @@
   }
 
   async function exitInspectToSuperAdmin(getStateFn) {
+    inspectRequestSeq++;
     const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
     if (!authState.isAdmin) return;
     if (authState.activeSalonId && !isReadOnlyInspect() && typeof getStateFn === 'function') {
@@ -2673,6 +2691,7 @@
   }
 
   async function exitAdminSalon(getStateFn) {
+    inspectRequestSeq++;
     const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
     if (!authState.isAdmin && !authState.isMultiSalonOwner) return;
     if (authState.activeSalonId && !isReadOnlyInspect() && typeof getStateFn === 'function') {
