@@ -662,11 +662,11 @@
           salonName = cleanName(insp.salonName);
         }
       }
-      if (!salonName && supaAuth && Array.isArray(supaAuth.adminSalons) && activeSid) {
+      if (!salonName && supaAuth && !supaAuth.inspectingOwner && Array.isArray(supaAuth.adminSalons) && activeSid) {
         const foundSalon = supaAuth.adminSalons.find(function (s) { return s && s.id === activeSid; });
         salonName = cleanName(foundSalon && foundSalon.name);
       }
-      if (!salonName && App.supabaseSync && typeof App.supabaseSync.getCachedSalonName === 'function' && activeSid) {
+      if (!salonName && supaAuth && !supaAuth.inspectingOwner && App.supabaseSync && typeof App.supabaseSync.getCachedSalonName === 'function' && activeSid) {
         salonName = cleanName(App.supabaseSync.getCachedSalonName(activeSid));
       }
       if (salonName && salonName !== 'Salon của tôi') {
@@ -723,7 +723,7 @@
       }
       const parsedEnd = supaAuth.trialEndsAt ? Date.parse(String(supaAuth.trialEndsAt)) : NaN;
       if (!Number.isFinite(parsedEnd)) {
-        badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 168 tiếng 0 phút';
+        badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 7 ngày - 0 giờ - 0 phút';
         badgeEl.classList.remove('hidden', 'is-urgent');
         return;
       }
@@ -738,11 +738,12 @@
         return;
       }
       const totalMinutes = Math.max(0, Math.floor(diffMs / 60000));
-      const hours = Math.floor(totalMinutes / 60);
+      const days = Math.floor(totalMinutes / 1440);
+      const hours = Math.floor((totalMinutes % 1440) / 60);
       const minutes = totalMinutes % 60;
-      badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: ' + hours + ' tiếng ' + minutes + ' phút';
+      badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: ' + days + ' ngày - ' + hours + ' giờ - ' + minutes + ' phút';
       badgeEl.classList.remove('hidden');
-      badgeEl.classList.toggle('is-urgent', hours < 24);
+      badgeEl.classList.toggle('is-urgent', days < 1);
     } catch (e) { /* ignore */ }
   }
 
@@ -19353,7 +19354,7 @@
     if (!gateEl) return;
     const mode = authState ? authState.mode : 'offline';
 
-    if (mode !== 'anonymous' && mode !== 'pending' && mode !== 'offline') {
+    if (mode !== 'anonymous' && mode !== 'pending' && mode !== 'locked' && mode !== 'offline') {
       document.body.classList.remove('is-auth-gated');
       gateEl.classList.add('hidden');
       gateEl.innerHTML = '';

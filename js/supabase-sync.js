@@ -304,12 +304,17 @@
         return { isTrial: false, isExpired: true, trialStartedAt: '', trialEndsAt: '', remainingMs: 0 };
       }
       const uid = String(profile.id || userIdOverride || '');
-      const savedMeta = uid ? getSavedTrialMeta(uid) : null;
+      const hasExplicitNullTrial =
+        'trial_ends_at' in profile &&
+        profile.trial_ends_at === null &&
+        'trial_started_at' in profile &&
+        profile.trial_started_at === null;
+      const savedMeta = uid && !hasExplicitNullTrial ? getSavedTrialMeta(uid) : null;
       const nowMs = Date.now();
       const rawStart =
         profile.trial_started_at ||
         (savedMeta && savedMeta.trialStartedAt) ||
-        profile.created_at ||
+        (!hasExplicitNullTrial ? profile.created_at : '') ||
         '';
       const parsedStart = rawStart ? Date.parse(String(rawStart)) : NaN;
       const startMs = Number.isFinite(parsedStart) ? parsedStart : nowMs;
@@ -1170,36 +1175,56 @@
     }
   }
 
-  function enforceAccountLocked() {
+  async function forceSignOutWithMessage(message) {
     try {
+      const client = getClient();
+      const prevUid = authState.session && authState.session.user ? authState.session.user.id : '';
       clearTimeout(authState.syncTimer);
       authState.pendingDates.clear();
       authState.pendingSettings = false;
       cleanupRealtime();
       cleanupProfileRealtime();
-      authState.inspectingOwner = null;
+      clearInspectSession(prevUid);
+      authState.mode = 'anonymous';
+      authState.session = null;
+      authState.profile = null;
+      authState.staffAccess = null;
       authState.isAdmin = false;
       authState.isMultiSalonOwner = false;
       authState.isTrial = false;
-      authState.mode = 'locked';
-      authState.accountStatus = 'locked';
-      if (authState.profile) authState.profile.is_locked = true;
+      authState.trialStartedAt = '';
+      authState.trialEndsAt = '';
+      authState.accountStatus = 'anonymous';
+      authState.salonLimit = 1;
+      authState.adminView = 'salon';
+      authState.activeSalonId = DEFAULT_SALON_ID;
+      authState.adminSalons = [];
+      authState.salonNetIncomes = {};
+      authState.ownerSalonMetaMap = {};
+      authState.inspectingOwner = null;
+      authState.forcedLogoutMessage = String(message || '');
+      clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+      if (client) {
+        try { await client.auth.signOut(); } catch (e) { /* ignore */ }
+      }
+      try {
+        Object.keys(localStorage).forEach(function (k) {
+          if (/^sb-.*-auth-token/i.test(k) || /^supabase\.auth\./i.test(k) || k === ROLE_CACHE_KEY) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch (e) { /* ignore */ }
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
     } catch (e) { /* ignore */ }
   }
 
+  function enforceAccountLocked() {
+    forceSignOutWithMessage('Tài khoản của bạn đang bị tạm khóa.');
+  }
+
   function enforceTrialExpired() {
-    try {
-      if (authState.isAdmin || !authState.isTrial) return;
-      clearTimeout(authState.syncTimer);
-      authState.pendingDates.clear();
-      authState.pendingSettings = false;
-      cleanupRealtime();
-      authState.isTrial = false;
-      authState.mode = 'pending';
-      authState.accountStatus = 'pending';
-      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
-    } catch (e) { /* ignore */ }
+    if (authState.isAdmin || !authState.isTrial) return;
+    forceSignOutWithMessage('Thời gian dùng thử 7 ngày đã kết thúc. Vui lòng liên hệ Admin để kích hoạt tài khoản.');
   }
 
   async function checkOwnerLockStatus() {
@@ -1755,9 +1780,7 @@
       authState.forcedLogoutMessage = '';
 
       if (isLocked) {
-        authState.mode = 'locked';
-        authState.accountStatus = 'locked';
-        if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+        await forceSignOutWithMessage('Tài khoản của bạn đang bị tạm khóa.');
         return;
       }
 
@@ -2416,13 +2439,45 @@
     cleanupRealtime();
     const o = opts || {};
 
-    // Determine owner's salonLimit & salons list
+    // Determine owner's salonLimit & salons list (always fetch fresh meta from DB for ownerId)
     const targetProfile = (authState.adminProfiles || []).find(function (p) { return p && p.id === ownerId; });
     const ownerLimit = Math.max(1, Math.min(MAX_ADMIN_SALONS, Math.trunc(Number(targetProfile && targetProfile.salon_limit) || 1)));
-    const metaInfo = (authState.ownerSalonMetaMap && authState.ownerSalonMetaMap[ownerId]) || null;
-    const ownerSalons = metaInfo && Array.isArray(metaInfo.salons) && metaInfo.salons.length
-      ? metaInfo.salons.slice(0, MAX_ADMIN_SALONS)
-      : [{ id: DEFAULT_SALON_ID, name: salonName || 'Salon của tôi' }];
+    let ownerSalons = [];
+    try {
+      const freshMetaRes = await client
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', ADMIN_SALONS_META_ID)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      const freshMetaRow =
+        freshMetaRes && !freshMetaRes.error && Array.isArray(freshMetaRes.data) && freshMetaRes.data.length > 0
+          ? freshMetaRes.data[0]
+          : null;
+      const freshMetaPayload = freshMetaRow
+        ? getRowJson(freshMetaRow, ['data', 'settings_data', 'settings', 'payload'])
+        : null;
+      if (freshMetaPayload && Array.isArray(freshMetaPayload.salons) && freshMetaPayload.salons.length > 0) {
+        ownerSalons = freshMetaPayload.salons
+          .slice()
+          .sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); })
+          .slice(0, MAX_ADMIN_SALONS)
+          .map(function (s) {
+            const rawName = String((s && s.name) || '').trim();
+            return {
+              id: String((s && s.id) || DEFAULT_SALON_ID),
+              name: rawName && rawName !== 'Sổ Lương' ? rawName : 'Salon của tôi'
+            };
+          });
+      }
+    } catch (e) { /* ignore and fallback to ownerSalonMetaMap */ }
+    if (!ownerSalons.length) {
+      const metaInfo = (authState.ownerSalonMetaMap && authState.ownerSalonMetaMap[ownerId]) || null;
+      ownerSalons = metaInfo && Array.isArray(metaInfo.salons) && metaInfo.salons.length
+        ? metaInfo.salons.slice(0, MAX_ADMIN_SALONS)
+        : [{ id: DEFAULT_SALON_ID, name: salonName || 'Salon của tôi' }];
+    }
     const isMulti = ownerLimit >= 2 || ownerSalons.length >= 2;
 
     if (isMulti && !o.openDirectSalon) {
@@ -2488,7 +2543,8 @@
       resetInMemoryState: true,
       nextOwnerId: adminId,
       nextSalonId: sid,
-      nextSalonName: resolvedName
+      nextSalonName: resolvedName,
+      clearSalonNames: true
     });
     authState.lastSyncedDatesJson = {};
     authState.lastSyncedSettingsJson = '';
@@ -2985,12 +3041,12 @@
     if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Super Admin.' };
     const patch = approved
       ? { is_approved: true, is_locked: false, activated_at: new Date().toISOString() }
-      : { is_approved: false, is_locked: false, trial_ends_at: '1970-01-01T00:00:00.000Z' };
+      : { is_approved: false, is_locked: false, trial_started_at: null, trial_ends_at: null, activated_at: null };
     let res = await client
       .from('profiles')
       .update(patch)
       .eq('id', profileId);
-    if (res.error && /is_locked|trial_ends_at|activated_at/i.test(res.error.message || '')) {
+    if (res.error && /is_locked|trial_started_at|trial_ends_at|activated_at/i.test(res.error.message || '')) {
       res = await client
         .from('profiles')
         .update(approved ? { is_approved: true, is_locked: false } : { is_approved: false, is_locked: false })
