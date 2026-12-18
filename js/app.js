@@ -14875,9 +14875,9 @@
   }
 
   function isDefaultSalonName(name) {
-    const n = String(name || '').trim();
+    const n = String(name || '').trim().toLowerCase();
     if (!n) return true;
-    return n === 'Salon của tôi' || n === 'Sổ Lương';
+    return n === 'salon của tôi' || n === 'my salon' || n === 'sổ lương' || n === 'chưa đặt tên';
   }
 
   function formatTrialBadgeText(profile) {
@@ -15034,32 +15034,30 @@
                 const customNames = salonsList
                   .map(function (s) { return String((s && s.name) || '').trim(); })
                   .filter(function (nm) { return nm && !isDefaultSalonName(nm); });
-                let salonLineText = 'Chưa đặt tên';
+                let salonText = '';
                 if (customNames.length > 0) {
-                  salonLineText = customNames.slice(0, 2).join(' / ') + (customNames.length > 2 ? ' ...' : '');
+                  salonText = isMulti
+                    ? customNames.slice(0, 2).join(' / ') + (customNames.length > 2 ? ' ...' : '')
+                    : customNames[0];
                 }
                 const firstSalon = salonsList[0] || { id: 'default', name: 'Salon của tôi' };
-                const isMenuOpen = Boolean(pid && uiState.openActiveOwnerMenuId === pid);
                 return (
                   '<div class="admin-owner-row admin-owner-card-2line">' +
                   '  <div class="admin-owner-top-row">' +
                   '    <div class="admin-owner-email-wrap">' +
                   '      <span class="fw-600 admin-owner-email" title="' + utils.escapeHTML(pemail) + '">' + utils.escapeHTML(pemail) + '</span>' +
+                  (salonText
+                    ? '      <span class="admin-owner-salon-inline ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '" title="' + utils.escapeHTML(salonText) + '">- ' + utils.escapeHTML(salonText) + '</span>'
+                    : '') +
                   (isLocked ? ' <span class="badge badge-danger">Đã khóa</span>' : '') +
                   '    </div>' +
-                  '    <button type="button" class="btn btn-xs btn-outline admin-owner-options-btn" data-action="admin-toggle-owner-menu" data-profile-id="' + utils.escapeHTML(pid) + '" aria-expanded="' + (isMenuOpen ? 'true' : 'false') + '">Tùy chọn ' + (isMenuOpen ? '▴' : '▾') + '</button>' +
                   '  </div>' +
-                  '  <div class="admin-owner-salons-line ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '">' +
-                  utils.escapeHTML(salonLineText) +
+                  '  <div class="admin-owner-actions-row">' +
+                  '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
+                  '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
+                  '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
+                  '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
                   '  </div>' +
-                  (isMenuOpen
-                    ? '  <div class="admin-owner-menu-drawer">' +
-                      '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
-                      '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
-                      '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
-                      '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
-                      '  </div>'
-                    : '') +
                   '</div>'
                 );
               } catch (e) {
