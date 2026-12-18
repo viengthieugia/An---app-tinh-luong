@@ -568,6 +568,12 @@
   }
 
   function commitMutation(state, options) {
+    if (App.supabaseSync && typeof App.supabaseSync.isReadOnlyInspect === 'function' && App.supabaseSync.isReadOnlyInspect()) {
+      if (utils && typeof utils.showToast === 'function') {
+        utils.showToast('Đang ở chế độ Chỉ xem. Nhấn "Chỉnh sửa" và nhập mã xác thực để sửa.', 'warning');
+      }
+      return false;
+    }
     const beforeSnapshot = cloneBusinessData(state);
     const shouldTrackRevDelay = Boolean(
       options &&
