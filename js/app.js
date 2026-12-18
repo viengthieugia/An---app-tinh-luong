@@ -19615,6 +19615,13 @@
         'toggle-tip-pay-mode': true,
         'open-manual-daily-entry': true,
         'open-manual-daily-entry-selected': true,
+        'toggle-paste-json-box': true,
+        'apply-paste-json': true,
+        'clear-paste-json': true,
+        'paste-clipboard-json': true,
+        'open-emp-note-modal': true,
+        'open-emp-cfg-note-modal': true,
+        'save-payslip-note': true,
         'admin-add-salon-inline': true,
         'admin-rename-salon-inline': true,
         'admin-delete-salon': true,
@@ -19654,7 +19661,11 @@
         if (!isLockedInspect()) return;
         const t = e.target;
         if (isReadOnlyNavElement(t)) return;
-        if (t && t.closest && t.closest('#btn-edit-app-name, #btn-reset-all-data, #btn-save-review-bonus, #btn-save-ai-settings, #btn-test-save-ai-settings, #btn-add-employee, #btn-delete-employee-modal, #btn-delete-emp-access, #btn-delete-emp-cfg-access, #btn-quick-save-day, #btn-save-manual-entry, .btn-salon-open, .btn-salon-closed, .btn-cash-collect, .btn-tip-pay, .rating-star-btn, .cash-history-del-btn, .icon-pack-del-btn, .emp-cfg-zus-edit-btn, .emp-cfg-note-btn, .payroll-edit-cell-btn, #settings-review-enabled, #settings-review-mode1-enabled, #settings-review-mode2-enabled')) {
+        const lbl = t && t.closest ? t.closest('label') : null;
+        if (
+          (lbl && lbl.querySelector('#ai-camera-input, #ai-file-input, #restore-json-input, #daily-json-file-input')) ||
+          (t && t.closest && t.closest('#ai-camera-input, #ai-file-input, #restore-json-input, #daily-json-file-input, #daily-paste-json-textarea, #emp-cfg-email, #emp-access-email-input, #settings-api-key, #btn-paste-settings-api-key, #btn-edit-app-name, #btn-reset-all-data, #btn-save-review-bonus, #btn-save-ai-settings, #btn-test-save-ai-settings, #btn-add-employee, #btn-delete-employee-modal, #btn-delete-emp-access, #btn-delete-emp-cfg-access, #btn-quick-save-day, #btn-save-manual-entry, .btn-salon-open, .btn-salon-closed, .btn-cash-collect, .btn-tip-pay, .rating-star-btn, .cash-history-del-btn, .icon-pack-del-btn, .emp-cfg-zus-edit-btn, .emp-cfg-note-btn, .payroll-edit-cell-btn, #settings-review-enabled, #settings-review-mode1-enabled, #settings-review-mode2-enabled'))
+        ) {
           e.preventDefault();
           e.stopPropagation();
           notifyReadOnly();
@@ -19707,6 +19718,11 @@
         getState: function () { return state; },
         onStateReplaced: function (newState) {
           state = newState;
+          uiState.selectedEmpId = '';
+          uiState.payrollViewPeriod = {};
+          uiState.payslipCustomPeriod = null;
+          uiState.expandedPayslips = {};
+          uiState.pasteJsonOpen = false;
           renderAll();
         },
         onAuthChanged: handleSupabaseAuthChanged

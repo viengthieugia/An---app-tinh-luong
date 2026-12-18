@@ -77,7 +77,6 @@
             })();
           </script>
           <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên</p>
-          <div id="trial-countdown-badge" class="trial-countdown-badge hidden" aria-live="polite"></div>
         </div>
       </div>
 
@@ -102,12 +101,15 @@
         </button>
       </nav>
 
-      <div class="header-actions">
-        <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>Hoàn tác</button>
-        <button id="btn-inspect-edit" class="btn btn-sm btn-inspect-edit hidden" type="button" data-action="inspect-unlock-edit" title="Nhập mã xác thực để chỉnh sửa">Chỉnh sửa</button>
-        <button id="btn-admin-home" class="btn btn-sm btn-outline hidden" type="button" data-action="admin-exit-salon" title="Quay lại Trang chủ Admin">Trang chủ</button>
-        <button id="btn-header-logout" class="btn btn-sm btn-outline hidden" title="Đăng xuất" data-action="supabase-logout">Đăng xuất</button>
-        <button id="btn-inspect-exit-action" class="btn btn-sm btn-outline btn-inspect-exit hidden" type="button" data-action="admin-exit-inspect-to-super-admin" title="Thoát chế độ xem salon">Thoát</button>
+      <div class="header-actions-wrap">
+        <div class="header-actions">
+          <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>Hoàn tác</button>
+          <button id="btn-inspect-edit" class="btn btn-sm btn-inspect-edit hidden" type="button" data-action="inspect-unlock-edit" title="Nhập mã xác thực để chỉnh sửa">Chỉnh sửa</button>
+          <button id="btn-admin-home" class="btn btn-sm btn-outline hidden" type="button" data-action="admin-exit-salon" title="Quay lại Trang chủ Admin">Trang chủ</button>
+          <button id="btn-header-logout" class="btn btn-sm btn-outline hidden" title="Đăng xuất" data-action="supabase-logout">Đăng xuất</button>
+          <button id="btn-inspect-exit-action" class="btn btn-sm btn-outline btn-inspect-exit hidden" type="button" data-action="admin-exit-inspect-to-super-admin" title="Thoát chế độ xem salon">Thoát</button>
+        </div>
+        <div id="trial-countdown-badge" class="trial-countdown-badge hidden" aria-live="polite"></div>
       </div>
     </div>
 

@@ -1153,7 +1153,13 @@
     }
   }
 
+  let lockPollTimer = null;
+
   function cleanupProfileRealtime() {
+    if (lockPollTimer !== null) {
+      clearInterval(lockPollTimer);
+      lockPollTimer = null;
+    }
     const client = getClient();
     if (!client) return;
     if (authState.profileChannel) {
@@ -1263,7 +1269,7 @@
       if (!client || !ownerUserId) return;
       cleanupProfileRealtime();
       authState.profileChannel = client
-        .channel('profile-lock-' + ownerUserId)
+        .channel('account-security-' + ownerUserId)
         .on(
           'postgres_changes',
           { event: 'UPDATE', schema: 'public', table: 'profiles', filter: 'id=eq.' + ownerUserId },
@@ -1276,7 +1282,19 @@
             }
           }
         )
+        .on('broadcast', { event: 'force_logout' }, function (msg) {
+          const pl = msg && msg.payload ? msg.payload : null;
+          if (!pl || pl.locked !== false) {
+            enforceAccountLocked();
+          }
+        })
         .subscribe();
+
+      lockPollTimer = setInterval(function () {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        if (authState.inspectingOwner) return;
+        checkOwnerLockStatus();
+      }, 20000);
     } catch (e) { /* ignore */ }
   }
 
@@ -3075,6 +3093,24 @@
       .update({ is_locked: Boolean(locked) })
       .eq('id', profileId);
     if (res.error) return { ok: false, error: res.error.message };
+    if (locked && profileId) {
+      try {
+        const bc = client.channel('account-security-' + profileId);
+        bc.subscribe(function (status) {
+          if (status === 'SUBSCRIBED') {
+            bc.send({
+              type: 'broadcast',
+              event: 'force_logout',
+              payload: { locked: true, reason: 'Tài khoản của bạn đang bị tạm khóa.' }
+            }).finally(function () {
+              setTimeout(function () {
+                try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+              }, 400);
+            });
+          }
+        });
+      } catch (e) { /* ignore */ }
+    }
     await loadAdminProfiles();
     return { ok: true };
   }
