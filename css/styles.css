@@ -6703,6 +6703,28 @@ body.is-inspect-readonly .app-main textarea {
   cursor: default;
 }
 
+.trial-countdown-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.trial-countdown-badge.is-urgent {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
 .admin-subcard {
   border: 1px solid var(--border);
   border-radius: 10px;

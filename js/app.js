@@ -689,6 +689,82 @@
   /* =========================================================
      SYSTEM CHROME (APP NAME, IME CONTROLS, UNDO, BANNERS)
      ========================================================= */
+  let trialCountdownTimer = null;
+
+  function stopTrialCountdownTimer() {
+    if (trialCountdownTimer !== null) {
+      clearInterval(trialCountdownTimer);
+      trialCountdownTimer = null;
+    }
+  }
+
+  function updateTrialCountdownBadge() {
+    try {
+      const badgeEl = document.getElementById('trial-countdown-badge');
+      if (!badgeEl) {
+        stopTrialCountdownTimer();
+        return;
+      }
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      const isTrialActive = Boolean(
+        supaAuth &&
+        supaAuth.initialized &&
+        supaAuth.mode === 'owner' &&
+        supaAuth.isTrial &&
+        !supaAuth.isAdmin &&
+        !supaAuth.inspectingOwner &&
+        !(supaAuth.profile && supaAuth.profile.is_approved === true)
+      );
+      if (!isTrialActive) {
+        badgeEl.classList.add('hidden');
+        badgeEl.textContent = '';
+        stopTrialCountdownTimer();
+        return;
+      }
+      const parsedEnd = supaAuth.trialEndsAt ? Date.parse(String(supaAuth.trialEndsAt)) : NaN;
+      if (!Number.isFinite(parsedEnd)) {
+        badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 168 tiếng 0 phút';
+        badgeEl.classList.remove('hidden', 'is-urgent');
+        return;
+      }
+      const diffMs = Math.max(0, parsedEnd - Date.now());
+      if (diffMs <= 0) {
+        badgeEl.classList.add('hidden');
+        badgeEl.textContent = '';
+        stopTrialCountdownTimer();
+        if (App.supabaseSync && typeof App.supabaseSync.enforceTrialExpired === 'function') {
+          App.supabaseSync.enforceTrialExpired();
+        }
+        return;
+      }
+      const totalMinutes = Math.max(0, Math.floor(diffMs / 60000));
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: ' + hours + ' tiếng ' + minutes + ' phút';
+      badgeEl.classList.remove('hidden');
+      badgeEl.classList.toggle('is-urgent', hours < 24);
+    } catch (e) { /* ignore */ }
+  }
+
+  function syncTrialCountdownTimer() {
+    updateTrialCountdownBadge();
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const shouldRun = Boolean(
+      supaAuth &&
+      supaAuth.initialized &&
+      supaAuth.mode === 'owner' &&
+      supaAuth.isTrial &&
+      !supaAuth.isAdmin &&
+      !supaAuth.inspectingOwner &&
+      !(supaAuth.profile && supaAuth.profile.is_approved === true)
+    );
+    if (shouldRun && trialCountdownTimer === null) {
+      trialCountdownTimer = setInterval(updateTrialCountdownBadge, 60000);
+    } else if (!shouldRun) {
+      stopTrialCountdownTimer();
+    }
+  }
+
   function renderSystemChrome() {
     const appName = getAppName();
     const titleEl = document.getElementById('header-app-name');
@@ -768,6 +844,7 @@
     }
 
     // System banners (wait until Supabase auth/sync finishes initializing to avoid transient flash on reload)
+    syncTrialCountdownTimer();
     const bannerEl = document.getElementById('system-banners');
     if (!bannerEl) return;
     if (supaAuth && !supaAuth.initialized) {
@@ -776,26 +853,6 @@
     }
     let html = '';
     const isTrial = Boolean(supaAuth && supaAuth.isTrial);
-    if (isTrial) {
-      let countdownText = '7 ngày';
-      try {
-        const endMs = supaAuth.trialEndsAt ? Date.parse(supaAuth.trialEndsAt) : NaN;
-        if (Number.isFinite(endMs)) {
-          const diffMs = Math.max(0, endMs - Date.now());
-          const totalHours = Math.floor(diffMs / 3600000);
-          const days = Math.floor(totalHours / 24);
-          const hours = totalHours % 24;
-          if (days > 0 && hours > 0) countdownText = days + ' ngày ' + hours + ' giờ';
-          else if (days > 0) countdownText = days + ' ngày';
-          else if (hours > 0) countdownText = hours + ' giờ';
-          else countdownText = 'dưới 1 giờ';
-        }
-      } catch (e) { /* ignore */ }
-      html +=
-        '<div class="banner banner-info">' +
-        '<span>⏳ <strong>Thời hạn sử dụng thử ứng dụng còn ' + utils.escapeHTML(countdownText) + '.</strong></span>' +
-        '</div>';
-    }
 
     const usage = storage.getStorageUsageInfo();
     if (!isTrial && (usage.level === 'danger' || usage.level === 'warn')) {
@@ -14239,6 +14296,9 @@
      NAVIGATION & GLOBAL EVENT DELEGATION
      ========================================================= */
   function switchTab(tabName) {
+    if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
+      App.supabaseSync.checkOwnerLockStatus();
+    }
     const wantsPayslips = tabName === 'payslips';
     const normalized = wantsPayslips ? 'payroll' : tabName;
     const target = VALID_TABS.indexOf(normalized) !== -1 ? normalized : 'overview';
@@ -18976,9 +19036,10 @@
           confirmClass: 'btn-danger'
         });
         if (conf.confirmed) {
-          const prevAppName = state && state.settings && state.settings.appName ? state.settings.appName : '';
           state = storage.createDefaultState();
-          if (prevAppName) state.settings.appName = prevAppName;
+          state.settings = state.settings || {};
+          state.settings.appName = 'Salon của tôi';
+          if ('name' in state.settings) delete state.settings.name;
           storage.saveStateRaw(state);
           storage.clearUndoStack();
           if (App.supabaseSync && typeof App.supabaseSync.resetCurrentSalonData === 'function') {
@@ -18987,6 +19048,7 @@
           uiState.payrollViewPeriod = {};
           uiState.payslipCustomPeriod = null;
           utils.showToast('Đã đặt lại dữ liệu mặc định sạch.', 'info');
+          renderSystemChrome();
           renderAll();
         }
       }
@@ -19420,6 +19482,7 @@
     if (!authState || nextMode === 'anonymous' || nextMode === 'pending' || nextMode === 'locked' || nextMode === 'offline') {
       uiState.employeePortalMode = false;
       uiState.employeePortalEmpId = '';
+      stopTrialCountdownTimer();
     }
     renderAuthGateScreen(authState);
     if (!authState) return;
@@ -19611,6 +19674,16 @@
         }
       }, true);
     })();
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
+          App.supabaseSync.checkOwnerLockStatus();
+        }
+        updateTrialCountdownBadge();
+      }
+    });
+    window.addEventListener('pagehide', stopTrialCountdownTimer);
 
     renderSystemChrome();
     applyAppIconPackToChrome();
