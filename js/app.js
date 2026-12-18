@@ -13379,12 +13379,10 @@
       const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
       const supaUser = supaAuth && supaAuth.session ? supaAuth.session.user : null;
       const supaMeta = (supaUser && supaUser.user_metadata) || {};
-      const isStaffOnly = Boolean(
-        supaAuth && (supaAuth.mode === 'staff' || supaMeta.role === 'staff')
-      );
+      // Role comes ONLY from the verified auth mode (staff_access); user_metadata is user-editable and never trusted.
+      const isStaffOnly = Boolean(supaAuth && supaAuth.mode === 'staff');
       const staffEmpId =
         (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.employee_id) ||
-        supaMeta.employee_id ||
         '';
       const staffEmail = String(
         (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.email) ||
@@ -17477,7 +17475,7 @@
     if (!gateEl) return;
     const mode = authState ? authState.mode : 'offline';
 
-    if (mode !== 'anonymous' && mode !== 'pending') {
+    if (mode !== 'anonymous' && mode !== 'pending' && mode !== 'offline') {
       document.body.classList.remove('is-auth-gated');
       gateEl.classList.add('hidden');
       gateEl.innerHTML = '';
@@ -17486,6 +17484,22 @@
 
     document.body.classList.add('is-auth-gated');
     gateEl.classList.remove('hidden');
+
+    if (mode === 'offline') {
+      // Auth library unavailable / not verified yet: the app (and any cached payroll data) stays locked.
+      gateEl.innerHTML =
+        '<div class="auth-gate-card">' +
+        '  <div class="auth-gate-brand">' +
+        '    <div class="brand-logo" aria-hidden="true">$</div>' +
+        '    <h2>Không thể xác thực tài khoản</h2>' +
+        '    <p class="small text-muted">Không tải được thành phần đăng nhập hoặc chưa xác thực được quyền truy cập. Dữ liệu lương chỉ hiển thị sau khi xác thực. Hãy kiểm tra kết nối mạng rồi tải lại.</p>' +
+        '  </div>' +
+        '  <div class="btn-group mt-3" style="justify-content:center">' +
+        '    <button type="button" class="btn btn-primary btn-sm" onclick="window.location.reload()">🔄 Tải lại</button>' +
+        '  </div>' +
+        '</div>';
+      return;
+    }
 
     if (mode === 'pending') {
       const email =
@@ -17595,7 +17609,7 @@
     const isFreshLogin = lastAuthTransition(lastHandledAuthMode, nextMode);
     lastHandledAuthMode = nextMode;
 
-    if (!authState || nextMode === 'anonymous' || nextMode === 'pending') {
+    if (!authState || nextMode === 'anonymous' || nextMode === 'pending' || nextMode === 'offline') {
       uiState.employeePortalMode = false;
       uiState.employeePortalEmpId = '';
     }
@@ -17629,7 +17643,7 @@
       return;
     }
     if (nextMode === 'offline') {
-      renderAll();
+      return; // stay locked behind the gate; never render the owner UI
     }
   }
 
@@ -17686,7 +17700,19 @@
     });
     renderSystemChrome();
     applyAppIconPackToChrome();
-    switchTab(uiState.activeTab);
+    // NOTE: no initial switchTab()/render of tab content here. Payroll data is rendered only after the
+    // auth state is verified (handleSupabaseAuthChanged -> renderAll), so cached data is never shown unverified.
+
+    // Keep the app locked until authentication/role is verified (prevents flashing cached payroll data).
+    document.body.classList.add('is-auth-gated');
+    if (!App.supabaseSync || typeof App.supabaseSync.init !== 'function') {
+      renderAuthGateScreen({ mode: 'offline' });
+    } else {
+      setTimeout(function () {
+        const st = App.supabaseSync && App.supabaseSync.authState;
+        if (st && !st.initialized) renderAuthGateScreen({ mode: 'offline' });
+      }, 10000);
+    }
 
     if (App.supabaseSync && typeof App.supabaseSync.init === 'function') {
       App.supabaseSync.init({

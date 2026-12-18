@@ -204,7 +204,9 @@
     pendingDates: new Set(),
     pendingSettings: false,
     onStateReplaced: null,
-    onAuthChanged: null
+    onAuthChanged: null,
+    cloudLoadFailed: false,
+    offlineFallback: false
   };
 
   function getClient() {
@@ -594,8 +596,13 @@
       .order('updated_at', { ascending: false })
       .limit(1);
 
-    if (settingsRes && settingsRes.error) {
-      console.error('fetchCloudStateForOwner user_settings error:', settingsRes.error);
+    // Any query error (network / RLS / server) must abort: never treat it as "no data".
+    if (!settingsRes || settingsRes.error) {
+      console.error('fetchCloudStateForOwner user_settings error:', settingsRes && settingsRes.error);
+      throw new Error(
+        'Không thể tải cài đặt từ đám mây: ' +
+          ((settingsRes && settingsRes.error && settingsRes.error.message) || 'lỗi không xác định')
+      );
     }
 
     const dailyRes = await client
@@ -605,8 +612,12 @@
       .eq('salon_id', sid)
       .order('work_date', { ascending: true });
 
-    if (dailyRes && dailyRes.error) {
-      console.error('fetchCloudStateForOwner daily_records error:', dailyRes.error);
+    if (!dailyRes || dailyRes.error) {
+      console.error('fetchCloudStateForOwner daily_records error:', dailyRes && dailyRes.error);
+      throw new Error(
+        'Không thể tải dữ liệu ngày từ đám mây: ' +
+          ((dailyRes && dailyRes.error && dailyRes.error.message) || 'lỗi không xác định')
+      );
     }
 
     const settingsRow =
@@ -732,6 +743,9 @@
     if (!client || !userId || authState.mode !== 'owner') {
       return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ tiệm.' };
     }
+    if (authState.cloudLoadFailed) {
+      return { ok: false, error: 'Chưa tải được dữ liệu đám mây. Hãy kiểm tra mạng và tải lại trang trước khi đẩy dữ liệu.' };
+    }
     if (!salonId) {
       return { ok: false, error: 'Vui lòng mở một ô salon trước khi đẩy dữ liệu.' };
     }
@@ -774,7 +788,7 @@
   }
 
   function scheduleSyncFromLocalSave(st) {
-    if (authState.applyingRemote || authState.mode !== 'owner') return;
+    if (authState.applyingRemote || authState.mode !== 'owner' || authState.cloudLoadFailed) return;
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
     const salonId = getEffectiveSalonId();
     if (!userId || !salonId) return;
@@ -812,7 +826,7 @@
     const userId = authState.session && authState.session.user ? authState.session.user.id : '';
     const salonId = getEffectiveSalonId();
     const targetState = st || authState.latestStateToSync;
-    if (!client || !userId || !salonId || !targetState || authState.mode !== 'owner') return;
+    if (!client || !userId || !salonId || !targetState || authState.mode !== 'owner' || authState.cloudLoadFailed) return;
 
     if (authState.syncInFlight || authState.pushInFlight) {
       authState.syncAgain = true;
@@ -1030,6 +1044,141 @@
       .subscribe();
   }
 
+  // ---- Verified-role cache (used ONLY when the server cannot be reached to re-verify the role) ----
+  const ROLE_CACHE_KEY = 'so_luong_verified_role_v1';
+
+  function writeRoleCache(uid, data) {
+    try {
+      localStorage.setItem(
+        ROLE_CACHE_KEY,
+        JSON.stringify(Object.assign({ uid: uid, ts: Date.now() }, data || {}))
+      );
+    } catch (e) { /* ignore */ }
+  }
+
+  function readRoleCache(uid) {
+    try {
+      const raw = localStorage.getItem(ROLE_CACHE_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      return o && o.uid && o.uid === uid ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function readRoleCacheFlag(uid) {
+    const c = readRoleCache(uid);
+    return Boolean(c && c.role === 'staff' && c.staffDataLoaded === true && getDataOwnerUserId() === uid);
+  }
+
+  // Role could not be verified online (network/RLS/server error). Never guess, never sign out, never open
+  // the owner UI for an unverified account: reuse the last role verified for THIS user id, else stay gated.
+  function applyUnverifiedFallback(session, email) {
+    const uid = session && session.user ? session.user.id : '';
+    const cached = uid ? readRoleCache(uid) : null;
+    // Local payroll data may be reused offline ONLY if it was stored for THIS user id (data-owner marker)
+    // AND a verified role for this same user id exists and matches.
+    const dataOwner = getDataOwnerUserId();
+    const dataMatchesUser = Boolean(uid) && dataOwner === uid;
+    authState.offlineFallback = true;
+    authState.profile = null;
+    authState.isAdmin = false;
+
+    if (
+      dataMatchesUser &&
+      cached &&
+      cached.role === 'staff' &&
+      cached.staffDataLoaded === true &&
+      cached.staffAccess &&
+      cached.staffAccess.employee_id
+    ) {
+      authState.mode = 'staff';
+      authState.staffAccess = cached.staffAccess;
+      authState.activeSalonId = cached.staffAccess.salon_id || DEFAULT_SALON_ID;
+      authState.initialCodeVersion = Number(cached.staffAccess.code_version) || 1;
+      authState.forcedLogoutMessage = '';
+    } else if (dataMatchesUser && cached && cached.role === 'owner') {
+      authState.mode = 'owner';
+      authState.profile = { id: uid, email: email || '', is_approved: true, role: 'user' };
+      authState.adminView = 'salon';
+      authState.activeSalonId = DEFAULT_SALON_ID;
+      authState.adminSalons = [];
+      authState.forcedLogoutMessage = '';
+    } else {
+      // Cannot prove the local cache belongs to this user + role: LOCK. Never render old data.
+      // Wipe it when it clearly belongs to someone else, or when a staff account has no staff-specific cache.
+      if ((dataOwner && dataOwner !== uid) || (cached && cached.role === 'staff')) {
+        clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: uid });
+      }
+      authState.mode = 'anonymous';
+      authState.forcedLogoutMessage =
+        'Không thể xác thực quyền truy cập (mất kết nối hoặc lỗi máy chủ). Hãy bật mạng — ứng dụng sẽ tự thử lại.';
+    }
+    if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+  }
+
+  // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
+  // employee's own records. There is intentionally NO fallback to direct table reads.
+  async function loadStaffStateFromServer() {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') return false;
+    const uid = authState.session && authState.session.user ? authState.session.user.id : '';
+    try {
+      const res = await client.functions.invoke('staff-payroll-data', { body: {} });
+      if (res.error) throw res.error;
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        throw new Error((data && data.error) || 'Phản hồi không hợp lệ từ máy chủ.');
+      }
+
+      const base =
+        typeof storage.createDefaultState === 'function'
+          ? storage.createDefaultState()
+          : storage.loadState();
+      if (data.settings) applySettingsPayloadToState(base, data.settings);
+      base.dailyEntries = [];
+      base.bonuses = [];
+      base.penalties = [];
+      base.advances = [];
+      base.zus = [];
+      base.ratings = [];
+      base.salonClosedDays = [];
+      base.salonClosedOverrides = {};
+      base.salonDailyFinance = {};
+      base.salonCashCollections = {};
+      (Array.isArray(data.days) ? data.days : []).forEach(function (d) {
+        if (d && d.work_date && d.payload) applyDayPayloadToState(base, d.work_date, d.payload);
+      });
+
+      authState.applyingRemote = true;
+      try {
+        storage.saveStateRaw(base);
+      } finally {
+        authState.applyingRemote = false;
+      }
+      if (uid) setDataOwnerUserId(uid);
+      if (uid && authState.staffAccess) {
+        const sa = authState.staffAccess;
+        writeRoleCache(uid, {
+          role: 'staff',
+          staffDataLoaded: true,
+          staffAccess: {
+            email: sa.email || '',
+            salon_owner_id: sa.salon_owner_id || '',
+            salon_id: sa.salon_id || DEFAULT_SALON_ID,
+            employee_id: sa.employee_id || '',
+            code_version: Number(sa.code_version) || 1
+          }
+        });
+      }      if (typeof authState.onStateReplaced === 'function') authState.onStateReplaced(base);
+      return true;
+    } catch (err) {
+      console.error('loadStaffStateFromServer error:', err);
+      return false;
+    }
+  }
+
   async function verifyStaffCodeVersionOnResume() {
     if (authState.mode !== 'staff' || !authState.staffAccess) return;
     const client = getClient();
@@ -1049,6 +1198,9 @@
     } catch (e) {
       // ignore transient network error
     }
+    if (authState.mode === 'staff') {
+      loadStaffStateFromServer();
+    }
   }
 
   async function resolveAuthenticatedSession(session, getStateFn) {
@@ -1059,6 +1211,7 @@
     authState.staffAccess = null;
     authState.isAdmin = false;
     authState.errorMessage = '';
+    authState.offlineFallback = false;
 
     if (!client || !session || !session.user) {
       if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
@@ -1084,9 +1237,8 @@
     setLastActiveUserId(currentUid);
 
     const email = normalizeEmail(session.user.email);
-    const userMeta = (session.user && session.user.user_metadata) || {};
-
-    // 1. Check staff role (user_metadata.role === 'staff' or staff_access table)
+    // 1. Check staff role. Authorization comes ONLY from the server-controlled `staff_access` table.
+    //    user_metadata is user-editable and is never used to grant access.
     try {
       const staffRes = await client
         .from('staff_access')
@@ -1095,60 +1247,51 @@
         .maybeSingle();
 
       if (staffRes && staffRes.error) {
+        // Network / RLS / server failure: role could not be verified. Do NOT sign out, do NOT open owner UI.
         console.error('staff_access query error:', staffRes.error);
+        applyUnverifiedFallback(session, email);
+        return;
       }
 
       const staffRow = staffRes && staffRes.data ? staffRes.data : null;
-      const isStaffUser = Boolean(staffRow) || userMeta.role === 'staff';
 
-      if (isStaffUser) {
-        const ownerId =
-          (staffRow && staffRow.salon_owner_id) ||
-          userMeta.salon_owner_id ||
-          '';
-        const staffEmpId =
-          (staffRow && staffRow.employee_id) ||
-          userMeta.employee_id ||
-          '';
-
-        const staffSalonId =
-          (staffRow && staffRow.salon_id) ||
-          userMeta.salon_id ||
-          DEFAULT_SALON_ID;
+      if (staffRow) {
+        const staffSalonId = staffRow.salon_id || DEFAULT_SALON_ID;
 
         authState.mode = 'staff';
         authState.activeSalonId = staffSalonId;
-        authState.staffAccess = staffRow || {
-          email: email,
-          salon_owner_id: ownerId,
-          salon_id: staffSalonId,
-          employee_id: staffEmpId,
-          code_version: 1
-        };
-        authState.initialCodeVersion = Number(authState.staffAccess.code_version) || 1;
+        authState.staffAccess = staffRow;
+        authState.initialCodeVersion = Number(staffRow.code_version) || 1;
         authState.forcedLogoutMessage = '';
-
-        if (ownerId) {
-          const curState = getStateFn ? getStateFn() : storage.loadState();
-          try {
-            const cloudRes = await fetchCloudStateForOwner(ownerId, curState, staffSalonId);
-            setDataOwnerUserId(currentUid);
-            if (typeof authState.onStateReplaced === 'function') {
-              authState.onStateReplaced(cloudRes.state);
-            }
-          } catch (cloudErr) {
-            console.error('staff fetchCloudStateForOwner error:', cloudErr);
+        authState.offlineFallback = false;
+        // Local data that is not provably this staff member's own (staff-payroll-data) cache is discarded.
+        // This also wipes any leftover owner data / role cache from a previous account on this device.
+        if (getDataOwnerUserId() !== currentUid) {
+          clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: currentUid });
+        }
+        writeRoleCache(currentUid, {
+          role: 'staff',
+          staffDataLoaded: readRoleCacheFlag(currentUid),
+          staffAccess: {
+            email: email,
+            salon_owner_id: staffRow.salon_owner_id || '',
+            salon_id: staffSalonId,
+            employee_id: staffRow.employee_id || '',
+            code_version: Number(staffRow.code_version) || 1
           }
-          subscribeOwnerDataRealtime(ownerId, getStateFn, staffSalonId);
-        }
-        if (staffRow) {
-          subscribeStaffAccessRealtime(staffRow);
-        }
+        });
+
+        // Staff receive ONLY their own data, filtered server-side (Edge Function). No direct table reads,
+        // no owner-data realtime subscription.
+        await loadStaffStateFromServer();
+        subscribeStaffAccessRealtime(staffRow);
         if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
         return;
       }
     } catch (err) {
       console.error('staff_access lookup exception:', err);
+      applyUnverifiedFallback(session, email);
+      return;
     }
 
     // 2. If this auth user was provisioned as staff but has no staff_access row,
@@ -1181,6 +1324,12 @@
       }
 
       let profile = profRes && profRes.data ? profRes.data : null;
+
+      // Query failure (offline / RLS / server) is NOT "no profile": never fall through to pending/owner on guesswork.
+      if (!profile && profRes && profRes.error) {
+        applyUnverifiedFallback(session, email);
+        return;
+      }
 
       if (!profile && email) {
         const emailProfRes = await client
@@ -1254,6 +1403,7 @@
       }
 
       authState.activeSalonId = DEFAULT_SALON_ID;
+      writeRoleCache(currentUid, { role: 'owner' });
       authState.adminView = 'salon';
       setSavedAdminView('salon');
       authState.adminSalons = [];
@@ -1263,15 +1413,10 @@
       const curState = getStateFn ? getStateFn() : storage.loadState();
       try {
         const cloudRes = await fetchCloudStateForOwner(session.user.id, curState, DEFAULT_SALON_ID);
-        if (!cloudRes.hasSettingsRow || cloudRes.cleanResetVersion !== CLEAN_RESET_VERSION) {
-          // One-time clean reset: wipe old sample daily_records and initialize 3 default employees with 0 values
-          const delDailyRes = await client
-            .from('daily_records')
-            .delete()
-            .eq('user_id', session.user.id);
-          if (delDailyRes && delDailyRes.error) {
-            console.error('owner clean reset delete daily_records error:', delDailyRes.error);
-          }
+        authState.cloudLoadFailed = false;
+        if (!cloudRes.hasCloudData) {
+          // Initialise a fresh salon ONLY when the queries succeeded AND confirmed there is no cloud data at all.
+          // Nothing is deleted here: there is no cloud record to remove.
 
           const cleanState =
             typeof storage.createDefaultState === 'function'
@@ -1319,6 +1464,9 @@
         }
       } catch (cloudErr) {
         console.error('owner fetchCloudStateForOwner error:', cloudErr);
+        // Keep local data untouched and block uploads until a successful cloud load.
+        authState.cloudLoadFailed = true;
+        notifySyncError('tải dữ liệu', cloudErr);
       }
       subscribeOwnerDataRealtime(session.user.id, getStateFn, DEFAULT_SALON_ID);
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
@@ -1568,6 +1716,7 @@
     }
     try {
       const cloudRes = await fetchCloudStateForOwner(adminId, curState, sid);
+      authState.cloudLoadFailed = false;
       if (!cloudRes.hasSettingsRow) {
         const blankOrMerged = cloudRes.hasCloudData
           ? cloudRes.state
@@ -1608,6 +1757,7 @@
       }
     } catch (cloudErr) {
       console.error('openAdminSalon fetchCloudStateForOwner error:', cloudErr);
+      authState.cloudLoadFailed = true;
     }
 
     subscribeOwnerDataRealtime(adminId, getStateFn, sid);
@@ -1768,6 +1918,16 @@
     if (client) {
       try { await client.auth.signOut(); } catch (e) { /* ignore */ }
     }
+    // Even if the network call failed, make sure no session token / role cache / payroll data stays on the device.
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (/^sb-.*-auth-token/i.test(k) || /^supabase\.auth\./i.test(k) || k === ROLE_CACHE_KEY) {
+          localStorage.removeItem(k);
+        }
+      });
+    } catch (e) { /* ignore */ }
+    authState.offlineFallback = false;
+    authState.cloudLoadFailed = false;
     if (typeof authState.onAuthChanged === 'function') {
       authState.onAuthChanged(authState);
     }
@@ -2199,6 +2359,21 @@
           return;
         }
         resolveAuthenticatedSession(session, getStateFn);
+      }
+    });
+
+    window.addEventListener('online', async function () {
+      // Connection is back: push offline edits first, then re-verify the role / reload cloud data.
+      if (!authState.offlineFallback && !authState.cloudLoadFailed) return;
+      try {
+        if (authState.mode === 'owner' && !authState.cloudLoadFailed) {
+          await flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
+        }
+      } catch (e) { /* ignore */ }
+      try {
+        await resolveAuthenticatedSession(authState.session, getStateFn);
+      } catch (e) {
+        console.error('online re-verify error:', e);
       }
     });
 
