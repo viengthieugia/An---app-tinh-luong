@@ -39,7 +39,7 @@
    */
   function formatPayslipShareText(s, appName) {
     const lines = [];
-    lines.push('🧾 ' + (appName || 'Sổ Lương') + ' — PHIẾU LƯƠNG: ' + s.employeeName.toUpperCase());
+    lines.push('🧾 ' + (appName || 'Salon của tôi') + ' — PHIẾU LƯƠNG: ' + s.employeeName.toUpperCase());
     lines.push(
       '📅 Kỳ lương: ' + utils.formatDateVN(s.startDate) + ' - ' + utils.formatDateVN(s.endDate)
     );
@@ -412,7 +412,7 @@
     ctx.fillStyle = '#0f766e';
     ctx.fillRect(32, 32, W - 64, 192);
 
-    const salonTitle = appName && String(appName).trim() ? String(appName).trim() : 'Sổ Lương';
+    const salonTitle = appName && String(appName).trim() ? String(appName).trim() : 'Salon của tôi';
     const empNameSafe =
       safeS.employeeName && String(safeS.employeeName).trim() ? String(safeS.employeeName).trim() : 'Nhân viên';
 
@@ -790,7 +790,7 @@
 
   function exportBackupJSON(state) {
     const payload = {
-      app: (state.settings && state.settings.appName) || 'Sổ Lương',
+      app: (state.settings && state.settings.appName) || 'Salon của tôi',
       version: state.version || 2,
       exportedAt: new Date().toISOString(),
       settings: state.settings,

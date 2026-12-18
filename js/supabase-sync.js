@@ -197,6 +197,7 @@
     salonNetIncomesLoading: false,
     ownerSalonMetaMap: {},
     inspectingOwner: null,
+    forceLandingOnLogin: false,
     forcedLogoutMessage: '',
     loading: false,
     errorMessage: '',
@@ -439,6 +440,9 @@
     if (!st || !payload || typeof payload !== 'object') return;
     if (payload.settings && typeof payload.settings === 'object') {
       st.settings = Object.assign({}, st.settings || {}, payload.settings);
+      if ((!st.settings.appName || String(st.settings.appName).trim() === '') && st.settings.name) {
+        st.settings.appName = String(st.settings.name).trim();
+      }
     }
     if (Array.isArray(payload.employees)) {
       st.employees = payload.employees;
@@ -1544,7 +1548,9 @@
 
       if (authState.isAdmin) {
         await loadAdminSalons(session.user.id);
-        const savedSalonId = getActiveSalonId();
+        const shouldGoDashboard = Boolean(authState.forceLandingOnLogin);
+        authState.forceLandingOnLogin = false;
+        const savedSalonId = shouldGoDashboard ? '' : getActiveSalonId();
         const validSaved = savedSalonId
           ? (authState.adminSalons || []).find(function (s) { return s && s.id === savedSalonId; })
           : null;
@@ -1565,7 +1571,9 @@
 
       if (authState.isMultiSalonOwner) {
         await loadOwnerDashboardSalons(session.user.id, authState.salonLimit);
-        const savedSalonId = getActiveSalonId();
+        const shouldGoDashboard = Boolean(authState.forceLandingOnLogin);
+        authState.forceLandingOnLogin = false;
+        const savedSalonId = shouldGoDashboard ? '' : getActiveSalonId();
         const validSaved = savedSalonId
           ? (authState.adminSalons || []).find(function (s) { return s && s.id === savedSalonId; })
           : null;
@@ -1582,6 +1590,7 @@
         }
         return;
       }
+      authState.forceLandingOnLogin = false;
 
       authState.activeSalonId = DEFAULT_SALON_ID;
       writeRoleCache(currentUid, { role: 'owner' });
@@ -1663,6 +1672,7 @@
     const client = getClient();
     if (!client) return { error: 'Supabase SDK chưa sẵn sàng.' };
     authState.forcedLogoutMessage = '';
+    authState.forceLandingOnLogin = true;
     const res = await client.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin }
@@ -1674,6 +1684,7 @@
     const client = getClient();
     if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
     authState.forcedLogoutMessage = '';
+    authState.forceLandingOnLogin = true;
     return client.auth.signInWithPassword({
       email: normalizeEmail(email),
       password: String(password || '')
@@ -1684,6 +1695,7 @@
     const client = getClient();
     if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
     authState.forcedLogoutMessage = '';
+    authState.forceLandingOnLogin = true;
     return client.auth.signUp({
       email: normalizeEmail(email),
       password: String(password || ''),
@@ -2113,6 +2125,37 @@
     return { ok: true, salonId: sid };
   }
 
+  function resolveSalonDisplayName(opts) {
+    try {
+      const o = opts || {};
+      const clean = function (val) {
+        const s = val === undefined || val === null ? '' : String(val).trim();
+        return s && s !== 'Sổ Lương' ? s : '';
+      };
+      const settingsObj = o.salonSettings && typeof o.salonSettings === 'object' ? o.salonSettings : null;
+      const settingsName = o.hasSettingsRow !== false && settingsObj
+        ? clean(settingsObj.name || settingsObj.appName)
+        : '';
+      let salonName = '';
+      if (Array.isArray(o.salons) && o.salonId) {
+        const matched = o.salons.find(function (s) { return s && s.id === o.salonId; });
+        salonName = clean(matched && matched.name);
+      }
+      if (!salonName) {
+        salonName = clean(o.salonName);
+      }
+      if (settingsName && settingsName !== 'Salon của tôi') {
+        return settingsName;
+      }
+      if (salonName && salonName !== 'Salon của tôi') {
+        return salonName;
+      }
+      return settingsName || salonName || 'Salon của tôi';
+    } catch (e) {
+      return 'Salon của tôi';
+    }
+  }
+
   async function inspectOwnerSalon(ownerId, ownerEmail, salonId, salonName, opts) {
     const client = getClient();
     const adminId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -2163,7 +2206,12 @@
 
     const sid = String(salonId || (ownerSalons[0] && ownerSalons[0].id) || DEFAULT_SALON_ID);
     const matchedSalon = ownerSalons.find(function (s) { return s && s.id === sid; });
-    const resolvedName = String(salonName || (matchedSalon && matchedSalon.name) || 'Salon của tôi').trim() || 'Salon của tôi';
+    const resolvedName = resolveSalonDisplayName({
+      salonId: sid,
+      salons: ownerSalons,
+      salonName: salonName,
+      hasSettingsRow: false
+    });
 
     const prevUnlocked = Boolean(authState.inspectingOwner && authState.inspectingOwner.ownerId === ownerId && authState.inspectingOwner.unlocked);
     authState.inspectingOwner = {
@@ -2200,10 +2248,13 @@
       const cloudRes = await fetchCloudStateForOwner(ownerId, curState, sid);
       authState.cloudLoadFailed = false;
       const loadedState = cloudRes && cloudRes.state ? cloudRes.state : curState;
-      const loadedAppName = loadedState && loadedState.settings && loadedState.settings.appName
-        ? String(loadedState.settings.appName).trim()
-        : '';
-      const finalName = loadedAppName || resolvedName || 'Salon của tôi';
+      const finalName = resolveSalonDisplayName({
+        salonId: sid,
+        salonSettings: loadedState && loadedState.settings ? loadedState.settings : null,
+        hasSettingsRow: Boolean(cloudRes && cloudRes.hasSettingsRow),
+        salons: ownerSalons,
+        salonName: salonName
+      });
       if (loadedState && loadedState.settings) {
         loadedState.settings.appName = finalName;
       }
@@ -2575,10 +2626,12 @@
           const metaList = Array.isArray(metaRowsByOwner[uid]) ? metaRowsByOwner[uid] : [];
           if (metaList.length > 0) {
             ownerSalonMeta[uid] = {
-              salons: metaList.map(function (s, idx) {
+              salons: metaList.map(function (s) {
+                const rawName = String((s && s.name) || '').trim();
+                const safeName = rawName && rawName !== 'Sổ Lương' ? rawName : 'Salon của tôi';
                 return {
                   id: String((s && s.id) || DEFAULT_SALON_ID),
-                  name: String((s && s.name) || ('Salon ' + (idx + 1))).trim() || ('Salon ' + (idx + 1))
+                  name: safeName
                 };
               }),
               count: metaList.length
