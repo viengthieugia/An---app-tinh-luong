@@ -234,7 +234,7 @@
     return App.supabaseConfig ? App.supabaseConfig.getClient() : null;
   }
 
-  const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+  const TRIAL_DURATION_MS = 3 * 60 * 1000;
 
   function getSavedTrialMeta(uid) {
     try {
@@ -1270,7 +1270,7 @@
 
   function enforceTrialExpired() {
     if (authState.isAdmin || !authState.isTrial) return;
-    forceSignOutWithMessage('Thời gian dùng thử 7 ngày đã kết thúc. Vui lòng liên hệ Admin để kích hoạt tài khoản.');
+    forceSignOutWithMessage('Thời gian dùng thử 3 phút đã kết thúc. Vui lòng liên hệ Admin để kích hoạt tài khoản.');
   }
 
   async function checkOwnerLockStatus() {

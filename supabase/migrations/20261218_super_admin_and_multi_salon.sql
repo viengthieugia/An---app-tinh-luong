@@ -6,14 +6,14 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS salon_limit INTEGER NOT NULL DEFAULT 1,
   ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ DEFAULT NOW(),
-  ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '7 days'),
+  ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '3 minutes'),
   ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ;
 
 -- Backfill existing rows that have NULL trial timestamps
 UPDATE public.profiles
 SET
   trial_started_at = COALESCE(trial_started_at, created_at, NOW()),
-  trial_ends_at = COALESCE(trial_ends_at, COALESCE(created_at, NOW()) + INTERVAL '7 days')
+  trial_ends_at = COALESCE(trial_ends_at, COALESCE(created_at, NOW()) + INTERVAL '3 minutes')
 WHERE trial_started_at IS NULL OR trial_ends_at IS NULL;
 
 -- Ensure salon_limit stays within 1..8

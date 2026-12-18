@@ -739,7 +739,7 @@
         }
         return;
       }
-      const totalMinutes = Math.max(0, Math.floor(diffMs / 60000));
+      const totalMinutes = Math.max(0, Math.ceil(diffMs / 60000));
       const days = Math.floor(totalMinutes / 1440);
       const hours = Math.floor((totalMinutes % 1440) / 60);
       const minutes = totalMinutes % 60;
@@ -762,7 +762,7 @@
       !(supaAuth.profile && supaAuth.profile.is_approved === true)
     );
     if (shouldRun && trialCountdownTimer === null) {
-      trialCountdownTimer = setInterval(updateTrialCountdownBadge, 30000);
+      trialCountdownTimer = setInterval(updateTrialCountdownBadge, 5000);
     } else if (!shouldRun) {
       stopTrialCountdownTimer();
     }
@@ -7565,7 +7565,7 @@
       '  </div>' +
       '  <div class="btn-group">' +
       (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial
-        ? '    <span class="small text-muted">🔒 Chức năng sao lưu / khôi phục JSON bị khóa trong thời gian dùng thử 7 ngày.</span>'
+        ? '    <span class="small text-muted">🔒 Chức năng sao lưu / khôi phục JSON bị khóa trong thời gian dùng thử 3 phút.</span>'
         : '    <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
           '    <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
           '      ⬆️ Khôi phục từ JSON' +
@@ -18787,7 +18787,7 @@
         }
         if (action === 'quick-backup-json') {
           if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial) {
-            utils.showToast('Chức năng sao lưu JSON bị khóa trong thời gian dùng thử 7 ngày.', 'warning');
+            utils.showToast('Chức năng sao lưu JSON bị khóa trong thời gian dùng thử 3 phút.', 'warning');
             return;
           }
           exporter.exportBackupJSON(state);
