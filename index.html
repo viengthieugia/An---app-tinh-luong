@@ -39,7 +39,7 @@
     <div class="header-inner">
       <div class="brand">
         <div id="header-brand-logo" class="brand-logo" aria-hidden="true">$</div>
-        <button id="btn-inspect-edit" class="btn-inspect-edit hidden" type="button" data-action="inspect-unlock-edit" title="Nhập mã xác thực để chỉnh sửa">Chỉnh sửa</button>
+        <button id="btn-inspect-exit-logo" class="btn btn-sm btn-outline btn-inspect-exit hidden" type="button" data-action="admin-exit-inspect-to-super-admin" title="Thoát chế độ xem salon">Thoát</button>
         <div>
           <div style="display:flex;align-items:center;gap:4px">
             <h1 id="header-app-name" class="brand-title"></h1>
@@ -101,8 +101,10 @@
 
       <div class="header-actions">
         <button id="btn-global-undo" class="btn btn-sm btn-outline" title="Hoàn tác thao tác gần nhất" disabled>Hoàn tác</button>
+        <button id="btn-inspect-edit" class="btn btn-sm btn-inspect-edit hidden" type="button" data-action="inspect-unlock-edit" title="Nhập mã xác thực để chỉnh sửa">Chỉnh sửa</button>
         <button id="btn-admin-home" class="btn btn-sm btn-outline hidden" type="button" data-action="admin-exit-salon" title="Quay lại Trang chủ Admin">Trang chủ</button>
         <button id="btn-header-logout" class="btn btn-sm btn-outline hidden" title="Đăng xuất" data-action="supabase-logout">Đăng xuất</button>
+        <button id="btn-inspect-exit-action" class="btn btn-sm btn-outline btn-inspect-exit hidden" type="button" data-action="admin-exit-inspect-to-super-admin" title="Thoát chế độ xem salon">Thoát</button>
       </div>
     </div>
 

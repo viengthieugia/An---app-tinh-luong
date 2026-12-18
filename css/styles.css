@@ -6692,6 +6692,17 @@ body.is-admin-dashboard .app-main {
   background: #b91c1c;
 }
 
+body.is-inspect-multi-salon .brand-title {
+  font-size: 14px;
+}
+
+body.is-inspect-readonly .app-main input,
+body.is-inspect-readonly .app-main select,
+body.is-inspect-readonly .app-main textarea {
+  background-color: #f8fafc;
+  cursor: default;
+}
+
 .admin-subcard {
   border: 1px solid var(--border);
   border-radius: 10px;

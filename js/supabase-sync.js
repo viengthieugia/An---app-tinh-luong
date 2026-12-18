@@ -2658,17 +2658,23 @@
     const client = getClient();
     if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Super Admin.' };
     const patch = approved
-      ? { is_approved: true, is_locked: false }
+      ? { is_approved: true, is_locked: false, activated_at: new Date().toISOString() }
       : { is_approved: false, is_locked: false, trial_ends_at: '1970-01-01T00:00:00.000Z' };
     let res = await client
       .from('profiles')
       .update(patch)
       .eq('id', profileId);
-    if (res.error && /is_locked|trial_ends_at/i.test(res.error.message || '')) {
+    if (res.error && /is_locked|trial_ends_at|activated_at/i.test(res.error.message || '')) {
       res = await client
         .from('profiles')
-        .update({ is_approved: Boolean(approved) })
+        .update(approved ? { is_approved: true, is_locked: false } : { is_approved: false, is_locked: false })
         .eq('id', profileId);
+      if (res.error && /is_locked/i.test(res.error.message || '')) {
+        res = await client
+          .from('profiles')
+          .update({ is_approved: Boolean(approved) })
+          .eq('id', profileId);
+      }
     }
     if (res.error) return { ok: false, error: res.error.message };
     await loadAdminProfiles();
