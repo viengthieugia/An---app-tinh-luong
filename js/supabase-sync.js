@@ -202,6 +202,7 @@
     inspectingOwner: null,
     inspectDiagnostic: '',
     profileSessionVersion: null,
+    wasApprovedOwner: false,
     forceLandingOnLogin: false,
     forcedLogoutMessage: '',
     loading: false,
@@ -1243,6 +1244,7 @@
       authState.forcedLogoutMessage = String(message || '');
       clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
       authState.profileSessionVersion = null;
+      authState.wasApprovedOwner = false;
       try {
         if (typeof sessionStorage !== 'undefined') {
           Object.keys(sessionStorage).forEach(function (k) {
@@ -1298,7 +1300,8 @@
           res.data.session_version !== undefined &&
           res.data.session_version !== null &&
           Number(res.data.session_version) > authState.profileSessionVersion;
-        if (res.data.is_locked === true || versionBumped) {
+        const wasDeactivated = Boolean(authState.wasApprovedOwner && res.data.is_approved === false);
+        if (res.data.is_locked === true || wasDeactivated || versionBumped) {
           enforceAccountLocked();
           return true;
         }
@@ -1334,7 +1337,8 @@
               row.session_version !== undefined &&
               row.session_version !== null &&
               Number(row.session_version) > authState.profileSessionVersion;
-            if (em !== PRIMARY_ADMIN_EMAIL && (row.is_locked === true || versionBumped)) {
+            const wasDeactivated = Boolean(authState.wasApprovedOwner && row.is_approved === false);
+            if (em !== PRIMARY_ADMIN_EMAIL && (row.is_locked === true || wasDeactivated || versionBumped)) {
               enforceAccountLocked();
             }
           }
@@ -1871,6 +1875,7 @@
         profile && profile.session_version !== undefined && profile.session_version !== null
           ? Number(profile.session_version)
           : null;
+      authState.wasApprovedOwner = Boolean(profile && profile.is_approved === true);
       if (!isPrimaryAdmin) {
         subscribeOwnerProfileRealtime(session.user.id);
       }
@@ -3156,17 +3161,25 @@
   async function setProfileApproved(profileId, approved) {
     const client = getClient();
     if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Super Admin.' };
+    const target = (authState.adminProfiles || []).find(function (p) { return p && p.id === profileId; });
+    const nextVersion = Math.max(1, Math.trunc(Number(target && target.session_version) || 1) + 1);
     const patch = approved
       ? { is_approved: true, is_locked: false, activated_at: new Date().toISOString() }
-      : { is_approved: false, is_locked: false, trial_started_at: null, trial_ends_at: null, activated_at: null };
+      : {
+          is_approved: false,
+          is_locked: true,
+          activated_at: null,
+          revoked_at: new Date().toISOString(),
+          session_version: nextVersion
+        };
     let res = await client
       .from('profiles')
       .update(patch)
       .eq('id', profileId);
-    if (res.error && /is_locked|trial_started_at|trial_ends_at|activated_at/i.test(res.error.message || '')) {
+    if (res.error && /is_locked|activated_at|revoked_at|session_version/i.test(res.error.message || '')) {
       res = await client
         .from('profiles')
-        .update(approved ? { is_approved: true, is_locked: false } : { is_approved: false, is_locked: false })
+        .update(approved ? { is_approved: true, is_locked: false } : { is_approved: false, is_locked: true })
         .eq('id', profileId);
       if (res.error && /is_locked/i.test(res.error.message || '')) {
         res = await client
@@ -3176,6 +3189,24 @@
       }
     }
     if (res.error) return { ok: false, error: res.error.message };
+    if (!approved && profileId) {
+      try {
+        const bc = client.channel('account-security-' + profileId);
+        bc.subscribe(function (status) {
+          if (status === 'SUBSCRIBED') {
+            bc.send({
+              type: 'broadcast',
+              event: 'force_logout',
+              payload: { locked: true, reason: 'Tài khoản của bạn đang bị tạm khóa.' }
+            }).finally(function () {
+              setTimeout(function () {
+                try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+              }, 400);
+            });
+          }
+        });
+      } catch (e) { /* ignore */ }
+    }
     await loadAdminProfiles();
     return { ok: true };
   }

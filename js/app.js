@@ -14918,8 +14918,12 @@
     const activeOwners = [];
 
     allProfiles.forEach(function (p) {
-      if (p.is_approved === true || p.is_locked === true) {
+      if (p.is_approved === true) {
         activeOwners.push(p);
+        return;
+      }
+      if (p.is_locked === true) {
+        pendingOwners.push(p);
         return;
       }
       const info = App.supabaseSync && typeof App.supabaseSync.computeTrialInfo === 'function'
