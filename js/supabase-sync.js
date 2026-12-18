@@ -760,18 +760,25 @@
     return firstRes;
   }
 
-  async function fetchCloudStateForOwner(ownerUserId, currentState, salonId) {
+  async function fetchCloudStateForOwner(ownerUserId, currentState, salonId, fetchOpts) {
     const client = getClient();
+    const o = fetchOpts || {};
+    const byUserIdOnly = Boolean(o.byUserIdOnly);
     const sid = salonId || DEFAULT_SALON_ID;
     if (!client || !ownerUserId) {
       return { hasCloudData: false, hasSettingsRow: false, cleanResetVersion: '', state: currentState };
     }
 
-    const settingsRes = await client
+    let settingsQuery = client
       .from('user_settings')
       .select('*')
-      .eq('user_id', ownerUserId)
-      .eq('salon_id', sid)
+      .eq('user_id', ownerUserId);
+    if (byUserIdOnly) {
+      settingsQuery = settingsQuery.neq('salon_id', ADMIN_SALONS_META_ID);
+    } else {
+      settingsQuery = settingsQuery.eq('salon_id', sid);
+    }
+    const settingsRes = await settingsQuery
       .order('updated_at', { ascending: false })
       .limit(1);
 
@@ -784,12 +791,14 @@
       );
     }
 
-    const dailyRes = await client
+    let dailyQuery = client
       .from('daily_records')
       .select('*')
-      .eq('user_id', ownerUserId)
-      .eq('salon_id', sid)
-      .order('work_date', { ascending: true });
+      .eq('user_id', ownerUserId);
+    if (!byUserIdOnly) {
+      dailyQuery = dailyQuery.eq('salon_id', sid);
+    }
+    const dailyRes = await dailyQuery.order('work_date', { ascending: true });
 
     if (!dailyRes || dailyRes.error) {
       console.error('fetchCloudStateForOwner daily_records error:', dailyRes && dailyRes.error);
@@ -799,47 +808,11 @@
       );
     }
 
-    const settingsRow =
+    const resolvedSettingsRow =
       settingsRes && Array.isArray(settingsRes.data) && settingsRes.data.length > 0
         ? settingsRes.data[0]
         : null;
-    const dailyRows = dailyRes && Array.isArray(dailyRes.data) ? dailyRes.data : [];
-
-    // Fallback for legacy single-salon rows where salon_id was NULL or empty string
-    let resolvedSettingsRow = settingsRow;
-    let resolvedDailyRows = dailyRows;
-    if (!resolvedSettingsRow && resolvedDailyRows.length === 0 && sid === DEFAULT_SALON_ID) {
-      try {
-        const [legacySettingsRes, legacyDailyRes] = await Promise.all([
-          client
-            .from('user_settings')
-            .select('*')
-            .eq('user_id', ownerUserId)
-            .neq('salon_id', ADMIN_SALONS_META_ID)
-            .order('updated_at', { ascending: false }),
-          client
-            .from('daily_records')
-            .select('*')
-            .eq('user_id', ownerUserId)
-            .order('work_date', { ascending: true })
-        ]);
-        if (legacySettingsRes && !legacySettingsRes.error && Array.isArray(legacySettingsRes.data) && legacySettingsRes.data.length > 0) {
-          resolvedSettingsRow =
-            legacySettingsRes.data.find(function (r) { return !r.salon_id || r.salon_id === DEFAULT_SALON_ID; }) ||
-            legacySettingsRes.data[0];
-        }
-        const matchedLegacySid = resolvedSettingsRow && resolvedSettingsRow.salon_id ? resolvedSettingsRow.salon_id : '';
-        if (legacyDailyRes && !legacyDailyRes.error && Array.isArray(legacyDailyRes.data) && legacyDailyRes.data.length > 0) {
-          const filteredDaily = legacyDailyRes.data.filter(function (r) {
-            if (matchedLegacySid) return r.salon_id === matchedLegacySid;
-            return !r.salon_id || r.salon_id === DEFAULT_SALON_ID;
-          });
-          resolvedDailyRows = filteredDaily.length > 0 ? filteredDaily : legacyDailyRes.data;
-        }
-      } catch (legacyErr) {
-        console.error('fetchCloudStateForOwner legacy fallback error:', legacyErr);
-      }
-    }
+    const resolvedDailyRows = dailyRes && Array.isArray(dailyRes.data) ? dailyRes.data : [];
 
     const hasSettingsRow = Boolean(resolvedSettingsRow);
     const hasCloudData = hasSettingsRow || resolvedDailyRows.length > 0;
@@ -2656,15 +2629,16 @@
 
     try {
       authState.inspectDiagnostic = '';
-      const cloudRes = await fetchCloudStateForOwner(ownerId, curState, sid);
+      const cloudRes = await fetchCloudStateForOwner(ownerId, curState, sid, {
+        byUserIdOnly: !isMulti
+      });
       if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
       authState.cloudLoadFailed = false;
       if (!cloudRes || !cloudRes.hasCloudData) {
         authState.inspectDiagnostic =
-          'Không đọc được dữ liệu cloud của ' +
+          'Chưa có dữ liệu trên cloud cho tài khoản ' +
           (effectiveOwnerEmail || ownerId) +
-          ' (salon_id: ' + sid + '). ' +
-          'Nếu chủ salon đã có dữ liệu trên máy họ, hãy kiểm tra: (1) Chủ salon đã đồng bộ lên cloud chưa, hoặc (2) Migration RLS (is_super_admin) trên Supabase đã được chạy chưa.';
+          ' (user_id: ' + ownerId + ').';
       }
       const loadedState = cloudRes && cloudRes.state ? cloudRes.state : curState;
       const finalName = resolveSalonDisplayName({
