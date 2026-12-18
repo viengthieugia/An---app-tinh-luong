@@ -212,18 +212,19 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: 'Mã kích hoạt phải gồm đúng 6 chữ số' });
     }
 
-    // Verify caller is approved owner or admin
+    // Verify caller is approved owner or admin (and not locked)
     const { data: ownerProfile } = await adminClient
       .from('profiles')
-      .select('is_approved, role')
+      .select('is_approved, role, is_locked')
       .eq('id', salonOwnerId)
       .maybeSingle();
 
     const isCallerAdmin =
-      String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin' ||
-      (userData.user.email ?? '').toLowerCase() === ADMIN_EMAIL;
-    if (!ownerProfile || (ownerProfile.is_approved !== true && !isCallerAdmin)) {
-      return reply(403, { error: 'Tài khoản Chủ tiệm chưa được kích hoạt' });
+      (ownerProfile?.is_locked !== true) &&
+      (String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin' ||
+        (userData.user.email ?? '').toLowerCase() === ADMIN_EMAIL);
+    if (!ownerProfile || ownerProfile?.is_locked === true || (ownerProfile.is_approved !== true && !isCallerAdmin)) {
+      return reply(403, { error: 'Tài khoản Chủ tiệm chưa được kích hoạt hoặc đang bị khóa' });
     }
 
     if (action === 'cleanup_orphaned_staff') {
@@ -268,16 +269,22 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'delete_user') {
       if (!isCallerAdmin) {
-        return reply(403, { error: 'Chỉ Admin mới có quyền xóa tài khoản.' });
+        return reply(403, { error: 'Chỉ Super Admin mới có quyền xóa tài khoản.' });
       }
       if (existingUser) {
         if ((existingUser.email ?? '').toLowerCase() === ADMIN_EMAIL || existingUser.id === salonOwnerId) {
-          return reply(400, { error: 'Không thể xóa tài khoản Admin chính.' });
+          return reply(400, { error: 'Không thể xóa tài khoản Super Admin gốc hoặc chính bạn.' });
         }
+        await adminClient.from('staff_access').delete().eq('salon_owner_id', existingUser.id);
+        await adminClient.from('daily_records').delete().eq('user_id', existingUser.id);
+        await adminClient.from('user_settings').delete().eq('user_id', existingUser.id);
         await adminClient.from('profiles').delete().eq('id', existingUser.id);
         const { error: delErr } = await adminClient.auth.admin.deleteUser(existingUser.id);
         if (delErr) throw delErr;
       } else if (targetUserId && targetUserId !== salonOwnerId) {
+        await adminClient.from('staff_access').delete().eq('salon_owner_id', targetUserId);
+        await adminClient.from('daily_records').delete().eq('user_id', targetUserId);
+        await adminClient.from('user_settings').delete().eq('user_id', targetUserId);
         await adminClient.from('profiles').delete().eq('id', targetUserId);
       }
       return reply(200, { ok: true, deleted: true });
