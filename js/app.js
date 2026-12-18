@@ -922,11 +922,15 @@
             }
             state.settings = state.settings || {};
             state.settings.appName = val;
-            if (App.supabaseSync && typeof App.supabaseSync.setCachedSalonName === 'function') {
-              const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
-              App.supabaseSync.setCachedSalonName(sid, val);
-            }
             storage.saveStateRaw(state);
+            if (App.supabaseSync) {
+              const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+              if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
+                App.supabaseSync.syncRenamedSalonName(sid, val, state);
+              } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
+                App.supabaseSync.setCachedSalonName(sid, val);
+              }
+            }
             close();
             renderSystemChrome();
             if (uiState.activeTab === 'settings') renderSettings();
@@ -15002,8 +15006,54 @@
       return tb - ta;
     });
 
-    const isExpanded = Boolean(uiState.activeOwnersExpanded);
-    const visibleActiveOwners = isExpanded ? activeOwners : activeOwners.slice(0, 1);
+    const visibleActiveOwners = activeOwners.slice(0, 1);
+
+    const renderActiveOwnerCardHTML = function (p) {
+      try {
+        const pid = String((p && p.id) || '');
+        const pemail = String((p && p.email) || '—');
+        const isLocked = Boolean(p && p.is_locked === true);
+        const salonLimit = Math.max(1, Math.min(8, Math.trunc(Number(p && p.salon_limit) || 1)));
+        const meta = ownerMetaMap[pid] || null;
+        const salonsList = meta && Array.isArray(meta.salons) && meta.salons.length
+          ? meta.salons
+          : [{ id: 'default', name: 'Salon của tôi' }];
+        const isMulti = salonLimit >= 2 || salonsList.length >= 2;
+        const customNames = salonsList
+          .map(function (s) { return String((s && s.name) || '').trim(); })
+          .filter(function (nm) { return nm && !isDefaultSalonName(nm); });
+        let salonText = '';
+        if (customNames.length > 0) {
+          salonText = isMulti
+            ? customNames.slice(0, 2).join(' / ') + (customNames.length > 2 ? ' ...' : '')
+            : customNames[0];
+        }
+        const firstSalon = salonsList[0] || { id: 'default', name: 'Salon của tôi' };
+        return (
+          '<div class="admin-owner-row admin-owner-card-2line">' +
+          '  <div class="admin-owner-top-row">' +
+          '    <div class="admin-owner-email-wrap">' +
+          '      <span class="fw-600 admin-owner-email" title="' + utils.escapeHTML(pemail) + '">' + utils.escapeHTML(pemail) + '</span>' +
+          (salonText
+            ? '      <span class="admin-owner-salon-inline ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '"' +
+              (isMulti ? ' style="cursor:pointer;text-decoration:underline dotted" data-action="admin-open-owner-salons-modal" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '"' : '') +
+              ' title="' + utils.escapeHTML(salonText) + '">- ' + utils.escapeHTML(salonText) + '</span>'
+            : '') +
+          (isLocked ? ' <span class="badge badge-danger">Đã khóa</span>' : '') +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="admin-owner-actions-row">' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
+          '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
+          '  </div>' +
+          '</div>'
+        );
+      } catch (e) {
+        return '';
+      }
+    };
 
     const activeHTML =
       '<div class="admin-subcard">' +
@@ -15011,60 +15061,13 @@
       '    <span class="fw-bold">🏪 Salon hoạt động (' + activeOwners.length + ')</span>' +
       (activeOwners.length > 1
         ? '<div class="admin-owner-actions">' +
-          (!isExpanded
-            ? '<button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-active-owners-expand" data-expand="1">Mở rộng</button>'
-            : '<button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-active-owners-expand" data-expand="0">Đóng</button>') +
+          '  <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-active-owners-modal">Mở rộng</button>' +
           '</div>'
         : '') +
       '  </div>' +
       (visibleActiveOwners.length
         ? '<div class="admin-owner-list">' +
-          visibleActiveOwners
-            .map(function (p) {
-              try {
-                const pid = String((p && p.id) || '');
-                const pemail = String((p && p.email) || '—');
-                const isLocked = Boolean(p && p.is_locked === true);
-                const salonLimit = Math.max(1, Math.min(8, Math.trunc(Number(p && p.salon_limit) || 1)));
-                const meta = ownerMetaMap[pid] || null;
-                const salonsList = meta && Array.isArray(meta.salons) && meta.salons.length
-                  ? meta.salons
-                  : [{ id: 'default', name: 'Salon của tôi' }];
-                const isMulti = salonLimit >= 2 || salonsList.length >= 2;
-                const customNames = salonsList
-                  .map(function (s) { return String((s && s.name) || '').trim(); })
-                  .filter(function (nm) { return nm && !isDefaultSalonName(nm); });
-                let salonText = '';
-                if (customNames.length > 0) {
-                  salonText = isMulti
-                    ? customNames.slice(0, 2).join(' / ') + (customNames.length > 2 ? ' ...' : '')
-                    : customNames[0];
-                }
-                const firstSalon = salonsList[0] || { id: 'default', name: 'Salon của tôi' };
-                return (
-                  '<div class="admin-owner-row admin-owner-card-2line">' +
-                  '  <div class="admin-owner-top-row">' +
-                  '    <div class="admin-owner-email-wrap">' +
-                  '      <span class="fw-600 admin-owner-email" title="' + utils.escapeHTML(pemail) + '">' + utils.escapeHTML(pemail) + '</span>' +
-                  (salonText
-                    ? '      <span class="admin-owner-salon-inline ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '" title="' + utils.escapeHTML(salonText) + '">- ' + utils.escapeHTML(salonText) + '</span>'
-                    : '') +
-                  (isLocked ? ' <span class="badge badge-danger">Đã khóa</span>' : '') +
-                  '    </div>' +
-                  '  </div>' +
-                  '  <div class="admin-owner-actions-row">' +
-                  '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
-                  '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
-                  '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
-                  '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
-                  '  </div>' +
-                  '</div>'
-                );
-              } catch (e) {
-                return '';
-              }
-            })
-            .join('') +
+          visibleActiveOwners.map(renderActiveOwnerCardHTML).join('') +
           '</div>'
         : '<div class="small text-muted">Chưa có Chủ salon nào đang hoạt động.</div>') +
       '</div>';
@@ -16573,11 +16576,15 @@
           }
           state.settings = state.settings || {};
           state.settings.appName = v;
-          if (App.supabaseSync && typeof App.supabaseSync.setCachedSalonName === 'function') {
-            const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
-            App.supabaseSync.setCachedSalonName(sid, v);
-          }
           storage.saveStateRaw(state);
+          if (App.supabaseSync) {
+            const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+            if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
+              App.supabaseSync.syncRenamedSalonName(sid, v, state);
+            } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
+              App.supabaseSync.setCachedSalonName(sid, v);
+            }
+          }
           const hdr = document.getElementById('header-app-name');
           if (hdr) hdr.textContent = v;
           document.title = v + ' — Quản Lý Doanh Thu & Tính Lương';
@@ -17311,6 +17318,125 @@
               if (inp) setTimeout(function () { inp.focus(); }, 40);
             }
           });
+          return;
+        }
+        if (action === 'admin-open-active-owners-modal') {
+          try {
+            const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+            const ownerMetaMap = (supaAuth && supaAuth.ownerSalonMetaMap) || {};
+            const activeOwners = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
+              .filter(function (p) {
+                if (!p) return false;
+                const roleLower = String(p.role || '').trim().toLowerCase();
+                const em = String(p.email || '').trim().toLowerCase();
+                return roleLower !== 'staff' && roleLower !== 'admin' && em !== 'viengthieugia@gmail.com' && p.is_approved === true;
+              });
+            activeOwners.sort(function (a, b) {
+              const ta = Date.parse(String(a.activated_at || a.updated_at || a.created_at || '')) || 0;
+              const tb = Date.parse(String(b.activated_at || b.updated_at || b.created_at || '')) || 0;
+              return tb - ta;
+            });
+            const listHTML = activeOwners.length
+              ? '<div class="admin-owner-list" style="max-height:60vh;overflow-y:auto">' +
+                activeOwners.map(function (p) {
+                  const pid = String((p && p.id) || '');
+                  const pemail = String((p && p.email) || '—');
+                  const isLocked = Boolean(p && p.is_locked === true);
+                  const salonLimit = Math.max(1, Math.min(8, Math.trunc(Number(p && p.salon_limit) || 1)));
+                  const meta = ownerMetaMap[pid] || null;
+                  const salonsList = meta && Array.isArray(meta.salons) && meta.salons.length
+                    ? meta.salons
+                    : [{ id: 'default', name: 'Salon của tôi' }];
+                  const isMulti = salonLimit >= 2 || salonsList.length >= 2;
+                  const customNames = salonsList
+                    .map(function (s) { return String((s && s.name) || '').trim(); })
+                    .filter(function (nm) { return nm && !isDefaultSalonName(nm); });
+                  const salonText = customNames.length > 0
+                    ? (isMulti ? customNames.slice(0, 2).join(' / ') + (customNames.length > 2 ? ' ...' : '') : customNames[0])
+                    : '';
+                  const firstSalon = salonsList[0] || { id: 'default', name: 'Salon của tôi' };
+                  return (
+                    '<div class="admin-owner-row admin-owner-card-2line">' +
+                    '  <div class="admin-owner-top-row">' +
+                    '    <div class="admin-owner-email-wrap">' +
+                    '      <span class="fw-600 admin-owner-email" title="' + utils.escapeHTML(pemail) + '">' + utils.escapeHTML(pemail) + '</span>' +
+                    (salonText
+                      ? '      <span class="admin-owner-salon-inline ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '"' +
+                        (isMulti ? ' style="cursor:pointer;text-decoration:underline dotted" data-action="admin-open-owner-salons-modal" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '"' : '') +
+                        '>- ' + utils.escapeHTML(salonText) + '</span>'
+                      : '') +
+                    (isLocked ? ' <span class="badge badge-danger">Đã khóa</span>' : '') +
+                    '    </div>' +
+                    '  </div>' +
+                    '  <div class="admin-owner-actions-row">' +
+                    '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
+                    '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
+                    '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
+                    '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
+                    '  </div>' +
+                    '</div>'
+                  );
+                }).join('') +
+                '</div>'
+              : '<div class="small text-muted">Chưa có Chủ salon nào đang hoạt động.</div>';
+            openModal({
+              title: '🏪 Danh sách Salon hoạt động (' + activeOwners.length + ')',
+              xlarge: true,
+              bodyHTML: listHTML,
+              buttons: [
+                {
+                  label: 'Đóng',
+                  className: 'btn-outline',
+                  onClick: function (close) {
+                    close();
+                    openAdminOwnersModal();
+                  }
+                }
+              ]
+            });
+          } catch (e) { /* ignore */ }
+          return;
+        }
+        if (action === 'admin-open-owner-salons-modal') {
+          try {
+            const ownerId = actEl.getAttribute('data-owner-id') || '';
+            const ownerEmail = actEl.getAttribute('data-owner-email') || '';
+            const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+            const ownerMetaMap = (supaAuth && supaAuth.ownerSalonMetaMap) || {};
+            const meta = ownerMetaMap[ownerId] || null;
+            const salonsList = meta && Array.isArray(meta.salons) && meta.salons.length
+              ? meta.salons
+              : [{ id: 'default', name: 'Salon của tôi' }];
+            const rowsHTML = salonsList.map(function (s, idx) {
+              const sid = String((s && s.id) || 'default');
+              const sname = String((s && s.name) || 'Salon của tôi').trim() || 'Salon của tôi';
+              return (
+                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '  <div class="admin-owner-info-line">' +
+                '    <span class="badge badge-neutral">#' + (idx + 1) + '</span>' +
+                '    <span class="fw-600">' + utils.escapeHTML(sname) + '</span>' +
+                '  </div>' +
+                '  <div class="admin-owner-actions">' +
+                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(ownerId) + '" data-owner-email="' + utils.escapeHTML(ownerEmail) + '" data-salon-id="' + utils.escapeHTML(sid) + '" data-salon-name="' + utils.escapeHTML(sname) + '">Xem salon</button>' +
+                '  </div>' +
+                '</div>'
+              );
+            }).join('');
+            openModal({
+              title: '🏪 Danh sách salon — ' + utils.escapeHTML(ownerEmail || ownerId),
+              bodyHTML: '<div class="admin-owner-list" style="max-height:55vh;overflow-y:auto">' + rowsHTML + '</div>',
+              buttons: [
+                {
+                  label: 'Đóng',
+                  className: 'btn-outline',
+                  onClick: function (close) {
+                    close();
+                    openAdminOwnersModal();
+                  }
+                }
+              ]
+            });
+          } catch (e) { /* ignore */ }
           return;
         }
         if (action === 'admin-toggle-active-owners-expand') {

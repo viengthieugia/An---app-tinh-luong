@@ -2080,6 +2080,35 @@
     });
   }
 
+  async function syncRenamedSalonName(salonId, newName, currentState) {
+    try {
+      const sid = String(salonId || getEffectiveSalonId() || DEFAULT_SALON_ID);
+      const cleanName = String(newName || '').trim() || 'Salon của tôi';
+      setCachedSalonName(sid, cleanName);
+      if (Array.isArray(authState.adminSalons)) {
+        authState.adminSalons.forEach(function (s) {
+          if (s && s.id === sid) s.name = cleanName;
+        });
+      }
+      if (authState.inspectingOwner) {
+        if (authState.inspectingOwner.salonId === sid) {
+          authState.inspectingOwner.salonName = cleanName;
+        }
+        if (Array.isArray(authState.inspectingOwner.salons)) {
+          authState.inspectingOwner.salons.forEach(function (s) {
+            if (s && s.id === sid) s.name = cleanName;
+          });
+        }
+      }
+      if (authState.mode === 'owner' && !isReadOnlyInspect()) {
+        authState.pendingSettings = true;
+        if (currentState) {
+          await flushPendingSync(currentState);
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   async function saveAdminSalons(adminId, salons) {
     const client = getClient();
     if (!client || !adminId) return { ok: false, error: 'Thiếu thông tin Admin.' };
@@ -2234,13 +2263,36 @@
     const limit = Math.max(1, Math.min(MAX_ADMIN_SALONS, Math.trunc(Number(salonLimit) || 1)));
     if (!client || !ownerId) return [];
     try {
-      const metaRes = await client
-        .from('user_settings')
-        .select('*')
-        .eq('user_id', ownerId)
-        .eq('salon_id', ADMIN_SALONS_META_ID)
-        .order('updated_at', { ascending: false })
-        .limit(1);
+      const [metaRes, allSettingsRes] = await Promise.all([
+        client
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', ownerId)
+          .eq('salon_id', ADMIN_SALONS_META_ID)
+          .order('updated_at', { ascending: false })
+          .limit(1),
+        client
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', ownerId)
+          .neq('salon_id', ADMIN_SALONS_META_ID)
+      ]);
+
+      const nameBySid = {};
+      if (allSettingsRes && !allSettingsRes.error && Array.isArray(allSettingsRes.data)) {
+        allSettingsRes.data.forEach(function (r) {
+          try {
+            if (!r) return;
+            const rSid = r.salon_id || DEFAULT_SALON_ID;
+            const rPayload = getRowJson(r, ['data', 'settings_data', 'settings', 'payload']);
+            const sObj = rPayload && rPayload.settings && typeof rPayload.settings === 'object' ? rPayload.settings : rPayload;
+            const nm = sObj ? String(sObj.appName || sObj.name || '').trim() : '';
+            if (nm && nm !== 'Sổ Lương') {
+              nameBySid[rSid] = nm;
+            }
+          } catch (e) { /* ignore */ }
+        });
+      }
 
       const metaRow =
         metaRes && Array.isArray(metaRes.data) && metaRes.data.length > 0
@@ -2257,28 +2309,21 @@
           .sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); })
           .slice(0, limit)
           .map(function (s, idx) {
+            const sid = String(s.id || DEFAULT_SALON_ID);
+            const settingsName = nameBySid[sid] || '';
+            const metaName = String(s.name || '').trim();
+            const picked = (settingsName && settingsName !== 'Salon của tôi' ? settingsName : '') ||
+              (metaName && metaName !== 'Sổ Lương' ? metaName : '') ||
+              settingsName ||
+              ('Salon ' + (idx + 1));
             return {
-              id: String(s.id || DEFAULT_SALON_ID),
-              name: String(s.name || 'Salon ' + (idx + 1)).trim() || ('Salon ' + (idx + 1)),
+              id: sid,
+              name: picked,
               order: idx
             };
           });
       } else {
-        // Preserve existing default salon name if present
-        let defaultName = 'Salon 1';
-        try {
-          const defRes = await client
-            .from('user_settings')
-            .select('*')
-            .eq('user_id', ownerId)
-            .eq('salon_id', DEFAULT_SALON_ID)
-            .limit(1);
-          const defRow = defRes && Array.isArray(defRes.data) && defRes.data.length > 0 ? defRes.data[0] : null;
-          const defPayload = defRow ? getRowJson(defRow, ['data', 'settings_data', 'settings', 'payload']) : null;
-          if (defPayload && defPayload.appName && String(defPayload.appName).trim()) {
-            defaultName = String(defPayload.appName).trim();
-          }
-        } catch (e) { /* ignore */ }
+        const defaultName = nameBySid[DEFAULT_SALON_ID] || 'Salon 1';
         list = [{ id: DEFAULT_SALON_ID, name: defaultName, order: 0 }];
       }
 
@@ -2543,7 +2588,7 @@
     let targetProfile = (authState.adminProfiles || []).find(function (p) { return p && p.id === ownerId; }) || null;
     let ownerSalons = [];
     try {
-      const [freshProfRes, freshMetaRes] = await Promise.all([
+      const [freshProfRes, freshMetaRes, freshAllSettingsRes] = await Promise.all([
         client
           .from('profiles')
           .select('id, email, full_name, salon_limit, is_approved, is_locked')
@@ -2555,11 +2600,31 @@
           .eq('user_id', ownerId)
           .eq('salon_id', ADMIN_SALONS_META_ID)
           .order('updated_at', { ascending: false })
-          .limit(1)
+          .limit(1),
+        client
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', ownerId)
+          .neq('salon_id', ADMIN_SALONS_META_ID)
       ]);
       if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
       if (freshProfRes && !freshProfRes.error && freshProfRes.data) {
         targetProfile = freshProfRes.data;
+      }
+      const freshNameBySid = {};
+      if (freshAllSettingsRes && !freshAllSettingsRes.error && Array.isArray(freshAllSettingsRes.data)) {
+        freshAllSettingsRes.data.forEach(function (r) {
+          try {
+            if (!r) return;
+            const rSid = r.salon_id || DEFAULT_SALON_ID;
+            const rPayload = getRowJson(r, ['data', 'settings_data', 'settings', 'payload']);
+            const sObj = rPayload && rPayload.settings && typeof rPayload.settings === 'object' ? rPayload.settings : rPayload;
+            const nm = sObj ? String(sObj.appName || sObj.name || '').trim() : '';
+            if (nm && nm !== 'Sổ Lương') {
+              freshNameBySid[rSid] = nm;
+            }
+          } catch (e) { /* ignore */ }
+        });
       }
       const freshMetaRow =
         freshMetaRes && !freshMetaRes.error && Array.isArray(freshMetaRes.data) && freshMetaRes.data.length > 0
@@ -2574,10 +2639,16 @@
           .sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); })
           .slice(0, MAX_ADMIN_SALONS)
           .map(function (s) {
+            const sid = String((s && s.id) || DEFAULT_SALON_ID);
+            const sName = freshNameBySid[sid] || '';
             const rawName = String((s && s.name) || '').trim();
+            const picked = (sName && sName !== 'Salon của tôi' ? sName : '') ||
+              (rawName && rawName !== 'Sổ Lương' ? rawName : '') ||
+              sName ||
+              'Salon của tôi';
             return {
-              id: String((s && s.id) || DEFAULT_SALON_ID),
-              name: rawName && rawName !== 'Sổ Lương' ? rawName : 'Salon của tôi'
+              id: sid,
+              name: picked
             };
           });
       }
@@ -3735,6 +3806,7 @@
     deleteStaffAccount: deleteStaffAccount,
     getCachedSalonName: getCachedSalonName,
     setCachedSalonName: setCachedSalonName,
+    syncRenamedSalonName: syncRenamedSalonName,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);
