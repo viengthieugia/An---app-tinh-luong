@@ -918,6 +918,27 @@
     return Boolean(authState.inspectingOwner && authState.inspectingOwner.readOnly);
   }
 
+  function getInspectFlags() {
+    try {
+      const insp = authState.inspectingOwner;
+      const isViewing = Boolean(authState.isAdmin && insp && insp.ownerId);
+      const isUnlocked = Boolean(isViewing && insp.unlocked === true && insp.readOnly === false);
+      return {
+        isSuperAdminViewingSalon: isViewing,
+        viewingSalonId: isViewing ? String(insp.salonId || authState.activeSalonId || '') : '',
+        isEditingUnlocked: isUnlocked,
+        isLockedReadOnly: Boolean(isViewing && !isUnlocked)
+      };
+    } catch (e) {
+      return {
+        isSuperAdminViewingSalon: false,
+        viewingSalonId: '',
+        isEditingUnlocked: false,
+        isLockedReadOnly: false
+      };
+    }
+  }
+
   function getEffectiveSalonId() {
     if (authState.inspectingOwner && authState.inspectingOwner.salonId) {
       return authState.inspectingOwner.salonId;
@@ -3504,6 +3525,7 @@
     unlockInspectEdit: unlockInspectEdit,
     exitInspectToSuperAdmin: exitInspectToSuperAdmin,
     isReadOnlyInspect: isReadOnlyInspect,
+    getInspectFlags: getInspectFlags,
     computeTrialInfo: computeTrialInfo,
     enforceTrialExpired: enforceTrialExpired,
     checkOwnerLockStatus: checkOwnerLockStatus,

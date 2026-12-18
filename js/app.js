@@ -15543,6 +15543,92 @@
     else if (uiState.activeTab === 'salon') renderSalon();
     else if (uiState.activeTab === 'employees') renderEmployees();
     else if (uiState.activeTab === 'settings') renderSettings();
+    applyInspectLockToDom();
+  }
+
+  function getSuperAdminInspectFlags() {
+    try {
+      if (App.supabaseSync && typeof App.supabaseSync.getInspectFlags === 'function') {
+        return App.supabaseSync.getInspectFlags();
+      }
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      const isViewing = Boolean(supaAuth && supaAuth.isAdmin && supaAuth.inspectingOwner && supaAuth.inspectingOwner.ownerId);
+      const isUnlocked = Boolean(isViewing && supaAuth.inspectingOwner.unlocked === true && supaAuth.inspectingOwner.readOnly === false);
+      return {
+        isSuperAdminViewingSalon: isViewing,
+        viewingSalonId: isViewing ? String(supaAuth.inspectingOwner.salonId || supaAuth.activeSalonId || '') : '',
+        isEditingUnlocked: isUnlocked,
+        isLockedReadOnly: Boolean(isViewing && !isUnlocked)
+      };
+    } catch (e) {
+      return {
+        isSuperAdminViewingSalon: false,
+        viewingSalonId: '',
+        isEditingUnlocked: false,
+        isLockedReadOnly: false
+      };
+    }
+  }
+
+  function applyInspectLockToDom() {
+    try {
+      const flags = getSuperAdminInspectFlags();
+      const locked = Boolean(flags && flags.isLockedReadOnly);
+      if (!locked) return;
+
+      const lockSelectors = [
+        // 1 & 2. Chụp ảnh sổ / Tải ảnh sổ
+        '#ai-camera-input',
+        '#ai-file-input',
+        // 3. Nhập thủ công
+        '[data-action="open-manual-daily-entry"]',
+        '[data-action="open-manual-daily-entry-selected"]',
+        // 4. Nhập / dán JSON
+        '[data-action="toggle-paste-json-box"]',
+        '[data-action="apply-paste-json"]',
+        '[data-action="clear-paste-json"]',
+        '[data-action="paste-clipboard-json"]',
+        '#daily-json-file-input',
+        '#daily-paste-json-textarea',
+        // 5. Ghi chú
+        '[data-action="open-emp-note-modal"]',
+        '[data-action="open-emp-cfg-note-modal"]',
+        '[data-action="save-payslip-note"]',
+        '.emp-cfg-note-btn',
+        '[data-payslip-note-input]',
+        // 6. Nhập email cài đặt nhân viên
+        '#emp-cfg-email',
+        '#emp-access-email-input',
+        '[data-action="save-emp-access"]',
+        '[data-action="save-emp-cfg-access"]',
+        '[data-action="rotate-emp-access"]',
+        '[data-action="rotate-emp-cfg-access"]',
+        '#btn-delete-emp-access',
+        '#btn-delete-emp-cfg-access',
+        // 7. Cài đặt Gemini API
+        '#settings-api-key',
+        '#settings-ai-model',
+        '#btn-paste-settings-api-key',
+        '#btn-test-save-ai-settings',
+        '#btn-save-ai-settings',
+        // 8. Khôi phục từ JSON
+        '#restore-json-input'
+      ];
+
+      document.querySelectorAll(lockSelectors.join(', ')).forEach(function (el) {
+        if (!el) return;
+        el.disabled = true;
+        el.setAttribute('aria-disabled', 'true');
+        el.classList.add('is-inspect-locked-ctrl');
+        if (el.tagName === 'INPUT' && el.type === 'file') {
+          const parentLbl = el.closest('label');
+          if (parentLbl) {
+            parentLbl.setAttribute('aria-disabled', 'true');
+            parentLbl.classList.add('is-inspect-locked-ctrl');
+          }
+        }
+      });
+    } catch (e) { /* ignore */ }
   }
 
   function renderAll() {
@@ -18841,6 +18927,7 @@
             uiState.expandedPayslips = uiState.expandedPayslips || {};
             uiState.expandedPayslips[key] = !uiState.expandedPayslips[key];
             renderPayslips();
+            applyInspectLockToDom();
           }
           return;
         }
@@ -18852,6 +18939,7 @@
             uiState.expandedPayslips = uiState.expandedPayslips || {};
             uiState.expandedPayslips[snapId] = true;
             renderPayslips();
+            applyInspectLockToDom();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
           return;
@@ -19569,11 +19657,7 @@
     // while blocking all data/configuration mutations.
     (function installInspectReadOnlyGuard() {
       function isLockedInspect() {
-        return Boolean(
-          App.supabaseSync &&
-          typeof App.supabaseSync.isReadOnlyInspect === 'function' &&
-          App.supabaseSync.isReadOnlyInspect()
-        );
+        return Boolean(getSuperAdminInspectFlags().isLockedReadOnly);
       }
       function notifyReadOnly() {
         utils.showToast('Đang ở chế độ Chỉ xem. Nhấn "Chỉnh sửa" và nhập mã xác thực để thao tác.', 'warning');

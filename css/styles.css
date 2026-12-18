@@ -6703,6 +6703,12 @@ body.is-inspect-readonly .app-main textarea {
   cursor: default;
 }
 
+.is-inspect-locked-ctrl {
+  opacity: 0.52 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.25);
+}
+
 .header-actions-wrap {
   display: flex;
   flex-direction: column;
