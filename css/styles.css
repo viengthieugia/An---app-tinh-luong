@@ -1609,7 +1609,23 @@ body {
   color: var(--text);
 }
 
-/* Overview KPI Long-Press Drag Reorder */
+#overview-kpi-grid .kpi-value {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.16;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+#salon-kpi-grid .kpi-value {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.18;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Overview & Salon KPI Long-Press Drag Reorder */
 .overview-kpi-toolbar {
   display: flex;
   align-items: center;
@@ -1619,22 +1635,39 @@ body {
   min-height: 22px;
 }
 
-#overview-kpi-grid .kpi-card[data-kpi-key] {
+#overview-kpi-grid .kpi-card[data-kpi-key],
+#salon-kpi-grid .kpi-card[data-salon-kpi-key] {
   cursor: pointer;
+}
+
+#overview-kpi-grid.is-kpi-edit-mode .kpi-card[data-kpi-key],
+#salon-kpi-grid.is-kpi-edit-mode .kpi-card[data-salon-kpi-key] {
+  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  border-style: dashed;
+  border-color: var(--primary);
   transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 
-#overview-kpi-grid.is-kpi-grid-dragging {
+#overview-kpi-grid.is-kpi-grid-dragging,
+#salon-kpi-grid.is-kpi-grid-dragging {
   touch-action: none;
 }
 
-#overview-kpi-grid .kpi-card.is-kpi-placeholder {
+#overview-kpi-grid .kpi-card.is-kpi-placeholder,
+#salon-kpi-grid .kpi-card.is-kpi-placeholder {
   opacity: 0.35;
   border: 2px dashed var(--primary);
   box-shadow: none;
+}
+
+#overview-kpi-grid .kpi-card.is-kpi-swap-target,
+#salon-kpi-grid .kpi-card.is-kpi-swap-target {
+  border: 2px solid var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  transform: scale(1.02);
 }
 
 .kpi-card-ghost {
@@ -3631,6 +3664,29 @@ button.emp-stat-box.is-clickable:active {
   grid-template-columns: minmax(0, 1.5fr) minmax(120px, 1fr);
 }
 
+.salon-expense-row.is-auto-zus-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(120px, 1fr);
+  background: var(--surface);
+  border-style: dashed;
+}
+
+.salon-expense-auto-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.salon-expense-row.is-auto-zus-row .input[disabled],
+.salon-expense-row.is-auto-zus-row .input[readonly] {
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: var(--border);
+  opacity: 0.92;
+  cursor: default;
+  pointer-events: none;
+}
+
 .salon-expense-list.is-locked button[disabled] {
   display: none;
 }
@@ -4239,6 +4295,14 @@ button.emp-stat-box.is-clickable:active {
   color: var(--indigo);
 }
 
+.kpi-card.kpi-value-green .kpi-value {
+  color: var(--success);
+}
+
+.kpi-card.kpi-value-red .kpi-value {
+  color: var(--danger);
+}
+
 .salon-net-hero {
   border-radius: var(--radius);
   padding: 18px 20px;
@@ -4725,7 +4789,7 @@ button.emp-stat-box.is-clickable:active {
   #overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #overview-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
   #overview-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
-  #overview-kpi-grid .kpi-value { font-size: 13.5px; line-height: 1.2; word-break: break-word; }
+  #overview-kpi-grid .kpi-value { font-size: 17.5px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
   #overview-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
@@ -4743,7 +4807,7 @@ button.emp-stat-box.is-clickable:active {
   .salon-finance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .salon-finance-kpis .kpi-card { padding: 10px 8px; gap: 2px; }
   .salon-finance-kpis .kpi-label { font-size: 11px; line-height: 1.25; }
-  .salon-finance-kpis .kpi-value { font-size: 15px; line-height: 1.25; word-break: break-word; }
+  .salon-finance-kpis .kpi-value { font-size: 17px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.2; word-break: break-word; overflow-wrap: anywhere; }
   .salon-finance-kpis .kpi-sub { font-size: 10px; line-height: 1.25; }
   .salon-chart-container { height: 220px; }
   .overview-detail-chart-container { height: 205px; }
@@ -4984,13 +5048,14 @@ button.emp-stat-box.is-clickable:active {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 10mm;
   }
 
   html, body {
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 11pt;
+    font-size: 22pt;
+    line-height: 1.4;
   }
 
   .no-print {
@@ -5005,7 +5070,7 @@ button.emp-stat-box.is-clickable:active {
     box-shadow: none !important;
     border: 1px solid #333 !important;
     border-radius: 0 !important;
-    padding: 14px !important;
+    padding: 18px !important;
     margin-bottom: 0 !important;
     page-break-after: always;
     break-after: page;
@@ -5016,19 +5081,105 @@ button.emp-stat-box.is-clickable:active {
     break-after: auto;
   }
 
+  #print-area .payslip-top {
+    padding-bottom: 16px !important;
+    margin-bottom: 18px !important;
+  }
+
+  #print-area .payslip-export-salon {
+    font-size: 36px !important;
+    line-height: 1.25 !important;
+  }
+
+  #print-area .payslip-top h3 {
+    font-size: 36px !important;
+    line-height: 1.25 !important;
+    margin: 0.9em 0 0 !important;
+  }
+
+  #print-area .small {
+    font-size: 24px !important;
+    line-height: 1.4 !important;
+  }
+
+  #print-area .grid-2,
+  #print-area .grid-3 {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  #print-area .payslip-summary-box {
+    padding: 16px 18px !important;
+    break-inside: avoid;
+  }
+
+  #print-area .summary-line {
+    font-size: 26px !important;
+    line-height: 1.4 !important;
+    padding: 8px 0 !important;
+    gap: 16px !important;
+    align-items: baseline !important;
+  }
+
+  #print-area .summary-line .money {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  #print-area .summary-line.total {
+    font-size: 32px !important;
+    padding-top: 14px !important;
+    margin-top: 10px !important;
+  }
+
+  #print-area .payslip-auto-note-box {
+    font-size: 25px !important;
+    line-height: 1.45 !important;
+    padding: 12px 14px !important;
+    margin-top: 12px !important;
+  }
+
+  #print-area .payslip-auto-note-box.is-export-prominent {
+    font-size: 31px !important;
+    line-height: 1.45 !important;
+    padding: 14px 16px !important;
+  }
+
+  #print-area .payslip-note-readonly {
+    font-size: 25px !important;
+    line-height: 1.45 !important;
+    padding: 12px 14px !important;
+    margin-top: 12px !important;
+  }
+
   .data-table th, .data-table td {
-    padding: 5px 7px !important;
+    padding: 8px 10px !important;
     border: 1px solid #94a3b8 !important;
-    font-size: 9.5pt !important;
+    font-size: 19pt !important;
+    line-height: 1.35 !important;
   }
 
   .badge {
     border: 1px solid #64748b;
   }
 
+  #print-area .badge {
+    font-size: 22px !important;
+    padding: 4px 10px !important;
+  }
+
+  #print-area .payslip-days-head {
+    gap: 10px !important;
+    margin-bottom: 10px !important;
+  }
+
   .payslip-days-columns {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     border: 1px solid #94a3b8 !important;
+  }
+
+  .payslip-day-col {
+    padding: 8px 10px !important;
   }
 
   .payslip-day-col + .payslip-day-col {
@@ -5036,10 +5187,16 @@ button.emp-stat-box.is-clickable:active {
   }
 
   .payslip-day-row {
-    font-size: 9pt !important;
-    padding: 2px 4px !important;
+    font-size: 18pt !important;
+    line-height: 1.35 !important;
+    padding: 5px 8px !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  #print-area .pl-holiday-tag {
+    font-size: 18px !important;
+    padding: 1px 6px !important;
   }
 
   .payslip-day-row.is-worked {
@@ -5059,9 +5216,16 @@ button.emp-stat-box.is-clickable:active {
   }
 
   .payslip-off-legend {
+    font-size: 22px !important;
+    gap: 8px !important;
     color: #dc2626 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  #print-area .payslip-off-dot {
+    width: 14px !important;
+    height: 14px !important;
   }
 }
 
@@ -5600,6 +5764,36 @@ body.is-auth-gated .mobile-nav {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+
+.emp-cfg-zus-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.emp-cfg-zus-label-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.emp-cfg-zus-edit-btn {
+  padding: 2px 6px;
+  min-height: 22px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.emp-cfg-zus-total-input {
+  background: var(--surface-alt);
+  font-weight: 800;
+  color: var(--primary);
+  cursor: default;
 }
 
 .emp-settings-sub-grid {

@@ -114,6 +114,7 @@
             k === 'salon_app_icon_pack_v1' ||
             k === 'salon_app_icon_pack_deleted_v1' ||
             k === 'salon_overview_kpi_order_v1' ||
+            k === 'salon_finance_kpi_order_v1' ||
             k === 'salon_payroll_current_col_order_v1' ||
             k === 'admin_account_tiles_order_v1' ||
             (!o.clearLastUid && k === ADMIN_VIEW_KEY) ||
@@ -255,7 +256,16 @@
     (Array.isArray(st.salonClosedDays) ? st.salonClosedDays : []).forEach(function (d) {
       if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
     });
+    (Array.isArray(st.manualHolidays) ? st.manualHolidays : []).forEach(function (d) {
+      if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
+    (Array.isArray(st.ignoredHolidays) ? st.ignoredHolidays : []).forEach(function (d) {
+      if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
     Object.keys(st.salonClosedOverrides || {}).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+    });
+    Object.keys(st.holidayOffOverrides || {}).forEach(function (d) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
     });
     Object.keys(st.salonDailyFinance || {}).forEach(function (d) {
@@ -278,9 +288,15 @@
       zus: filterDate(st.zus),
       ratings: filterDate(st.ratings),
       isSalonClosed: Array.isArray(st.salonClosedDays) && st.salonClosedDays.indexOf(workDate) !== -1,
+      isManualHoliday: Array.isArray(st.manualHolidays) && st.manualHolidays.indexOf(workDate) !== -1,
+      isIgnoredHoliday: Array.isArray(st.ignoredHolidays) && st.ignoredHolidays.indexOf(workDate) !== -1,
       salonClosedOverrides:
         st.salonClosedOverrides && Array.isArray(st.salonClosedOverrides[workDate])
           ? st.salonClosedOverrides[workDate]
+          : null,
+      holidayOffOverrides:
+        st.holidayOffOverrides && Array.isArray(st.holidayOffOverrides[workDate])
+          ? st.holidayOffOverrides[workDate]
           : null,
       salonDailyFinance:
         st.salonDailyFinance && st.salonDailyFinance[workDate]
@@ -313,11 +329,28 @@
     });
     if (p.isSalonClosed) st.salonClosedDays.push(workDate);
 
+    st.manualHolidays = (Array.isArray(st.manualHolidays) ? st.manualHolidays : []).filter(function (d) {
+      return d !== workDate;
+    });
+    if (p.isManualHoliday) st.manualHolidays.push(workDate);
+
+    st.ignoredHolidays = (Array.isArray(st.ignoredHolidays) ? st.ignoredHolidays : []).filter(function (d) {
+      return d !== workDate;
+    });
+    if (p.isIgnoredHoliday) st.ignoredHolidays.push(workDate);
+
     st.salonClosedOverrides = st.salonClosedOverrides || {};
     if (Array.isArray(p.salonClosedOverrides) && p.salonClosedOverrides.length) {
       st.salonClosedOverrides[workDate] = p.salonClosedOverrides;
     } else {
       delete st.salonClosedOverrides[workDate];
+    }
+
+    st.holidayOffOverrides = st.holidayOffOverrides || {};
+    if (Array.isArray(p.holidayOffOverrides) && p.holidayOffOverrides.length) {
+      st.holidayOffOverrides[workDate] = p.holidayOffOverrides;
+    } else {
+      delete st.holidayOffOverrides[workDate];
     }
 
     st.salonDailyFinance = st.salonDailyFinance || {};
@@ -658,6 +691,9 @@
     base.ratings = [];
     base.salonClosedDays = [];
     base.salonClosedOverrides = {};
+    base.manualHolidays = [];
+    base.ignoredHolidays = [];
+    base.holidayOffOverrides = {};
     base.salonDailyFinance = {};
     if (!base.salonCashCollections || typeof base.salonCashCollections !== 'object') {
       base.salonCashCollections = {};

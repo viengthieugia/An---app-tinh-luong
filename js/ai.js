@@ -821,7 +821,7 @@
       .join('\n');
 
     const prompt =
-      'Bạn là trợ lý kế toán chuyên đọc ảnh chụp sổ tay viết tay ghi doanh thu hàng ngày của tiệm salon (đơn vị tiền tệ zł).\n' +
+      'Bạn là trợ lý kế toán chuyên đọc ảnh chụp sổ tay viết tay ghi doanh thu hàng ngày của tiệm salon (đơn vị tiền tệ).\n' +
       'Danh sách nhân viên hiện có:\n' +
       empListText +
       '\n\nNgày mặc định đang chọn trên sổ: ' +
@@ -846,7 +846,7 @@
       '   - KHÔNG đưa cột "Salon" vào mảng "staff", và KHÔNG bỏ trống mảng "staff" khi ngày đó có nhân viên.\n\n' +
       'QUY TẮC BỔ SUNG:\n' +
       '1. Đối chiếu tên nhân viên với "Danh sách nhân viên hiện có" để điền "employeeId" và "name" (tên đọc được trên ảnh). Nếu không khớp ai trong danh sách thì đặt "employeeId": null.\n' +
-      '2. Tất cả số tiền là số nguyên zł (ví dụ: 6.000 -> 6000, 1.250 -> 1250). Không dùng số thập phân.\n' +
+      '2. Tất cả số tiền là số nguyên (ví dụ: 6.000 -> 6000, 1.250 -> 1250). Không dùng số thập phân.\n' +
       '3. Nếu nhân viên ghi "nghỉ", "off", "vắng", "không làm" -> isOffDay = true, circledAmounts = [], revenue = null.\n' +
       '4. Nếu có ghi tạm ứng ("ứng", "tạm ứng", "adv") -> điền vào "advance".\n' +
       '5. Với mỗi ngày tìm thấy trên ảnh (vd 13/12, 14/12), điền "date" theo định dạng YYYY-MM-DD (năm mặc định ' +
