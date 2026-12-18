@@ -95,6 +95,10 @@ AS $$
   );
 $$;
 
+-- Ensure legacy single-salon rows have salon_id = 'default'
+UPDATE public.daily_records SET salon_id = 'default' WHERE salon_id IS NULL OR salon_id = '';
+UPDATE public.user_settings SET salon_id = 'default' WHERE salon_id IS NULL OR salon_id = '';
+
 -- 4. Strict RLS Policies
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.daily_records ENABLE ROW LEVEL SECURITY;

@@ -856,6 +856,14 @@
     }
     let html = '';
     const isTrial = Boolean(supaAuth && supaAuth.isTrial);
+    if (isInspectingSalon && supaAuth && supaAuth.inspectDiagnostic) {
+      html +=
+        '<div class="banner banner-warning">' +
+        '<span>⚠️ <strong>Chẩn đoán Xem salon:</strong> ' +
+        utils.escapeHTML(supaAuth.inspectDiagnostic) +
+        '</span>' +
+        '</div>';
+    }
 
     const usage = storage.getStorageUsageInfo();
     if (!isTrial && (usage.level === 'danger' || usage.level === 'warn')) {

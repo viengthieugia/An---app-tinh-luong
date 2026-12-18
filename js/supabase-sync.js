@@ -200,6 +200,7 @@
     salonNetIncomesLoading: false,
     ownerSalonMetaMap: {},
     inspectingOwner: null,
+    inspectDiagnostic: '',
     forceLandingOnLogin: false,
     forcedLogoutMessage: '',
     loading: false,
@@ -804,10 +805,42 @@
         : null;
     const dailyRows = dailyRes && Array.isArray(dailyRes.data) ? dailyRes.data : [];
 
-    const hasSettingsRow = Boolean(settingsRow);
-    const hasCloudData = hasSettingsRow || dailyRows.length > 0;
-    const sPayload = settingsRow
-      ? getRowJson(settingsRow, ['data', 'settings_data', 'settings', 'payload'])
+    // Fallback for legacy single-salon rows where salon_id was NULL or empty string
+    let resolvedSettingsRow = settingsRow;
+    let resolvedDailyRows = dailyRows;
+    if (!resolvedSettingsRow && resolvedDailyRows.length === 0 && sid === DEFAULT_SALON_ID) {
+      try {
+        const [legacySettingsRes, legacyDailyRes] = await Promise.all([
+          client
+            .from('user_settings')
+            .select('*')
+            .eq('user_id', ownerUserId)
+            .neq('salon_id', ADMIN_SALONS_META_ID)
+            .order('updated_at', { ascending: false }),
+          client
+            .from('daily_records')
+            .select('*')
+            .eq('user_id', ownerUserId)
+            .order('work_date', { ascending: true })
+        ]);
+        if (legacySettingsRes && !legacySettingsRes.error && Array.isArray(legacySettingsRes.data) && legacySettingsRes.data.length > 0) {
+          resolvedSettingsRow =
+            legacySettingsRes.data.find(function (r) { return !r.salon_id || r.salon_id === DEFAULT_SALON_ID; }) ||
+            legacySettingsRes.data[0];
+        }
+        if (legacyDailyRes && !legacyDailyRes.error && Array.isArray(legacyDailyRes.data) && legacyDailyRes.data.length > 0) {
+          const nullOrDefaultDaily = legacyDailyRes.data.filter(function (r) { return !r.salon_id || r.salon_id === DEFAULT_SALON_ID; });
+          resolvedDailyRows = nullOrDefaultDaily.length > 0 ? nullOrDefaultDaily : legacyDailyRes.data;
+        }
+      } catch (legacyErr) {
+        console.error('fetchCloudStateForOwner legacy fallback error:', legacyErr);
+      }
+    }
+
+    const hasSettingsRow = Boolean(resolvedSettingsRow);
+    const hasCloudData = hasSettingsRow || resolvedDailyRows.length > 0;
+    const sPayload = resolvedSettingsRow
+      ? getRowJson(resolvedSettingsRow, ['data', 'settings_data', 'settings', 'payload'])
       : null;
     const cleanResetVersion =
       sPayload && typeof sPayload.cleanResetVersion === 'string' ? sPayload.cleanResetVersion : '';
@@ -845,7 +878,7 @@
     }
 
     authState.lastSyncedDatesJson = {};
-    dailyRows.forEach(function (row) {
+    resolvedDailyRows.forEach(function (row) {
       if (!row || !row.work_date) return;
       const dPayload = getRowJson(row, ['data', 'record_data', 'payload']);
       if (dPayload) {
@@ -2612,9 +2645,17 @@
     }
 
     try {
+      authState.inspectDiagnostic = '';
       const cloudRes = await fetchCloudStateForOwner(ownerId, curState, sid);
       if (reqId !== inspectRequestSeq) return { ok: false, aborted: true };
       authState.cloudLoadFailed = false;
+      if (!cloudRes || !cloudRes.hasCloudData) {
+        authState.inspectDiagnostic =
+          'Không đọc được dữ liệu cloud của ' +
+          (effectiveOwnerEmail || ownerId) +
+          ' (salon_id: ' + sid + '). ' +
+          'Nếu chủ salon đã có dữ liệu trên máy họ, hãy kiểm tra: (1) Chủ salon đã đồng bộ lên cloud chưa, hoặc (2) Migration RLS (is_super_admin) trên Supabase đã được chạy chưa.';
+      }
       const loadedState = cloudRes && cloudRes.state ? cloudRes.state : curState;
       const finalName = resolveSalonDisplayName({
         salonId: sid,
@@ -2643,6 +2684,10 @@
     } catch (err) {
       console.error('inspectOwnerSalon fetch error:', err);
       authState.cloudLoadFailed = true;
+      authState.inspectDiagnostic =
+        'Lỗi truy vấn dữ liệu salon (' + sid + '): ' +
+        (err && err.message ? err.message : 'Lỗi không xác định');
+      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
       return { ok: false, error: err && err.message ? err.message : 'Không thể tải dữ liệu salon.' };
     }
 
@@ -2676,6 +2721,7 @@
     }
     cleanupRealtime();
     authState.inspectingOwner = null;
+    authState.inspectDiagnostic = '';
     clearInspectSession(adminId);
     setActiveSalonId('');
     setSavedAdminView('dashboard');
