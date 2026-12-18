@@ -3034,6 +3034,7 @@
         client
           .from('user_settings')
           .select('*')
+          .order('created_at', { ascending: true })
       ]);
       const res = results[0];
       const staffRes = results[1];
@@ -3044,8 +3045,7 @@
 
       if (settingsRes && !settingsRes.error && Array.isArray(settingsRes.data)) {
         const metaRowsByOwner = {};
-        const defaultNameByOwner = {};
-        const salonIdsByOwner = {};
+        const salonRowsByOwner = {};
         settingsRes.data.forEach(function (row) {
           if (!row || !row.user_id) return;
           const uid = row.user_id;
@@ -3057,33 +3057,56 @@
             }
             return;
           }
-          if (!salonIdsByOwner[uid]) salonIdsByOwner[uid] = [];
-          if (salonIdsByOwner[uid].indexOf(sid) === -1) salonIdsByOwner[uid].push(sid);
-          if (payload && payload.appName && String(payload.appName).trim()) {
-            if (sid === DEFAULT_SALON_ID || !defaultNameByOwner[uid]) {
-              defaultNameByOwner[uid] = String(payload.appName).trim();
-            }
+          const settingsObj = payload && payload.settings && typeof payload.settings === 'object' ? payload.settings : payload;
+          const extractedName = settingsObj ? String(settingsObj.name || settingsObj.appName || '').trim() : '';
+          if (!salonRowsByOwner[uid]) salonRowsByOwner[uid] = [];
+          const existingIdx = salonRowsByOwner[uid].findIndex(function (x) { return x.id === sid; });
+          const createdTs = Date.parse(String(row.created_at || row.updated_at || '')) || 0;
+          if (existingIdx === -1) {
+            salonRowsByOwner[uid].push({
+              id: sid,
+              name: extractedName && extractedName !== 'Sổ Lương' ? extractedName : '',
+              createdTs: createdTs
+            });
+          } else if (extractedName && extractedName !== 'Sổ Lương' && extractedName !== 'Salon của tôi') {
+            salonRowsByOwner[uid][existingIdx].name = extractedName;
           }
         });
-        Object.keys(Object.assign({}, metaRowsByOwner, defaultNameByOwner, salonIdsByOwner)).forEach(function (uid) {
-          const metaList = Array.isArray(metaRowsByOwner[uid]) ? metaRowsByOwner[uid] : [];
+        Object.keys(Object.assign({}, metaRowsByOwner, salonRowsByOwner)).forEach(function (uid) {
+          const metaList = Array.isArray(metaRowsByOwner[uid]) ? metaRowsByOwner[uid].slice() : [];
+          const rowList = Array.isArray(salonRowsByOwner[uid]) ? salonRowsByOwner[uid].slice() : [];
+          const nameBySid = {};
+          rowList.forEach(function (r) {
+            if (r && r.id && r.name) nameBySid[r.id] = r.name;
+          });
           if (metaList.length > 0) {
+            metaList.sort(function (a, b) {
+              return (Number(a && a.order) || 0) - (Number(b && b.order) || 0);
+            });
             ownerSalonMeta[uid] = {
               salons: metaList.map(function (s) {
-                const rawName = String((s && s.name) || '').trim();
-                const safeName = rawName && rawName !== 'Sổ Lương' ? rawName : 'Salon của tôi';
-                return {
-                  id: String((s && s.id) || DEFAULT_SALON_ID),
-                  name: safeName
-                };
+                const sid = String((s && s.id) || DEFAULT_SALON_ID);
+                const settingsNm = nameBySid[sid] || '';
+                const metaNm = String((s && s.name) || '').trim();
+                const picked = (settingsNm && settingsNm !== 'Salon của tôi' ? settingsNm : '') ||
+                  (metaNm && metaNm !== 'Sổ Lương' ? metaNm : '') ||
+                  settingsNm ||
+                  'Salon của tôi';
+                return { id: sid, name: picked };
               }),
               count: metaList.length
             };
-          } else {
-            const firstName = defaultNameByOwner[uid] || 'Salon của tôi';
+          } else if (rowList.length > 0) {
+            rowList.sort(function (a, b) {
+              if (a.id === DEFAULT_SALON_ID && b.id !== DEFAULT_SALON_ID) return -1;
+              if (b.id === DEFAULT_SALON_ID && a.id !== DEFAULT_SALON_ID) return 1;
+              return (a.createdTs || 0) - (b.createdTs || 0);
+            });
             ownerSalonMeta[uid] = {
-              salons: [{ id: DEFAULT_SALON_ID, name: firstName }],
-              count: 1
+              salons: rowList.map(function (r) {
+                return { id: r.id, name: r.name || 'Salon của tôi' };
+              }),
+              count: rowList.length
             };
           }
         });
