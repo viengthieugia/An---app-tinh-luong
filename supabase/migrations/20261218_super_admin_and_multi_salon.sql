@@ -66,13 +66,14 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
+SET search_path = public
 AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.profiles p
     WHERE p.id = auth.uid()
-      AND p.is_locked = FALSE
-      AND (p.role = 'admin' OR LOWER(p.email) = 'viengthieugia@gmail.com')
+      AND COALESCE(p.is_locked, FALSE) = FALSE
+      AND (LOWER(COALESCE(p.role, '')) = 'admin' OR LOWER(COALESCE(p.email, '')) = 'viengthieugia@gmail.com')
   );
 $$;
 
@@ -81,15 +82,16 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
+SET search_path = public
 AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.profiles p
     WHERE p.id = auth.uid()
       AND p.id = target_owner_id
-      AND p.is_locked = FALSE
+      AND COALESCE(p.is_locked, FALSE) = FALSE
       AND (
-        p.is_approved = TRUE
+        COALESCE(p.is_approved, FALSE) = TRUE
         OR (p.trial_ends_at IS NOT NULL AND NOW() < p.trial_ends_at)
       )
   );

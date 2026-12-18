@@ -828,9 +828,13 @@
             legacySettingsRes.data.find(function (r) { return !r.salon_id || r.salon_id === DEFAULT_SALON_ID; }) ||
             legacySettingsRes.data[0];
         }
+        const matchedLegacySid = resolvedSettingsRow && resolvedSettingsRow.salon_id ? resolvedSettingsRow.salon_id : '';
         if (legacyDailyRes && !legacyDailyRes.error && Array.isArray(legacyDailyRes.data) && legacyDailyRes.data.length > 0) {
-          const nullOrDefaultDaily = legacyDailyRes.data.filter(function (r) { return !r.salon_id || r.salon_id === DEFAULT_SALON_ID; });
-          resolvedDailyRows = nullOrDefaultDaily.length > 0 ? nullOrDefaultDaily : legacyDailyRes.data;
+          const filteredDaily = legacyDailyRes.data.filter(function (r) {
+            if (matchedLegacySid) return r.salon_id === matchedLegacySid;
+            return !r.salon_id || r.salon_id === DEFAULT_SALON_ID;
+          });
+          resolvedDailyRows = filteredDaily.length > 0 ? filteredDaily : legacyDailyRes.data;
         }
       } catch (legacyErr) {
         console.error('fetchCloudStateForOwner legacy fallback error:', legacyErr);
@@ -2601,7 +2605,13 @@
       return { ok: true, view: 'dashboard' };
     }
 
-    const sid = String(salonId || (ownerSalons[0] && ownerSalons[0].id) || DEFAULT_SALON_ID);
+    const requestedSid = String(salonId || '').trim();
+    const hasRequestedInSalons = Boolean(
+      requestedSid && ownerSalons.some(function (s) { return s && s.id === requestedSid; })
+    );
+    const sid = hasRequestedInSalons
+      ? requestedSid
+      : String((ownerSalons[0] && ownerSalons[0].id) || requestedSid || DEFAULT_SALON_ID);
     const resolvedName = resolveSalonDisplayName({
       salonId: sid,
       salons: ownerSalons,
