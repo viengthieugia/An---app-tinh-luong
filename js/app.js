@@ -15035,7 +15035,7 @@
                 .filter(function (nm) { return !isDefaultSalonName(nm); });
               const firstSalon = salonsList[0] || { id: 'default', name: 'Salon của tôi' };
               return (
-                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '<div class="admin-owner-row admin-owner-row-compact admin-owner-row-singleline">' +
                 '  <div class="admin-owner-info-line">' +
                 '    <span class="fw-600 admin-owner-email">' + utils.escapeHTML(pemail) + '</span>' +
                 (isLocked ? ' <span class="badge badge-danger">Đã khóa</span>' : '') +
@@ -15043,10 +15043,9 @@
                   ? '    <span class="small ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '">(' + utils.escapeHTML(customNames.join(', ')) + ')</span>'
                   : '') +
                 '  </div>' +
-                '  <div class="admin-owner-actions">' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa lại') + '</button>' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
-                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Xóa</button>' +
+                '  <div class="admin-owner-actions admin-owner-actions-nowrap">' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy</button>' +
                 '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
                 '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
                 '  </div>' +
@@ -17805,31 +17804,62 @@
             return;
           }
           const prevModal = uiState.adminActiveModal;
-          askConfirm({
-            title: '🗑️ Xóa tài khoản',
-            message: 'Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản "' + (profileEmail || profileId) + '"? Hành động này không thể hoàn tác.',
-            confirmLabel: 'Xóa vĩnh viễn',
-            confirmClass: 'btn-danger'
-          }).then(function (ans) {
-            if (!ans || !ans.confirmed) {
-              if (prevModal === 'owners') openAdminOwnersModal();
-              else if (prevModal === 'super_admins') openAdminSuperAdminsModal();
-              return;
+          openModal({
+            title: '🗑️ Xác nhận xóa tài khoản',
+            bodyHTML:
+              '<p class="small text-muted" style="margin:0 0 10px">Nhập mã xác thực để xóa sạch dữ liệu của <strong>' + utils.escapeHTML(profileEmail || profileId) + '</strong> (lần đăng nhập sau sẽ tính dùng thử lại từ đầu).</p>' +
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="delete-user-pin-input">Mã xác thực *</label>' +
+              '  <input id="delete-user-pin-input" class="input" type="password" inputmode="numeric" placeholder="Nhập mã xác thực..." autocomplete="off" />' +
+              '  <div id="delete-user-pin-err" class="small text-danger hidden" style="margin-top:6px">Mã xác thực không đúng.</div>' +
+              '</div>',
+            buttons: [
+              {
+                label: 'Hủy',
+                className: 'btn-outline',
+                onClick: function (close) {
+                  close();
+                  if (prevModal === 'owners') openAdminOwnersModal();
+                  else if (prevModal === 'super_admins') openAdminSuperAdminsModal();
+                }
+              },
+              {
+                label: 'Xóa sạch dữ liệu',
+                className: 'btn-danger',
+                onClick: function (close, bodyEl) {
+                  const pinInp = bodyEl.querySelector('#delete-user-pin-input');
+                  const errEl = bodyEl.querySelector('#delete-user-pin-err');
+                  const cleaned = String((pinInp && pinInp.value) || '').replace(/\s+/g, '').trim();
+                  if (cleaned !== '515151555') {
+                    if (errEl) {
+                      errEl.textContent = 'Mã xác thực không đúng.';
+                      errEl.classList.remove('hidden');
+                    }
+                    if (pinInp) pinInp.focus();
+                    return;
+                  }
+                  close();
+                  App.supabaseSync.deleteAdminUser(profileId, profileEmail).then(function (res) {
+                    if (res && res.ok) {
+                      utils.showToast('Đã xóa sạch dữ liệu tài khoản ' + (profileEmail || profileId) + '!', 'success');
+                    } else {
+                      utils.showToast((res && res.error) || 'Không thể xóa tài khoản.', 'error');
+                    }
+                    if (isAdminDashboardActive()) {
+                      renderAdminDashboard();
+                      if (prevModal === 'owners') openAdminOwnersModal();
+                      else if (prevModal === 'super_admins') openAdminSuperAdminsModal();
+                    } else {
+                      renderSettings();
+                    }
+                  });
+                }
+              }
+            ],
+            onMount: function (bodyEl) {
+              const pinInp = bodyEl.querySelector('#delete-user-pin-input');
+              if (pinInp) setTimeout(function () { pinInp.focus(); }, 40);
             }
-            App.supabaseSync.deleteAdminUser(profileId, profileEmail).then(function (res) {
-              if (res && res.ok) {
-                utils.showToast('Đã xóa tài khoản ' + (profileEmail || profileId) + '!', 'success');
-              } else {
-                utils.showToast((res && res.error) || 'Không thể xóa tài khoản.', 'error');
-              }
-              if (isAdminDashboardActive()) {
-                renderAdminDashboard();
-                if (prevModal === 'owners') openAdminOwnersModal();
-                else if (prevModal === 'super_admins') openAdminSuperAdminsModal();
-              } else {
-                renderSettings();
-              }
-            });
           });
           return;
         }

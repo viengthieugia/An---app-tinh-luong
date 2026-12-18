@@ -3305,26 +3305,55 @@
     const client = getClient();
     if (!client || !authState.isAdmin) return { ok: false, error: 'Không có quyền Admin.' };
     const normEmail = normalizeEmail(email);
-    if (normEmail === 'viengthieugia@gmail.com') {
+    if (normEmail === PRIMARY_ADMIN_EMAIL) {
       return { ok: false, error: 'Không thể xóa tài khoản Admin chính.' };
     }
     if (!userId && !normEmail) {
       return { ok: false, error: 'Thiếu thông tin tài khoản cần xóa.' };
     }
     try {
-      const fnRes = await client.functions.invoke('manage-staff-auth', {
-        body: {
-          action: 'delete_user',
-          userId: userId,
-          email: normEmail || email || ''
-        }
-      });
-      if (fnRes.error) {
-        return { ok: false, error: fnRes.error.message || 'Lỗi Edge Function manage-staff-auth' };
+      let edgeErrMsg = '';
+      try {
+        const fnRes = await client.functions.invoke('manage-staff-auth', {
+          body: {
+            action: 'delete_user',
+            userId: userId,
+            email: normEmail || email || ''
+          }
+        });
+        if (fnRes && fnRes.error) edgeErrMsg = fnRes.error.message || '';
+        else if (fnRes && fnRes.data && fnRes.data.error) edgeErrMsg = fnRes.data.error || '';
+      } catch (e) {
+        edgeErrMsg = e && e.message ? e.message : '';
       }
-      if (fnRes.data && fnRes.data.error) {
-        return { ok: false, error: fnRes.data.error };
+
+      if (userId) {
+        try { await client.from('daily_records').delete().eq('user_id', userId); } catch (e) { /* ignore */ }
+        try { await client.from('user_settings').delete().eq('user_id', userId); } catch (e) { /* ignore */ }
+        try { await client.from('staff_access').delete().eq('salon_owner_id', userId); } catch (e) { /* ignore */ }
       }
+      if (normEmail) {
+        try { await client.from('staff_access').delete().ilike('email', normEmail); } catch (e) { /* ignore */ }
+      }
+
+      let profileDelErr = null;
+      if (userId) {
+        const pDel = await client.from('profiles').delete().eq('id', userId);
+        if (pDel && pDel.error) profileDelErr = pDel.error;
+      }
+      if (normEmail) {
+        const pEmailDel = await client.from('profiles').delete().ilike('email', normEmail);
+        if (!profileDelErr && pEmailDel && pEmailDel.error) profileDelErr = pEmailDel.error;
+      }
+
+      try {
+        if (userId) localStorage.removeItem(TRIAL_META_PREFIX + userId);
+      } catch (e) { /* ignore */ }
+
+      if (profileDelErr && edgeErrMsg) {
+        return { ok: false, error: profileDelErr.message || edgeErrMsg };
+      }
+
       await loadAdminProfiles();
       return { ok: true };
     } catch (err) {
