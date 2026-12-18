@@ -14948,7 +14948,7 @@
                 '    <span class="badge badge-info">' + utils.escapeHTML(trialText) + '</span>' +
                 '  </div>' +
                 '  <div class="admin-owner-actions">' +
-                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt salon</button>' +
+                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt</button>' +
                 (canAddSuperAdmin
                   ? '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-promote-super-admin" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Super Admin</button>'
                   : '') +
@@ -14980,7 +14980,9 @@
                 '    <span class="badge badge-warning">Chờ kích hoạt</span>' +
                 '  </div>' +
                 '  <div class="admin-owner-actions">' +
-                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt salon</button>' +
+                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt</button>' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-promote-super-admin" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '"' + (canAddSuperAdmin ? '' : ' title="Đã đạt tối đa 5 Super Admin"') + '>Super Admin</button>' +
+                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Xóa</button>' +
                 '  </div>' +
                 '</div>'
               );
@@ -15038,10 +15040,11 @@
                   : '') +
                 '  </div>' +
                 '  <div class="admin-owner-actions">' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy k/h</button>' +
-                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa lại') + '</button>' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
+                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Xóa</button>' +
                 '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
+                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
                 '  </div>' +
                 '</div>'
               );
