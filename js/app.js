@@ -7769,7 +7769,7 @@
                 .map(function (p) {
                   const approved = p.is_approved === true;
                   const roleLower = String(p.role || 'user').trim().toLowerCase();
-                  const isRowAdmin = roleLower === 'admin';
+                  const isRowAdmin = roleLower === 'super_admin' || roleLower === 'admin';
                   const isMainAdmin = String(p.email || '').trim().toLowerCase() === 'viengthieugia@gmail.com';
                   return (
                     '<tr>' +
@@ -7785,7 +7785,7 @@
                         '      </button>'
                       : '') +
                     (!isMainAdmin
-                      ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'admin') + '" title="' + (isRowAdmin ? 'Hạ xuống user' : 'Nâng lên admin') + '">' +
+                      ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'super_admin') + '" title="' + (isRowAdmin ? 'Hạ xuống user' : 'Nâng lên Super Admin') + '">' +
                         (isRowAdmin ? '⬇️ User' : '⬆️ Admin') +
                         '</button>' +
                         '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
@@ -14909,7 +14909,7 @@
         if (!p) return false;
         const roleLower = String(p.role || '').trim().toLowerCase();
         const em = String(p.email || '').trim().toLowerCase();
-        return roleLower !== 'staff' && roleLower !== 'admin' && em !== 'viengthieugia@gmail.com';
+        return roleLower !== 'staff' && roleLower !== 'admin' && roleLower !== 'super_admin' && em !== 'viengthieugia@gmail.com';
       });
     const superAdmins = App.supabaseSync && typeof App.supabaseSync.getSuperAdminProfiles === 'function'
       ? App.supabaseSync.getSuperAdminProfiles()
@@ -15397,7 +15397,7 @@
         if (!p) return false;
         const r = String(p.role || '').trim().toLowerCase();
         const em = String(p.email || '').trim().toLowerCase();
-        return r !== 'staff' && r !== 'admin' && em !== 'viengthieugia@gmail.com';
+        return r !== 'staff' && r !== 'admin' && r !== 'super_admin' && em !== 'viengthieugia@gmail.com';
       });
     const superAdmins = App.supabaseSync && typeof App.supabaseSync.getSuperAdminProfiles === 'function'
       ? App.supabaseSync.getSuperAdminProfiles()
@@ -17329,7 +17329,7 @@
                 if (!p) return false;
                 const roleLower = String(p.role || '').trim().toLowerCase();
                 const em = String(p.email || '').trim().toLowerCase();
-                return roleLower !== 'staff' && roleLower !== 'admin' && em !== 'viengthieugia@gmail.com' && p.is_approved === true;
+                return roleLower !== 'staff' && roleLower !== 'admin' && roleLower !== 'super_admin' && em !== 'viengthieugia@gmail.com' && p.is_approved === true;
               });
             activeOwners.sort(function (a, b) {
               const ta = Date.parse(String(a.activated_at || a.updated_at || a.created_at || '')) || 0;
@@ -17730,7 +17730,7 @@
                     return;
                   }
                   close();
-                  App.supabaseSync.setProfileRole(profileId, 'admin').then(function (res) {
+                  App.supabaseSync.setProfileRole(profileId, 'super_admin').then(function (res) {
                     if (res && res.ok) {
                       utils.showToast('Đã nâng quyền Super Admin cho ' + (profileEmail || profileId) + '!', 'success');
                     } else {
@@ -17812,7 +17812,8 @@
         if (action === 'admin-toggle-role') {
           if (!App.supabaseSync) return;
           const profileId = actEl.getAttribute('data-profile-id') || '';
-          const nextRole = actEl.getAttribute('data-next-role') === 'admin' ? 'admin' : 'user';
+          const nextRoleRaw = actEl.getAttribute('data-next-role') || '';
+          const nextRole = (nextRoleRaw === 'super_admin' || nextRoleRaw === 'admin') ? 'super_admin' : 'user';
           const applyRoleChange = function () {
             actEl.disabled = true;
             App.supabaseSync.setProfileRole(profileId, nextRole).then(function (res) {
@@ -17830,7 +17831,7 @@
               }
             });
           };
-          if (nextRole === 'admin') {
+          if (nextRole === 'super_admin' || nextRole === 'admin') {
             const prevModal = uiState.adminActiveModal;
             openModal({
               title: '🔐 Xác thực cấp quyền Admin',
