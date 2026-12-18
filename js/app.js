@@ -632,23 +632,43 @@
   }
 
   function getAppName() {
-    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
-    let activeSid = (supaAuth && supaAuth.activeSalonId) || '';
-    if (!activeSid) {
-      try { activeSid = localStorage.getItem('active_salon_id') || ''; } catch (e) { activeSid = ''; }
-    }
-    const cachedName =
-      App.supabaseSync && typeof App.supabaseSync.getCachedSalonName === 'function' && activeSid
-        ? App.supabaseSync.getCachedSalonName(activeSid)
-        : '';
-    const stateName = state && state.settings && state.settings.appName ? String(state.settings.appName).trim() : '';
-    if (stateName && stateName !== 'Salon của tôi' && stateName !== 'Sổ Lương') {
-      return stateName;
-    }
-    if (cachedName && cachedName !== 'Salon của tôi' && cachedName !== 'Sổ Lương') {
-      return cachedName;
-    }
-    return '';
+    try {
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      let activeSid = (supaAuth && supaAuth.activeSalonId) || '';
+      if (!activeSid) {
+        try { activeSid = localStorage.getItem('active_salon_id') || ''; } catch (e) { activeSid = ''; }
+      }
+      const stateName = state && state.settings && state.settings.appName ? String(state.settings.appName).trim() : '';
+      if (stateName && stateName !== 'Sổ Lương') {
+        return stateName;
+      }
+      if (supaAuth && supaAuth.inspectingOwner) {
+        const insp = supaAuth.inspectingOwner;
+        if (insp.salonName && String(insp.salonName).trim() && String(insp.salonName).trim() !== 'Sổ Lương') {
+          return String(insp.salonName).trim();
+        }
+        if (Array.isArray(insp.salons) && activeSid) {
+          const foundInsp = insp.salons.find(function (s) { return s && s.id === activeSid; });
+          if (foundInsp && foundInsp.name && String(foundInsp.name).trim()) {
+            return String(foundInsp.name).trim();
+          }
+        }
+      }
+      if (supaAuth && Array.isArray(supaAuth.adminSalons) && activeSid) {
+        const foundSalon = supaAuth.adminSalons.find(function (s) { return s && s.id === activeSid; });
+        if (foundSalon && foundSalon.name && String(foundSalon.name).trim()) {
+          return String(foundSalon.name).trim();
+        }
+      }
+      const cachedName =
+        App.supabaseSync && typeof App.supabaseSync.getCachedSalonName === 'function' && activeSid
+          ? App.supabaseSync.getCachedSalonName(activeSid)
+          : '';
+      if (cachedName && cachedName !== 'Sổ Lương') {
+        return cachedName;
+      }
+    } catch (e) { /* ignore */ }
+    return 'Salon của tôi';
   }
 
   function statusBadgeHTML(status) {
@@ -14772,10 +14792,7 @@
   function isDefaultSalonName(name) {
     const n = String(name || '').trim();
     if (!n) return true;
-    if (n === 'Salon của tôi' || n === 'Sổ Lương') return true;
-    if (/^Salon\s*\d+$/i.test(n)) return true;
-    if (/^\d+$/.test(n)) return true;
-    return false;
+    return n === 'Salon của tôi' || n === 'Sổ Lương';
   }
 
   function formatTrialBadgeText(profile) {
@@ -17301,6 +17318,9 @@
                   App.supabaseSync.inspectOwnerSalon(ownerId, ownerEmail, sid, sname).then(function (res) {
                     if (res && res.ok) {
                       uiState.adminActiveModal = '';
+                      if (res.view === 'salon') {
+                        uiState.activeTab = 'overview';
+                      }
                       closeModal();
                     } else {
                       utils.showToast((res && res.error) || 'Không thể mở salon.', 'error');
@@ -19404,7 +19424,7 @@
       uiState.employeePortalMode = false;
       uiState.employeePortalEmpId = '';
       if (isFreshLogin) {
-        if (authState.isAdmin) {
+        if (authState.isAdmin || authState.isMultiSalonOwner) {
           if (authState.adminView !== 'dashboard' && App.supabaseSync && typeof App.supabaseSync.exitAdminSalon === 'function') {
             App.supabaseSync.exitAdminSalon();
             return;
@@ -19465,7 +19485,9 @@
       }
     });
 
-    // Strict Read-Only guard when Super Admin is inspecting a salon before unlocking with PIN
+    // Selective Read-Only guard when Super Admin is inspecting a salon before unlocking with PIN:
+    // Allows free navigation (tabs, dropdowns, accordions, selecting employees, viewing reports/payslips),
+    // while blocking all data/configuration mutations.
     (function installInspectReadOnlyGuard() {
       function isLockedInspect() {
         return Boolean(
@@ -19477,47 +19499,58 @@
       function notifyReadOnly() {
         utils.showToast('Đang ở chế độ Chỉ xem. Nhấn "Chỉnh sửa" và nhập mã xác thực để thao tác.', 'warning');
       }
-      function isAllowedInReadOnly(target) {
+      function isReadOnlyNavElement(target) {
         if (!target || !target.closest) return false;
         if (target.closest('#modal-root') && document.getElementById('inspect-pin-input')) return true;
         if (target.closest('#modal-close-x, .modal-close, [data-action="close-modal"]')) return true;
         if (target.closest('#btn-inspect-edit, #btn-inspect-exit-logo, #btn-inspect-exit-action, #btn-admin-home')) return true;
-        if (target.closest('.nav-btn, [data-tab]')) return true;
-        const actEl = target.closest('[data-action]');
-        if (actEl) {
-          const act = actEl.getAttribute('data-action') || '';
-          if (
-            /^(overview-|salon-|emp-portal-|toggle-audit-log|toggle-emp-cfg-|toggle-emp-info-|toggle-emp-card|select-quick-emp|close-overview-|close-salon-|pick-|cal-)/.test(act) ||
-            /-(prev|next|detail|month|tab)$/.test(act)
-          ) {
-            return true;
-          }
-          return false;
-        }
-        if (target.closest('.cal-nav-btn, .ai-day-tab')) return true;
+        if (target.closest('.nav-btn, [data-tab], [data-goto-tab], .quick-tab-btn, .cal-nav-btn, .ai-day-tab')) return true;
+        if (target.closest('details, summary, .emp-settings-card-main, .emp-info-pill, .emp-info-past-row, .emp-cfg-accordion-btn, .salon-month-picker-btn, .emp-portal-month-picker-btn')) return true;
+        if (target.closest('select') && !target.closest('#settings-theme-select, #settings-icon-pack-select') && !target.closest('[data-field]')) return true;
         return false;
       }
 
-      ['input', 'change', 'submit'].forEach(function (evtName) {
-        document.addEventListener(evtName, function (e) {
-          if (!isLockedInspect()) return;
-          const t = e.target;
-          if (t && t.closest && t.closest('#modal-root') && document.getElementById('inspect-pin-input')) return;
-          if (t && t.closest && (t.closest('.app-main') || t.closest('.app-header') || t.closest('#modal-root'))) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (evtName !== 'input') notifyReadOnly();
-          }
-        }, true);
-      });
+      document.addEventListener('submit', function (e) {
+        if (!isLockedInspect()) return;
+        const t = e.target;
+        if (t && t.closest && t.closest('#modal-root') && document.getElementById('inspect-pin-input')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        notifyReadOnly();
+      }, true);
+
+      document.addEventListener('change', function (e) {
+        if (!isLockedInspect()) return;
+        const t = e.target;
+        if (!t) return;
+        if (t.closest && t.closest('#modal-root') && document.getElementById('inspect-pin-input')) return;
+        // Allow view-only filter/month/date selects
+        if (t.tagName === 'SELECT' && isReadOnlyNavElement(t)) return;
+        if (
+          t.closest('#view-settings, #view-employees, #view-daily, #view-salon, #view-payroll, #modal-root') &&
+          (t.matches('input, textarea, select[data-field], #settings-theme-select, #settings-icon-pack-select, #restore-json-input') ||
+            t.closest('#daily-entry-form, #manual-entry-form, #salon-expense-form'))
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          notifyReadOnly();
+        }
+      }, true);
 
       document.addEventListener('click', function (e) {
         if (!isLockedInspect()) return;
         const t = e.target;
-        if (isAllowedInReadOnly(t)) return;
-        if (t && t.closest && (t.closest('#btn-edit-app-name') || t.closest('.app-main') || t.closest('#modal-root'))) {
-          const btnOrInp = t.closest('button, input, select, textarea, label, [data-action], [role="button"]');
-          if (btnOrInp) {
+        if (isReadOnlyNavElement(t)) return;
+        if (t && t.closest && t.closest('#btn-edit-app-name, #btn-reset-all-data, #btn-quick-save-day, #btn-save-manual-entry, .btn-salon-open, .btn-salon-closed, .btn-cash-collect, .btn-tip-pay, .rating-star-btn, .cash-history-del-btn, .icon-pack-del-btn, .emp-cfg-zus-edit-btn, .emp-cfg-note-btn, .payroll-edit-cell-btn')) {
+          e.preventDefault();
+          e.stopPropagation();
+          notifyReadOnly();
+          return;
+        }
+        const actEl = t && t.closest ? t.closest('[data-action]') : null;
+        if (actEl) {
+          const act = actEl.getAttribute('data-action') || '';
+          if (/(save|add|create|delete|remove|lock|unlock|pay|forgive|collect|undo|reset|restore|rename|move|swap|open-salon|close-salon|provision|edit|set-|apply-|clear-|snooze|backup)/i.test(act)) {
             e.preventDefault();
             e.stopPropagation();
             notifyReadOnly();

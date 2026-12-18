@@ -389,6 +389,17 @@
   }
 
   function saveStateRaw(state) {
+    if (
+      App.supabaseSync &&
+      typeof App.supabaseSync.isReadOnlyInspect === 'function' &&
+      App.supabaseSync.isReadOnlyInspect() &&
+      !(App.supabaseSync.authState && App.supabaseSync.authState.applyingRemote)
+    ) {
+      if (utils && typeof utils.showToast === 'function') {
+        utils.showToast('Đang ở chế độ Chỉ xem. Nhấn "Chỉnh sửa" và nhập mã xác thực để thao tác.', 'warning');
+      }
+      return { ok: false, readOnly: true };
+    }
     try {
       const serialized = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, serialized);

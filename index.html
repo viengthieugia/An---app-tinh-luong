@@ -68,8 +68,10 @@
                     }
                   }
                 }
-                if (name && name !== 'Sổ Lương' && name !== 'Salon của tôi') {
+                if (name && name !== 'Sổ Lương') {
                   el.textContent = name;
+                } else {
+                  el.textContent = 'Salon của tôi';
                 }
               } catch (e) {}
             })();

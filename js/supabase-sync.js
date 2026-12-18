@@ -2200,9 +2200,17 @@
       const cloudRes = await fetchCloudStateForOwner(ownerId, curState, sid);
       authState.cloudLoadFailed = false;
       const loadedState = cloudRes && cloudRes.state ? cloudRes.state : curState;
-      if (loadedState && loadedState.settings && (!loadedState.settings.appName || loadedState.settings.appName === 'Salon của tôi') && resolvedName) {
-        loadedState.settings.appName = resolvedName;
+      const loadedAppName = loadedState && loadedState.settings && loadedState.settings.appName
+        ? String(loadedState.settings.appName).trim()
+        : '';
+      const finalName = loadedAppName || resolvedName || 'Salon của tôi';
+      if (loadedState && loadedState.settings) {
+        loadedState.settings.appName = finalName;
       }
+      if (authState.inspectingOwner) {
+        authState.inspectingOwner.salonName = finalName;
+      }
+      setCachedSalonName(sid, finalName);
       authState.applyingRemote = true;
       try {
         storage.saveStateRaw(loadedState);
