@@ -212,10 +212,10 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: 'Mã kích hoạt phải gồm đúng 6 chữ số' });
     }
 
-    // Verify caller is approved owner or admin (and not locked)
+    // Verify caller is approved owner, active trial owner, or admin (and not locked)
     const { data: ownerProfile } = await adminClient
       .from('profiles')
-      .select('is_approved, role, is_locked')
+      .select('is_approved, role, is_locked, trial_ends_at')
       .eq('id', salonOwnerId)
       .maybeSingle();
 
@@ -223,7 +223,14 @@ Deno.serve(async (req: Request) => {
       (ownerProfile?.is_locked !== true) &&
       (String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin' ||
         (userData.user.email ?? '').toLowerCase() === ADMIN_EMAIL);
-    if (!ownerProfile || ownerProfile?.is_locked === true || (ownerProfile.is_approved !== true && !isCallerAdmin)) {
+    const trialEndsMs = ownerProfile?.trial_ends_at ? Date.parse(String(ownerProfile.trial_ends_at)) : NaN;
+    const isCallerTrialActive = Boolean(
+      ownerProfile &&
+      ownerProfile.is_locked !== true &&
+      Number.isFinite(trialEndsMs) &&
+      Date.now() < trialEndsMs
+    );
+    if (!ownerProfile || ownerProfile?.is_locked === true || (ownerProfile.is_approved !== true && !isCallerTrialActive && !isCallerAdmin)) {
       return reply(403, { error: 'Tài khoản Chủ tiệm chưa được kích hoạt hoặc đang bị khóa' });
     }
 

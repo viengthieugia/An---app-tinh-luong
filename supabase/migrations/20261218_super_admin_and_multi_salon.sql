@@ -1,10 +1,19 @@
 -- Migration: Super Admin (max 5), Multi-Salon Owner (1..8), Account Lock, and Strict Salon RLS
 -- Date: 2026-12-18
 
--- 1. Extend profiles table with salon_limit and is_locked
+-- 1. Extend profiles table with salon_limit, is_locked, trial_started_at, trial_ends_at
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS salon_limit INTEGER NOT NULL DEFAULT 1,
-  ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE;
+  ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '7 days');
+
+-- Backfill existing rows that have NULL trial timestamps
+UPDATE public.profiles
+SET
+  trial_started_at = COALESCE(trial_started_at, created_at, NOW()),
+  trial_ends_at = COALESCE(trial_ends_at, COALESCE(created_at, NOW()) + INTERVAL '7 days')
+WHERE trial_started_at IS NULL OR trial_ends_at IS NULL;
 
 -- Ensure salon_limit stays within 1..8
 DO $$
@@ -77,8 +86,11 @@ AS $$
     FROM public.profiles p
     WHERE p.id = auth.uid()
       AND p.id = target_owner_id
-      AND p.is_approved = TRUE
       AND p.is_locked = FALSE
+      AND (
+        p.is_approved = TRUE
+        OR (p.trial_ends_at IS NOT NULL AND NOW() < p.trial_ends_at)
+      )
   );
 $$;
 

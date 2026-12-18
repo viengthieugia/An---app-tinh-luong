@@ -726,8 +726,30 @@
       return;
     }
     let html = '';
+    const isTrial = Boolean(supaAuth && supaAuth.isTrial);
+    if (isTrial) {
+      let countdownText = '7 ngày';
+      try {
+        const endMs = supaAuth.trialEndsAt ? Date.parse(supaAuth.trialEndsAt) : NaN;
+        if (Number.isFinite(endMs)) {
+          const diffMs = Math.max(0, endMs - Date.now());
+          const totalHours = Math.floor(diffMs / 3600000);
+          const days = Math.floor(totalHours / 24);
+          const hours = totalHours % 24;
+          if (days > 0 && hours > 0) countdownText = days + ' ngày ' + hours + ' giờ';
+          else if (days > 0) countdownText = days + ' ngày';
+          else if (hours > 0) countdownText = hours + ' giờ';
+          else countdownText = 'dưới 1 giờ';
+        }
+      } catch (e) { /* ignore */ }
+      html +=
+        '<div class="banner banner-info">' +
+        '<span>⏳ <strong>Thời hạn sử dụng thử ứng dụng còn ' + utils.escapeHTML(countdownText) + '.</strong></span>' +
+        '</div>';
+    }
+
     const usage = storage.getStorageUsageInfo();
-    if (usage.level === 'danger' || usage.level === 'warn') {
+    if (!isTrial && (usage.level === 'danger' || usage.level === 'warn')) {
       html +=
         '<div class="banner ' +
         (usage.level === 'danger' ? 'banner-danger' : 'banner-warning') +
@@ -744,7 +766,7 @@
     }
 
     const reminder = storage.checkBackupReminder(state);
-    if (reminder.needed) {
+    if (!isTrial && reminder.needed) {
       html +=
         '<div class="banner banner-info">' +
         '<span>💾 <strong>Nhắc sao lưu định kỳ:</strong> ' +
@@ -7424,11 +7446,13 @@
       '    </div>' +
       '  </div>' +
       '  <div class="btn-group">' +
-      '    <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
-      '    <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
-      '      ⬆️ Khôi phục từ JSON' +
-      '      <input id="restore-json-input" type="file" accept=".json,application/json" class="hidden" />' +
-      '    </label>' +
+      (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial
+        ? '    <span class="small text-muted">🔒 Chức năng sao lưu / khôi phục JSON bị khóa trong thời gian dùng thử 7 ngày.</span>'
+        : '    <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
+          '    <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
+          '      ⬆️ Khôi phục từ JSON' +
+          '      <input id="restore-json-input" type="file" accept=".json,application/json" class="hidden" />' +
+          '    </label>') +
       '    <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
       '  </div>' +
       '</div>' +
@@ -14725,6 +14749,24 @@
     return '<div class="admin-salon-tile-net ' + cls + '">' + utils.escapeHTML(text) + '</div>';
   }
 
+  function formatTrialBadgeText(profile) {
+    try {
+      const info = App.supabaseSync && typeof App.supabaseSync.computeTrialInfo === 'function'
+        ? App.supabaseSync.computeTrialInfo(profile)
+        : null;
+      if (!info || !info.isTrial) return 'Hết hạn';
+      const totalHours = Math.floor((Number(info.remainingMs) || 0) / 3600000);
+      const days = Math.floor(totalHours / 24);
+      const hours = totalHours % 24;
+      if (days > 0 && hours > 0) return 'Còn ' + days + 'n ' + hours + 'g';
+      if (days > 0) return 'Còn ' + days + ' ngày';
+      if (hours > 0) return 'Còn ' + hours + ' giờ';
+      return 'Còn <1 giờ';
+    } catch (e) {
+      return 'Dùng thử';
+    }
+  }
+
   function renderAdminOwnersModalBodyHTML() {
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     const allProfiles = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
@@ -14734,14 +14776,59 @@
         const em = String(p.email || '').trim().toLowerCase();
         return roleLower !== 'staff' && roleLower !== 'admin' && em !== 'viengthieugia@gmail.com';
       });
+    const superAdmins = App.supabaseSync && typeof App.supabaseSync.getSuperAdminProfiles === 'function'
+      ? App.supabaseSync.getSuperAdminProfiles()
+      : [];
+    const canAddSuperAdmin = superAdmins.length < 5;
     const ownerMetaMap = (supaAuth && supaAuth.ownerSalonMetaMap) || {};
 
-    const pendingOwners = allProfiles.filter(function (p) {
-      return p.is_approved !== true && p.is_locked !== true;
+    const trialOwners = [];
+    const pendingOwners = [];
+    const activeOwners = [];
+
+    allProfiles.forEach(function (p) {
+      if (p.is_approved === true || p.is_locked === true) {
+        activeOwners.push(p);
+        return;
+      }
+      const info = App.supabaseSync && typeof App.supabaseSync.computeTrialInfo === 'function'
+        ? App.supabaseSync.computeTrialInfo(p)
+        : { isTrial: false };
+      if (info && info.isTrial) trialOwners.push(p);
+      else pendingOwners.push(p);
     });
-    const activeOwners = allProfiles.filter(function (p) {
-      return p.is_approved === true || p.is_locked === true;
-    });
+
+    const trialHTML =
+      '<div class="admin-subcard mb-3">' +
+      '  <div class="admin-subcard-head">' +
+      '    <span class="fw-bold">🧪 Salon dùng thử (' + trialOwners.length + ')</span>' +
+      '  </div>' +
+      (trialOwners.length
+        ? '<div class="admin-owner-list">' +
+          trialOwners
+            .map(function (p) {
+              const pid = String(p.id || '');
+              const pemail = String(p.email || '—');
+              const trialText = formatTrialBadgeText(p);
+              return (
+                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '  <div class="admin-owner-info-line">' +
+                '    <span class="fw-600 admin-owner-email">' + utils.escapeHTML(pemail) + '</span>' +
+                '    <span class="badge badge-info">' + utils.escapeHTML(trialText) + '</span>' +
+                '  </div>' +
+                '  <div class="admin-owner-actions">' +
+                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt salon</button>' +
+                (canAddSuperAdmin
+                  ? '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-promote-super-admin" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Super Admin</button>'
+                  : '') +
+                '  </div>' +
+                '</div>'
+              );
+            })
+            .join('') +
+          '</div>'
+        : '<div class="small text-muted">Chưa có email nào đang dùng thử.</div>') +
+      '</div>';
 
     const pendingHTML =
       '<div class="admin-subcard mb-3">' +
@@ -14755,15 +14842,13 @@
               const pid = String(p.id || '');
               const pemail = String(p.email || '—');
               return (
-                '<div class="admin-owner-row">' +
-                '  <div class="admin-owner-info">' +
-                '    <div class="fw-600">' + utils.escapeHTML(pemail) + '</div>' +
-                (p.full_name ? '<div class="small text-muted">' + utils.escapeHTML(p.full_name) + '</div>' : '') +
+                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '  <div class="admin-owner-info-line">' +
+                '    <span class="fw-600 admin-owner-email">' + utils.escapeHTML(pemail) + '</span>' +
+                '    <span class="badge badge-warning">Chờ kích hoạt</span>' +
                 '  </div>' +
                 '  <div class="admin-owner-actions">' +
-                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '">Kích hoạt</button>' +
-                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Xóa</button>' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-promote-super-admin" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Super Admin</button>' +
+                '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt salon</button>' +
                 '  </div>' +
                 '</div>'
               );
@@ -14794,22 +14879,17 @@
               const salonNamesText = salonsList.map(function (s) { return s.name || 'Salon'; }).join(', ');
               const firstSalon = salonsList[0] || { id: 'default', name: 'Salon của tôi' };
               return (
-                '<div class="admin-owner-row">' +
-                '  <div class="admin-owner-info">' +
-                '    <div class="fw-600">' +
-                utils.escapeHTML(pemail) +
+                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '  <div class="admin-owner-info-line">' +
+                '    <span class="fw-600 admin-owner-email">' + utils.escapeHTML(pemail) + '</span>' +
                 (isLocked ? ' <span class="badge badge-danger">Đã khóa</span>' : '') +
-                '    </div>' +
-                '    <div class="small ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '">' +
-                '      Salon (' + salonLimit + '): ' + utils.escapeHTML(salonNamesText) +
-                '    </div>' +
+                '    <span class="small ' + (isMulti ? 'admin-owner-multi-salon' : 'text-muted') + '">(' + utils.escapeHTML(salonNamesText) + ')</span>' +
                 '  </div>' +
                 '  <div class="admin-owner-actions">' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
                 '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-deactivate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Hủy kích hoạt</button>' +
-                '    <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Xóa</button>' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="' + (isLocked ? '0' : '1') + '">' + (isLocked ? 'Mở khóa' : 'Khóa lại') + '</button>' +
-                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
                 '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(pid) + '" data-owner-email="' + utils.escapeHTML(pemail) + '" data-salon-id="' + utils.escapeHTML(firstSalon.id) + '" data-salon-name="' + utils.escapeHTML(firstSalon.name) + '">Xem salon</button>' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-owner-salon-limit" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '" data-salon-limit="' + salonLimit + '">Thêm salon</button>' +
                 '  </div>' +
                 '</div>'
               );
@@ -14823,6 +14903,7 @@
       '<div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:10px">' +
       '  <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
       '</div>' +
+      trialHTML +
       pendingHTML +
       activeHTML
     );
@@ -15134,7 +15215,8 @@
     const dashEl = document.getElementById('view-admin-dashboard');
     if (!dashEl) return;
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
-    const isSuperAdmin = Boolean(supaAuth && supaAuth.isAdmin);
+    const isInspectingDashboard = Boolean(supaAuth && supaAuth.inspectingOwner && supaAuth.inspectingOwner.isMultiSalon);
+    const isSuperAdmin = Boolean(supaAuth && supaAuth.isAdmin && !isInspectingDashboard);
     const salons = (supaAuth && Array.isArray(supaAuth.adminSalons) ? supaAuth.adminSalons : []).slice(0, 8);
     const netMap = (supaAuth && supaAuth.salonNetIncomes) || {};
     const adminProfiles = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
@@ -15252,17 +15334,26 @@
       '  </div>' +
       accountRowHTML +
       '  <div class="admin-home-lower">' +
-      '    <div class="admin-row-3">' +
-      '      <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
-      '        <span class="admin-action-tile-label">Đăng xuất</span>' +
-      '      </button>' +
-      '      <button type="button" class="admin-action-tile" data-action="admin-open-salons-modal">' +
-      '        <span class="admin-action-tile-label">Cài đặt Salon</span>' +
-      '      </button>' +
-      '      <button type="button" class="admin-action-tile' + (isReorder ? ' is-active' : '') + '" data-action="admin-toggle-reorder">' +
-      '        <span class="admin-action-tile-label">' + (isReorder ? 'Xong / Lưu vị trí' : 'Chỉnh sửa vị trí') + '</span>' +
-      '      </button>' +
-      '    </div>' +
+      (isInspectingDashboard
+        ? '    <div class="admin-row-2">' +
+          '      <button type="button" class="admin-action-tile" data-action="admin-exit-inspect-to-super-admin">' +
+          '        <span class="admin-action-tile-label">⬅️ Quay lại Super Admin</span>' +
+          '      </button>' +
+          '      <button type="button" class="admin-action-tile" data-action="admin-open-total-salons-modal">' +
+          '        <span class="admin-action-tile-label">📊 Tổng các salon</span>' +
+          '      </button>' +
+          '    </div>'
+        : '    <div class="admin-row-3">' +
+          '      <button type="button" class="admin-action-tile" data-action="admin-confirm-logout">' +
+          '        <span class="admin-action-tile-label">Đăng xuất</span>' +
+          '      </button>' +
+          '      <button type="button" class="admin-action-tile" data-action="admin-open-salons-modal">' +
+          '        <span class="admin-action-tile-label">Cài đặt Salon</span>' +
+          '      </button>' +
+          '      <button type="button" class="admin-action-tile' + (isReorder ? ' is-active' : '') + '" data-action="admin-toggle-reorder">' +
+          '        <span class="admin-action-tile-label">' + (isReorder ? 'Xong / Lưu vị trí' : 'Chỉnh sửa vị trí') + '</span>' +
+          '      </button>' +
+          '    </div>') +
       '    <div class="admin-home-footer">VTG</div>' +
       '  </div>' +
       '</div>';
@@ -16950,15 +17041,57 @@
         if (action === 'admin-activate-owner') {
           if (!App.supabaseSync) return;
           const profileId = actEl.getAttribute('data-profile-id') || '';
-          actEl.disabled = true;
-          App.supabaseSync.setProfileApproved(profileId, true).then(function (res) {
-            actEl.disabled = false;
-            if (res && res.ok) {
-              utils.showToast('Đã kích hoạt Chủ salon (mặc định 1 salon)!', 'success');
-              renderAdminDashboard();
-              if (uiState.adminActiveModal === 'owners') openAdminOwnersModal();
-            } else {
-              utils.showToast((res && res.error) || 'Không thể kích hoạt.', 'error');
+          const profileEmail = actEl.getAttribute('data-profile-email') || '';
+          const prevModal = uiState.adminActiveModal;
+          openModal({
+            title: '🔐 Xác thực Kích hoạt salon',
+            bodyHTML:
+              '<p class="small text-muted" style="margin:0 0 10px">Nhập mã xác thực để kích hoạt salon cho <strong>' + utils.escapeHTML(profileEmail || profileId) + '</strong>.</p>' +
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="activate-pin-input">Mã xác thực *</label>' +
+              '  <input id="activate-pin-input" class="input" type="password" inputmode="numeric" placeholder="Nhập mã xác thực..." autocomplete="off" />' +
+              '  <div id="activate-pin-err" class="small text-danger hidden" style="margin-top:6px">Mã xác thực không đúng.</div>' +
+              '</div>',
+            buttons: [
+              {
+                label: 'Hủy',
+                className: 'btn-outline',
+                onClick: function (close) {
+                  close();
+                  if (prevModal === 'owners') openAdminOwnersModal();
+                }
+              },
+              {
+                label: 'Xác nhận kích hoạt',
+                className: 'btn-primary',
+                onClick: function (close, bodyEl) {
+                  const inp = bodyEl.querySelector('#activate-pin-input');
+                  const errEl = bodyEl.querySelector('#activate-pin-err');
+                  const cleaned = String((inp && inp.value) || '').replace(/\s+/g, '').trim();
+                  if (cleaned !== '515151555') {
+                    if (errEl) {
+                      errEl.textContent = 'Mã xác thực không đúng.';
+                      errEl.classList.remove('hidden');
+                    }
+                    if (inp) inp.focus();
+                    return;
+                  }
+                  close();
+                  App.supabaseSync.setProfileApproved(profileId, true).then(function (res) {
+                    if (res && res.ok) {
+                      utils.showToast('Đã kích hoạt salon (mặc định 1 salon)!', 'success');
+                    } else {
+                      utils.showToast((res && res.error) || 'Không thể kích hoạt.', 'error');
+                    }
+                    renderAdminDashboard();
+                    if (prevModal === 'owners') openAdminOwnersModal();
+                  });
+                }
+              }
+            ],
+            onMount: function (bodyEl) {
+              const inp = bodyEl.querySelector('#activate-pin-input');
+              if (inp) setTimeout(function () { inp.focus(); }, 40);
             }
           });
           return;
@@ -17020,9 +17153,14 @@
             title: '➕ Thêm salon cho Chủ salon',
             bodyHTML:
               '<p class="small text-muted" style="margin:0 0 10px">Tài khoản: <strong>' + utils.escapeHTML(profileEmail) + '</strong></p>' +
-              '<div class="form-group mb-0">' +
+              '<div class="form-group mb-2">' +
               '  <label class="form-label" for="owner-salon-limit-select">Số lượng salon được quản lý (mặc định 1, tối đa 8)</label>' +
               '  <select id="owner-salon-limit-select" class="input">' + optionsHTML + '</select>' +
+              '</div>' +
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="owner-salon-limit-pin">Mã xác thực *</label>' +
+              '  <input id="owner-salon-limit-pin" class="input" type="password" inputmode="numeric" placeholder="Nhập mã xác thực..." autocomplete="off" />' +
+              '  <div id="owner-salon-limit-err" class="small text-danger hidden" style="margin-top:6px">Mã xác thực không đúng.</div>' +
               '</div>',
             buttons: [
               {
@@ -17037,6 +17175,14 @@
                 label: 'Lưu',
                 className: 'btn-primary',
                 onClick: function (close, bodyEl) {
+                  const pinInp = bodyEl.querySelector('#owner-salon-limit-pin');
+                  const errEl = bodyEl.querySelector('#owner-salon-limit-err');
+                  const cleaned = String((pinInp && pinInp.value) || '').replace(/\s+/g, '').trim();
+                  if (cleaned !== '515151555') {
+                    if (errEl) errEl.classList.remove('hidden');
+                    if (pinInp) pinInp.focus();
+                    return;
+                  }
                   const sel = bodyEl.querySelector('#owner-salon-limit-select');
                   const nextLimit = sel ? Number(sel.value) || 1 : 1;
                   App.supabaseSync.setProfileSalonLimit(profileId, nextLimit).then(function (res) {
@@ -17051,7 +17197,11 @@
                   });
                 }
               }
-            ]
+            ],
+            onMount: function (bodyEl) {
+              const pinInp = bodyEl.querySelector('#owner-salon-limit-pin');
+              if (pinInp) setTimeout(function () { pinInp.focus(); }, 40);
+            }
           });
           return;
         }
@@ -17061,15 +17211,61 @@
           const ownerEmail = actEl.getAttribute('data-owner-email') || '';
           const sid = actEl.getAttribute('data-salon-id') || 'default';
           const sname = actEl.getAttribute('data-salon-name') || 'Salon của tôi';
-          actEl.disabled = true;
-          App.supabaseSync.inspectOwnerSalon(ownerId, ownerEmail, sid, sname).then(function (res) {
-            actEl.disabled = false;
-            if (res && res.ok) {
-              uiState.adminActiveModal = '';
-              closeModal();
-            } else {
-              utils.showToast((res && res.error) || 'Không thể mở salon.', 'error');
+          const prevModal = uiState.adminActiveModal;
+          openModal({
+            title: '👁️ Xác thực Xem salon',
+            bodyHTML:
+              '<p class="small text-muted" style="margin:0 0 10px">Nhập mã xác thực để mở chế độ xem ẩn danh của <strong>' + utils.escapeHTML(ownerEmail || ownerId) + '</strong>.</p>' +
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="inspect-enter-pin">Mã xác thực *</label>' +
+              '  <input id="inspect-enter-pin" class="input" type="password" inputmode="numeric" placeholder="Nhập mã xác thực..." autocomplete="off" />' +
+              '  <div id="inspect-enter-err" class="small text-danger hidden" style="margin-top:6px">Mã xác thực không đúng.</div>' +
+              '</div>',
+            buttons: [
+              {
+                label: 'Hủy',
+                className: 'btn-outline',
+                onClick: function (close) {
+                  close();
+                  if (prevModal === 'owners') openAdminOwnersModal();
+                }
+              },
+              {
+                label: 'Mở xem',
+                className: 'btn-primary',
+                onClick: function (close, bodyEl) {
+                  const pinInp = bodyEl.querySelector('#inspect-enter-pin');
+                  const errEl = bodyEl.querySelector('#inspect-enter-err');
+                  const cleaned = String((pinInp && pinInp.value) || '').replace(/\s+/g, '').trim();
+                  if (cleaned !== '515151555') {
+                    if (errEl) errEl.classList.remove('hidden');
+                    if (pinInp) pinInp.focus();
+                    return;
+                  }
+                  close();
+                  App.supabaseSync.inspectOwnerSalon(ownerId, ownerEmail, sid, sname).then(function (res) {
+                    if (res && res.ok) {
+                      uiState.adminActiveModal = '';
+                      closeModal();
+                    } else {
+                      utils.showToast((res && res.error) || 'Không thể mở salon.', 'error');
+                    }
+                  });
+                }
+              }
+            ],
+            onMount: function (bodyEl) {
+              const pinInp = bodyEl.querySelector('#inspect-enter-pin');
+              if (pinInp) setTimeout(function () { pinInp.focus(); }, 40);
             }
+          });
+          return;
+        }
+        if (action === 'admin-exit-inspect-to-super-admin') {
+          if (!App.supabaseSync || typeof App.supabaseSync.exitInspectToSuperAdmin !== 'function') return;
+          actEl.disabled = true;
+          App.supabaseSync.exitInspectToSuperAdmin(function () { return state; }).finally(function () {
+            actEl.disabled = false;
           });
           return;
         }
@@ -18325,6 +18521,10 @@
           return;
         }
         if (action === 'quick-backup-json') {
+          if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial) {
+            utils.showToast('Chức năng sao lưu JSON bị khóa trong thời gian dùng thử 7 ngày.', 'warning');
+            return;
+          }
           exporter.exportBackupJSON(state);
           renderSystemChrome();
           if (uiState.activeTab === 'settings') renderSettings();
@@ -19042,8 +19242,8 @@
         '<div class="auth-gate-card">' +
         '  <div class="auth-gate-brand">' +
         '    <div class="brand-logo" aria-hidden="true">$</div>' +
-        '    <h2>Tài khoản đang bị tạm khóa</h2>' +
-        '    <p class="small text-muted">Quyền truy cập của tài khoản này hiện đang bị tạm khóa bởi Super Admin.</p>' +
+        '    <h2>Tài khoản bị tạm khóa</h2>' +
+        '    <p class="small text-muted">Tài khoản của bạn đang bị tạm khóa.</p>' +
         '  </div>' +
         '  <div class="auth-pending-box">' +
         '    <div class="small text-muted">Email:</div>' +
@@ -19066,8 +19266,8 @@
         '<div class="auth-gate-card">' +
         '  <div class="auth-gate-brand">' +
         '    <div class="brand-logo" aria-hidden="true">$</div>' +
-        '    <h2>Tài khoản đang chờ kích hoạt</h2>' +
-        '    <p class="small text-muted">Tài khoản Chủ tiệm cần được Admin phê duyệt trước khi truy cập dữ liệu.</p>' +
+        '    <h2>Hết hạn dùng thử / Chờ kích hoạt</h2>' +
+        '    <p class="small text-muted">Bạn đã hết hạn dùng thử, vui lòng liên hệ admin để kích hoạt.</p>' +
         '  </div>' +
         '  <div class="auth-pending-box">' +
         '    <div class="small text-muted">Email vừa đăng nhập:</div>' +

@@ -6742,3 +6742,29 @@ body.is-admin-dashboard .app-main {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+.admin-owner-row-compact {
+  flex-wrap: nowrap;
+  padding: 7px 10px;
+}
+
+.admin-owner-info-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.admin-owner-email {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .admin-owner-row-compact {
+    flex-wrap: wrap;
+  }
+}
