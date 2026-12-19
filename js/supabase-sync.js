@@ -628,6 +628,9 @@
   const inFlightDailyUpserts = new Map();
 
   async function upsertDailyRecord(client, userId, workDate, payload, salonId) {
+    if (isReadOnlyInspect()) {
+      return { data: null, error: { message: 'Đang ở chế độ Chỉ xem.' } };
+    }
     const sid = salonId || DEFAULT_SALON_ID;
     const workDateKey = normalizeWorkDateKey(workDate);
     if (!workDateKey) {
@@ -734,6 +737,9 @@
   }
 
   async function upsertUserSettings(client, userId, payload, salonId) {
+    if (isReadOnlyInspect()) {
+      return { data: null, error: { message: 'Đang ở chế độ Chỉ xem.' } };
+    }
     const sid = salonId || DEFAULT_SALON_ID;
     const nowIso = new Date().toISOString();
 
@@ -2144,6 +2150,7 @@
   }
 
   async function saveAdminSalons(adminId, salons) {
+    if (isReadOnlyInspect()) return { ok: false, error: 'Đang ở chế độ Chỉ xem.' };
     const client = getClient();
     if (!client || !adminId) return { ok: false, error: 'Thiếu thông tin Admin.' };
     const normalized = (Array.isArray(salons) ? salons : [])

@@ -5935,9 +5935,13 @@
       available = pool.map(function (_, idx) { return idx; });
     }
     const pickedIdx = available[Math.floor(Math.random() * available.length)];
-    used.push(pickedIdx);
-    empHist[groupKey] = used.slice(-pool.length);
-    st.settings.autoPayslipNoteHistory[empId] = empHist;
+    try {
+      if (!getSuperAdminInspectFlags().isLockedReadOnly) {
+        used.push(pickedIdx);
+        empHist[groupKey] = used.slice(-pool.length);
+        st.settings.autoPayslipNoteHistory[empId] = empHist;
+      }
+    } catch (e) { /* ignore */ }
     return pool[pickedIdx] || '';
   }
 
