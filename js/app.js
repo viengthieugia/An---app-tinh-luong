@@ -2584,6 +2584,10 @@
     };
     bindAccessDeleteToggle('emp-access-email-input', 'btn-delete-emp-access');
     bindAccessDeleteToggle('emp-cfg-email', 'btn-delete-emp-cfg-access');
+    const selEmp =
+      uiState.employeesConfigSelectedId && typeof getEmployee === 'function'
+        ? getEmployee(uiState.employeesConfigSelectedId)
+        : null;
     if (selEmp) {
       const cfgDetailEl = rootEl.querySelector('[data-emp-settings-detail="' + selEmp.id + '"]');
       if (cfgDetailEl) {

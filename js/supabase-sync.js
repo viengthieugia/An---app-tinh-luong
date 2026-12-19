@@ -3593,9 +3593,12 @@
     authState.adminLoading = true;
     try {
       try {
-        await client.functions.invoke('manage-staff-auth', {
+        const cleanupRes = await client.functions.invoke('manage-staff-auth', {
           body: { action: 'cleanup_orphaned_staff' }
         });
+        if (cleanupRes && cleanupRes.error) {
+          await formatEdgeFunctionError('manage-staff-auth', cleanupRes.error);
+        }
       } catch (cleanupErr) { /* ignore if Edge Function not yet redeployed */ }
 
       const results = await Promise.all([
@@ -3991,8 +3994,11 @@
             email: normEmail || email || ''
           }
         });
-        if (fnRes && fnRes.error) edgeErrMsg = fnRes.error.message || '';
-        else if (fnRes && fnRes.data && fnRes.data.error) edgeErrMsg = fnRes.data.error || '';
+        if (fnRes && fnRes.error) {
+          edgeErrMsg = await formatEdgeFunctionError('manage-staff-auth', fnRes.error);
+        } else if (fnRes && fnRes.data && fnRes.data.error) {
+          edgeErrMsg = fnRes.data.error || '';
+        }
       } catch (e) {
         edgeErrMsg = e && e.message ? e.message : '';
       }
@@ -4050,7 +4056,7 @@
       // 1. Delete auth user & profiles row via Edge Function (best-effort)
       if (normEmail && normEmail.indexOf('@') !== -1) {
         try {
-          await client.functions.invoke('manage-staff-auth', {
+          const delRes = await client.functions.invoke('manage-staff-auth', {
             body: {
               action: 'delete',
               email: normEmail,
@@ -4058,6 +4064,9 @@
               salonOwnerId: targetOwnerId
             }
           });
+          if (delRes && delRes.error) {
+            await formatEdgeFunctionError('manage-staff-auth', delRes.error);
+          }
         } catch (fnErr) { /* ignore if Edge Function not yet redeployed */ }
       }
 
@@ -4176,7 +4185,8 @@
         }
       });
       if (fnRes.error) {
-        return { ok: false, error: fnRes.error.message || 'Lỗi Edge Function manage-staff-auth' };
+        const detailedMsg = await formatEdgeFunctionError('manage-staff-auth', fnRes.error);
+        return { ok: false, error: detailedMsg || 'Lỗi Edge Function manage-staff-auth' };
       }
 
       const existingRes = await client
