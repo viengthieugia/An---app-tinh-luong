@@ -34,6 +34,11 @@
       version: 2,
       settings: {
         appName: DEFAULT_APP_NAME,
+        salonStreet: '',
+        salonHouseNumber: '',
+        salonPostalCity: '',
+        salonEmail: '',
+        salonPhone: '',
         roundingMode: 'floor',
         reviewBonusEnabled: true,
         reviewMode1Enabled: true,

@@ -903,8 +903,8 @@
       title: '✏️ Đổi tên ứng dụng',
       bodyHTML:
         '<div class="form-group">' +
-        '  <label class="form-label">Tên ứng dụng (tự động lưu)</label>' +
-        '  <input id="modal-app-name-input" class="input" type="text" value="' +
+        '  <label class="form-label">Tên salon (tối đa 15 ký tự)</label>' +
+        '  <input id="modal-app-name-input" class="input" type="text" maxlength="15" value="' +
         utils.escapeHTML(getAppName()) +
         '" placeholder="Ví dụ: Salon của tôi" />' +
         '</div>' +
@@ -915,7 +915,7 @@
           label: '💾 Lưu tên',
           className: 'btn-primary',
           onClick: function (close, bodyEl) {
-            const val = bodyEl.querySelector('#modal-app-name-input').value.trim();
+            const val = bodyEl.querySelector('#modal-app-name-input').value.trim().slice(0, 15);
             if (!val) {
               utils.showToast('Tên ứng dụng không được để trống.', 'warning');
               return;
@@ -7314,37 +7314,17 @@
       '  </div>' +
       '</div>' +
 
-      // App Name (collapsed 1-line by default)
+      // Cài đặt salon (mở modal chỉnh sửa thông tin salon)
       (function () {
-        const isEditingName = Boolean(uiState.appNameEditMode);
         const curName = getAppName();
-        if (!isEditingName) {
-          return (
-            '<div class="card mb-3">' +
-            '  <div class="icon-pack-accordion-btn" style="cursor:default">' +
-            '    <span class="icon-pack-acc-left">' +
-            '      <span class="fw-bold">' + renderAppIcon('tag') + ' Tên ứng dụng</span>' +
-            '      <span class="badge badge-neutral">' + utils.escapeHTML(curName) + '</span>' +
-            '    </span>' +
-            '    <button type="button" class="btn btn-outline btn-xs" data-action="edit-app-name-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>' +
-            '  </div>' +
-            '</div>'
-          );
-        }
         return (
           '<div class="card mb-3">' +
-          '  <div class="card-header">' +
-          '    <div>' +
-          '      <h3 class="card-title">' + renderAppIcon('tag') + ' Tên ứng dụng</h3>' +
-          '      <div class="small text-muted">Nhập tên ứng dụng mới rồi bấm Lưu</div>' +
-          '    </div>' +
-          '    <div class="btn-group">' +
-          '      <button type="button" class="btn btn-outline btn-sm" data-action="cancel-app-name-mode">Hủy</button>' +
-          '      <button type="button" class="btn btn-primary btn-sm" data-action="save-app-name-setting">' + renderAppIcon('save') + ' Lưu</button>' +
-          '    </div>' +
-          '  </div>' +
-          '  <div class="form-group" style="max-width:460px;margin-bottom:0">' +
-          '    <input id="settings-app-name" class="input" type="text" value="' + utils.escapeHTML(curName) + '" placeholder="Salon của tôi" />' +
+          '  <div class="icon-pack-accordion-btn" style="cursor:default">' +
+          '    <span class="icon-pack-acc-left">' +
+          '      <span class="fw-bold">' + renderAppIcon('tag') + ' Cài đặt salon</span>' +
+          '      <span class="badge badge-neutral">' + utils.escapeHTML(curName) + '</span>' +
+          '    </span>' +
+          '    <button type="button" class="btn btn-outline btn-xs" data-action="open-salon-settings-modal">' + renderAppIcon('edit') + ' Chỉnh sửa</button>' +
           '  </div>' +
           '</div>'
         );
@@ -15063,11 +15043,12 @@
       '<div class="admin-subcard">' +
       '  <div class="admin-subcard-head">' +
       '    <span class="fw-bold">🏪 Salon hoạt động (' + activeOwners.length + ')</span>' +
+      '    <div class="admin-owner-actions">' +
+      '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-search-salons-modal">🔍 Tìm kiếm</button>' +
       (activeOwners.length > 1
-        ? '<div class="admin-owner-actions">' +
-          '  <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-active-owners-modal">Mở rộng</button>' +
-          '</div>'
+        ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-open-active-owners-modal">Mở rộng</button>'
         : '') +
+      '    </div>' +
       '  </div>' +
       (visibleActiveOwners.length
         ? '<div class="admin-owner-list">' +
@@ -15665,7 +15646,8 @@
         '#btn-paste-settings-api-key',
         '#btn-test-save-ai-settings',
         '#btn-save-ai-settings',
-        // 8. Khôi phục từ JSON
+        // 8. Khôi phục từ JSON & Cài đặt salon
+        '[data-action="open-salon-settings-modal"]',
         '#restore-json-input'
       ];
 
@@ -16558,6 +16540,88 @@
       if (actEl) {
         const action = actEl.getAttribute('data-action');
 
+        if (action === 'open-salon-settings-modal') {
+          try {
+            const stSettings = (state && state.settings) || {};
+            const curName = String(getAppName() || 'Salon của tôi').slice(0, 15);
+            const curStreet = String(stSettings.salonStreet || '');
+            const curHouse = String(stSettings.salonHouseNumber || '');
+            const curPostalCity = String(stSettings.salonPostalCity || '');
+            const curEmail = String(stSettings.salonEmail || '');
+            const curPhone = String(stSettings.salonPhone || '');
+            openModal({
+              title: '🏪 Cài đặt salon',
+              bodyHTML:
+                '<div class="form-group">' +
+                '  <label class="form-label" for="salon-cfg-name">Tên salon * <span class="small text-muted">(tối đa 15 ký tự)</span></label>' +
+                '  <input id="salon-cfg-name" class="input" type="text" maxlength="15" value="' + utils.escapeHTML(curName) + '" placeholder="Salon của tôi" />' +
+                '</div>' +
+                '<div class="grid grid-2" style="gap:10px">' +
+                '  <div class="form-group">' +
+                '    <label class="form-label" for="salon-cfg-street">Đường phố</label>' +
+                '    <input id="salon-cfg-street" class="input" type="text" value="' + utils.escapeHTML(curStreet) + '" placeholder="Nhập tên đường..." />' +
+                '  </div>' +
+                '  <div class="form-group">' +
+                '    <label class="form-label" for="salon-cfg-house">Số nhà</label>' +
+                '    <input id="salon-cfg-house" class="input" type="text" value="' + utils.escapeHTML(curHouse) + '" placeholder="VD: 12A/4..." />' +
+                '  </div>' +
+                '</div>' +
+                '<div class="form-group">' +
+                '  <label class="form-label" for="salon-cfg-postal-city">Mã bưu điện - Thành phố</label>' +
+                '  <input id="salon-cfg-postal-city" class="input" type="text" value="' + utils.escapeHTML(curPostalCity) + '" placeholder="VD: 00-001 Warszawa" />' +
+                '</div>' +
+                '<div class="grid grid-2" style="gap:10px">' +
+                '  <div class="form-group mb-0">' +
+                '    <label class="form-label" for="salon-cfg-email">Email</label>' +
+                '    <input id="salon-cfg-email" class="input" type="email" value="' + utils.escapeHTML(curEmail) + '" placeholder="salon@example.com" />' +
+                '  </div>' +
+                '  <div class="form-group mb-0">' +
+                '    <label class="form-label" for="salon-cfg-phone">Số điện thoại</label>' +
+                '    <input id="salon-cfg-phone" class="input" type="tel" value="' + utils.escapeHTML(curPhone) + '" placeholder="Nhập số điện thoại..." />' +
+                '  </div>' +
+                '</div>',
+              buttons: [
+                { label: 'Đóng', className: 'btn-outline' },
+                {
+                  label: '💾 Lưu',
+                  className: 'btn-primary',
+                  onClick: function (close, bodyEl) {
+                    const nameVal = String((bodyEl.querySelector('#salon-cfg-name') && bodyEl.querySelector('#salon-cfg-name').value) || '').trim().slice(0, 15);
+                    if (!nameVal) {
+                      utils.showToast('Vui lòng nhập Tên salon.', 'warning');
+                      return;
+                    }
+                    state.settings = state.settings || {};
+                    state.settings.appName = nameVal;
+                    state.settings.salonStreet = String((bodyEl.querySelector('#salon-cfg-street') && bodyEl.querySelector('#salon-cfg-street').value) || '').trim();
+                    state.settings.salonHouseNumber = String((bodyEl.querySelector('#salon-cfg-house') && bodyEl.querySelector('#salon-cfg-house').value) || '').trim();
+                    state.settings.salonPostalCity = String((bodyEl.querySelector('#salon-cfg-postal-city') && bodyEl.querySelector('#salon-cfg-postal-city').value) || '').trim();
+                    state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
+                    state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
+                    storage.saveStateRaw(state);
+                    if (App.supabaseSync) {
+                      const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+                      if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
+                        App.supabaseSync.syncRenamedSalonName(sid, nameVal, state);
+                      } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
+                        App.supabaseSync.setCachedSalonName(sid, nameVal);
+                      }
+                    }
+                    close();
+                    renderSystemChrome();
+                    if (uiState.activeTab === 'settings') renderSettings();
+                    utils.showToast('Đã lưu cài đặt salon "' + nameVal + '".', 'success');
+                  }
+                }
+              ],
+              onMount: function (bodyEl) {
+                const inp = bodyEl.querySelector('#salon-cfg-name');
+                if (inp) setTimeout(function () { inp.focus(); }, 40);
+              }
+            });
+          } catch (e) { /* ignore */ }
+          return;
+        }
         if (action === 'edit-app-name-mode') {
           uiState.appNameEditMode = true;
           renderSettings();
@@ -17322,6 +17386,124 @@
               if (inp) setTimeout(function () { inp.focus(); }, 40);
             }
           });
+          return;
+        }
+        if (action === 'admin-open-search-salons-modal') {
+          try {
+            const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+            const ownerMetaMap = (supaAuth && supaAuth.ownerSalonMetaMap) || {};
+            const activeOwners = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
+              .filter(function (p) {
+                if (!p) return false;
+                const roleLower = String(p.role || '').trim().toLowerCase();
+                const em = String(p.email || '').trim().toLowerCase();
+                return roleLower !== 'staff' && roleLower !== 'admin' && roleLower !== 'super_admin' && em !== 'viengthieugia@gmail.com' && p.is_approved === true;
+              });
+            const allEntries = [];
+            activeOwners.forEach(function (p) {
+              const pid = String((p && p.id) || '');
+              const pemail = String((p && p.email) || '');
+              const meta = ownerMetaMap[pid] || null;
+              const salonsList = meta && Array.isArray(meta.salons) && meta.salons.length
+                ? meta.salons
+                : [{ id: 'default', name: 'Salon của tôi' }];
+              salonsList.forEach(function (s) {
+                if (!s) return;
+                const sname = String(s.name || 'Salon của tôi').trim() || 'Salon của tôi';
+                const addrParts = [s.salonStreet || '', s.salonHouseNumber || '', s.salonPostalCity || '']
+                  .map(function (x) { return String(x || '').trim(); })
+                  .filter(Boolean);
+                allEntries.push({
+                  ownerId: pid,
+                  ownerEmail: pemail,
+                  salonId: String(s.id || 'default'),
+                  salonName: sname,
+                  salonEmail: String(s.salonEmail || '').trim(),
+                  salonPhone: String(s.salonPhone || '').trim(),
+                  addressText: addrParts.join(', ')
+                });
+              });
+            });
+
+            const buildResultsHTML = function (kwRaw, field) {
+              const kw = String(kwRaw || '').trim().toLowerCase();
+              const matched = allEntries.filter(function (item) {
+                if (!kw) return true;
+                const nameHay = item.salonName.toLowerCase();
+                const emailHay = (item.ownerEmail + ' ' + item.salonEmail).toLowerCase();
+                const phoneHay = item.salonPhone.toLowerCase();
+                const addrHay = item.addressText.toLowerCase();
+                if (field === 'name') return nameHay.includes(kw);
+                if (field === 'email') return emailHay.includes(kw);
+                if (field === 'phone') return phoneHay.includes(kw);
+                if (field === 'address') return addrHay.includes(kw);
+                return nameHay.includes(kw) || emailHay.includes(kw) || phoneHay.includes(kw) || addrHay.includes(kw);
+              });
+              if (!matched.length) {
+                return '<div class="small text-muted">Không tìm thấy salon phù hợp.</div>';
+              }
+              return matched.map(function (item) {
+                const subParts = [item.ownerEmail];
+                if (item.salonPhone) subParts.push('📞 ' + item.salonPhone);
+                if (item.addressText) subParts.push('📍 ' + item.addressText);
+                return (
+                  '<div class="admin-owner-row admin-owner-row-compact">' +
+                  '  <div class="admin-owner-info" style="min-width:0">' +
+                  '    <div class="fw-600">' + utils.escapeHTML(item.salonName) + '</div>' +
+                  '    <div class="small text-muted" style="word-break:break-word">' + utils.escapeHTML(subParts.join(' · ')) + '</div>' +
+                  '  </div>' +
+                  '  <div class="admin-owner-actions">' +
+                  '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-inspect-owner-salon" data-owner-id="' + utils.escapeHTML(item.ownerId) + '" data-owner-email="' + utils.escapeHTML(item.ownerEmail) + '" data-salon-id="' + utils.escapeHTML(item.salonId) + '" data-salon-name="' + utils.escapeHTML(item.salonName) + '">Xem salon</button>' +
+                  '  </div>' +
+                  '</div>'
+                );
+              }).join('');
+            };
+
+            openModal({
+              title: '🔍 Tìm kiếm Salon hoạt động',
+              xlarge: true,
+              bodyHTML:
+                '<div class="grid grid-2 mb-3" style="gap:8px">' +
+                '  <input id="admin-salon-search-input" class="input" type="text" placeholder="Nhập từ khóa tìm kiếm..." />' +
+                '  <select id="admin-salon-search-field" class="select">' +
+                '    <option value="all">Tìm theo: Tất cả</option>' +
+                '    <option value="name">Tên salon</option>' +
+                '    <option value="email">Email</option>' +
+                '    <option value="phone">Số điện thoại</option>' +
+                '    <option value="address">Địa chỉ</option>' +
+                '  </select>' +
+                '</div>' +
+                '<div id="admin-salon-search-results" class="admin-owner-list" style="max-height:55vh;overflow-y:auto">' +
+                buildResultsHTML('', 'all') +
+                '</div>',
+              buttons: [
+                {
+                  label: 'Đóng',
+                  className: 'btn-outline',
+                  onClick: function (close) {
+                    close();
+                    openAdminOwnersModal();
+                  }
+                }
+              ],
+              onMount: function (bodyEl) {
+                const inp = bodyEl.querySelector('#admin-salon-search-input');
+                const sel = bodyEl.querySelector('#admin-salon-search-field');
+                const resEl = bodyEl.querySelector('#admin-salon-search-results');
+                const refresh = function () {
+                  if (resEl) {
+                    resEl.innerHTML = buildResultsHTML(inp ? inp.value : '', sel ? sel.value : 'all');
+                  }
+                };
+                if (inp) {
+                  inp.addEventListener('input', refresh);
+                  setTimeout(function () { inp.focus(); }, 40);
+                }
+                if (sel) sel.addEventListener('change', refresh);
+              }
+            });
+          } catch (e) { /* ignore */ }
           return;
         }
         if (action === 'admin-open-active-owners-modal') {
@@ -19923,6 +20105,7 @@
       };
 
       const READ_ONLY_BLOCKED_ACTIONS = {
+        'open-salon-settings-modal': true,
         'mark-paid': true,
         'rate-employee-day': true,
         'toggle-offday': true,
@@ -20020,6 +20203,7 @@
       if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
         App.supabaseSync.checkOwnerLockStatus();
       }
+      updateTrialCountdownBadge();
     });
     window.addEventListener('pagehide', stopTrialCountdownTimer);
 

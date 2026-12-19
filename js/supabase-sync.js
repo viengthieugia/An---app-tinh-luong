@@ -1307,7 +1307,7 @@
 
   function enforceTrialExpired() {
     if (authState.isAdmin || !authState.isTrial) return;
-    forceSignOutWithMessage('Thời gian dùng thử 3 phút đã kết thúc. Vui lòng liên hệ Admin để kích hoạt tài khoản.');
+    forceSignOutWithMessage('Thời gian dùng thử đã kết thúc. Vui lòng chờ kích hoạt hoặc liên hệ quản trị viên.');
   }
 
   async function checkOwnerLockStatus() {
@@ -1898,9 +1898,7 @@
       }
 
       if (!authState.isAdmin && (!profile || (Boolean(profile.is_approved) !== true && !authState.isTrial))) {
-        authState.mode = 'pending';
-        authState.accountStatus = 'pending';
-        if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+        await forceSignOutWithMessage('Thời gian dùng thử đã kết thúc. Vui lòng chờ kích hoạt hoặc liên hệ quản trị viên.');
         return;
       }
 
@@ -3203,26 +3201,43 @@
             const extractedName = settingsObj
               ? String(settingsObj.appName || settingsObj.name || '').trim()
               : '';
+            const extractedInfo = {
+              salonStreet: settingsObj ? String(settingsObj.salonStreet || '').trim() : '',
+              salonHouseNumber: settingsObj ? String(settingsObj.salonHouseNumber || '').trim() : '',
+              salonPostalCity: settingsObj ? String(settingsObj.salonPostalCity || '').trim() : '',
+              salonEmail: settingsObj ? String(settingsObj.salonEmail || '').trim() : '',
+              salonPhone: settingsObj ? String(settingsObj.salonPhone || '').trim() : ''
+            };
             if (!salonRowsByOwner[uid]) salonRowsByOwner[uid] = [];
             const existingIdx = salonRowsByOwner[uid].findIndex(function (x) { return x.id === sid; });
             const createdTs = Date.parse(String(row.created_at || row.updated_at || '')) || 0;
             if (existingIdx === -1) {
-              salonRowsByOwner[uid].push({
-                id: sid,
-                name: extractedName && extractedName !== 'Sổ Lương' ? extractedName : '',
-                createdTs: createdTs
+              salonRowsByOwner[uid].push(
+                Object.assign(
+                  {
+                    id: sid,
+                    name: extractedName && extractedName !== 'Sổ Lương' ? extractedName : '',
+                    createdTs: createdTs
+                  },
+                  extractedInfo
+                )
+              );
+            } else {
+              if (extractedName && extractedName !== 'Sổ Lương' && extractedName !== 'Salon của tôi') {
+                salonRowsByOwner[uid][existingIdx].name = extractedName;
+              }
+              Object.keys(extractedInfo).forEach(function (k) {
+                if (extractedInfo[k]) salonRowsByOwner[uid][existingIdx][k] = extractedInfo[k];
               });
-            } else if (extractedName && extractedName !== 'Sổ Lương' && extractedName !== 'Salon của tôi') {
-              salonRowsByOwner[uid][existingIdx].name = extractedName;
             }
           } catch (e) { /* ignore malformed row */ }
         });
         Object.keys(Object.assign({}, metaRowsByOwner, salonRowsByOwner)).forEach(function (uid) {
           const metaList = Array.isArray(metaRowsByOwner[uid]) ? metaRowsByOwner[uid].slice() : [];
           const rowList = Array.isArray(salonRowsByOwner[uid]) ? salonRowsByOwner[uid].slice() : [];
-          const nameBySid = {};
+          const rowBySid = {};
           rowList.forEach(function (r) {
-            if (r && r.id && r.name) nameBySid[r.id] = r.name;
+            if (r && r.id) rowBySid[r.id] = r;
           });
           if (metaList.length > 0) {
             metaList.sort(function (a, b) {
@@ -3231,13 +3246,22 @@
             ownerSalonMeta[uid] = {
               salons: metaList.map(function (s) {
                 const sid = String((s && s.id) || DEFAULT_SALON_ID);
-                const settingsNm = nameBySid[sid] || '';
+                const rInfo = rowBySid[sid] || {};
+                const settingsNm = rInfo.name || '';
                 const metaNm = String((s && s.name) || '').trim();
                 const picked = (settingsNm && settingsNm !== 'Salon của tôi' ? settingsNm : '') ||
                   (metaNm && metaNm !== 'Sổ Lương' ? metaNm : '') ||
                   settingsNm ||
                   'Salon của tôi';
-                return { id: sid, name: picked };
+                return {
+                  id: sid,
+                  name: picked,
+                  salonStreet: rInfo.salonStreet || '',
+                  salonHouseNumber: rInfo.salonHouseNumber || '',
+                  salonPostalCity: rInfo.salonPostalCity || '',
+                  salonEmail: rInfo.salonEmail || '',
+                  salonPhone: rInfo.salonPhone || ''
+                };
               }),
               count: metaList.length
             };
@@ -3249,7 +3273,15 @@
             });
             ownerSalonMeta[uid] = {
               salons: rowList.map(function (r) {
-                return { id: r.id, name: r.name || 'Salon của tôi' };
+                return {
+                  id: r.id,
+                  name: r.name || 'Salon của tôi',
+                  salonStreet: r.salonStreet || '',
+                  salonHouseNumber: r.salonHouseNumber || '',
+                  salonPostalCity: r.salonPostalCity || '',
+                  salonEmail: r.salonEmail || '',
+                  salonPhone: r.salonPhone || ''
+                };
               }),
               count: rowList.length
             };
