@@ -214,6 +214,8 @@
     errorMessage: '',
     adminProfiles: [],
     adminStaffAccounts: [],
+    adminStaffEmailSet: new Set(),
+    adminStaffEmployeePairs: new Set(),
     adminLoading: false,
     ownerStaffByEmpId: {},
     ownerStaffList: [],
@@ -3455,6 +3457,7 @@
       const staffRes = results[1];
       const settingsRes = results[2];
       const staffEmailSet = new Set();
+      const staffEmployeePairs = new Set();
       const ownerById = {};
       const ownerSalonMeta = {};
 
@@ -3594,9 +3597,14 @@
 
       if (staffRes && !staffRes.error && Array.isArray(staffRes.data)) {
         authState.adminStaffAccounts = staffRes.data.map(function (row) {
-          const em = normalizeEmail(row && (row.email || row.staff_email));
-          const empId = (row && (row.employee_id || row.staff_id)) || '';
-          if (em) staffEmailSet.add(em);
+          const em1 = normalizeEmail(row && row.email);
+          const em2 = normalizeEmail(row && row.staff_email);
+          const em = em1 || em2;
+          const empId = String((row && (row.employee_id || row.staff_id)) || '').trim();
+          if (em1) staffEmailSet.add(em1);
+          if (em2) staffEmailSet.add(em2);
+          if (em1 && empId) staffEmployeePairs.add(em1 + '|' + empId);
+          if (em2 && empId) staffEmployeePairs.add(em2 + '|' + empId);
           const ownerInfo = (row && row.salon_owner_id && ownerById[row.salon_owner_id]) || null;
           const sid = (row && row.salon_id) || DEFAULT_SALON_ID;
           const salonLabel =
@@ -3606,7 +3614,7 @@
           return {
             id: row.id,
             email: em,
-            staff_email: normalizeEmail(row && (row.staff_email || row.email)),
+            staff_email: em2 || em1,
             employee_id: empId,
             salon_owner_id: row.salon_owner_id || '',
             salon_id: sid,
@@ -3618,11 +3626,19 @@
       } else {
         authState.adminStaffAccounts = [];
       }
+      authState.adminStaffEmailSet = staffEmailSet;
+      authState.adminStaffEmployeePairs = staffEmployeePairs;
 
       if (!res.error && Array.isArray(res.data)) {
         authState.adminProfiles = res.data.filter(function (p) {
           if (!p) return false;
           if (String(p.role || '').trim().toLowerCase() === 'staff') return false;
+          const uMetaRole = String(
+            (p.user_metadata && p.user_metadata.role) ||
+              (p.raw_user_meta_data && p.raw_user_meta_data.role) ||
+              ''
+          ).trim().toLowerCase();
+          if (uMetaRole === 'staff') return false;
           const em = normalizeEmail(p.email);
           if (em && staffEmailSet.has(em)) return false;
           return true;

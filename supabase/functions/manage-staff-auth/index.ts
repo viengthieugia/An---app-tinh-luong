@@ -255,7 +255,23 @@ Deno.serve(async (req: Request) => {
             (u.user_metadata as Record<string, unknown>)?.role) ?? ''
         ).trim().toLowerCase();
         const uEmail = (u.email ?? '').trim().toLowerCase();
-        if (metaRole !== 'staff' || !uEmail || uEmail === ADMIN_EMAIL || activeStaffEmails.has(uEmail)) continue;
+        if (!uEmail || uEmail === ADMIN_EMAIL) continue;
+        if (activeStaffEmails.has(uEmail)) {
+          const { data: activeProf } = await adminClient
+            .from('profiles')
+            .select('id, role, is_approved')
+            .eq('id', u.id)
+            .maybeSingle();
+          const activeRole = String(activeProf?.role ?? '').trim().toLowerCase();
+          if (activeProf?.id && activeRole !== 'admin' && activeProf?.is_approved !== true && activeRole !== 'staff') {
+            await adminClient
+              .from('profiles')
+              .update({ role: 'staff', is_approved: false })
+              .eq('id', u.id);
+          }
+          continue;
+        }
+        if (metaRole !== 'staff') continue;
         const { data: prof } = await adminClient
           .from('profiles')
           .select('id, role, is_approved')
@@ -351,9 +367,10 @@ Deno.serve(async (req: Request) => {
     if (staffUserId) {
       await adminClient
         .from('profiles')
-        .update({ role: 'staff', is_approved: false })
+        .update({ role: 'staff', is_approved: false, is_locked: false })
         .eq('id', staffUserId)
-        .neq('role', 'admin');
+        .neq('role', 'admin')
+        .neq('is_approved', true);
     }
 
     return reply(200, { ok: true, userId: staffUserId, email, employeeId });

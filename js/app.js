@@ -8213,7 +8213,7 @@
               '    <tbody>' +
               adminProfiles
                 .filter(function (p) {
-                  return p && String(p.role || '').trim().toLowerCase() !== 'staff';
+                  return p && !isStaffAccountProfile(p, supaAuth);
                 })
                 .map(function (p) {
                   const approved = p.is_approved === true;
@@ -16000,14 +16000,52 @@
     }
   }
 
+  function buildAdminStaffEmailSet(supaAuth) {
+    const set = new Set();
+    if (!supaAuth) return set;
+    if (supaAuth.adminStaffEmailSet && typeof supaAuth.adminStaffEmailSet.forEach === 'function') {
+      supaAuth.adminStaffEmailSet.forEach(function (em) {
+        const clean = String(em || '').trim().toLowerCase();
+        if (clean) set.add(clean);
+      });
+    }
+    (Array.isArray(supaAuth.adminStaffAccounts) ? supaAuth.adminStaffAccounts : []).forEach(function (row) {
+      if (!row) return;
+      const e1 = String(row.email || '').trim().toLowerCase();
+      const e2 = String(row.staff_email || '').trim().toLowerCase();
+      if (e1) set.add(e1);
+      if (e2) set.add(e2);
+    });
+    return set;
+  }
+
+  function isStaffAccountProfile(p, supaAuth, prebuiltSet) {
+    if (!p) return true;
+    const roleLower = String(p.role || '').trim().toLowerCase();
+    if (roleLower === 'staff') return true;
+    const uMetaRole = String(
+      (p.user_metadata && p.user_metadata.role) ||
+        (p.raw_user_meta_data && p.raw_user_meta_data.role) ||
+        ''
+    ).trim().toLowerCase();
+    if (uMetaRole === 'staff') return true;
+    const em = String(p.email || '').trim().toLowerCase();
+    if (em) {
+      const staffSet = prebuiltSet || buildAdminStaffEmailSet(supaAuth);
+      if (staffSet.has(em)) return true;
+    }
+    return false;
+  }
+
   function renderAdminOwnersModalBodyHTML() {
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const staffEmailSet = buildAdminStaffEmailSet(supaAuth);
     const allProfiles = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
       .filter(function (p) {
-        if (!p) return false;
+        if (!p || isStaffAccountProfile(p, supaAuth, staffEmailSet)) return false;
         const roleLower = String(p.role || '').trim().toLowerCase();
         const em = String(p.email || '').trim().toLowerCase();
-        return roleLower !== 'staff' && roleLower !== 'admin' && roleLower !== 'super_admin' && em !== 'viengthieugia@gmail.com';
+        return roleLower !== 'admin' && roleLower !== 'super_admin' && em !== 'viengthieugia@gmail.com';
       });
     const superAdmins = App.supabaseSync && typeof App.supabaseSync.getSuperAdminProfiles === 'function'
       ? App.supabaseSync.getSuperAdminProfiles()
@@ -16491,12 +16529,13 @@
     const isSuperAdmin = Boolean(supaAuth && supaAuth.isAdmin && !isInspectingDashboard);
     const salons = (supaAuth && Array.isArray(supaAuth.adminSalons) ? supaAuth.adminSalons : []).slice(0, 8);
     const netMap = (supaAuth && supaAuth.salonNetIncomes) || {};
+    const staffEmailSetDash = buildAdminStaffEmailSet(supaAuth);
     const adminProfiles = (supaAuth && Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : [])
       .filter(function (p) {
-        if (!p) return false;
+        if (!p || isStaffAccountProfile(p, supaAuth, staffEmailSetDash)) return false;
         const r = String(p.role || '').trim().toLowerCase();
         const em = String(p.email || '').trim().toLowerCase();
-        return r !== 'staff' && r !== 'admin' && r !== 'super_admin' && em !== 'viengthieugia@gmail.com';
+        return r !== 'admin' && r !== 'super_admin' && em !== 'viengthieugia@gmail.com';
       });
     const superAdmins = App.supabaseSync && typeof App.supabaseSync.getSuperAdminProfiles === 'function'
       ? App.supabaseSync.getSuperAdminProfiles()
