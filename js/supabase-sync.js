@@ -3142,6 +3142,34 @@
     }
   }
 
+  async function saveUserSettingsNow(st) {
+    try {
+      if (isReadOnlyInspect()) {
+        return { ok: false, error: 'Đang ở chế độ Chỉ xem. Nhấn "Chỉnh sửa" và nhập mã xác thực để lưu.' };
+      }
+      const client = getClient();
+      const userId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId();
+      if (!client || !userId || authState.mode !== 'owner') {
+        return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ salon.' };
+      }
+      if (!salonId) {
+        return { ok: false, error: 'Chưa xác định được salon_id hiện tại.' };
+      }
+      const settingsPayload = extractSettingsPayload(st || {});
+      const res = await upsertUserSettings(client, userId, settingsPayload, salonId);
+      if (res && res.error) {
+        return { ok: false, error: res.error.message || 'Lỗi RLS/DB khi lưu cài đặt lên Supabase.' };
+      }
+      authState.pendingSettings = false;
+      authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
+      return { ok: true };
+    } catch (err) {
+      console.error('saveUserSettingsNow error:', err);
+      return { ok: false, error: (err && err.message) || 'Lỗi lưu cài đặt lên Supabase.' };
+    }
+  }
+
   async function recordAttendanceLog(entry) {
     const client = getClient();
     if (!client) return { ok: false, error: 'Supabase SDK chưa sẵn sàng.' };
@@ -4077,6 +4105,7 @@
     setCachedSalonName: setCachedSalonName,
     syncRenamedSalonName: syncRenamedSalonName,
     saveUserGeminiConfig: saveUserGeminiConfig,
+    saveUserSettingsNow: saveUserSettingsNow,
     recordAttendanceLog: recordAttendanceLog,
     loadAttendanceLogs: loadAttendanceLogs,
     generate6DigitCode: generate6DigitCode
