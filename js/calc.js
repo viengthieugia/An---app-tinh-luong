@@ -181,6 +181,25 @@
     const reviewBonusConfig = reviewEnabled && mode2.enabled ? mode2.bonusAmount : 0;
     const starRules = getReviewStarRules(state);
 
+    const supaAuthAtt =
+      App && App.supabaseSync && App.supabaseSync.authState
+        ? App.supabaseSync.authState
+        : null;
+    const attendanceInDateSet = new Set();
+    const collectAttendanceInLogs = function (arr) {
+      if (!Array.isArray(arr)) return;
+      arr.forEach(function (log) {
+        if (!log || log.employeeId !== employee.id) return;
+        if (log.type !== 'in') return;
+        const d = typeof log.dateISO === 'string' ? log.dateISO : '';
+        if (d && utils.isDateInRange(d, startDate, endDate)) {
+          attendanceInDateSet.add(d);
+        }
+      });
+    };
+    collectAttendanceInLogs(supaAuthAtt && supaAuthAtt.attendanceLogs);
+    collectAttendanceInLogs(state && state.attendanceLogs);
+
     const closedSet = new Set(Array.isArray(state && state.salonClosedDays) ? state.salonClosedDays : []);
 
     const paidTipDateSet = new Set();
@@ -270,9 +289,11 @@
     let baseRev = 0;
     let sundayExtraRev = 0;
     let holidayExtraRev = 0;
+    let otherExtraRev = 0;
     let workedSundaysCount = 0;
     let extraSundaysCount = 0;
     let extraHolidaysCount = 0;
+    let overtimeDaysCount = 0;
 
     const dailyBreakdown = allDates.map(function (date) {
       const entry = entryByDate[date] || null;
@@ -280,12 +301,14 @@
       const dayBonuses = bonuses.filter(function (b) { return b.date === date; });
       const dayPenalties = penalties.filter(function (p) { return p.date === date; });
       const dayAdvances = advances.filter(function (a) { return a.date === date; });
+      const hasCheckIn = attendanceInDateSet.has(date);
 
       let status = 'nodata';
       let rev = 0;
       let tip = 0;
       let offDayRefRevenue = 0;
       let note = '';
+      let isOvertimeDay = false;
 
       if (entry) {
         note = entry.note || '';
@@ -300,24 +323,40 @@
             totalTip += tip;
             if (paidTipDateSet.has(date)) paidTip += tip;
           }
-        } else if (
-          (entry.revenue !== null && entry.revenue !== undefined) ||
-          tip > 0
-        ) {
-          status = 'worked';
-          rev = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
-          totalRevenue += rev;
-          totalTip += tip;
-          if (tip > 0 && paidTipDateSet.has(date)) paidTip += tip;
-          workingDays++;
-          if (rev > 0) {
-            // Do not infer Sunday/holiday work from daily revenue;
-            // Sunday/holiday extra calculation will be wired to attendance_logs in the next step.
-            baseRev += rev;
-          }
         } else {
-          noDataDays++;
+          const hasPositiveRev =
+            entry.revenue !== null && entry.revenue !== undefined && Number(entry.revenue) > 0;
+          if (hasCheckIn || hasPositiveRev || tip > 0) {
+            status = 'worked';
+            rev = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
+            isOvertimeDay = entry.isOvertimeDay === true;
+            totalRevenue += rev;
+            totalTip += tip;
+            if (tip > 0 && paidTipDateSet.has(date)) paidTip += tip;
+            workingDays++;
+            if (isOvertimeDay) {
+              overtimeDaysCount++;
+              const dayType = classifyPayrollDayType(date, state);
+              if (dayType === 'sunday') {
+                workedSundaysCount++;
+                extraSundaysCount++;
+                sundayExtraRev += rev;
+              } else if (dayType === 'holiday') {
+                extraHolidaysCount++;
+                holidayExtraRev += rev;
+              } else {
+                otherExtraRev += rev;
+              }
+            } else {
+              baseRev += rev;
+            }
+          } else {
+            noDataDays++;
+          }
         }
+      } else if (hasCheckIn) {
+        status = 'worked';
+        workingDays++;
       } else {
         const effHoliday = getEffectiveHolidayName(date, state);
         const hOverrides =
@@ -337,6 +376,7 @@
       return {
         date: date,
         status: status, // 'worked' | 'off' | 'nodata'
+        isOvertimeDay: isOvertimeDay,
         isSalonClosed: closedSet.has(date),
         revenue: rev,
         offDayRefRevenue: offDayRefRevenue,
@@ -430,11 +470,12 @@
     const reviewPenalty = starPenaltyTotal;
     const reviewNet = reviewBonus - reviewPenalty;
 
-    // Mục 4 formula (exact, unified rounding rule with Sunday quota & Polish holidays)
+    // Mục 4 formula (exact, unified rounding rule with overtime days)
     baseRev = Math.max(0, Number(baseRev) || 0);
     sundayExtraRev = Math.max(0, Number(sundayExtraRev) || 0);
     holidayExtraRev = Math.max(0, Number(holidayExtraRev) || 0);
-    const extraRev = Math.max(0, Number(sundayExtraRev + holidayExtraRev) || 0);
+    otherExtraRev = Math.max(0, Number(otherExtraRev) || 0);
+    const extraRev = Math.max(0, Number(sundayExtraRev + holidayExtraRev + otherExtraRev) || 0);
     const totalAllRev = Math.max(0, Number(baseRev + extraRev) || 0);
 
     let revenueSalary = 0;
@@ -520,9 +561,11 @@
       workedSundaysCount: workedSundaysCount,
       extraSundaysCount: extraSundaysCount,
       extraHolidaysCount: extraHolidaysCount,
+      overtimeDaysCount: overtimeDaysCount,
       baseRev: baseRev,
       sundayExtraRev: sundayExtraRev,
       holidayExtraRev: holidayExtraRev,
+      otherExtraRev: otherExtraRev,
       extraRev: extraRev,
       bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
       penalties: penalties.map(function (p) { return Object.assign({}, p); }),
@@ -697,6 +740,9 @@
         workedSundaysCount: Math.max(0, Math.trunc(Number(snap.workedSundaysCount) || 0)),
         extraSundaysCount: Math.max(0, Math.trunc(Number(snap.extraSundaysCount) || 0)),
         extraHolidaysCount: Math.max(0, Math.trunc(Number(snap.extraHolidaysCount) || 0)),
+        overtimeDaysCount: Math.max(0, Math.trunc(Number(snap.overtimeDaysCount) || 0)),
+        baseRev: Math.max(0, Math.trunc(Number(snap.baseRev) || 0)),
+        otherExtraRev: Math.max(0, Math.trunc(Number(snap.otherExtraRev) || 0)),
         extraRev: Math.max(0, Math.trunc(Number(snap.extraRev) || 0)),
         netPay: netPay,
         shopSalaryCost: shopSalaryCost,

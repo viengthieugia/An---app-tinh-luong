@@ -4820,14 +4820,22 @@
       if (plHoliday) {
         titleText += ' · 🇵🇱 Lễ Ba Lan: ' + plHoliday;
       }
+      const isOvertime = Boolean(!isOff && entry && entry.isOvertimeDay === true);
+      if (isOvertime) {
+        titleText += ' · ⚡ Ngày làm thêm';
+      }
       const empHolidayBadgeHTML = plHoliday
         ? '<span class="pl-holiday-tag" title="' + utils.escapeHTML(plHoliday) + '">Lễ</span>'
         : '';
+      const empOvertimeBadgeHTML = isOvertime
+        ? '<span class="emp-overtime-tag" title="Ngày làm thêm">LT</span>'
+        : '';
 
       const empTopHTML =
-        empHolidayBadgeHTML || noteDotHTML || starHTML || isTipSelected
+        empHolidayBadgeHTML || empOvertimeBadgeHTML || noteDotHTML || starHTML || isTipSelected
           ? '<div class="emp-cal-top">' +
             empHolidayBadgeHTML +
+            empOvertimeBadgeHTML +
             noteDotHTML +
             starHTML +
             (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
@@ -4840,6 +4848,7 @@
         (plHoliday ? ' is-holiday' : '') +
         (isToday ? ' is-today' : '') +
         (isOff ? ' is-off' : '') +
+        (isOvertime ? ' is-overtime' : '') +
         (isSelected ? ' is-selected' : '') +
         (isTipSelected ? ' is-collect-selected' : '') +
         (isTipUnavailable ? ' is-collect-unavailable' : '') +
@@ -4860,6 +4869,7 @@
 
     const selectedEntry = entryMap[selectedDateISO];
     const selectedIsOff = Boolean(selectedEntry && selectedEntry.isOffDay === true);
+    const selectedIsOvertime = Boolean(!selectedIsOff && selectedEntry && selectedEntry.isOvertimeDay === true);
     const selectedNoteText =
       selectedEntry && typeof selectedEntry.note === 'string' ? selectedEntry.note.trim() : '';
     const selectedRatingObj = reviewEnabled ? ratingMap[selectedDateISO] : null;
@@ -4987,6 +4997,9 @@
       '  <div class="emp-cal-action-row">' +
       '    <button type="button" class="btn btn-xs ' + (selectedIsOff ? 'btn-warning' : 'btn-outline') + ' emp-cal-action-btn" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
       (selectedIsOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      '</button>' +
+      '    <button type="button" class="btn btn-xs ' + (selectedIsOvertime ? 'btn-overtime-active' : 'btn-outline') + ' emp-cal-action-btn" data-action="toggle-overtime-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+      (selectedIsOvertime ? '⚡ Bỏ làm thêm' : '⚡ Ngày làm thêm') +
       '</button>' +
       (reviewEnabled
         ? '    <button type="button" class="btn btn-xs ' + rateBtnCls + ' emp-cal-action-btn" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
@@ -5241,6 +5254,29 @@
   function renderPayroll() {
     const rootEl = document.getElementById('view-payroll');
     if (!rootEl) return;
+
+    const supaSyncPayroll = App.supabaseSync;
+    const supaAuthPayroll = supaSyncPayroll && supaSyncPayroll.authState ? supaSyncPayroll.authState : null;
+    const payrollSid = supaAuthPayroll && supaAuthPayroll.salonId ? supaAuthPayroll.salonId : '';
+    if (
+      supaSyncPayroll &&
+      typeof supaSyncPayroll.loadAttendanceLogs === 'function' &&
+      payrollSid
+    ) {
+      const payrollAttLoadKey = String(payrollSid) + ':all:' + String(utils.todayISO());
+      if (uiState.ownerAttLoadedKey !== payrollAttLoadKey && !uiState.ownerAttLoading) {
+        uiState.ownerAttLoadedKey = payrollAttLoadKey;
+        uiState.ownerAttLoading = true;
+        Promise.resolve(supaSyncPayroll.loadAttendanceLogs({})).then(function () {
+          uiState.ownerAttLoading = false;
+          if (uiState.activeTab === 'payroll') {
+            renderPayroll();
+          }
+        }).catch(function () {
+          uiState.ownerAttLoading = false;
+        });
+      }
+    }
 
     const activeEmps = getActiveEmployees();
     const empPastOptionsMap = {};
@@ -6132,25 +6168,50 @@
       '      <div class="summary-line"><span>Tổng doanh thu trong kỳ</span><span class="money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</span></div>' +
       '      <div class="summary-line"><span>Lương theo doanh thu (' + (s.formulaMode === 'split' ? 'Ăn chia 50/50 · ' + calc.roundingModeLabel(s.roundingMode) : 'Dưới/bằng mốc → Lương cứng') + ')</span><span class="money fw-bold text-primary">' + utils.formatPLN(s.revenueSalary, true) + '</span></div>' +
       (function () {
-        if (!s || s.formulaMode === 'split') return '';
+        if (!s) return '';
         const extraSunCnt = Math.max(0, Math.trunc(Number(s.extraSundaysCount) || 0));
         const extraHolCnt = Math.max(0, Math.trunc(Number(s.extraHolidaysCount) || 0));
+        const overtimeCnt = Math.max(0, Math.trunc(Number(s.overtimeDaysCount) || 0));
         const sunRev = Math.max(0, Math.trunc(Number(s.sundayExtraRev) || 0));
         const holRev = Math.max(0, Math.trunc(Number(s.holidayExtraRev) || 0));
-        const extraRevVal = Math.max(0, Math.trunc(Number(s.extraRev) || (sunRev + holRev)));
-        if (extraRevVal <= 0 && extraSunCnt <= 0 && extraHolCnt <= 0) return '';
+        const otherRev = Math.max(0, Math.trunc(Number(s.otherExtraRev) || 0));
+        const extraRevVal = Math.max(0, Math.trunc(Number(s.extraRev) || (sunRev + holRev + otherRev)));
+        if (extraRevVal <= 0 && overtimeCnt <= 0 && extraSunCnt <= 0 && extraHolCnt <= 0) return '';
         const baseSalVal = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
         const revSalVal = Math.max(0, Math.trunc(Number(s.revenueSalary) || 0));
-        const halfExtraVal = Math.max(0, revSalVal - baseSalVal);
+        const totalRevVal = Math.max(0, Math.trunc(Number(s.totalRevenue) || 0));
+        const baseRevVal =
+          s.baseRev !== undefined && s.baseRev !== null
+            ? Math.max(0, Math.trunc(Number(s.baseRev) || 0))
+            : Math.max(0, totalRevVal - extraRevVal);
         const parts = [];
-        if (extraSunCnt > 0) parts.push(extraSunCnt + ' CN làm thêm');
-        if (extraHolCnt > 0) parts.push(extraHolCnt + ' ngày lễ đi làm');
+        if (overtimeCnt > 0) parts.push(overtimeCnt + ' ngày làm thêm');
+        else {
+          if (extraSunCnt > 0) parts.push(extraSunCnt + ' CN làm thêm');
+          if (extraHolCnt > 0) parts.push(extraHolCnt + ' ngày lễ đi làm');
+        }
+        if (s.formulaMode === 'split') {
+          return (
+            '      <div class="small text-muted" style="margin:-2px 0 6px 0;line-height:1.4">' +
+            '        Chi tiết: Vượt mốc (DT thường <strong>' + utils.formatPLN(baseRevVal) + '</strong>)' +
+            (parts.length ? ' · ' + utils.escapeHTML(parts.join(' + ')) : '') +
+            ' (DT: ' + utils.formatPLN(extraRevVal) + ') → (' +
+            utils.formatPLN(baseRevVal) + ' + ' + utils.formatPLN(extraRevVal) + ') / 2 = ' +
+            utils.formatPLN(revSalVal) +
+            '      </div>'
+          );
+        }
+        const halfExtraVal = Math.max(0, revSalVal - baseSalVal);
+        const extraExpr =
+          otherRev === 0 && (sunRev > 0 || holRev > 0) && sunRev + holRev === extraRevVal
+            ? '(' + utils.formatPLN(sunRev) + ' + ' + utils.formatPLN(holRev) + ') / 2'
+            : utils.formatPLN(extraRevVal) + ' / 2';
         return (
           '      <div class="small text-muted" style="margin:-2px 0 6px 0;line-height:1.4">' +
           '        Chi tiết: Lương cứng <strong>' + utils.formatPLN(baseSalVal) + '</strong>' +
           (parts.length ? ' · ' + utils.escapeHTML(parts.join(' + ')) : '') +
           ' (DT: ' + utils.formatPLN(extraRevVal) + ') → ' +
-          utils.formatPLN(baseSalVal) + ' + (' + utils.formatPLN(sunRev) + ' + ' + utils.formatPLN(holRev) + ') / 2 = ' +
+          utils.formatPLN(baseSalVal) + ' + ' + extraExpr + ' = ' +
           utils.formatPLN(baseSalVal) + ' + ' + utils.formatPLN(halfExtraVal) +
           '      </div>'
         );
@@ -6244,7 +6305,11 @@
                       typeof calc.getEffectiveHolidayName === 'function'
                         ? calc.getEffectiveHolidayName(d.date, state)
                         : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '');
-                    const cls = (isOff ? 'is-off' : isWorked ? 'is-worked' : 'is-nodata') + (plHoliday ? ' is-holiday' : '');
+                    const isOvertimeDay = Boolean(!isOff && d.isOvertimeDay === true);
+                    const cls =
+                      (isOff ? 'is-off' : isWorked ? 'is-worked' : 'is-nodata') +
+                      (plHoliday ? ' is-holiday' : '') +
+                      (isOvertimeDay ? ' is-overtime' : '');
                     const valText = isOff
                       ? '0'
                       : isWorked
@@ -6253,6 +6318,7 @@
                     const titleText =
                       utils.formatDateVN(d.date) +
                       (plHoliday ? ' · 🇵🇱 Lễ: ' + plHoliday : '') +
+                      (isOvertimeDay ? ' · ⚡ Ngày làm thêm' : '') +
                       (isOff
                         ? ' — Ngày nghỉ (0)'
                         : isWorked
@@ -6268,6 +6334,7 @@
                       '">' +
                       utils.escapeHTML(dm + ' - ' + valText) +
                       (plHoliday ? ' <span class="pl-holiday-tag">Lễ</span>' : '') +
+                      (isOvertimeDay ? ' <span class="emp-overtime-tag">LT</span>' : '') +
                       '</div>'
                     );
                   })
@@ -9036,6 +9103,76 @@
       }
     });
     utils.showToast('Đã đánh dấu Ngày nghỉ cho ' + emp.name, 'success');
+    renderAll();
+  }
+
+  async function handleToggleOvertimeDay(empId) {
+    const dateISO = uiState.dailyDate;
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    const unlocked = await ensureDateUnlocked(empId, dateISO);
+    if (!unlocked) return;
+
+    const existing = state.dailyEntries.find(function (e) {
+      return e.employeeId === empId && e.date === dateISO;
+    });
+    if (existing && existing.isOffDay === true) {
+      utils.showToast('Ngày này đang được đánh dấu Nghỉ. Hãy bỏ nghỉ trước khi đánh dấu Ngày làm thêm.', 'warning');
+      return;
+    }
+
+    const nextOvertime = !(existing && existing.isOvertimeDay === true);
+    const entryId = existing ? existing.id : utils.genId('ent');
+
+    storage.commitMutation(state, {
+      action: existing ? 'EDIT' : 'ADD',
+      entityType: 'dailyEntry',
+      entityId: entryId,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      date: dateISO,
+      oldValue: existing ? Object.assign({}, existing) : null,
+      newValue: Object.assign({}, existing || { id: entryId, employeeId: emp.id, date: dateISO, revenue: null, tip: 0, isOffDay: false, note: '' }, {
+        isOvertimeDay: nextOvertime
+      }),
+      reason: nextOvertime ? 'Đánh dấu ngày làm thêm' : 'Bỏ đánh dấu ngày làm thêm',
+      description:
+        (nextOvertime ? 'Đánh dấu ngày làm thêm ' : 'Bỏ ngày làm thêm ') +
+        emp.name +
+        ' ' +
+        utils.formatDateVN(dateISO),
+      mutate: function (st) {
+        if (existing) {
+          const target = st.dailyEntries.find(function (x) { return x.id === existing.id; });
+          if (target) {
+            target.isOvertimeDay = nextOvertime;
+          }
+        } else if (nextOvertime) {
+          st.dailyEntries.push({
+            id: entryId,
+            employeeId: emp.id,
+            date: dateISO,
+            revenue: null,
+            tip: 0,
+            isOffDay: false,
+            isOvertimeDay: true,
+            note: ''
+          });
+        }
+        if (nextOvertime) {
+          addHolidayOffOverride(st, dateISO, emp.id);
+        }
+      }
+    });
+
+    utils.showToast(
+      (nextOvertime ? 'Đã đánh dấu Ngày làm thêm cho ' : 'Đã bỏ Ngày làm thêm cho ') +
+        emp.name +
+        ' (' +
+        utils.formatDateVN(dateISO) +
+        ').',
+      nextOvertime ? 'success' : 'info'
+    );
     renderAll();
   }
 
@@ -20919,6 +21056,10 @@
           await handleToggleOffDay(actEl.getAttribute('data-emp-id'));
           return;
         }
+        if (action === 'toggle-overtime-day') {
+          await handleToggleOvertimeDay(actEl.getAttribute('data-emp-id'));
+          return;
+        }
         if (action === 'open-emp-note-modal') {
           await openEmpDailyNoteModal(
             actEl.getAttribute('data-emp-id'),
@@ -21903,6 +22044,7 @@
         'mark-paid': true,
         'rate-employee-day': true,
         'toggle-offday': true,
+        'toggle-overtime-day': true,
         'advance-next-period': true,
         'rotate-emp-access': true,
         'rotate-emp-cfg-access': true,

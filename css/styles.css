@@ -513,6 +513,29 @@ body {
   flex-shrink: 0;
 }
 
+.emp-overtime-tag {
+  display: inline-block;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #7c3aed;
+  color: #ffffff;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.emp-cal-cell.is-overtime {
+  background: #f5f3ff;
+  border-color: #c4b5fd;
+}
+
+.payslip-day-row.is-overtime {
+  color: #6d28d9;
+  font-weight: 700;
+}
+
 .emp-cal-cell.is-off {
   background: #fffbeb;
   border-color: #fde68a;
@@ -1205,6 +1228,13 @@ body {
   background: #fffbeb;
   color: #92400e;
   border: 1px solid #fcd34d;
+}
+
+.btn-overtime-active {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #a78bfa;
+  font-weight: 700;
 }
 
 .emp-cal-note-dot {
