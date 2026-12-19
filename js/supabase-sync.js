@@ -3194,7 +3194,7 @@
         return { ok: false, error: 'Thiếu thông tin chủ salon hoặc mã nhân viên.' };
       }
 
-      const row = {
+      const baseRow = {
         salon_owner_id: ownerId,
         salon_id: salonId,
         employee_id: empId,
@@ -3205,19 +3205,34 @@
         time_text: String(e.timeText || ''),
         qr_token: String(e.qrToken || '')
       };
+      const extendedRow = Object.assign({}, baseRow, {
+        quote_category: String(e.quoteCategory || ''),
+        quote_key: String(e.quoteKey || ''),
+        quote_text: String(e.quoteText || ''),
+        daily_record_type: String(e.dailyRecordType || ''),
+        daily_record_text: String(e.dailyRecordText || '')
+      });
 
-      const res = await client
+      let res = await client
         .from('attendance_logs')
-        .insert(row)
+        .insert(extendedRow)
         .select('*')
         .maybeSingle();
+
+      if (res && res.error && /column|schema cache/i.test(String(res.error.message || ''))) {
+        res = await client
+          .from('attendance_logs')
+          .insert(baseRow)
+          .select('*')
+          .maybeSingle();
+      }
 
       if (res && res.error) {
         console.error('recordAttendanceLog insert error:', res.error);
         return { ok: false, error: res.error.message || 'Không thể lưu chấm công lên Supabase.' };
       }
 
-      const saved = (res && res.data) || row;
+      const saved = (res && res.data) || extendedRow;
       const normalized = {
         id: saved.id || ('att_' + Date.now()),
         employeeId: saved.employee_id,
@@ -3228,6 +3243,11 @@
         dateText: utils.formatDateVN(saved.work_date),
         timeText: saved.time_text || '',
         salonId: saved.salon_id || salonId,
+        quoteCategory: saved.quote_category || String(e.quoteCategory || ''),
+        quoteKey: saved.quote_key || String(e.quoteKey || ''),
+        quoteText: saved.quote_text || String(e.quoteText || ''),
+        dailyRecordType: saved.daily_record_type || String(e.dailyRecordType || ''),
+        dailyRecordText: saved.daily_record_text || String(e.dailyRecordText || ''),
         createdAt: saved.created_at || new Date().toISOString()
       };
       authState.attendanceLogs = [normalized].concat(
@@ -3289,6 +3309,11 @@
           dateText: utils.formatDateVN(r.work_date),
           timeText: r.time_text || '',
           salonId: r.salon_id || salonId,
+          quoteCategory: r.quote_category || '',
+          quoteKey: r.quote_key || '',
+          quoteText: r.quote_text || '',
+          dailyRecordType: r.daily_record_type || '',
+          dailyRecordText: r.daily_record_text || '',
           createdAt: r.created_at || ''
         };
       });
@@ -3297,6 +3322,47 @@
     } catch (err) {
       console.error('loadAttendanceLogs exception:', err);
       return { ok: false, error: (err && err.message) || 'Lỗi tải dữ liệu chấm công.', logs: [] };
+    }
+  }
+
+  async function loadSalonDailyAttendanceQuotes(dateISO) {
+    const client = getClient();
+    const targetDate = String(dateISO || utils.todayISO());
+    const fallbackRows = (Array.isArray(authState.attendanceLogs) ? authState.attendanceLogs : [])
+      .filter(function (x) { return x && x.dateISO === targetDate; })
+      .map(function (x) {
+        return {
+          employee_id: x.employeeId || '',
+          type: x.type || 'in',
+          time_text: x.timeText || '',
+          quote_key: x.quoteKey || '',
+          daily_record_type: x.dailyRecordType || '',
+          created_at: x.createdAt || ''
+        };
+      });
+    if (!client) return { ok: false, rows: fallbackRows };
+    try {
+      const isStaff = authState.mode === 'staff' && authState.staffAccess;
+      const ownerId = isStaff
+        ? String(authState.staffAccess.salon_owner_id || '')
+        : getEffectiveOwnerId();
+      const salonId = isStaff
+        ? String(authState.staffAccess.salon_id || DEFAULT_SALON_ID)
+        : (getEffectiveSalonId() || DEFAULT_SALON_ID);
+      if (!ownerId) return { ok: false, rows: fallbackRows };
+
+      const res = await client.rpc('get_salon_daily_attendance_quotes', {
+        p_salon_owner_id: ownerId,
+        p_salon_id: salonId,
+        p_work_date: targetDate
+      });
+      if (res && res.error) {
+        return { ok: false, rows: fallbackRows };
+      }
+      const rows = Array.isArray(res && res.data) ? res.data : fallbackRows;
+      return { ok: true, rows: rows };
+    } catch (e) {
+      return { ok: false, rows: fallbackRows };
     }
   }
 
@@ -4108,6 +4174,7 @@
     saveUserSettingsNow: saveUserSettingsNow,
     recordAttendanceLog: recordAttendanceLog,
     loadAttendanceLogs: loadAttendanceLogs,
+    loadSalonDailyAttendanceQuotes: loadSalonDailyAttendanceQuotes,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);

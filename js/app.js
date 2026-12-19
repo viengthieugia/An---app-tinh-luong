@@ -14943,9 +14943,19 @@
         .slice(0, 20);
       const empAttendanceHTML =
         (uiState.empLastScanNotice
-          ? '<div class="banner ' + (uiState.empLastScanNotice.ok ? 'banner-success' : 'banner-danger') + ' mb-3" style="font-size:1.05rem;font-weight:700;">' +
-            '  <span>' + (uiState.empLastScanNotice.ok ? '👍 ' : '👎 ') + utils.escapeHTML(uiState.empLastScanNotice.text) +
-            ' <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra về' : 'Mở cửa') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span></span>' +
+          ? '<div class="banner ' + (uiState.empLastScanNotice.ok ? 'banner-success' : 'banner-danger') + ' mb-3">' +
+            '  <div style="width:100%;">' +
+            '    <div style="font-size:1.05rem;font-weight:700;">' +
+            (uiState.empLastScanNotice.ok ? '👍 ' : '👎 ') + utils.escapeHTML(uiState.empLastScanNotice.text) +
+            '      <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra về' : 'Mở cửa') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span>' +
+            '    </div>' +
+            (uiState.empLastScanNotice.quoteText
+              ? '<div class="small mt-1" style="font-weight:500;">💬 ' + utils.escapeHTML(uiState.empLastScanNotice.quoteText) + '</div>'
+              : '') +
+            (uiState.empLastScanNotice.dailyRecordText
+              ? '<div class="small mt-1" style="font-weight:700;color:#b45309;">🏆 ' + utils.escapeHTML(uiState.empLastScanNotice.dailyRecordText) + '</div>'
+              : '') +
+            '  </div>' +
             '</div>'
           : '') +
         '<div class="card mb-3">' +
@@ -16073,6 +16083,219 @@
       console.warn('summarizeEmployeeAttendancePeriod error:', e);
     }
     return { totalDays: totalDays, likeDays: likeDays, dislikeDays: dislikeDays };
+  }
+
+  const ATTENDANCE_RECORD_MESSAGES = {
+    earliest_in: 'Kỷ lục mới đã được thiết lập, xin chúc mừng nhà vô địch đến sớm của salon.',
+    latest_out: 'Một pha chốt ca muộn đầy uy tín! Giờ thì về nghỉ ngơi nạp lại năng lượng thôi.',
+    latest_in: 'Cảm ơn vì cuối cùng cũng đã hạ cánh an toàn tại salon sau chuyến hành trình buổi sáng.',
+    earliest_out: 'Salon xin phép ghi nhận pha về sớm rất dứt khoát của ngày hôm nay.'
+  };
+
+  const ATTENDANCE_QUOTE_POOLS = {
+    early_in: [
+      'Hôm nay đến sớm thế, chắc đồng hồ của salon chạy chậm mất rồi!',
+      'Đúng là ngôi sao đúng giờ của ngày, bật chế độ "turbo" từ sáng sớm.',
+      'Có mặt sớm hơn cả tiếng gọi của cà phê, xin nhận một tràng pháo tay!',
+      'Hôm nay mở bát chuẩn chỉnh quá, cả ngày chắc chắn chạy mượt.',
+      'Đến sớm thế này thì ai mà đuổi kịp phong độ của ngày hôm nay.',
+      'Chào buổi sáng sớm nhất tiệm, năng lượng hôm nay căng đét rồi.',
+      'Đến trước cả lịch hẹn của ngày mới, uy tín này ai bì kịp.',
+      'Đến sớm như này thì chắc hôm nay định "gom hết" lộc đầu ca đây.',
+      'Đúng là chuẩn mực của sự chuyên nghiệp, sáng nay đẹp từ giờ giấc.',
+      'Đúng giờ thế này thì không ai dám đến muộn nữa đâu.',
+      'Hôm nay chạy khởi động mượt mà quá, chúc cả ngày suôn sẻ.',
+      'Bắt sóng ca làm việc cực nhanh, chào buổi sáng thật rực rỡ.',
+      'Tốc độ xuất hiện hôm nay đáng nể thật, cảm ơn vì sự đúng giờ.',
+      'Chào người giữ nhịp đầu ngày, có mặt sớm là thấy yên tâm hẳn.',
+      'Hôm nay độ uy tín tăng thêm một bậc nhờ pha xuất hiện đúng giờ.',
+      'Đúng giờ đến mức máy chấm công cũng phải giật mình mừng rỡ.',
+      'Mở đầu ca làm việc quá đẹp, hy vọng hôm nay khách cũng dễ thương như vậy.',
+      'Hôm nay đến sớm hơn dự kiến, tặng ngay một điểm cộng tinh thần.',
+      'Đúng là "người của công việc", sáng sớm đã có mặt đầy đủ năng lượng.',
+      'Đến sớm thế này thì ca làm việc hôm nay coi như thắng một nửa rồi.',
+      'Giờ giấc chuẩn không cần chỉnh, cảm ơn vì đã đồng hành rất đúng lúc.',
+      'Sáng nay mở màn đỉnh thật, chúc cả ngày toàn niềm vui và tip đầy tay!'
+    ],
+    late_out: [
+      'Hôm nay về muộn rồi, cảm ơn vì đã cháy hết mình tới phút cuối cùng nhé!',
+      'Tiệm tắt đèn rồi mà độ tận tâm hôm nay vẫn sáng rực luôn. Về cẩn thận nhé!',
+      'Nán lại lo cho khách trọn vẹn đến tận giờ này, đẳng cấp chuyên nghiệp là đây chứ đâu.',
+      'Vất vả rồi, tiệm ghi nhận công sức tối nay rất nhiều. Nhớ ăn gì ngon nhé!',
+      'Cảm ơn vì đã không bỏ dở công việc khi tiệm đông. Hôm nay quá xuất sắc!',
+      'Khách về hết rồi, giờ đến lượt nhân vật chính của ngày hôm nay được về nghỉ.',
+      'Về muộn một chút nhưng sự chỉn chu hôm nay thì không chê vào đâu được.',
+      'Chốt sổ ngày dài bằng một điểm 10 tròn trĩnh cho sự nhiệt tình này!',
+      'Cảm ơn vì luôn đồng hành cùng tiệm tới tận những giây cuối cùng của ngày.',
+      'Tối nay về nhớ tự thưởng cho mình một món thật ngon nhé, hoàn toàn xứng đáng!',
+      'Không phải ai cũng giữ được sự kiên nhẫn tới phút chót như thế đâu. Quá nể luôn!',
+      'Tan ca muộn nhưng tinh thần vẫn quá chất lượng. Chúc một buổi tối thật thư giãn!',
+      'Nhờ có sự nhiệt tình hôm nay mà tiệm đóng cửa thật nhẹ nhàng và yên tâm.',
+      'Đóng ca an toàn! Về nhà ngủ một giấc thật sâu để mai lại tươi tỉnh nhé.',
+      'Tiệm nợ một lời cảm ơn thật to cho sự tận tụy tối nay. Về nhà cẩn thận nha!',
+      'Căng sức tới giờ này rồi, giờ thì gác hết công việc lại và tận hưởng buổi tối thôi.',
+      'Giờ này mới check-out thì chắc hôm nay khách ưng ý lắm đây. Nghỉ ngơi sớm nhé!',
+      'Tinh thần "không xong việc không về" hôm nay thực sự quá đỉnh. Cảm ơn rất nhiều!',
+      'Một ngày dài khép lại trọn vẹn nhờ những bàn tay tận tâm ở lại phút cuối.',
+      'Đã hoàn thành nhiệm vụ tối nay một cách xuất sắc! Về đường vắng nhớ đi chậm thôi nhé.',
+      'Đồng hồ chạy quá giờ rồi mà nhiệt huyết vẫn chưa hạ nhiệt. Hôm nay tuyệt vời lắm!',
+      'Cảm ơn vì đã ở lại dọn dẹp và chốt ca thật gọn gàng. Về nghỉ ngơi ngay đi nhé!',
+      'Dù về muộn nhưng nhìn lại thành quả hôm nay chắc chắn sẽ thấy rất xứng đáng.',
+      'Năng lượng cuối ngày vẫn "căng đét" thế này, tiệm thực sự rất trân trọng!',
+      'Về muộn là bằng chứng rõ nhất cho một ngày làm việc hết công suất. Nghỉ khỏe nhé!',
+      'Cảm ơn vì sự hỗ trợ quá nhiệt tình lúc cuối ngày. Nhờ vậy mà mọi thứ suôn sẻ hẳn!',
+      'Lại thêm một ngày cống hiến hết mình. Cảm ơn rất nhiều vì đã luôn vững tay chèo!',
+      'Cảm ơn vì đã gồng gánh ca cuối quá mượt. Hôm nay thực sự rất vất vả rồi!',
+      'Đóng máy, tắt đèn, về nghỉ thôi! Một ngày làm việc quá trọn vẹn và đáng tự hào.'
+    ],
+    late_in: [
+      'Có vẻ hôm nay giao thông muốn thử thách độ kiên nhẫn của cả team bằng một màn trễ hẹn.',
+      'Đến sớm một chút thì thảnh thơi, đế muộn một chút thì tim đập hơi nhanh nhỉ.',
+      'Hôm nay có màn điểm danh hơi trễ, coi như thêm gia vị cho buổi sáng đỡ nhàm.',
+      'Ai đang trên đường thì nhớ giữ an toàn nhé, còn ai vừa tới thì xin mời... vào làm ngay cho nóng.',
+      'Pha ấm trà đợi người quen, trà nguội mất mấy phút mà người mới tới.',
+      'Ca sáng nay có pha vào sân hơi muộn, mong hiệp hai sẽ bùng nổ bù lại.',
+      'Đúng hẹn với khách đã khó, đúng hẹn với chính mình sáng nay còn khó hơn một bậc.',
+      'Cảm ơn vì đã có mặt, lần sau chỉ cần rút ngắn quãng đường thêm vài phút là hoàn hảo.',
+      'Hôm nay salon có màn "chào sân" hơi muộn màng nhưng hy vọng vẫn đầy năng lượng.',
+      'Đúng giờ là điểm cộng, hôm nay xin phép tạm giữ điểm cộng này chờ ngày mai trao lại.',
+      'Hôm nay bạn vào ca muộn hơn giờ quy định một chút. Lần sau cố gắng sắp xếp đi sớm hơn nhé.',
+      'Mình nhắc nhẹ là hôm nay bạn đến muộn hơn giờ quy định. Lần sau chú ý đi sớm hơn vài phút cho thoải mái.',
+      'Vì đặc thù ngành dịch vụ cần đúng giờ đón khách, nên hôm nay vào muộn một chút tiệm xin phép nhắc nhẹ để các ca sau được chỉn chu hơn.',
+      'Trong môi trường làm việc chuyên nghiệp, đúng giờ rất quan trọng. Hôm nay bị trễ một nhịp, mình cùng điều chỉnh lại cho các ngày tới nhé.',
+      'Cảm ơn bạn đã có mặt, tuy nhiên hôm nay hơi trễ so với giờ ca. Lần sau trừ hao thêm thời gian đi đường giúp tiệm nhé.'
+    ],
+    early_out: [
+      'Hôm nay thấy mọi người ra về hơi sớm hơn giờ quy định. Lần sau lưu ý ở lại đủ ca nhé.',
+      'Hôm nay ca làm kết thúc sớm hơn lịch một chút. Từ ngày mai cố gắng đảm bảo đủ giờ giúp salon nhé.',
+      'Hôm nay tiệm ghi nhận giờ ra về sớm hơn bình thường. Nhờ mọi người chú ý bám sát lịch làm việc hơn.',
+      'Hôm nay đồng hồ chạy hơi nhanh với ai đó thì phải, về sớm hơn dự kiến một chút rồi nè.',
+      'Có người rời ca sớm hơn lịch một đoạn, may mà khách hôm nay cũng dễ thương.',
+      'Về sớm trước giờ đóng ca một chút, nhớ mai ghé lại đúng giờ để salon đỡ nhớ.',
+      'Salon xin phép ghi nhận pha về sớm rất dứt khoát của ngày hôm nay.',
+      'Hệ thống báo về sớm rồi kìa, hôm nay có kèo gì hấp dẫn mà vội thế?',
+      'Salon chưa đổi giờ đóng cửa đâu nha, tranh thủ nán lại thêm chút cho tròn ca.',
+      'Về sớm thế này là để dành năng lượng cho ngày mai "cày" tiếp đúng không?',
+      'Ai cũng muốn về sớm cho khỏe, nên mình thống nhất đúng giờ mới bấm ra ca cho công bằng.',
+      'Nhắc nhẹ mình chút là hôm nay về sớm hơn giờ chốt ca, mai mình canh đúng giờ hơn nhé.',
+      'Hôm nay bạn đi trước đồng đội một đoạn khá xa, lần sau nhớ đi cùng đoàn cho vui.',
+      'Về sớm thế này dễ làm khách tưởng tiệm nghỉ sớm lắm, nhớ giữ đúng khung giờ nhé.',
+      'Đúng là người nhanh nhẹn có khác, mới chớp mắt đã thấy về sớm rồi.',
+      'Đừng để đồng hồ cá nhân chạy nhanh hơn đồng hồ của salon nhé, hôm nay về hơi sớm rồi.'
+    ]
+  };
+
+  function selectAttendanceQuoteAndRecord(opts) {
+    try {
+      const o = opts || {};
+      const type = o.type === 'out' ? 'out' : 'in';
+      const dateISO = String(o.dateISO || utils.todayISO());
+      const timeText = String(o.timeText || '');
+      const empId = String(o.empId || '');
+      const scanEval = o.scanEval || { ok: true };
+      const salonTodayRows = Array.isArray(o.salonTodayRows) ? o.salonTodayRows : [];
+      const empLogs = Array.isArray(o.empLogs) ? o.empLogs : [];
+
+      const category = type === 'out'
+        ? (scanEval && !scanEval.ok ? 'early_out' : 'late_out')
+        : (scanEval && !scanEval.ok ? 'late_in' : 'early_in');
+
+      // 1. Check daily record
+      let dailyRecordType = '';
+      let dailyRecordText = '';
+      const tMin = timeToMinutes(timeText);
+      if (tMin !== null) {
+        const sameTypeMins = salonTodayRows
+          .filter(function (r) { return r && (r.type === 'out' ? 'out' : 'in') === type; })
+          .map(function (r) { return timeToMinutes(r.time_text || r.timeText); })
+          .filter(function (m) { return m !== null; });
+
+        if (type === 'in') {
+          if (sameTypeMins.length === 0) {
+            dailyRecordType = 'earliest_in';
+          } else {
+            const minIn = Math.min.apply(null, sameTypeMins);
+            const maxIn = Math.max.apply(null, sameTypeMins);
+            if (tMin < minIn) dailyRecordType = 'earliest_in';
+            else if (tMin > maxIn) dailyRecordType = 'latest_in';
+          }
+        } else {
+          if (sameTypeMins.length === 0) {
+            dailyRecordType = (scanEval && !scanEval.ok) ? 'earliest_out' : 'latest_out';
+          } else {
+            const minOut = Math.min.apply(null, sameTypeMins);
+            const maxOut = Math.max.apply(null, sameTypeMins);
+            if (tMin > maxOut) dailyRecordType = 'latest_out';
+            else if (tMin < minOut) dailyRecordType = 'earliest_out';
+          }
+        }
+        if (dailyRecordType && ATTENDANCE_RECORD_MESSAGES[dailyRecordType]) {
+          dailyRecordText = ATTENDANCE_RECORD_MESSAGES[dailyRecordType];
+        }
+      }
+
+      // 2. Pick random quote with strict anti-duplication
+      const pool = ATTENDANCE_QUOTE_POOLS[category] || [];
+      let quoteKey = '';
+      let quoteText = '';
+      if (pool.length > 0) {
+        const usedTodaySet = {};
+        salonTodayRows.forEach(function (r) {
+          const k = String((r && (r.quote_key || r.quoteKey)) || '').trim();
+          if (k) usedTodaySet[k] = true;
+        });
+
+        const cutoffDate = new Date(dateISO + 'T12:00:00');
+        cutoffDate.setDate(cutoffDate.getDate() - 7);
+        const cutoffISO = cutoffDate.toISOString().slice(0, 10);
+        const used7DaysEmpSet = {};
+        empLogs.forEach(function (l) {
+          if (!l) return;
+          if (empId && l.employeeId && l.employeeId !== empId) return;
+          const ld = String(l.dateISO || '');
+          if (ld && ld >= cutoffISO) {
+            const k = String(l.quoteKey || l.quote_key || '').trim();
+            if (k) used7DaysEmpSet[k] = true;
+          }
+        });
+
+        const indexedPool = pool.map(function (txt, idx) {
+          return { key: category + '_' + idx, text: txt };
+        });
+
+        let candidates = indexedPool.filter(function (item) {
+          return !usedTodaySet[item.key] && !used7DaysEmpSet[item.key];
+        });
+        if (candidates.length === 0) {
+          candidates = indexedPool.filter(function (item) { return !usedTodaySet[item.key]; });
+        }
+        if (candidates.length === 0) {
+          candidates = indexedPool;
+        }
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)] || indexedPool[0];
+        if (chosen) {
+          quoteKey = chosen.key;
+          quoteText = chosen.text;
+        }
+      }
+
+      return {
+        quoteCategory: category,
+        quoteKey: quoteKey,
+        quoteText: quoteText,
+        dailyRecordType: dailyRecordType,
+        dailyRecordText: dailyRecordText
+      };
+    } catch (e) {
+      console.warn('selectAttendanceQuoteAndRecord error:', e);
+      return {
+        quoteCategory: '',
+        quoteKey: '',
+        quoteText: '',
+        dailyRecordType: '',
+        dailyRecordText: ''
+      };
+    }
   }
 
   function renderAttendance() {
@@ -18257,6 +18480,53 @@
                 if (!supaSync || typeof supaSync.recordAttendanceLog !== 'function') {
                   throw new Error('Không tìm thấy module đồng bộ Supabase (recordAttendanceLog).');
                 }
+
+                let scanEval = { ok: true };
+                try {
+                  scanEval = evaluateAttendanceLog({
+                    employeeId: empId,
+                    type: nextType,
+                    dateISO: todayISO,
+                    timeText: timeText
+                  });
+                } catch (evalErr) {
+                  console.warn('evaluateAttendanceLog pre-save error:', evalErr);
+                }
+
+                let salonTodayRows = [];
+                if (typeof supaSync.loadSalonDailyAttendanceQuotes === 'function') {
+                  try {
+                    const qRes = await supaSync.loadSalonDailyAttendanceQuotes(todayISO);
+                    if (qRes && Array.isArray(qRes.rows)) {
+                      salonTodayRows = qRes.rows;
+                    }
+                  } catch (qErr) {
+                    console.warn('loadSalonDailyAttendanceQuotes error:', qErr);
+                  }
+                }
+                if (!salonTodayRows.length) {
+                  salonTodayRows = currentLogs
+                    .filter(function (x) { return x && x.dateISO === todayISO; })
+                    .map(function (x) {
+                      return {
+                        employee_id: x.employeeId || '',
+                        type: x.type || 'in',
+                        time_text: x.timeText || '',
+                        quote_key: x.quoteKey || ''
+                      };
+                    });
+                }
+
+                const quoteResult = selectAttendanceQuoteAndRecord({
+                  type: nextType,
+                  dateISO: todayISO,
+                  timeText: timeText,
+                  empId: empId,
+                  scanEval: scanEval,
+                  salonTodayRows: salonTodayRows,
+                  empLogs: currentLogs
+                });
+
                 const saveRes = await supaSync.recordAttendanceLog({
                   employeeId: empId,
                   employeeName: empName,
@@ -18264,7 +18534,12 @@
                   type: nextType,
                   dateISO: todayISO,
                   timeText: timeText,
-                  qrToken: parsed.token
+                  qrToken: parsed.token,
+                  quoteCategory: quoteResult.quoteCategory,
+                  quoteKey: quoteResult.quoteKey,
+                  quoteText: quoteResult.quoteText,
+                  dailyRecordType: quoteResult.dailyRecordType,
+                  dailyRecordText: quoteResult.dailyRecordText
                 });
                 if (!saveRes || !saveRes.ok) {
                   const errMsg = (saveRes && saveRes.error) || 'Không lưu được lượt chấm công lên Supabase.';
@@ -18287,6 +18562,11 @@
                   dateText: dateText,
                   timeText: timeText,
                   salonId: parsed.salonId,
+                  quoteCategory: quoteResult.quoteCategory,
+                  quoteKey: quoteResult.quoteKey,
+                  quoteText: quoteResult.quoteText,
+                  dailyRecordType: quoteResult.dailyRecordType,
+                  dailyRecordText: quoteResult.dailyRecordText,
                   createdAt: now.toISOString()
                 };
                 state.attendanceLogs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
@@ -18294,26 +18574,26 @@
                 storage.saveStateRaw(state);
                 uiState.empAttLoadedKey = '';
 
-                let scanEval = { ok: true };
-                try {
-                  scanEval = evaluateAttendanceLog(savedLog);
-                } catch (evalErr) {
-                  console.warn('evaluateAttendanceLog scan notice error:', evalErr);
-                }
                 uiState.empLastScanNotice = {
                   ok: Boolean(scanEval && scanEval.ok),
                   text: (scanEval && !scanEval.ok) ? 'AAA' : 'BBB',
                   timeText: savedLog.timeText || timeText,
-                  type: nextType
+                  type: nextType,
+                  quoteText: savedLog.quoteText || quoteResult.quoteText || '',
+                  dailyRecordText: savedLog.dailyRecordText || quoteResult.dailyRecordText || ''
                 };
 
                 cleanupScanner();
                 closeModal();
                 renderEmployeePortal();
+                const toastMsg =
+                  ((scanEval && !scanEval.ok) ? '👎 AAA' : '👍 BBB') +
+                  (uiState.empLastScanNotice.quoteText ? ' — ' + uiState.empLastScanNotice.quoteText : '') +
+                  (uiState.empLastScanNotice.dailyRecordText ? ' 🏆 ' + uiState.empLastScanNotice.dailyRecordText : '');
                 if (scanEval && !scanEval.ok) {
-                  utils.showToast('👎 AAA', 'error', 6000);
+                  utils.showToast(toastMsg, 'error', 7000);
                 } else {
-                  utils.showToast('👍 BBB', 'success', 6000);
+                  utils.showToast(toastMsg, 'success', 7000);
                 }
               } catch (err) {
                 console.error('processDecodedQr error:', err);
