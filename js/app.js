@@ -93,7 +93,7 @@
     empTipPayModeEmpId: '',
     empTipPaySelectedDates: [],
     empCalViewMode: {},
-    empCfgDrafts: {},
+    empCfgDraft: null,
     payrollColEditMode: false,
     overviewKpiEditMode: false,
     overviewKpiOrderSnapshot: null,
@@ -2133,7 +2133,7 @@
 
     const selectedCfgId = isReorderMode ? '' : (uiState.employeesConfigSelectedId || '');
     if (selectedCfgId) {
-      captureEmpConfigDraft(selectedCfgId);
+      captureEmpCfgDraft(selectedCfgId);
     }
     const selEmp = selectedCfgId
       ? emps.find(function (e) { return e && e.id === selectedCfgId; }) || null
@@ -2208,8 +2208,8 @@
       const salaryHistOpen = Boolean(uiState.empCfgSalaryHistoryOpen);
 
       const draft =
-        uiState.empCfgDrafts && selEmp && uiState.empCfgDrafts[selEmp.id]
-          ? uiState.empCfgDrafts[selEmp.id]
+        uiState.empCfgDraft && selEmp && uiState.empCfgDraft.empId === selEmp.id
+          ? uiState.empCfgDraft
           : null;
       const empCfgNameVal = draft && draft.name !== undefined ? draft.name : (selEmp.name || '');
       const empCfgPhoneVal = draft && draft.phone !== undefined ? draft.phone : (selEmp.phone || '');
@@ -2570,6 +2570,32 @@
     };
     bindAccessDeleteToggle('emp-access-email-input', 'btn-delete-emp-access');
     bindAccessDeleteToggle('emp-cfg-email', 'btn-delete-emp-cfg-access');
+    if (selEmp) {
+      const cfgDetailEl = rootEl.querySelector('[data-emp-settings-detail="' + selEmp.id + '"]');
+      if (cfgDetailEl) {
+        [
+          'emp-cfg-name',
+          'emp-cfg-phone',
+          'emp-cfg-base-salary',
+          'emp-cfg-zus-salon',
+          'emp-cfg-zus-employee',
+          'emp-cfg-period-start',
+          'emp-cfg-period-end',
+          'emp-cfg-start-work-date',
+          'emp-cfg-sundays-off',
+          'emp-cfg-work-start',
+          'emp-cfg-work-end'
+        ].forEach(function (fieldId) {
+          const inp = document.getElementById(fieldId);
+          if (!inp) return;
+          const onLiveEdit = function () {
+            captureEmpCfgDraft(selEmp.id);
+          };
+          inp.addEventListener('input', onLiveEdit);
+          inp.addEventListener('change', onLiveEdit);
+        });
+      }
+    }
     requestAnimationFrame(drawOverviewEmployeeCharts);
     applyInspectLockToDom();
   }
@@ -14429,8 +14455,8 @@
                 if (target) target.note = nextNote;
               }
             });
-            if (uiState.empCfgDrafts && uiState.empCfgDrafts[emp.id]) {
-              uiState.empCfgDrafts[emp.id].note = nextNote;
+            if (uiState.empCfgDraft && uiState.empCfgDraft.empId === emp.id) {
+              uiState.empCfgDraft.note = nextNote;
             }
             close();
             renderEmployees();
@@ -14445,17 +14471,22 @@
     });
   }
 
-  function captureEmpConfigDraft(empId) {
-    if (!empId) return null;
-    const panel = document.querySelector('[data-emp-settings-detail="' + empId + '"]');
+  function captureEmpCfgDraft(empId) {
+    const targetId = empId || uiState.employeesConfigSelectedId || '';
+    if (!targetId) return null;
+    const panel = document.querySelector('[data-emp-settings-detail="' + targetId + '"]');
     if (!panel) return null;
     const readVal = function (id) {
       const el = document.getElementById(id);
       return el ? el.value : undefined;
     };
-    const emp = getEmployee(empId);
-    const prevDraft = (uiState.empCfgDrafts && uiState.empCfgDrafts[empId]) || {};
+    const emp = getEmployee(targetId);
+    const prevDraft =
+      uiState.empCfgDraft && uiState.empCfgDraft.empId === targetId
+        ? uiState.empCfgDraft
+        : {};
     const draft = {
+      empId: targetId,
       name: readVal('emp-cfg-name'),
       phone: readVal('emp-cfg-phone'),
       baseSalary: readVal('emp-cfg-base-salary'),
@@ -14472,14 +14503,12 @@
           ? prevDraft.note
           : (emp && typeof emp.note === 'string' ? emp.note : '')
     };
-    uiState.empCfgDrafts = uiState.empCfgDrafts || {};
-    uiState.empCfgDrafts[empId] = draft;
+    uiState.empCfgDraft = draft;
     return draft;
   }
 
-  function clearEmpConfigDraft(empId) {
-    if (!empId || !uiState.empCfgDrafts) return;
-    delete uiState.empCfgDrafts[empId];
+  function clearEmpCfgDraft() {
+    uiState.empCfgDraft = null;
   }
 
   async function handleSaveEmployeeSettingsDetail(empId, triggerBtn) {
@@ -14644,7 +14673,7 @@
       }
     });
 
-    clearEmpConfigDraft(emp.id);
+    clearEmpCfgDraft();
 
     if (emailVal && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
       if (triggerBtn) triggerBtn.disabled = true;
@@ -18590,7 +18619,9 @@
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
             const isClosing = uiState.employeesConfigSelectedId === empId;
-            clearEmpConfigDraft(uiState.employeesConfigSelectedId);
+            if (isClosing || (uiState.empCfgDraft && uiState.empCfgDraft.empId !== empId)) {
+              clearEmpCfgDraft();
+            }
             uiState.employeesConfigSelectedId = isClosing ? '' : empId;
             uiState.empCfgRatingsOpen = false;
             uiState.empCfgSalaryHistoryOpen = false;
@@ -18599,7 +18630,7 @@
           return;
         }
         if (action === 'collapse-emp-settings-detail') {
-          clearEmpConfigDraft(uiState.employeesConfigSelectedId);
+          clearEmpCfgDraft();
           uiState.employeesConfigSelectedId = '';
           uiState.empCfgRatingsOpen = false;
           uiState.empCfgSalaryHistoryOpen = false;
@@ -18680,7 +18711,7 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = getEmployee(empId);
           if (!emp) return;
-          captureEmpConfigDraft(emp.id);
+          captureEmpCfgDraft(emp.id);
           uiState.employeesConfigSelectedId = emp.id;
           uiState.activeTab = 'employees';
           const emailInp = document.getElementById('emp-cfg-email');
@@ -18789,6 +18820,7 @@
           return;
         }
         if (action === 'copy-emp-cfg-access') {
+          captureEmpCfgDraft(actEl.getAttribute('data-emp-id'));
           const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
           const txt =
@@ -18803,6 +18835,7 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = getEmployee(empId);
           if (!emp) return;
+          captureEmpCfgDraft(emp.id);
           const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
           const currentEmail = emailInp ? emailInp.value.trim().toLowerCase() : String(emp.email || '').trim().toLowerCase();
@@ -18822,7 +18855,7 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = getEmployee(empId);
           if (!emp) return;
-          captureEmpConfigDraft(emp.id);
+          captureEmpCfgDraft(emp.id);
           uiState.employeesConfigSelectedId = emp.id;
           uiState.activeTab = 'employees';
           const emailInp = document.getElementById('emp-cfg-email');
@@ -18844,7 +18877,7 @@
             confirmClass: 'btn-danger'
           }).then(function (ans) {
             if (!ans || !ans.confirmed) return;
-            captureEmpConfigDraft(emp.id);
+            captureEmpCfgDraft(emp.id);
             const finishClear = function () {
               uiState.employeesConfigSelectedId = emp.id;
               uiState.activeTab = 'employees';
