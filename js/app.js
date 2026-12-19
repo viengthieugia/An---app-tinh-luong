@@ -2252,7 +2252,7 @@
         '      <input id="emp-cfg-sundays-off" class="input" type="number" min="0" max="6" step="1" value="' + allowedSundaysOffVal + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
-        '      <label class="form-label" for="emp-cfg-work-start">Giờ vào ca riêng (24h, trống = theo salon)</label>' +
+        '      <label class="form-label" for="emp-cfg-work-start">Giờ mở cửa riêng (24h, trống = theo salon)</label>' +
         '      <input id="emp-cfg-work-start" class="input" type="text" inputmode="numeric" maxlength="5" placeholder="09:00" value="' + utils.escapeHTML(normalizeTimeHHMM(selEmp.workStartTime)) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
@@ -14945,7 +14945,7 @@
         (uiState.empLastScanNotice
           ? '<div class="banner ' + (uiState.empLastScanNotice.ok ? 'banner-success' : 'banner-danger') + ' mb-3" style="font-size:1.05rem;font-weight:700;">' +
             '  <span>' + (uiState.empLastScanNotice.ok ? '👍 ' : '👎 ') + utils.escapeHTML(uiState.empLastScanNotice.text) +
-            ' <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra ca' : 'Vào ca') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span></span>' +
+            ' <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra ca' : 'Mở cửa') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span></span>' +
             '</div>'
           : '') +
         '<div class="card mb-3">' +
@@ -14971,7 +14971,7 @@
               return (
                 '<div class="admin-owner-row admin-owner-row-compact">' +
                 '  <div class="admin-owner-info-line">' +
-                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
+                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Mở cửa') + '</span>' +
                 '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(log.timeText || '') + ' · ' + utils.escapeHTML(ev.label) + '</span>' +
                 '  </div>' +
                 '  <span class="small fw-600" style="color:' + ev.color + ';">' + utils.escapeHTML(log.dateText || '') + '</span>' +
@@ -16150,7 +16150,7 @@
           '<div class="admin-owner-row admin-owner-row-compact">' +
           '  <div class="admin-owner-info-line">' +
           '    <span class="fw-600">' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '</span>' +
-          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
+          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Mở cửa') + '</span>' +
           '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(ev.label) + '</span>' +
           '  </div>' +
           '  <span class="small fw-600" style="color:' + ev.color + ';">' +
@@ -16178,10 +16178,10 @@
             mOpts += '<option value="' + ms + '"' + (curM === ms ? ' selected' : '') + '>' + ms + '</option>';
           }
           return (
-            '<div style="display:inline-flex;align-items:center;gap:4px;">' +
-            '  <select id="' + utils.escapeHTML(baseId) + '-h" class="input" style="width:68px;padding:4px 6px;" aria-label="Giờ (24h)"' + (disAttr || '') + '>' + hOpts + '</select>' +
-            '  <span class="fw-600">:</span>' +
-            '  <select id="' + utils.escapeHTML(baseId) + '-m" class="input" style="width:68px;padding:4px 6px;" aria-label="Phút"' + (disAttr || '') + '>' + mOpts + '</select>' +
+            '<div style="display:inline-flex;align-items:center;gap:2px;flex-shrink:0;">' +
+            '  <select id="' + utils.escapeHTML(baseId) + '-h" class="input" style="width:46px;min-width:0;padding:3px 2px;font-size:13px;text-align:center;" aria-label="Giờ (24h)"' + (disAttr || '') + '>' + hOpts + '</select>' +
+            '  <span class="fw-600" style="font-size:12px;">:</span>' +
+            '  <select id="' + utils.escapeHTML(baseId) + '-m" class="input" style="width:46px;min-width:0;padding:3px 2px;font-size:13px;text-align:center;" aria-label="Phút"' + (disAttr || '') + '>' + mOpts + '</select>' +
             '</div>'
           );
         } catch (e) {
@@ -16250,7 +16250,7 @@
         '<div class="card mt-3">' +
         '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
         '    <div>' +
-        '      <h3 class="card-title">⏰ Cài đặt giờ vào ca &amp; đóng cửa (24h)</h3>' +
+        '      <h3 class="card-title">⏰ Cài đặt giờ mở cửa &amp; đóng cửa (24h)</h3>' +
         '      <div class="small text-muted">Ưu tiên: Ngày cụ thể (YYYY-MM-DD) &gt; Giờ riêng nhân viên &gt; Thứ trong tuần &gt; Mặc định salon</div>' +
         '    </div>' +
         '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
@@ -16263,13 +16263,13 @@
         '    </div>' +
         '  </div>' +
         (hoursExpanded
-          ? '  <div class="grid grid-2 mb-3">' +
-            '    <div class="form-group mb-0">' +
-            '      <label class="form-label">Giờ vào ca mặc định (24h)</label>' +
+          ? '  <div class="mb-3" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
+            '    <div class="form-group mb-0" style="min-width:0;">' +
+            '      <label class="form-label" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Giờ mở cửa mặc định</label>' +
             '      <div>' + renderTime24SelectHTML('att-default-open', defOpenVal, false, attDisAttr) + '</div>' +
             '    </div>' +
-            '    <div class="form-group mb-0">' +
-            '      <label class="form-label">Giờ đóng cửa mặc định (24h)</label>' +
+            '    <div class="form-group mb-0" style="min-width:0;">' +
+            '      <label class="form-label" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Giờ đóng cửa mặc định</label>' +
             '      <div>' + renderTime24SelectHTML('att-default-close', defCloseVal, false, attDisAttr) + '</div>' +
             '    </div>' +
             '  </div>' +
@@ -16279,13 +16279,13 @@
             weekdayDefs.map(function (wd) {
               const curWd = wdHoursMap[wd.key] || {};
               return (
-                '<div class="admin-owner-row admin-owner-row-compact" style="gap:8px;flex-wrap:wrap;">' +
-                '  <span class="fw-600" style="min-width:85px;">' + wd.label + '</span>' +
-                '  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-                '    <span class="small text-muted">Vào ca:</span>' +
-                renderTime24SelectHTML('att-wd-open-' + wd.key, curWd.open || '', true, attDisAttr) +
-                '    <span class="small text-muted">Đóng cửa:</span>' +
-                renderTime24SelectHTML('att-wd-close-' + wd.key, curWd.close || '', true, attDisAttr) +
+                '<div class="admin-owner-row admin-owner-row-compact" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;">' +
+                '  <span class="fw-600" style="min-width:58px;font-size:12.5px;flex-shrink:0;">' + wd.label + '</span>' +
+                '  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1;min-width:0;">' +
+                '    <div style="display:flex;align-items:center;gap:3px;min-width:0;"><span class="text-muted" style="font-size:11.5px;white-space:nowrap;">Mở cửa:</span>' +
+                renderTime24SelectHTML('att-wd-open-' + wd.key, curWd.open || '', true, attDisAttr) + '</div>' +
+                '    <div style="display:flex;align-items:center;gap:3px;min-width:0;"><span class="text-muted" style="font-size:11.5px;white-space:nowrap;">Đóng cửa:</span>' +
+                renderTime24SelectHTML('att-wd-close-' + wd.key, curWd.close || '', true, attDisAttr) + '</div>' +
                 '  </div>' +
                 '</div>'
               );
@@ -16296,7 +16296,7 @@
             '    <div class="fw-600 small mb-2">📌 Ghi đè nhanh theo ngày cụ thể (Ngày lễ / Làm sớm / Làm muộn · 24h)</div>' +
             '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">' +
             '      <div><label class="form-label small" for="att-ovr-date">Ngày</label><input id="att-ovr-date" class="input" type="date" value="' + utils.escapeHTML(todayISO) + '"' + attDisAttr + ' /></div>' +
-            '      <div><label class="form-label small">Giờ vào ca (24h)</label><div>' + renderTime24SelectHTML('att-ovr-open', '', true, attDisAttr) + '</div></div>' +
+            '      <div><label class="form-label small">Giờ mở cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-open', '', true, attDisAttr) + '</div></div>' +
             '      <div><label class="form-label small">Giờ đóng cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-close', '', true, attDisAttr) + '</div></div>' +
             '      <div style="flex:1;min-width:120px;"><label class="form-label small" for="att-ovr-note">Ghi chú</label><input id="att-ovr-note" class="input" type="text" placeholder="VD: Lễ / Làm sớm"' + attDisAttr + ' /></div>' +
             (!isAttReadOnly
@@ -16311,7 +16311,7 @@
                     '<div class="admin-owner-row admin-owner-row-compact">' +
                     '  <div class="admin-owner-info-line">' +
                     '    <span class="fw-600">' + utils.formatDateVN(dKey) + '</span>' +
-                    '    <span class="small text-primary">Vào ca: ' + utils.escapeHTML(normalizeTimeHHMM(item.open) || '—') + ' · Đóng cửa: ' + utils.escapeHTML(normalizeTimeHHMM(item.close) || '—') + '</span>' +
+                    '    <span class="small text-primary">Mở cửa: ' + utils.escapeHTML(normalizeTimeHHMM(item.open) || '—') + ' · Đóng cửa: ' + utils.escapeHTML(normalizeTimeHHMM(item.close) || '—') + '</span>' +
                     (item.note ? '<span class="small text-muted">(' + utils.escapeHTML(item.note) + ')</span>' : '') +
                     '  </div>' +
                     (!isAttReadOnly
@@ -18060,7 +18060,7 @@
                 return;
               }
               if (!oVal && !cVal) {
-                utils.showToast('Chọn ít nhất Giờ vào ca hoặc Giờ đóng cửa cho ngày này.', 'warning');
+                utils.showToast('Chọn ít nhất Giờ mở cửa hoặc Giờ đóng cửa cho ngày này.', 'warning');
                 return;
               }
               state.settings = state.settings || {};
