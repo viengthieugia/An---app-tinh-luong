@@ -34,6 +34,8 @@
       version: 2,
       settings: {
         appName: DEFAULT_APP_NAME,
+        geminiApiKey: '',
+        geminiModel: 'gemini-2.5-flash',
         salonStreet: '',
         salonHouseNumber: '',
         salonPostalCode: '',
@@ -487,6 +489,14 @@
     }
   }
 
+  function clearAIConfig() {
+    try {
+      localStorage.removeItem(AI_KEY_STORAGE);
+    } catch (e) {
+      // Ignore
+    }
+  }
+
   const REVENUE_TRACKED_TYPES = {
     dailyEntry: true,
     revenue: true,
@@ -810,6 +820,7 @@
     saveStateRaw: saveStateRaw,
     loadAIConfig: loadAIConfig,
     saveAIConfig: saveAIConfig,
+    clearAIConfig: clearAIConfig,
     commitMutation: commitMutation,
     getLatestUndoItem: getLatestUndoItem,
     undoLastAction: undoLastAction,

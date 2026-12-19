@@ -901,43 +901,60 @@
       required: ['days']
     };
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offErr = new Error('Cần có mạng để quét AI');
+      offErr.isOffline = true;
+      throw offErr;
+    }
+
     const endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
       encodeURIComponent(model) +
       ':generateContent?key=' +
       encodeURIComponent(apiKey);
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: imgData.mimeType,
-                  data: imgData.base64
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: imgData.mimeType,
+                    data: imgData.base64
+                  }
                 }
-              }
-            ]
+              ]
+            }
+          ],
+          generationConfig: {
+            temperature: 0.0,
+            responseMimeType: 'application/json',
+            responseSchema: responseSchema
           }
-        ],
-        generationConfig: {
-          temperature: 0.0,
-          responseMimeType: 'application/json',
-          responseSchema: responseSchema
-        }
-      })
-    });
+        })
+      });
+    } catch (netErr) {
+      const offErr = new Error('Cần có mạng để quét AI');
+      offErr.isOffline = true;
+      throw offErr;
+    }
 
     const json = await response.json();
     if (!response.ok) {
       const msg =
         (json && json.error && json.error.message) ||
         'Lỗi gọi Gemini API (HTTP ' + response.status + ')';
-      throw new Error(msg);
+      const apiErr = new Error(msg);
+      if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 429 || /api.?key|quota|expired|invalid/i.test(msg)) {
+        apiErr.isKeyError = true;
+      }
+      throw apiErr;
     }
 
     const candidateText =
@@ -956,6 +973,11 @@
   async function testGeminiApiKey(apiKey, model) {
     const key = (apiKey || '').trim();
     if (!key) throw new Error('Vui lòng nhập API Key.');
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offErr = new Error('Cần có mạng để quét AI');
+      offErr.isOffline = true;
+      throw offErr;
+    }
     const m = model || 'gemini-2.5-flash';
     const endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
@@ -963,17 +985,27 @@
       ':generateContent?key=' +
       encodeURIComponent(key);
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Trả lời đúng 1 từ: OK' }] }],
-        generationConfig: { maxOutputTokens: 16 }
-      })
-    });
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: 'Trả lời đúng 1 từ: OK' }] }],
+          generationConfig: { maxOutputTokens: 16 }
+        })
+      });
+    } catch (netErr) {
+      const offErr = new Error('Cần có mạng để quét AI');
+      offErr.isOffline = true;
+      throw offErr;
+    }
     const data = await res.json();
     if (!res.ok) {
-      throw new Error((data && data.error && data.error.message) || 'API Key không hợp lệ.');
+      const msg = (data && data.error && data.error.message) || 'API Key không hợp lệ.';
+      const apiErr = new Error(msg);
+      apiErr.isKeyError = true;
+      throw apiErr;
     }
     return true;
   }

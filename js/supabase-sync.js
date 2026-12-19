@@ -538,6 +538,15 @@
       if ((!st.settings.appName || String(st.settings.appName).trim() === '') && st.settings.name) {
         st.settings.appName = String(st.settings.name).trim();
       }
+      if (!authState.inspectingOwner && typeof storage.saveAIConfig === 'function') {
+        const cloudKey = typeof st.settings.geminiApiKey === 'string' ? st.settings.geminiApiKey.trim() : '';
+        const cloudModel = typeof st.settings.geminiModel === 'string' && st.settings.geminiModel ? st.settings.geminiModel : 'gemini-2.5-flash';
+        if (cloudKey) {
+          storage.saveAIConfig({ apiKey: cloudKey, model: cloudModel });
+        } else if ('geminiApiKey' in payload.settings && typeof storage.clearAIConfig === 'function') {
+          storage.clearAIConfig();
+        }
+      }
     }
     if (Array.isArray(payload.employees)) {
       st.employees = payload.employees;
@@ -2118,6 +2127,33 @@
     });
   }
 
+  async function saveUserGeminiConfig(apiKey, model, currentState) {
+    try {
+      if (isReadOnlyInspect()) return { ok: false, error: 'Đang ở chế độ Chỉ xem.' };
+      const cleanKey = String(apiKey || '').trim();
+      const cleanModel = String(model || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+      if (currentState) {
+        currentState.settings = currentState.settings || {};
+        currentState.settings.geminiApiKey = cleanKey;
+        currentState.settings.geminiModel = cleanModel;
+      }
+      if (cleanKey && typeof storage.saveAIConfig === 'function') {
+        storage.saveAIConfig({ apiKey: cleanKey, model: cleanModel });
+      } else if (!cleanKey && typeof storage.clearAIConfig === 'function') {
+        storage.clearAIConfig();
+      }
+      if (authState.mode === 'owner') {
+        authState.pendingSettings = true;
+        if (currentState) {
+          await flushPendingSync(currentState);
+        }
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e && e.message ? e.message : 'Lỗi lưu Gemini API Key.' };
+    }
+  }
+
   async function syncRenamedSalonName(salonId, newName, currentState) {
     try {
       const sid = String(salonId || getEffectiveSalonId() || DEFAULT_SALON_ID);
@@ -3084,6 +3120,9 @@
     authState.ownerSalonMetaMap = {};
     authState.inspectingOwner = null;
     clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+    if (storage && typeof storage.clearAIConfig === 'function') {
+      storage.clearAIConfig();
+    }
     if (client) {
       try { await client.auth.signOut(); } catch (e) { /* ignore */ }
     }
@@ -3906,6 +3945,7 @@
     getCachedSalonName: getCachedSalonName,
     setCachedSalonName: setCachedSalonName,
     syncRenamedSalonName: syncRenamedSalonName,
+    saveUserGeminiConfig: saveUserGeminiConfig,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);
