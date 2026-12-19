@@ -93,6 +93,7 @@
     empTipPayModeEmpId: '',
     empTipPaySelectedDates: [],
     empCalViewMode: {},
+    empCfgDrafts: {},
     payrollColEditMode: false,
     overviewKpiEditMode: false,
     overviewKpiOrderSnapshot: null,
@@ -2131,6 +2132,9 @@
     }
 
     const selectedCfgId = isReorderMode ? '' : (uiState.employeesConfigSelectedId || '');
+    if (selectedCfgId) {
+      captureEmpConfigDraft(selectedCfgId);
+    }
     const selEmp = selectedCfgId
       ? emps.find(function (e) { return e && e.id === selectedCfgId; }) || null
       : null;
@@ -2203,65 +2207,97 @@
       const ratingsOpen = Boolean(uiState.empCfgRatingsOpen);
       const salaryHistOpen = Boolean(uiState.empCfgSalaryHistoryOpen);
 
+      const draft =
+        uiState.empCfgDrafts && selEmp && uiState.empCfgDrafts[selEmp.id]
+          ? uiState.empCfgDrafts[selEmp.id]
+          : null;
+      const empCfgNameVal = draft && draft.name !== undefined ? draft.name : (selEmp.name || '');
+      const empCfgPhoneVal = draft && draft.phone !== undefined ? draft.phone : (selEmp.phone || '');
+      const empCfgBaseSalVal = draft && draft.baseSalary !== undefined ? draft.baseSalary : utils.formatPLN(baseSal);
+      const empCfgZusSalonVal =
+        draft && draft.zusSalon !== undefined
+          ? draft.zusSalon
+          : (zusSalonVal > 0 ? utils.formatPLN(zusSalonVal) : '');
+      const empCfgZusEmpVal =
+        draft && draft.zusEmployee !== undefined
+          ? draft.zusEmployee
+          : (zusEmpVal > 0 ? utils.formatPLN(zusEmpVal) : '');
+      const zusTotalDispVal =
+        (utils.parsePLN(empCfgZusSalonVal, false) || 0) + (utils.parsePLN(empCfgZusEmpVal, false) || 0);
+      const empCfgPeriodStartVal =
+        draft && draft.periodStart !== undefined ? draft.periodStart : (selEmp.periodStart || '');
+      const empCfgPeriodEndVal =
+        draft && draft.periodEnd !== undefined ? draft.periodEnd : (selEmp.periodEnd || '');
+      const empCfgStartWorkVal =
+        draft && draft.startWorkDate !== undefined ? draft.startWorkDate : (selEmp.startWorkDate || '');
+      const empCfgSundaysOffVal =
+        draft && draft.allowedSundaysOff !== undefined ? draft.allowedSundaysOff : String(allowedSundaysOffVal);
+      const empCfgWorkStartVal =
+        draft && draft.workStartTime !== undefined ? draft.workStartTime : normalizeTimeHHMM(selEmp.workStartTime);
+      const empCfgWorkEndVal =
+        draft && draft.workEndTime !== undefined ? draft.workEndTime : normalizeTimeHHMM(selEmp.workEndTime);
+      const empCfgNoteVal =
+        draft && draft.note !== undefined ? String(draft.note || '').trim() : noteText;
+
       detailHTML =
         '<div class="emp-settings-detail-panel mt-3" data-emp-settings-detail="' + utils.escapeHTML(selEmp.id) + '">' +
         '  <div class="emp-settings-detail-head">' +
-        '    <div class="fw-bold">Chi tiết nhân viên: ' + utils.escapeHTML(selEmp.name || '') + '</div>' +
+        '    <div class="fw-bold">Chi tiết nhân viên: ' + utils.escapeHTML(empCfgNameVal || selEmp.name || '') + '</div>' +
         '    <button type="button" class="btn btn-xs btn-outline" data-action="collapse-emp-settings-detail">▲ Thu gọn</button>' +
         '  </div>' +
         '  <div class="emp-settings-detail-grid">' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-name">Tên nhân viên *</label>' +
-        '      <input id="emp-cfg-name" class="input" type="text" value="' + utils.escapeHTML(selEmp.name || '') + '" />' +
+        '      <input id="emp-cfg-name" class="input" type="text" value="' + utils.escapeHTML(empCfgNameVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-phone">Điện thoại (Đt)</label>' +
-        '      <input id="emp-cfg-phone" class="input" type="tel" placeholder="Số điện thoại..." value="' + utils.escapeHTML(selEmp.phone || '') + '" />' +
+        '      <input id="emp-cfg-phone" class="input" type="tel" placeholder="Số điện thoại..." value="' + utils.escapeHTML(empCfgPhoneVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-base-salary">Lương cứng</label>' +
-        '      <input id="emp-cfg-base-salary" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.formatPLN(baseSal) + '" />' +
+        '      <input id="emp-cfg-base-salary" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(empCfgBaseSalVal) + '" />' +
         '    </div>' +
         '    <div class="emp-cfg-zus-row">' +
         '      <div class="form-group mb-0">' +
         '        <label class="form-label" for="emp-cfg-zus-salon">Salon</label>' +
-        '        <input id="emp-cfg-zus-salon" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + (zusSalonVal > 0 ? utils.formatPLN(zusSalonVal) : '') + '" />' +
+        '        <input id="emp-cfg-zus-salon" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(empCfgZusSalonVal) + '" />' +
         '      </div>' +
         '      <div class="form-group mb-0">' +
         '        <label class="form-label" for="emp-cfg-zus-employee">Nhân viên</label>' +
-        '        <input id="emp-cfg-zus-employee" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + (zusEmpVal > 0 ? utils.formatPLN(zusEmpVal) : '') + '" />' +
+        '        <input id="emp-cfg-zus-employee" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(empCfgZusEmpVal) + '" />' +
         '      </div>' +
         '      <div class="form-group mb-0">' +
         '        <div class="emp-cfg-zus-label-head">' +
         '          <label class="form-label mb-0">' + utils.escapeHTML(zusLabel) + '</label>' +
         '          <button type="button" class="btn btn-xs btn-outline emp-cfg-zus-edit-btn" data-action="edit-zus-label" title="Đổi tên mục ' + utils.escapeHTML(zusLabel) + '">✏️</button>' +
         '        </div>' +
-        '        <input id="emp-cfg-zus-total" class="input input-money emp-cfg-zus-total-input" type="text" readonly tabindex="-1" value="' + utils.formatPLN(zusTotalVal) + '" />' +
+        '        <input id="emp-cfg-zus-total" class="input input-money emp-cfg-zus-total-input" type="text" readonly tabindex="-1" value="' + utils.formatPLN(zusTotalDispVal) + '" />' +
         '      </div>' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-start">Từ ngày (kỳ tính lương)</label>' +
-        '      <input id="emp-cfg-period-start" class="input" type="date" value="' + utils.escapeHTML(selEmp.periodStart || '') + '" />' +
+        '      <input id="emp-cfg-period-start" class="input" type="date" value="' + utils.escapeHTML(empCfgPeriodStartVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-end">Đến ngày (kỳ tính lương)</label>' +
-        '      <input id="emp-cfg-period-end" class="input" type="date" value="' + utils.escapeHTML(selEmp.periodEnd || '') + '" />' +
+        '      <input id="emp-cfg-period-end" class="input" type="date" value="' + utils.escapeHTML(empCfgPeriodEndVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-start-work-date">Ngày bắt đầu làm việc</label>' +
-        '      <input id="emp-cfg-start-work-date" class="input" type="date" value="' + utils.escapeHTML(selEmp.startWorkDate || '') + '" />' +
+        '      <input id="emp-cfg-start-work-date" class="input" type="date" value="' + utils.escapeHTML(empCfgStartWorkVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-sundays-off">Số Chủ nhật được nghỉ / kỳ</label>' +
-        '      <input id="emp-cfg-sundays-off" class="input" type="number" min="0" max="6" step="1" value="' + allowedSundaysOffVal + '" />' +
+        '      <input id="emp-cfg-sundays-off" class="input" type="number" min="0" max="6" step="1" value="' + utils.escapeHTML(empCfgSundaysOffVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-work-start">Giờ mở cửa riêng (24h, trống = theo salon)</label>' +
-        '      <input id="emp-cfg-work-start" class="input" type="text" inputmode="numeric" maxlength="5" placeholder="09:00" value="' + utils.escapeHTML(normalizeTimeHHMM(selEmp.workStartTime)) + '" />' +
+        '      <input id="emp-cfg-work-start" class="input" type="text" inputmode="numeric" maxlength="5" placeholder="09:00" value="' + utils.escapeHTML(empCfgWorkStartVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-work-end">Giờ tan ca riêng (24h, trống = theo salon)</label>' +
-        '      <input id="emp-cfg-work-end" class="input" type="text" inputmode="numeric" maxlength="5" placeholder="19:00" value="' + utils.escapeHTML(normalizeTimeHHMM(selEmp.workEndTime)) + '" />' +
+        '      <input id="emp-cfg-work-end" class="input" type="text" inputmode="numeric" maxlength="5" placeholder="19:00" value="' + utils.escapeHTML(empCfgWorkEndVal) + '" />' +
         '    </div>' +
         '  </div>' +
         '  <div class="emp-settings-sub-grid mt-2">' +
@@ -2287,8 +2323,8 @@
         '  <div class="payslip-summary-box mt-2">' +
         '    <div class="fw-bold mb-1">Ghi chú</div>' +
         '    <button type="button" class="emp-cfg-note-btn" data-action="open-emp-cfg-note-modal" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
-        (noteText
-          ? '<span class="emp-cfg-note-preview">' + utils.escapeHTML(noteText) + '</span>'
+        (empCfgNoteVal
+          ? '<span class="emp-cfg-note-preview">' + utils.escapeHTML(empCfgNoteVal) + '</span>' +
           : '<span class="text-muted">Chưa có ghi chú — bấm để nhập/chỉnh sửa</span>') +
         '    </button>' +
         '  </div>' +
@@ -14393,6 +14429,9 @@
                 if (target) target.note = nextNote;
               }
             });
+            if (uiState.empCfgDrafts && uiState.empCfgDrafts[emp.id]) {
+              uiState.empCfgDrafts[emp.id].note = nextNote;
+            }
             close();
             renderEmployees();
             utils.showToast('Đã lưu ghi chú cho ' + (emp.name || 'nhân viên') + '.', 'success');
@@ -14404,6 +14443,43 @@
         if (ta) ta.focus();
       }
     });
+  }
+
+  function captureEmpConfigDraft(empId) {
+    if (!empId) return null;
+    const panel = document.querySelector('[data-emp-settings-detail="' + empId + '"]');
+    if (!panel) return null;
+    const readVal = function (id) {
+      const el = document.getElementById(id);
+      return el ? el.value : undefined;
+    };
+    const emp = getEmployee(empId);
+    const prevDraft = (uiState.empCfgDrafts && uiState.empCfgDrafts[empId]) || {};
+    const draft = {
+      name: readVal('emp-cfg-name'),
+      phone: readVal('emp-cfg-phone'),
+      baseSalary: readVal('emp-cfg-base-salary'),
+      zusSalon: readVal('emp-cfg-zus-salon'),
+      zusEmployee: readVal('emp-cfg-zus-employee'),
+      periodStart: readVal('emp-cfg-period-start'),
+      periodEnd: readVal('emp-cfg-period-end'),
+      startWorkDate: readVal('emp-cfg-start-work-date'),
+      allowedSundaysOff: readVal('emp-cfg-sundays-off'),
+      workStartTime: readVal('emp-cfg-work-start'),
+      workEndTime: readVal('emp-cfg-work-end'),
+      note:
+        prevDraft.note !== undefined
+          ? prevDraft.note
+          : (emp && typeof emp.note === 'string' ? emp.note : '')
+    };
+    uiState.empCfgDrafts = uiState.empCfgDrafts || {};
+    uiState.empCfgDrafts[empId] = draft;
+    return draft;
+  }
+
+  function clearEmpConfigDraft(empId) {
+    if (!empId || !uiState.empCfgDrafts) return;
+    delete uiState.empCfgDrafts[empId];
   }
 
   async function handleSaveEmployeeSettingsDetail(empId, triggerBtn) {
@@ -14567,6 +14643,8 @@
         }
       }
     });
+
+    clearEmpConfigDraft(emp.id);
 
     if (emailVal && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
       if (triggerBtn) triggerBtn.disabled = true;
@@ -18512,6 +18590,7 @@
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
             const isClosing = uiState.employeesConfigSelectedId === empId;
+            clearEmpConfigDraft(uiState.employeesConfigSelectedId);
             uiState.employeesConfigSelectedId = isClosing ? '' : empId;
             uiState.empCfgRatingsOpen = false;
             uiState.empCfgSalaryHistoryOpen = false;
@@ -18520,6 +18599,7 @@
           return;
         }
         if (action === 'collapse-emp-settings-detail') {
+          clearEmpConfigDraft(uiState.employeesConfigSelectedId);
           uiState.employeesConfigSelectedId = '';
           uiState.empCfgRatingsOpen = false;
           uiState.empCfgSalaryHistoryOpen = false;
@@ -18600,6 +18680,9 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = getEmployee(empId);
           if (!emp) return;
+          captureEmpConfigDraft(emp.id);
+          uiState.employeesConfigSelectedId = emp.id;
+          uiState.activeTab = 'employees';
           const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
           const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
@@ -18620,6 +18703,8 @@
             actEl.disabled = true;
             App.supabaseSync.provisionStaffAccess(emp, newCode).then(function (res) {
               actEl.disabled = false;
+              uiState.employeesConfigSelectedId = emp.id;
+              uiState.activeTab = 'employees';
               if (res && res.ok) {
                 emp.codeVersion = res.codeVersion;
                 storage.saveStateRaw(state);
@@ -18628,6 +18713,7 @@
               } else {
                 storage.saveStateRaw(state);
                 utils.showToast((res && res.error) || 'Đã lưu local, nhưng chưa đồng bộ được tài khoản.', 'warning');
+                renderEmployees();
               }
             });
           } else {
@@ -18736,6 +18822,9 @@
           const empId = actEl.getAttribute('data-emp-id');
           const emp = getEmployee(empId);
           if (!emp) return;
+          captureEmpConfigDraft(emp.id);
+          uiState.employeesConfigSelectedId = emp.id;
+          uiState.activeTab = 'employees';
           const emailInp = document.getElementById('emp-cfg-email');
           const supaStaffMap =
             App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
@@ -18755,7 +18844,10 @@
             confirmClass: 'btn-danger'
           }).then(function (ans) {
             if (!ans || !ans.confirmed) return;
+            captureEmpConfigDraft(emp.id);
             const finishClear = function () {
+              uiState.employeesConfigSelectedId = emp.id;
+              uiState.activeTab = 'employees';
               emp.email = '';
               emp.accessCode = '';
               emp.codeVersion = 0;
@@ -18777,11 +18869,14 @@
                 salonOwnerId: matchedRow ? matchedRow.salon_owner_id : ''
               }).then(function (res) {
                 actEl.disabled = false;
+                uiState.employeesConfigSelectedId = emp.id;
+                uiState.activeTab = 'employees';
                 if (res && res.ok) {
                   finishClear();
                   utils.showToast('Đã xóa tài khoản đăng nhập của ' + (emp.name || '') + '!', 'success');
                 } else {
                   utils.showToast((res && res.error) || 'Không thể xóa tài khoản trên Supabase.', 'error', 6000);
+                  renderEmployees();
                 }
               });
             } else {
