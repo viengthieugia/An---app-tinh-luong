@@ -1731,6 +1731,16 @@
         (!excludeZus
           ? '<div class="summary-line"><span>' + utils.escapeHTML(zusLabel) + ' (chi hộ)</span><strong class="money text-warning">-' + utils.formatPLN(zusVal, true) + '</strong></div>'
           : '') +
+        (function () {
+          if (safeSum && safeSum.isSnapshot) return '';
+          const attStat = summarizeEmployeeAttendancePeriod(emp.id, safeSum.startDate, safeSum.endDate);
+          return (
+            '<div class="summary-line"><span>Chấm công</span><strong>' +
+            '<span style="color:#2563eb;">👍 ' + attStat.likeDays + '</span> · ' +
+            '<span style="color:#dc2626;">👎 ' + attStat.dislikeDays + '</span>' +
+            '</strong></div>'
+          );
+        })() +
         '<div class="summary-line total"><span>Thực lãnh</span><strong class="money text-danger">' + utils.formatPLN(displayNetPay, true) + '</strong></div>'
       );
     };
@@ -2240,6 +2250,14 @@
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-sundays-off">Số Chủ nhật được nghỉ / kỳ</label>' +
         '      <input id="emp-cfg-sundays-off" class="input" type="number" min="0" max="6" step="1" value="' + allowedSundaysOffVal + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-work-start">Giờ vào ca riêng (để trống = theo salon)</label>' +
+        '      <input id="emp-cfg-work-start" class="input" type="time" value="' + utils.escapeHTML(normalizeTimeHHMM(selEmp.workStartTime)) + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-work-end">Giờ tan ca riêng (để trống = theo salon)</label>' +
+        '      <input id="emp-cfg-work-end" class="input" type="time" value="' + utils.escapeHTML(normalizeTimeHHMM(selEmp.workEndTime)) + '" />' +
         '    </div>' +
         '  </div>' +
         '  <div class="emp-settings-sub-grid mt-2">' +
@@ -6156,6 +6174,16 @@
         : '') +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</span></div>' +
       '      <div class="summary-line"><span>' + utils.escapeHTML((s && s.isSnapshot && s.zusLabel) ? s.zusLabel : calc.getZusLabel(state)) + ' (chi hộ) (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalZus || 0, true) + '</span></div>' +
+      (function () {
+        if (s && s.isSnapshot) return '';
+        const attStat = summarizeEmployeeAttendancePeriod(s.employeeId, s.startDate, s.endDate);
+        return (
+          '      <div class="summary-line"><span>Chấm công trong kỳ</span><span class="fw-600">' +
+          '<span style="color:#2563eb;">👍 ' + attStat.likeDays + ' ngày</span> · ' +
+          '<span style="color:#dc2626;">👎 ' + attStat.dislikeDays + ' ngày</span>' +
+          '</span></div>'
+        );
+      })() +
       '      <div class="summary-line total"><span>THỰC LÃNH</span><span class="money text-primary">' + utils.formatPLN(s.netPay || 0, true) + '</span></div>' +
       (autoPayslipNoteText
         ? '      <div class="payslip-auto-note-box' + (!withActions ? ' is-export-prominent' : '') + '">' + utils.escapeHTML(autoPayslipNoteText) + '</div>'
@@ -13676,6 +13704,8 @@
     const endEl = document.getElementById('emp-cfg-period-end');
     const startWorkEl = document.getElementById('emp-cfg-start-work-date');
     const sundaysOffEl = document.getElementById('emp-cfg-sundays-off');
+    const workStartEl = document.getElementById('emp-cfg-work-start');
+    const workEndEl = document.getElementById('emp-cfg-work-end');
     const emailEl = document.getElementById('emp-cfg-email');
     const codeEl = document.getElementById('emp-cfg-access-code');
 
@@ -13701,6 +13731,8 @@
         : Math.trunc(Number(sundaysOffRaw));
     const emailVal = emailEl ? emailEl.value.trim().toLowerCase() : '';
     const codeVal = codeEl ? codeEl.value.trim() : String(emp.accessCode || '');
+    const workStartTime = normalizeTimeHHMM(workStartEl && workStartEl.value);
+    const workEndTime = normalizeTimeHHMM(workEndEl && workEndEl.value);
 
     if (!name) {
       utils.showToast('Tên nhân viên không được để trống.', 'warning');
@@ -13765,6 +13797,8 @@
         periodEnd: periodEnd,
         startWorkDate: startWorkDate,
         allowedSundaysOff: allowedSundaysOff,
+        workStartTime: workStartTime,
+        workEndTime: workEndTime,
         cycleDay: cycleDay,
         email: emailVal,
         accessCode: finalCode
@@ -13783,6 +13817,8 @@
         target.periodEnd = periodEnd;
         target.startWorkDate = startWorkDate;
         target.allowedSundaysOff = allowedSundaysOff;
+        target.workStartTime = workStartTime;
+        target.workEndTime = workEndTime;
         target.cycleDay = cycleDay;
         target.email = emailVal;
         target.accessCode = finalCode;
@@ -14925,13 +14961,14 @@
         (myAttLogs.length
           ? '<div class="admin-owner-list">' +
             myAttLogs.map(function (log) {
+              const ev = evaluateAttendanceLog(log);
               return (
                 '<div class="admin-owner-row admin-owner-row-compact">' +
                 '  <div class="admin-owner-info-line">' +
                 '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
-                '    <span class="fw-600">' + utils.escapeHTML(log.timeText || '') + '</span>' +
+                '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(log.timeText || '') + ' · ' + utils.escapeHTML(ev.label) + '</span>' +
                 '  </div>' +
-                '  <span class="small text-muted">' + utils.escapeHTML(log.dateText || '') + '</span>' +
+                '  <span class="small fw-600" style="color:' + ev.color + ';">' + utils.escapeHTML(log.dateText || '') + '</span>' +
                 '</div>'
               );
             }).join('') +
@@ -15879,6 +15916,142 @@
     } catch (e) { /* ignore */ }
   }
 
+  function normalizeTimeHHMM(val) {
+    try {
+      const s = String(val || '').trim();
+      return /^\d{2}:\d{2}$/.test(s) ? s : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function resolveAttendanceExpectedHours(workDateISO, empOrId, settingsObj) {
+    const stSettings = settingsObj || (state && state.settings) || {};
+    const defaultOpen = normalizeTimeHHMM(stSettings.attendanceDefaultOpen) || '09:00';
+    const defaultClose = normalizeTimeHHMM(stSettings.attendanceDefaultClose) || '19:00';
+    let openTime = '';
+    let closeTime = '';
+    let sourceOpen = 'default';
+    let sourceClose = 'default';
+
+    try {
+      // Ưu tiên 1: Ghi đè theo ngày cụ thể (YYYY-MM-DD)
+      const overrides = stSettings.attendanceDateOverrides && typeof stSettings.attendanceDateOverrides === 'object'
+        ? stSettings.attendanceDateOverrides
+        : null;
+      const dateOvr = overrides && workDateISO ? overrides[workDateISO] : null;
+      if (dateOvr && typeof dateOvr === 'object') {
+        const ovrOpen = normalizeTimeHHMM(dateOvr.open);
+        const ovrClose = normalizeTimeHHMM(dateOvr.close);
+        if (ovrOpen) { openTime = ovrOpen; sourceOpen = 'date'; }
+        if (ovrClose) { closeTime = ovrClose; sourceClose = 'date'; }
+      }
+
+      // Ưu tiên 2: Giờ làm riêng của nhân viên
+      let emp = null;
+      if (empOrId && typeof empOrId === 'object') {
+        emp = empOrId;
+      } else if (empOrId) {
+        const empList = Array.isArray(state && state.employees) ? state.employees : [];
+        emp = empList.find(function (e) { return e && e.id === empOrId; }) || null;
+      }
+      if (emp) {
+        const empOpen = normalizeTimeHHMM(emp.workStartTime);
+        const empClose = normalizeTimeHHMM(emp.workEndTime);
+        if (!openTime && empOpen) { openTime = empOpen; sourceOpen = 'employee'; }
+        if (!closeTime && empClose) { closeTime = empClose; sourceClose = 'employee'; }
+      }
+
+      // Ưu tiên 3: Giờ theo thứ trong tuần (0=CN, 1=T2..6=T7) -> fallback mặc định salon
+      if ((!openTime || !closeTime) && workDateISO) {
+        const dt = new Date(String(workDateISO) + 'T12:00:00');
+        if (!isNaN(dt.getTime())) {
+          const dow = String(dt.getDay());
+          const wdMap = stSettings.attendanceWeekdayHours && typeof stSettings.attendanceWeekdayHours === 'object'
+            ? stSettings.attendanceWeekdayHours
+            : null;
+          const wd = wdMap ? wdMap[dow] : null;
+          if (wd && typeof wd === 'object') {
+            const wdOpen = normalizeTimeHHMM(wd.open);
+            const wdClose = normalizeTimeHHMM(wd.close);
+            if (!openTime && wdOpen) { openTime = wdOpen; sourceOpen = 'weekday'; }
+            if (!closeTime && wdClose) { closeTime = wdClose; sourceClose = 'weekday'; }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('resolveAttendanceExpectedHours error:', e);
+    }
+
+    if (!openTime) { openTime = defaultOpen; sourceOpen = 'default'; }
+    if (!closeTime) { closeTime = defaultClose; sourceClose = 'default'; }
+    return { open: openTime, close: closeTime, sourceOpen: sourceOpen, sourceClose: sourceClose };
+  }
+
+  function evaluateAttendanceLog(log, settingsObj) {
+    try {
+      if (!log) return { ok: true, icon: '👍', color: '#2563eb', label: 'Đúng giờ', expectedTime: '' };
+      const t = normalizeTimeHHMM(log.timeText);
+      const expected = resolveAttendanceExpectedHours(log.dateISO || '', log.employeeId || '', settingsObj);
+      if (log.type === 'out') {
+        const isGoodOut = !t || !expected.close || t >= expected.close;
+        return {
+          ok: isGoodOut,
+          icon: isGoodOut ? '👍' : '👎',
+          color: isGoodOut ? '#2563eb' : '#dc2626',
+          label: isGoodOut ? 'Đủ giờ' : 'Về sớm (chuẩn ' + expected.close + ')',
+          expectedTime: expected.close
+        };
+      }
+      const isGoodIn = !t || !expected.open || t <= expected.open;
+      return {
+        ok: isGoodIn,
+        icon: isGoodIn ? '👍' : '👎',
+        color: isGoodIn ? '#2563eb' : '#dc2626',
+        label: isGoodIn ? 'Đúng giờ' : 'Đi muộn (chuẩn ' + expected.open + ')',
+        expectedTime: expected.open
+      };
+    } catch (e) {
+      return { ok: true, icon: '👍', color: '#2563eb', label: 'Đúng giờ', expectedTime: '' };
+    }
+  }
+
+  function summarizeEmployeeAttendancePeriod(empId, startDateISO, endDateISO, logsSource, settingsObj) {
+    let likeDays = 0;
+    let dislikeDays = 0;
+    let totalDays = 0;
+    try {
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      const list = Array.isArray(logsSource)
+        ? logsSource
+        : ((supaAuth && Array.isArray(supaAuth.attendanceLogs) && supaAuth.attendanceLogs.length)
+            ? supaAuth.attendanceLogs
+            : (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : []));
+      const byDate = {};
+      list.forEach(function (log) {
+        if (!log || (empId && log.employeeId !== empId)) return;
+        const d = String(log.dateISO || '');
+        if (!d) return;
+        if (startDateISO && d < startDateISO) return;
+        if (endDateISO && d > endDateISO) return;
+        if (!byDate[d]) byDate[d] = [];
+        byDate[d].push(log);
+      });
+      Object.keys(byDate).forEach(function (d) {
+        totalDays++;
+        const dayLogs = byDate[d];
+        const hasBad = dayLogs.some(function (l) {
+          return !evaluateAttendanceLog(l, settingsObj).ok;
+        });
+        if (hasBad) dislikeDays++;
+        else likeDays++;
+      });
+    } catch (e) {
+      console.warn('summarizeEmployeeAttendancePeriod error:', e);
+    }
+    return { totalDays: totalDays, likeDays: likeDays, dislikeDays: dislikeDays };
+  }
+
   function renderAttendance() {
     const rootEl = document.getElementById('view-attendance');
     if (!rootEl) return;
@@ -15896,13 +16069,16 @@
       const todayISO = utils.todayISO();
       const supaSyncAtt = App.supabaseSync || null;
       const supaAuthOwnerAtt = supaSyncAtt && supaSyncAtt.authState ? supaSyncAtt.authState : null;
+      const inspectAttFlags = getSuperAdminInspectFlags();
+      const isAttReadOnly = Boolean(inspectAttFlags && inspectAttFlags.isReadOnly);
+      const attDisAttr = isAttReadOnly ? ' disabled' : '';
       if (supaSyncAtt && typeof supaSyncAtt.loadAttendanceLogs === 'function') {
-        const ownerLoadKey = String(sid) + ':' + String(todayISO);
+        const ownerLoadKey = String(sid) + ':all:' + String(todayISO);
         if (uiState.ownerAttLoadedKey !== ownerLoadKey && !uiState.ownerAttLoading) {
           uiState.ownerAttLoadedKey = ownerLoadKey;
           uiState.ownerAttLoading = true;
           uiState.ownerAttError = '';
-          Promise.resolve(supaSyncAtt.loadAttendanceLogs({ dateISO: todayISO })).then(function (res) {
+          Promise.resolve(supaSyncAtt.loadAttendanceLogs({})).then(function (res) {
             uiState.ownerAttLoading = false;
             if (!res || !res.ok) {
               uiState.ownerAttError = (res && res.error) || 'Không tải được lượt chấm công từ Supabase.';
@@ -15924,6 +16100,43 @@
         : (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : []);
       const logs = ownerRawLogs
         .filter(function (x) { return x && x.dateISO === todayISO; });
+      const historyLogs = ownerRawLogs.slice(0, 50);
+
+      const stSettings = (state && state.settings) || {};
+      const defOpenVal = normalizeTimeHHMM(stSettings.attendanceDefaultOpen) || '09:00';
+      const defCloseVal = normalizeTimeHHMM(stSettings.attendanceDefaultClose) || '19:00';
+      const wdHoursMap = (stSettings.attendanceWeekdayHours && typeof stSettings.attendanceWeekdayHours === 'object')
+        ? stSettings.attendanceWeekdayHours
+        : {};
+      const dateOvrMap = (stSettings.attendanceDateOverrides && typeof stSettings.attendanceDateOverrides === 'object')
+        ? stSettings.attendanceDateOverrides
+        : {};
+      const weekdayDefs = [
+        { key: '1', label: 'Thứ 2' },
+        { key: '2', label: 'Thứ 3' },
+        { key: '3', label: 'Thứ 4' },
+        { key: '4', label: 'Thứ 5' },
+        { key: '5', label: 'Thứ 6' },
+        { key: '6', label: 'Thứ 7' },
+        { key: '0', label: 'Chủ nhật' }
+      ];
+      const dateOvrKeys = Object.keys(dateOvrMap).sort().reverse();
+      const renderAttLogRowHTML = function (log, showDate) {
+        const ev = evaluateAttendanceLog(log, stSettings);
+        return (
+          '<div class="admin-owner-row admin-owner-row-compact">' +
+          '  <div class="admin-owner-info-line">' +
+          '    <span class="fw-600">' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '</span>' +
+          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
+          '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(ev.label) + '</span>' +
+          '  </div>' +
+          '  <span class="small fw-600" style="color:' + ev.color + ';">' +
+          (showDate && log.dateText ? utils.escapeHTML(log.dateText) + ' · ' : '') +
+          utils.escapeHTML(log.timeText || '') +
+          '</span>' +
+          '</div>'
+        );
+      };
 
       const qrSalonName = String(
         (state && state.settings && (state.settings.appName || state.settings.salonName)) ||
@@ -15978,20 +16191,86 @@
           : '') +
         (logs.length
           ? '<div class="admin-owner-list">' +
-            logs.map(function (log) {
+            logs.map(function (log) { return renderAttLogRowHTML(log, false); }).join('') +
+            '</div>'
+          : '<div class="empty-state">' + (uiState.ownerAttLoading ? 'Đang tải lượt chấm công từ Supabase...' : 'Chưa có lượt chấm công nào hôm nay.') + '</div>') +
+        '  </div>' +
+        '</div>' +
+        '<div class="card mt-3">' +
+        '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '    <div>' +
+        '      <h3 class="card-title">⏰ Cài đặt giờ mở &amp; đóng cửa</h3>' +
+        '      <div class="small text-muted">Ưu tiên: Ngày cụ thể (YYYY-MM-DD) &gt; Giờ riêng nhân viên &gt; Thứ trong tuần &gt; Mặc định salon</div>' +
+        '    </div>' +
+        '    <button type="button" class="btn btn-primary btn-sm" data-action="attendance-save-hours"' + attDisAttr + '>💾 Lưu cài đặt giờ</button>' +
+        '  </div>' +
+        '  <div class="grid grid-2 mb-3">' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="att-default-open">Giờ mở cửa mặc định</label>' +
+        '      <input id="att-default-open" class="input" type="time" value="' + utils.escapeHTML(defOpenVal) + '"' + attDisAttr + ' />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="att-default-close">Giờ đóng cửa mặc định</label>' +
+        '      <input id="att-default-close" class="input" type="time" value="' + utils.escapeHTML(defCloseVal) + '"' + attDisAttr + ' />' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="mb-3">' +
+        '    <div class="fw-600 small mb-2">📅 Giờ riêng theo từng ngày trong tuần (để trống nếu dùng giờ mặc định)</div>' +
+        '    <div class="admin-owner-list">' +
+        weekdayDefs.map(function (wd) {
+          const curWd = wdHoursMap[wd.key] || {};
+          return (
+            '<div class="admin-owner-row admin-owner-row-compact" style="gap:8px;flex-wrap:wrap;">' +
+            '  <span class="fw-600" style="min-width:85px;">' + wd.label + '</span>' +
+            '  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '    <span class="small text-muted">Mở:</span>' +
+            '    <input class="input" style="width:auto;padding:4px 8px;" type="time" id="att-wd-open-' + wd.key + '" value="' + utils.escapeHTML(normalizeTimeHHMM(curWd.open)) + '"' + attDisAttr + ' />' +
+            '    <span class="small text-muted">Đóng:</span>' +
+            '    <input class="input" style="width:auto;padding:4px 8px;" type="time" id="att-wd-close-' + wd.key + '" value="' + utils.escapeHTML(normalizeTimeHHMM(curWd.close)) + '"' + attDisAttr + ' />' +
+            '  </div>' +
+            '</div>'
+          );
+        }).join('') +
+        '    </div>' +
+        '  </div>' +
+        '  <div>' +
+        '    <div class="fw-600 small mb-2">📌 Ghi đè nhanh theo ngày cụ thể (Ngày lễ / Làm sớm / Làm muộn)</div>' +
+        '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">' +
+        '      <div><label class="form-label small" for="att-ovr-date">Ngày</label><input id="att-ovr-date" class="input" type="date" value="' + utils.escapeHTML(todayISO) + '"' + attDisAttr + ' /></div>' +
+        '      <div><label class="form-label small" for="att-ovr-open">Giờ mở</label><input id="att-ovr-open" class="input" type="time" value=""' + attDisAttr + ' /></div>' +
+        '      <div><label class="form-label small" for="att-ovr-close">Giờ đóng</label><input id="att-ovr-close" class="input" type="time" value=""' + attDisAttr + ' /></div>' +
+        '      <div style="flex:1;min-width:120px;"><label class="form-label small" for="att-ovr-note">Ghi chú</label><input id="att-ovr-note" class="input" type="text" placeholder="VD: Lễ / Mở sớm"' + attDisAttr + ' /></div>' +
+        '      <button type="button" class="btn btn-outline btn-sm" data-action="attendance-add-date-override"' + attDisAttr + '>➕ Thêm ngày</button>' +
+        '    </div>' +
+        (dateOvrKeys.length
+          ? '<div class="admin-owner-list">' +
+            dateOvrKeys.map(function (dKey) {
+              const item = dateOvrMap[dKey] || {};
               return (
                 '<div class="admin-owner-row admin-owner-row-compact">' +
                 '  <div class="admin-owner-info-line">' +
-                '    <span class="fw-600">' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '</span>' +
-                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
+                '    <span class="fw-600">' + utils.formatDateVN(dKey) + '</span>' +
+                '    <span class="small text-primary">Mở: ' + utils.escapeHTML(normalizeTimeHHMM(item.open) || '—') + ' · Đóng: ' + utils.escapeHTML(normalizeTimeHHMM(item.close) || '—') + '</span>' +
+                (item.note ? '<span class="small text-muted">(' + utils.escapeHTML(item.note) + ')</span>' : '') +
                 '  </div>' +
-                '  <span class="small text-muted">' + utils.escapeHTML(log.timeText || '') + '</span>' +
+                '  <button type="button" class="btn btn-xs btn-danger" data-action="attendance-remove-date-override" data-date="' + utils.escapeHTML(dKey) + '"' + attDisAttr + '>🗑️ Xóa</button>' +
                 '</div>'
               );
             }).join('') +
             '</div>'
-          : '<div class="empty-state">' + (uiState.ownerAttLoading ? 'Đang tải lượt chấm công từ Supabase...' : 'Chưa có lượt chấm công nào hôm nay.') + '</div>') +
+          : '<div class="small text-muted">Chưa có ngày ghi đè riêng nào.</div>') +
         '  </div>' +
+        '</div>' +
+        '<div class="card mt-3">' +
+        '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '    <h3 class="card-title">🕒 Lịch sử chấm công</h3>' +
+        '    <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + (uiState.ownerAttLoading ? ' disabled' : '') + '>🔄 Tải lại</button>' +
+        '  </div>' +
+        (historyLogs.length
+          ? '<div class="admin-owner-list">' +
+            historyLogs.map(function (log) { return renderAttLogRowHTML(log, true); }).join('') +
+            '</div>'
+          : '<div class="small text-muted">Chưa có lịch sử chấm công nào.</div>') +
         '</div>';
 
       const canvas = document.getElementById('attendance-qr-canvas');
@@ -17640,6 +17919,86 @@
         if (action === 'attendance-refresh-logs') {
           uiState.ownerAttLoadedKey = '';
           renderAttendance();
+          return;
+        }
+        if (action === 'attendance-save-hours') {
+          if (blockIfSuperAdminInspectReadOnly('lưu cài đặt giờ chấm công')) return;
+          try {
+            const defOpenEl = document.getElementById('att-default-open');
+            const defCloseEl = document.getElementById('att-default-close');
+            const defOpen = normalizeTimeHHMM(defOpenEl && defOpenEl.value) || '09:00';
+            const defClose = normalizeTimeHHMM(defCloseEl && defCloseEl.value) || '19:00';
+            const wdKeys = ['1', '2', '3', '4', '5', '6', '0'];
+            const nextWd = {};
+            wdKeys.forEach(function (k) {
+              const oEl = document.getElementById('att-wd-open-' + k);
+              const cEl = document.getElementById('att-wd-close-' + k);
+              const oVal = normalizeTimeHHMM(oEl && oEl.value);
+              const cVal = normalizeTimeHHMM(cEl && cEl.value);
+              if (oVal || cVal) {
+                nextWd[k] = { open: oVal, close: cVal };
+              }
+            });
+            state.settings = state.settings || {};
+            state.settings.attendanceDefaultOpen = defOpen;
+            state.settings.attendanceDefaultClose = defClose;
+            state.settings.attendanceWeekdayHours = nextWd;
+            storage.saveStateRaw(state);
+            renderAttendance();
+            utils.showToast('✅ Đã lưu cài đặt giờ mở/đóng cửa!', 'success');
+          } catch (e) {
+            console.error('attendance-save-hours error:', e);
+            utils.showToast('Lỗi khi lưu cài đặt giờ.', 'error');
+          }
+          return;
+        }
+        if (action === 'attendance-add-date-override') {
+          if (blockIfSuperAdminInspectReadOnly('thêm ngày ghi đè giờ chấm công')) return;
+          try {
+            const dEl = document.getElementById('att-ovr-date');
+            const oEl = document.getElementById('att-ovr-open');
+            const cEl = document.getElementById('att-ovr-close');
+            const nEl = document.getElementById('att-ovr-note');
+            const dVal = String((dEl && dEl.value) || '').trim();
+            const oVal = normalizeTimeHHMM(oEl && oEl.value);
+            const cVal = normalizeTimeHHMM(cEl && cEl.value);
+            const nVal = String((nEl && nEl.value) || '').trim();
+            if (!utils.parseISODate(dVal)) {
+              utils.showToast('Vui lòng chọn ngày hợp lệ.', 'warning');
+              return;
+            }
+            if (!oVal && !cVal) {
+              utils.showToast('Nhập ít nhất Giờ mở hoặc Giờ đóng cho ngày này.', 'warning');
+              return;
+            }
+            state.settings = state.settings || {};
+            state.settings.attendanceDateOverrides =
+              state.settings.attendanceDateOverrides && typeof state.settings.attendanceDateOverrides === 'object'
+                ? state.settings.attendanceDateOverrides
+                : {};
+            state.settings.attendanceDateOverrides[dVal] = { open: oVal, close: cVal, note: nVal };
+            storage.saveStateRaw(state);
+            renderAttendance();
+            utils.showToast('✅ Đã lưu giờ riêng cho ngày ' + utils.formatDateVN(dVal), 'success');
+          } catch (e) {
+            console.error('attendance-add-date-override error:', e);
+            utils.showToast('Lỗi khi thêm ngày ghi đè.', 'error');
+          }
+          return;
+        }
+        if (action === 'attendance-remove-date-override') {
+          if (blockIfSuperAdminInspectReadOnly('xóa ngày ghi đè giờ chấm công')) return;
+          try {
+            const dKey = String(actEl.getAttribute('data-date') || '').trim();
+            if (dKey && state.settings && state.settings.attendanceDateOverrides) {
+              delete state.settings.attendanceDateOverrides[dKey];
+              storage.saveStateRaw(state);
+              renderAttendance();
+              utils.showToast('Đã xóa giờ ghi đè ngày ' + utils.formatDateVN(dKey), 'info');
+            }
+          } catch (e) {
+            console.error('attendance-remove-date-override error:', e);
+          }
           return;
         }
         if (action === 'emp-refresh-attendance-logs') {
