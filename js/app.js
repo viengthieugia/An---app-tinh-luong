@@ -14945,7 +14945,7 @@
         (uiState.empLastScanNotice
           ? '<div class="banner ' + (uiState.empLastScanNotice.ok ? 'banner-success' : 'banner-danger') + ' mb-3" style="font-size:1.05rem;font-weight:700;">' +
             '  <span>' + (uiState.empLastScanNotice.ok ? '👍 ' : '👎 ') + utils.escapeHTML(uiState.empLastScanNotice.text) +
-            ' <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra ca' : 'Mở cửa') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span></span>' +
+            ' <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra về' : 'Mở cửa') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span></span>' +
             '</div>'
           : '') +
         '<div class="card mb-3">' +
@@ -14953,7 +14953,7 @@
         (!isOnline
           ? '<div class="banner banner-warning mb-3"><span>📡 <strong>Cần có mạng để chấm công.</strong> Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.</span></div>'
           : '') +
-        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 60 giây) để ghi nhận giờ vào/ra ca.</p>' +
+        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 60 giây) để ghi nhận giờ mở cửa/ra về.</p>' +
         '  <button type="button" class="btn btn-primary" style="width:100%" data-action="emp-open-qr-scanner"' + (!isOnline ? ' disabled' : '') + '>📷 Mở camera quét QR</button>' +
         '</div>' +
         '<div class="card">' +
@@ -14971,7 +14971,7 @@
               return (
                 '<div class="admin-owner-row admin-owner-row-compact">' +
                 '  <div class="admin-owner-info-line">' +
-                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Mở cửa') + '</span>' +
+                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Mở cửa') + '</span>' +
                 '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(log.timeText || '') + ' · ' + utils.escapeHTML(ev.label) + '</span>' +
                 '  </div>' +
                 '  <span class="small fw-600" style="color:' + ev.color + ';">' + utils.escapeHTML(log.dateText || '') + '</span>' +
@@ -16150,7 +16150,7 @@
           '<div class="admin-owner-row admin-owner-row-compact">' +
           '  <div class="admin-owner-info-line">' +
           '    <span class="fw-600">' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '</span>' +
-          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Mở cửa') + '</span>' +
+          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Mở cửa') + '</span>' +
           '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(ev.label) + '</span>' +
           '  </div>' +
           '  <span class="small fw-600" style="color:' + ev.color + ';">' +
@@ -16275,6 +16275,13 @@
             '  </div>' +
             '  <div class="mb-3">' +
             '    <div class="fw-600 small mb-2">📅 Giờ riêng theo từng ngày trong tuần (24h · để --:-- nếu dùng giờ mặc định)</div>' +
+            '    <div style="display:flex;align-items:center;gap:6px;padding:0 6px 4px;">' +
+            '      <span style="min-width:58px;flex-shrink:0;"></span>' +
+            '      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1;min-width:0;">' +
+            '        <div class="text-center small fw-600 text-muted">Mở cửa</div>' +
+            '        <div class="text-center small fw-600 text-muted">Đóng cửa</div>' +
+            '      </div>' +
+            '    </div>' +
             '    <div class="admin-owner-list">' +
             weekdayDefs.map(function (wd) {
               const curWd = wdHoursMap[wd.key] || {};
@@ -16282,9 +16289,9 @@
                 '<div class="admin-owner-row admin-owner-row-compact" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;">' +
                 '  <span class="fw-600" style="min-width:58px;font-size:12.5px;flex-shrink:0;">' + wd.label + '</span>' +
                 '  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1;min-width:0;">' +
-                '    <div style="display:flex;align-items:center;gap:3px;min-width:0;"><span class="text-muted" style="font-size:11.5px;white-space:nowrap;">Mở cửa:</span>' +
+                '    <div style="display:flex;justify-content:center;min-width:0;">' +
                 renderTime24SelectHTML('att-wd-open-' + wd.key, curWd.open || '', true, attDisAttr) + '</div>' +
-                '    <div style="display:flex;align-items:center;gap:3px;min-width:0;"><span class="text-muted" style="font-size:11.5px;white-space:nowrap;">Đóng cửa:</span>' +
+                '    <div style="display:flex;justify-content:center;min-width:0;">' +
                 renderTime24SelectHTML('att-wd-close-' + wd.key, curWd.close || '', true, attDisAttr) + '</div>' +
                 '  </div>' +
                 '</div>'
@@ -16294,14 +16301,22 @@
             '  </div>' +
             '  <div>' +
             '    <div class="fw-600 small mb-2">📌 Ghi đè nhanh theo ngày cụ thể (Ngày lễ / Làm sớm / Làm muộn · 24h)</div>' +
-            '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">' +
-            '      <div><label class="form-label small" for="att-ovr-date">Ngày</label><input id="att-ovr-date" class="input" type="date" value="' + utils.escapeHTML(todayISO) + '"' + attDisAttr + ' /></div>' +
-            '      <div><label class="form-label small">Giờ mở cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-open', '', true, attDisAttr) + '</div></div>' +
-            '      <div><label class="form-label small">Giờ đóng cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-close', '', true, attDisAttr) + '</div></div>' +
-            '      <div style="flex:1;min-width:120px;"><label class="form-label small" for="att-ovr-note">Ghi chú</label><input id="att-ovr-note" class="input" type="text" placeholder="VD: Lễ / Làm sớm"' + attDisAttr + ' /></div>' +
+            '    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">' +
+            '      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">' +
+            '        <div><label class="form-label small" for="att-ovr-date">Chọn ngày</label><input id="att-ovr-date" class="input" type="date" value="' + utils.escapeHTML(todayISO) + '"' + attDisAttr + ' /></div>' +
+            '        <div style="flex:1;min-width:140px;"><label class="form-label small" for="att-ovr-note">Ghi chú</label>' +
+            '          <div style="display:flex;gap:6px;align-items:center;">' +
+            '            <input id="att-ovr-note" class="input" type="text" placeholder="VD: Lễ / Làm sớm"' + attDisAttr + ' />' +
             (!isAttReadOnly
-              ? '<button type="button" class="btn btn-outline btn-sm" data-action="attendance-add-date-override">➕ Thêm ngày</button>'
+              ? '            <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-action="attendance-add-date-override">💾 Lưu</button>'
               : '') +
+            '          </div>' +
+            '        </div>' +
+            '      </div>' +
+            '      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
+            '        <div><label class="form-label small">Giờ mở cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-open', '', true, attDisAttr) + '</div></div>' +
+            '        <div><label class="form-label small">Giờ đóng cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-close', '', true, attDisAttr) + '</div></div>' +
+            '      </div>' +
             '    </div>' +
             (dateOvrKeys.length
               ? '<div class="admin-owner-list">' +
@@ -18059,8 +18074,8 @@
                 utils.showToast('Vui lòng chọn ngày hợp lệ.', 'warning');
                 return;
               }
-              if (!oVal && !cVal) {
-                utils.showToast('Chọn ít nhất Giờ mở cửa hoặc Giờ đóng cửa cho ngày này.', 'warning');
+              if (!oVal && !cVal && !nVal) {
+                utils.showToast('Nhập ghi chú hoặc chọn ít nhất Giờ mở cửa / Giờ đóng cửa cho ngày này.', 'warning');
                 return;
               }
               state.settings = state.settings || {};
