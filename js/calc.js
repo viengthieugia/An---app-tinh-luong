@@ -1109,8 +1109,6 @@
         totalAllBonus: totalAllBonus,
         totalEmployeeCost: totalEmployeeCost,
         totalPenalty: totalPenalty,
-        totalOffDeduction: Math.max(0, Math.trunc(Number(snap.totalOffDeduction) || 0)),
-        offDeductDaysCount: Math.max(0, Math.trunc(Number(snap.offDeductDaysCount) || 0)),
         totalAdvance: totalAdvance,
         totalZus: totalZus,
         totalNetPay: totalNetPay,
