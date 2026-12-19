@@ -4034,11 +4034,9 @@
       cellsHTML += '<div class="emp-cal-empty"></div>';
     }
 
-    dateList.forEach(function (item) {
-      const iso = item.iso;
-      const day = item.dayNum;
-      const dtCell = utils.parseISODate(iso);
-      const dow = dtCell ? dtCell.getDay() : 0;
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
+      const dow = new Date(year, month, day).getDay();
       const isSunday = dow === 0;
       const isToday = iso === todayISO;
       const isSelected = !isCollectMode && iso === selectedDateISO;
@@ -4154,7 +4152,7 @@
         salonTopHTML +
         linesHTML +
         '</button>';
-    });
+    }
 
     const collectBarHTML = isCollectMode
       ? '<div class="salon-cash-collect-bar">' +
