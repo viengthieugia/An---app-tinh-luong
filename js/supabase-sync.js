@@ -3447,7 +3447,7 @@
           .order('created_at', { ascending: false }),
         client
           .from('staff_access')
-          .select('id, email, staff_email, employee_id, staff_id, salon_owner_id, salon_id, updated_at')
+          .select('*')
           .order('updated_at', { ascending: false }),
         client
           .from('user_settings')
@@ -3624,6 +3624,9 @@
           };
         });
       } else {
+        if (staffRes && staffRes.error) {
+          console.warn('loadAdminProfiles staff_access query warning:', staffRes.error);
+        }
         authState.adminStaffAccounts = [];
       }
       authState.adminStaffEmailSet = staffEmailSet;

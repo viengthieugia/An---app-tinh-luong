@@ -16058,6 +16058,7 @@
     const activeOwners = [];
 
     allProfiles.forEach(function (p) {
+      if (!p || isStaffAccountProfile(p, supaAuth, staffEmailSet)) return;
       if (p.is_approved === true) {
         activeOwners.push(p);
         return;
