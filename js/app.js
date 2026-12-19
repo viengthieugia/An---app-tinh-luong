@@ -16319,8 +16319,9 @@
       const supaSyncAtt = App.supabaseSync || null;
       const supaAuthOwnerAtt = supaSyncAtt && supaSyncAtt.authState ? supaSyncAtt.authState : null;
       const inspectAttFlags = getSuperAdminInspectFlags();
-      const isAttReadOnly = Boolean(inspectAttFlags && inspectAttFlags.isReadOnly);
+      const isAttReadOnly = Boolean(inspectAttFlags && inspectAttFlags.isLockedReadOnly);
       const attDisAttr = isAttReadOnly ? ' disabled aria-disabled="true"' : '';
+      const attLockWrapStyle = isAttReadOnly ? ' style="pointer-events:none;opacity:0.6;"' : '';
       if (supaSyncAtt && typeof supaSyncAtt.loadAttendanceLogs === 'function') {
         const ownerLoadKey = String(sid) + ':all:' + String(todayISO);
         if (uiState.ownerAttLoadedKey !== ownerLoadKey && !uiState.ownerAttLoading) {
@@ -16450,7 +16451,7 @@
         '      </div>' +
         '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>' +
         '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrLabelText) + '</div>' +
-        '      <div class="btn-group">' +
+        '      <div class="btn-group"' + attLockWrapStyle + '>' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr"' + attDisAttr + '>🔄 Làm mới mã</button>' +
         '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause"' + attDisAttr + '>' +
         (paused ? '▶️ Mở lại QR' : '⏸️ Khóa tạm') +
@@ -16461,7 +16462,7 @@
         '  <div class="card">' +
         '    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
         '      <h3 class="card-title">📋 Lượt chấm công hôm nay (' + utils.formatDateVN(todayISO) + ')</h3>' +
-        '      <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + ((uiState.ownerAttLoading || isAttReadOnly) ? ' disabled aria-disabled="true"' : '') + '>' + (uiState.ownerAttLoading ? '⏳ Đang tải...' : '🔄 Tải lại') + '</button>' +
+        '      <button type="button" class="btn btn-outline btn-sm"' + attLockWrapStyle + ' data-action="attendance-refresh-logs"' + ((uiState.ownerAttLoading || isAttReadOnly) ? ' disabled aria-disabled="true"' : '') + '>' + (uiState.ownerAttLoading ? '⏳ Đang tải...' : '🔄 Tải lại') + '</button>' +
         '    </div>' +
         (uiState.ownerAttError
           ? '<div class="banner banner-danger mb-2"><span>❌ ' + utils.escapeHTML(uiState.ownerAttError) + '</span></div>'
@@ -16484,12 +16485,13 @@
           ? '<button type="button" class="btn btn-primary btn-sm" data-action="attendance-save-hours">💾 Lưu cài đặt giờ</button>'
           : '') +
         '      <button type="button" class="btn btn-outline btn-sm" data-action="attendance-toggle-hours-panel">' +
-        (hoursExpanded ? '▲ Thu gọn' : '▼ Sổ ra') +
+        (hoursExpanded ? '▲ Thu gọn' : '▼ Mở rộng') +
         '</button>' +
         '    </div>' +
         '  </div>' +
         (hoursExpanded
-          ? '  <div class="mb-3" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
+          ? '<div' + attLockWrapStyle + '>' +
+            '  <div class="mb-3" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
             '    <div class="form-group mb-0" style="min-width:0;">' +
             '      <label class="form-label" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Giờ mở cửa mặc định</label>' +
             '      <div>' + renderTime24SelectHTML('att-default-open', defOpenVal, false, attDisAttr) + '</div>' +
@@ -16563,13 +16565,14 @@
                 }).join('') +
                 '</div>'
               : '<div class="small text-muted">Chưa có ngày ghi đè riêng nào.</div>') +
-            '  </div>'
+            '  </div>' +
+            '</div>'
           : '') +
         '</div>' +
         '<div class="card mt-3">' +
         '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
         '    <h3 class="card-title">🕒 Lịch sử chấm công</h3>' +
-        '    <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + ((uiState.ownerAttLoading || isAttReadOnly) ? ' disabled aria-disabled="true"' : '') + '>🔄 Tải lại</button>' +
+        '    <button type="button" class="btn btn-outline btn-sm"' + attLockWrapStyle + ' data-action="attendance-refresh-logs"' + ((uiState.ownerAttLoading || isAttReadOnly) ? ' disabled aria-disabled="true"' : '') + '>🔄 Tải lại</button>' +
         '  </div>' +
         (historyLogs.length
           ? '<div class="admin-owner-list">' +
@@ -18212,19 +18215,19 @@
           return;
         }
         if (action === 'attendance-refresh-qr') {
-          if (getSuperAdminInspectFlags().isReadOnly) return;
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           uiState.attendanceQrSalt = (Math.trunc(Number(uiState.attendanceQrSalt) || 0) + 1) % 100000;
           renderAttendance();
           return;
         }
         if (action === 'attendance-toggle-qr-pause') {
-          if (getSuperAdminInspectFlags().isReadOnly) return;
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           uiState.attendanceQrPaused = !uiState.attendanceQrPaused;
           renderAttendance();
           return;
         }
         if (action === 'attendance-refresh-logs') {
-          if (getSuperAdminInspectFlags().isReadOnly) return;
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           uiState.ownerAttLoadedKey = '';
           renderAttendance();
           return;
@@ -18235,7 +18238,7 @@
           return;
         }
         if (action === 'attendance-save-hours') {
-          if (getSuperAdminInspectFlags().isReadOnly) return;
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           (async function () {
             try {
               const readTime24FromSelects = function (baseId) {
@@ -18282,7 +18285,7 @@
           return;
         }
         if (action === 'attendance-add-date-override') {
-          if (getSuperAdminInspectFlags().isReadOnly) return;
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           (async function () {
             try {
               const readTime24FromSelects = function (baseId) {
@@ -18333,7 +18336,7 @@
           return;
         }
         if (action === 'attendance-remove-date-override') {
-          if (getSuperAdminInspectFlags().isReadOnly) return;
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           (async function () {
             try {
               const dKey = String(actEl.getAttribute('data-date') || '').trim();
@@ -21865,6 +21868,7 @@
         if (target.closest('#past-period-select, #past-period-start, #past-period-end, #btn-past-apply-range, #btn-past-step-next, #btn-past-step-prev, #btn-print-all-payslips, [data-action="open-salon-settings-modal"], [data-action="toggle-payslip-expand"], [data-action="payslip-pdf"], [data-action="payslip-png"], [data-action="view-archive-payslip"], [data-action="view-past-periods"], [data-action="view-snapshot-payslip"], [data-action="open-past-payslip"]')) return true;
         if (
           target.closest('select') &&
+          !target.closest('#view-attendance') &&
           !target.closest('#settings-theme-select, #settings-icon-pack-select, #settings-review-mode2-min, #settings-review-mode2-max, #settings-rounding-mode, #settings-ai-model') &&
           !target.closest('[data-field]')
         ) {
@@ -21874,6 +21878,7 @@
       }
 
       const READ_ONLY_SAFE_ACTIONS = {
+        'attendance-toggle-hours-panel': true,
         'open-salon-settings-modal': true,
         'toggle-payslip-expand': true,
         'payslip-pdf': true,
@@ -21889,6 +21894,12 @@
       };
 
       const READ_ONLY_BLOCKED_ACTIONS = {
+        'attendance-refresh-qr': true,
+        'attendance-toggle-qr-pause': true,
+        'attendance-refresh-logs': true,
+        'attendance-save-hours': true,
+        'attendance-add-date-override': true,
+        'attendance-remove-date-override': true,
         'mark-paid': true,
         'rate-employee-day': true,
         'toggle-offday': true,
@@ -21931,13 +21942,14 @@
         if (t.closest && t.closest('#modal-root') && document.getElementById('inspect-pin-input')) return;
         if (isReadOnlyNavElement(t)) return;
         if (
-          t.closest('#view-settings, #view-employees, #view-daily, #view-salon, #view-payroll, #modal-root') &&
+          t.closest('#view-settings, #view-employees, #view-daily, #view-salon, #view-payroll, #view-attendance, #modal-root') &&
           (t.matches('input, textarea, select[data-field], #settings-theme-select, #settings-icon-pack-select, #settings-review-mode2-min, #settings-review-mode2-max, #settings-rounding-mode, #settings-ai-model, #restore-json-input') ||
+            t.closest('#view-attendance select') ||
             t.closest('#daily-entry-form, #manual-entry-form, #salon-expense-form'))
         ) {
           e.preventDefault();
           e.stopPropagation();
-          notifyReadOnly();
+          if (!t.closest('#view-attendance')) notifyReadOnly();
         }
       }
 
@@ -21968,7 +21980,7 @@
           ) {
             e.preventDefault();
             e.stopPropagation();
-            notifyReadOnly();
+            if (!actEl.closest('#view-attendance')) notifyReadOnly();
           }
         }
       }, true);
