@@ -6761,6 +6761,11 @@ body.is-inspect-readonly .app-main textarea {
   border: 1px solid var(--border);
 }
 
+.reset-danger-card {
+  border: 1.5px solid #fca5a5 !important;
+  background: #fef2f2 !important;
+}
+
 .header-actions-wrap {
   display: flex;
   flex-direction: column;

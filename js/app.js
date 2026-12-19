@@ -7559,8 +7559,17 @@
           '      ⬆️ Khôi phục từ JSON' +
           '      <input id="restore-json-input" type="file" accept=".json,application/json" class="hidden" />' +
           '    </label>') +
-      '    <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
       '  </div>' +
+      '</div>' +
+
+      '<div class="card mb-3 reset-danger-card">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title text-danger">⚠️ Vùng nguy hiểm — Đặt lại dữ liệu gốc</h3>' +
+      '      <div class="small text-muted">Xóa toàn bộ doanh thu, tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt và khôi phục về mặc định.</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -19725,30 +19734,89 @@
           statusEl: stEl
         });
       } else if (id === 'btn-reset-all-data') {
-        const conf = await askConfirm({
-          title: 'Cảnh báo — Đặt lại toàn bộ dữ liệu',
-          message:
-            'Thao tác này sẽ xóa sạch toàn bộ doanh thu, tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt và khôi phục về 3 nhân viên mặc định. Bạn chắc chắn chứ?',
-          requireReason: true,
-          reasonLabel: 'Nhập "XAC NHAN" hoặc lý do để tiếp tục *',
-          confirmLabel: '🗑️ Xóa & Đặt lại',
-          confirmClass: 'btn-danger'
-        });
-        if (conf.confirmed) {
-          state = storage.createDefaultState();
-          state.settings = state.settings || {};
-          state.settings.appName = 'Salon của tôi';
-          if ('name' in state.settings) delete state.settings.name;
-          storage.saveStateRaw(state);
-          storage.clearUndoStack();
-          if (App.supabaseSync && typeof App.supabaseSync.resetCurrentSalonData === 'function') {
-            await App.supabaseSync.resetCurrentSalonData(state);
-          }
-          uiState.payrollViewPeriod = {};
-          uiState.payslipCustomPeriod = null;
-          utils.showToast('Đã đặt lại dữ liệu mặc định sạch.', 'info');
-          renderSystemChrome();
-          renderAll();
+        try {
+          const isTrialUser = Boolean(App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial);
+          openModal({
+            title: '⚠️ Bước 1/2 — Cảnh báo Đặt lại dữ liệu gốc',
+            bodyHTML:
+              '<p class="small" style="margin:0 0 10px">Thao tác này sẽ <strong>xóa sạch toàn bộ</strong>: doanh thu hàng ngày, tiền tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt, cài đặt salon và khôi phục về 3 nhân viên mặc định.</p>' +
+              '<div class="banner banner-info mb-0">' +
+              '  <span>💡 Khuyến nghị: Hãy tải bản sao lưu JSON trước khi xóa.</span>' +
+              (!isTrialUser
+                ? '  <button type="button" class="btn btn-xs btn-primary" id="btn-reset-shortcut-backup">⬇️ Sao lưu JSON ngay</button>'
+                : '') +
+              '</div>',
+            onMount: function (bodyEl) {
+              const bkBtn = bodyEl.querySelector('#btn-reset-shortcut-backup');
+              if (bkBtn) {
+                bkBtn.addEventListener('click', function () {
+                  exporter.exportBackupJSON(state);
+                  renderSystemChrome();
+                });
+              }
+            },
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: 'Tiếp tục đặt lại →',
+                className: 'btn-danger',
+                onClick: function (close) {
+                  close();
+                  openModal({
+                    title: '🔐 Bước 2/2 — Xác nhận lần cuối',
+                    bodyHTML:
+                      '<p class="small text-danger fw-600" style="margin:0 0 10px">Dữ liệu sau khi đặt lại sẽ không thể khôi phục nếu chưa sao lưu JSON.</p>' +
+                      '<div class="form-group mb-2">' +
+                      '  <label class="form-label" for="reset-step2-keyword">Nhập chính xác từ khóa <code>DAT LAI</code> *</label>' +
+                      '  <input id="reset-step2-keyword" class="input" type="text" placeholder="DAT LAI" autocomplete="off" />' +
+                      '</div>' +
+                      '<label class="auth-remember-row" style="margin-bottom:0">' +
+                      '  <input id="reset-step2-check" type="checkbox" />' +
+                      '  <span class="small">Tôi hiểu toàn bộ dữ liệu salon hiện tại sẽ bị xóa sạch.</span>' +
+                      '</label>' +
+                      '<div id="reset-step2-err" class="small text-danger hidden" style="margin-top:6px">Vui lòng nhập đúng "DAT LAI" và tick xác nhận.</div>',
+                    onMount: function (bodyEl2) {
+                      const kwInp = bodyEl2.querySelector('#reset-step2-keyword');
+                      if (kwInp) setTimeout(function () { kwInp.focus(); }, 40);
+                    },
+                    buttons: [
+                      { label: 'Hủy', className: 'btn-outline' },
+                      {
+                        label: '🗑️ Xác nhận xóa & Đặt lại',
+                        className: 'btn-danger',
+                        onClick: async function (close2, bodyEl2) {
+                          const kw = String((bodyEl2.querySelector('#reset-step2-keyword') && bodyEl2.querySelector('#reset-step2-keyword').value) || '').trim().toUpperCase();
+                          const chk = Boolean(bodyEl2.querySelector('#reset-step2-check') && bodyEl2.querySelector('#reset-step2-check').checked);
+                          const errEl = bodyEl2.querySelector('#reset-step2-err');
+                          if (kw !== 'DAT LAI' || !chk) {
+                            if (errEl) errEl.classList.remove('hidden');
+                            return;
+                          }
+                          close2();
+                          state = storage.createDefaultState();
+                          state.settings = state.settings || {};
+                          state.settings.appName = 'Salon của tôi';
+                          if ('name' in state.settings) delete state.settings.name;
+                          storage.saveStateRaw(state);
+                          storage.clearUndoStack();
+                          if (App.supabaseSync && typeof App.supabaseSync.resetCurrentSalonData === 'function') {
+                            await App.supabaseSync.resetCurrentSalonData(state);
+                          }
+                          uiState.payrollViewPeriod = {};
+                          uiState.payslipCustomPeriod = null;
+                          utils.showToast('Đã đặt lại dữ liệu mặc định sạch.', 'info');
+                          renderSystemChrome();
+                          renderAll();
+                        }
+                      }
+                    ]
+                  });
+                }
+              }
+            ]
+          });
+        } catch (e) {
+          utils.showToast('Không thể mở hộp thoại đặt lại dữ liệu.', 'error');
         }
       }
     });

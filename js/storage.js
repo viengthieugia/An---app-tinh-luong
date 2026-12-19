@@ -748,66 +748,112 @@
     };
   }
 
+  function getBackupMetaStorageKey() {
+    try {
+      const uid = localStorage.getItem('active_salon_owner_id') || localStorage.getItem('so_luong_last_auth_uid_v1') || 'local';
+      const sid = localStorage.getItem('active_salon_id') || 'default';
+      return 'so_luong_backup_meta_v1_' + uid + '_' + sid;
+    } catch (e) {
+      return 'so_luong_backup_meta_v1_local_default';
+    }
+  }
+
+  function readScopedBackupMeta() {
+    try {
+      const raw = localStorage.getItem(getBackupMetaStorageKey());
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeScopedBackupMeta(patch) {
+    try {
+      const cur = readScopedBackupMeta();
+      const next = Object.assign({}, cur, patch || {});
+      localStorage.setItem(getBackupMetaStorageKey(), JSON.stringify(next));
+    } catch (e) { /* ignore */ }
+  }
+
   function checkBackupReminder(state) {
-    const meta = state.meta || {};
-    const hasData =
-      (state.dailyEntries && state.dailyEntries.length > 0) ||
-      (state.bonuses && state.bonuses.length > 0) ||
-      (state.penalties && state.penalties.length > 0) ||
-      (state.advances && state.advances.length > 0) ||
-      (state.zus && state.zus.length > 0) ||
-      (state.ratings && state.ratings.length > 0) ||
-      (state.salonClosedDays && state.salonClosedDays.length > 0) ||
-      (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||
-      (state.salonCashCollections && Object.keys(state.salonCashCollections).length > 0) ||
-      (state.empTipPayments && Object.keys(state.empTipPayments).length > 0) ||
-      (state.salonExpenses && Object.keys(state.salonExpenses).length > 0) ||
-      (state.closedPeriods && state.closedPeriods.length > 0);
+    try {
+      if (!state || typeof state !== 'object') return { needed: false };
+      const meta = state.meta || {};
+      const scoped = readScopedBackupMeta();
+      const lastBackupAt = scoped.lastBackupAt || meta.lastBackupAt || null;
+      const snoozedUntil = scoped.backupSnoozedUntil || meta.backupSnoozedUntil || null;
 
-    if (!hasData) return { needed: false };
+      const hasData =
+        (state.dailyEntries && state.dailyEntries.length > 0) ||
+        (state.bonuses && state.bonuses.length > 0) ||
+        (state.penalties && state.penalties.length > 0) ||
+        (state.advances && state.advances.length > 0) ||
+        (state.zus && state.zus.length > 0) ||
+        (state.ratings && state.ratings.length > 0) ||
+        (state.salonClosedDays && state.salonClosedDays.length > 0) ||
+        (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||
+        (state.salonCashCollections && Object.keys(state.salonCashCollections).length > 0) ||
+        (state.empTipPayments && Object.keys(state.empTipPayments).length > 0) ||
+        (state.salonExpenses && Object.keys(state.salonExpenses).length > 0) ||
+        (state.closedPeriods && state.closedPeriods.length > 0);
 
-    if (meta.backupSnoozedUntil && Date.now() < new Date(meta.backupSnoozedUntil).getTime()) {
-      return { needed: false };
-    }
+      if (!hasData) return { needed: false };
 
-    const changes = meta.changesSinceBackup || 0;
-    if (!meta.lastBackupAt && changes >= 8) {
-      return {
-        needed: true,
-        reason: 'Bạn đã thực hiện ' + changes + ' thay đổi nhưng chưa từng sao lưu dữ liệu JSON.'
-      };
-    }
-    if (changes >= 25) {
-      return {
-        needed: true,
-        reason: 'Có ' + changes + ' thay đổi mới kể từ lần sao lưu JSON gần nhất.'
-      };
-    }
-    if (meta.lastBackupAt && changes > 0) {
-      const days = (Date.now() - new Date(meta.lastBackupAt).getTime()) / (1000 * 60 * 60 * 24);
-      if (days >= 7) {
+      if (snoozedUntil && Date.now() < new Date(snoozedUntil).getTime()) {
+        return { needed: false };
+      }
+
+      const changes = meta.changesSinceBackup || 0;
+      if (!lastBackupAt && changes >= 8) {
         return {
           needed: true,
-          reason:
-            'Đã ' + Math.floor(days) + ' ngày kể từ lần sao lưu JSON gần nhất (' + changes + ' thay đổi mới).'
+          reason: 'Bạn đã thực hiện ' + changes + ' thay đổi nhưng chưa từng sao lưu dữ liệu JSON.'
         };
       }
+      if (lastBackupAt) {
+        const lastMs = new Date(lastBackupAt).getTime();
+        if (Number.isFinite(lastMs)) {
+          const days = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
+          if (days >= 14) {
+            return {
+              needed: true,
+              reason:
+                'Đã ' + Math.floor(days) + ' ngày kể từ lần sao lưu JSON gần nhất (' + changes + ' thay đổi mới).'
+            };
+          }
+        }
+      }
+      return { needed: false };
+    } catch (e) {
+      return { needed: false };
     }
-    return { needed: false };
   }
 
   function markBackupCompleted(state) {
-    state.meta = state.meta || {};
-    state.meta.lastBackupAt = new Date().toISOString();
-    state.meta.changesSinceBackup = 0;
-    state.meta.backupSnoozedUntil = null;
-    saveStateRaw(state);
+    try {
+      const nowIso = new Date().toISOString();
+      if (state) {
+        state.meta = state.meta || {};
+        state.meta.lastBackupAt = nowIso;
+        state.meta.changesSinceBackup = 0;
+        state.meta.backupSnoozedUntil = null;
+        saveStateRaw(state);
+      }
+      writeScopedBackupMeta({ lastBackupAt: nowIso, backupSnoozedUntil: null });
+    } catch (e) { /* ignore */ }
   }
 
   function snoozeBackupReminder(state) {
-    state.meta = state.meta || {};
-    state.meta.backupSnoozedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    saveStateRaw(state);
+    try {
+      const untilIso = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+      if (state) {
+        state.meta = state.meta || {};
+        state.meta.backupSnoozedUntil = untilIso;
+        saveStateRaw(state);
+      }
+      writeScopedBackupMeta({ backupSnoozedUntil: untilIso });
+    } catch (e) { /* ignore */ }
   }
 
   App.storage = {

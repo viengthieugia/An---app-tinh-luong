@@ -11,16 +11,39 @@
   }
 
   function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 250);
+    try {
+      const url = URL.createObjectURL(blob);
+      const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent || '') ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        try { document.body.removeChild(a); } catch (e) { /* ignore */ }
+        if (!isIOS) {
+          try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+        } else {
+          setTimeout(function () {
+            try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+          }, 15000);
+        }
+      }, 300);
+    } catch (e) { /* ignore */ }
+  }
+
+  function formatBackupTimestamp(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    const pad = function (n) { return String(n).padStart(2, '0'); };
+    return (
+      d.getFullYear() + '-' +
+      pad(d.getMonth() + 1) + '-' +
+      pad(d.getDate()) + '_' +
+      pad(d.getHours()) + '-' +
+      pad(d.getMinutes())
+    );
   }
 
   function safeSlug(str) {
@@ -789,32 +812,60 @@
   }
 
   function exportBackupJSON(state) {
-    const payload = {
-      app: (state.settings && state.settings.appName) || 'Salon của tôi',
-      version: state.version || 2,
-      exportedAt: new Date().toISOString(),
-      settings: state.settings,
-      employees: state.employees,
-      dailyEntries: state.dailyEntries,
-      bonuses: state.bonuses,
-      penalties: state.penalties,
-      advances: state.advances,
-      zus: state.zus || [],
-      ratings: state.ratings || [],
-      salonClosedDays: state.salonClosedDays || [],
-      salonClosedOverrides: state.salonClosedOverrides || {},
-      salonDailyFinance: state.salonDailyFinance || {},
-      salonCashCollections: state.salonCashCollections || {},
-      empTipPayments: state.empTipPayments || {},
-      salonExpenses: state.salonExpenses || {},
-      closedPeriods: state.closedPeriods,
-      auditLogs: state.auditLogs
-    };
-    const jsonStr = JSON.stringify(payload, null, 2);
-    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-    downloadBlob(blob, 'sao-luu-so-luong-' + utils.todayISO() + '.json');
-    App.storage.markBackupCompleted(state);
-    utils.showToast('Đã xuất tệp sao lưu JSON thành công!', 'success');
+    try {
+      const salonName = (state && state.settings && state.settings.appName) || 'Salon của tôi';
+      const payload = {
+        app: salonName,
+        version: (state && state.version) || 2,
+        exportedAt: new Date().toISOString(),
+        settings: state ? state.settings : {},
+        employees: state ? state.employees : [],
+        dailyEntries: state ? state.dailyEntries : [],
+        bonuses: state ? state.bonuses : [],
+        penalties: state ? state.penalties : [],
+        advances: state ? state.advances : [],
+        zus: (state && state.zus) || [],
+        ratings: (state && state.ratings) || [],
+        salonClosedDays: (state && state.salonClosedDays) || [],
+        salonClosedOverrides: (state && state.salonClosedOverrides) || {},
+        salonDailyFinance: (state && state.salonDailyFinance) || {},
+        salonCashCollections: (state && state.salonCashCollections) || {},
+        empTipPayments: (state && state.empTipPayments) || {},
+        salonExpenses: (state && state.salonExpenses) || {},
+        closedPeriods: state ? state.closedPeriods : [],
+        auditLogs: state ? state.auditLogs : []
+      };
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const slug = safeSlug(salonName) || 'salon';
+      const fileName = 'so-luong_' + slug + '_' + formatBackupTimestamp(new Date()) + '.json';
+
+      const isMobileOrWebView = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      let shared = false;
+      if (isMobileOrWebView && typeof File === 'function' && navigator.share && navigator.canShare) {
+        try {
+          const f = new File([blob], fileName, { type: 'application/json' });
+          if (navigator.canShare({ files: [f] })) {
+            navigator.share({ files: [f], title: fileName }).catch(function () {
+              downloadBlob(blob, fileName);
+            });
+            shared = true;
+          }
+        } catch (shareErr) {
+          shared = false;
+        }
+      }
+      if (!shared) {
+        downloadBlob(blob, fileName);
+      }
+
+      if (App.storage && typeof App.storage.markBackupCompleted === 'function') {
+        App.storage.markBackupCompleted(state);
+      }
+      utils.showToast('Đã xuất tệp sao lưu JSON: ' + fileName, 'success');
+    } catch (err) {
+      utils.showToast('Không thể xuất tệp sao lưu JSON.', 'error');
+    }
   }
 
   App.exporter = {
