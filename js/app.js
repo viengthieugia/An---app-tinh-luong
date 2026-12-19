@@ -2324,7 +2324,7 @@
         '    <div class="fw-bold mb-1">Ghi chú</div>' +
         '    <button type="button" class="emp-cfg-note-btn" data-action="open-emp-cfg-note-modal" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">' +
         (empCfgNoteVal
-          ? '<span class="emp-cfg-note-preview">' + utils.escapeHTML(empCfgNoteVal) + '</span>' +
+          ? '<span class="emp-cfg-note-preview">' + utils.escapeHTML(empCfgNoteVal) + '</span>'
           : '<span class="text-muted">Chưa có ghi chú — bấm để nhập/chỉnh sửa</span>') +
         '    </button>' +
         '  </div>' +
