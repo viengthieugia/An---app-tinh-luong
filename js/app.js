@@ -16023,6 +16023,7 @@
     if (!p) return true;
     const roleLower = String(p.role || '').trim().toLowerCase();
     if (roleLower === 'staff') return true;
+    if (p.is_approved !== true && p.is_locked === true) return true;
     const uMetaRole = String(
       (p.user_metadata && p.user_metadata.role) ||
         (p.raw_user_meta_data && p.raw_user_meta_data.role) ||
@@ -16064,7 +16065,6 @@
         return;
       }
       if (p.is_locked === true) {
-        pendingOwners.push(p);
         return;
       }
       const info = App.supabaseSync && typeof App.supabaseSync.computeTrialInfo === 'function'
