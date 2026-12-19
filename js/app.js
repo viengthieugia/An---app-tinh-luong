@@ -14874,8 +14874,36 @@
         '</div>';
 
       const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
-      const myAttLogs = (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : [])
-        .filter(function (x) { return x && x.employeeId === emp.id; })
+      const supaSync = App.supabaseSync || null;
+      const supaAuthAtt = supaSync && supaSync.authState ? supaSync.authState : null;
+      if (portalTab === 'attendance' && supaSync && typeof supaSync.loadAttendanceLogs === 'function') {
+        const loadKey = String(emp.id || '') + ':' + String((supaAuthAtt && supaAuthAtt.activeSalonId) || '');
+        if (uiState.empAttLoadedKey !== loadKey && !uiState.empAttLoading) {
+          uiState.empAttLoadedKey = loadKey;
+          uiState.empAttLoading = true;
+          uiState.empAttError = '';
+          Promise.resolve(supaSync.loadAttendanceLogs({})).then(function (res) {
+            uiState.empAttLoading = false;
+            if (!res || !res.ok) {
+              uiState.empAttError = (res && res.error) || 'Không tải được lịch sử chấm công từ cloud.';
+            }
+            if (uiState.employeePortalMode && uiState.empPortalTab === 'attendance') {
+              renderEmployeePortal();
+            }
+          }).catch(function (err) {
+            uiState.empAttLoading = false;
+            uiState.empAttError = (err && err.message) || 'Lỗi tải lịch sử chấm công.';
+            if (uiState.employeePortalMode && uiState.empPortalTab === 'attendance') {
+              renderEmployeePortal();
+            }
+          });
+        }
+      }
+      const rawAttLogs = (supaAuthAtt && Array.isArray(supaAuthAtt.attendanceLogs) && supaAuthAtt.attendanceLogs.length)
+        ? supaAuthAtt.attendanceLogs
+        : (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : []);
+      const myAttLogs = rawAttLogs
+        .filter(function (x) { return x && (!emp.id || !x.employeeId || x.employeeId === emp.id); })
         .slice(0, 20);
       const empAttendanceHTML =
         '<div class="card mb-3">' +
@@ -14887,7 +14915,13 @@
         '  <button type="button" class="btn btn-primary" style="width:100%" data-action="emp-open-qr-scanner"' + (!isOnline ? ' disabled' : '') + '>📷 Mở camera quét QR</button>' +
         '</div>' +
         '<div class="card">' +
-        '  <div class="card-header"><h3 class="card-title">🕒 Lịch sử chấm công cá nhân</h3></div>' +
+        '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '    <h3 class="card-title">🕒 Lịch sử chấm công cá nhân</h3>' +
+        '    <button type="button" class="btn btn-outline btn-sm" data-action="emp-refresh-attendance-logs"' + (uiState.empAttLoading ? ' disabled' : '') + '>' + (uiState.empAttLoading ? '⏳ Đang tải...' : '🔄 Tải lại') + '</button>' +
+        '  </div>' +
+        (uiState.empAttError
+          ? '<div class="banner banner-danger mb-2"><span>❌ ' + utils.escapeHTML(uiState.empAttError) + '</span></div>'
+          : '') +
         (myAttLogs.length
           ? '<div class="admin-owner-list">' +
             myAttLogs.map(function (log) {
@@ -14902,7 +14936,7 @@
               );
             }).join('') +
             '</div>'
-          : '<div class="small text-muted">Chưa có lượt chấm công nào.</div>') +
+          : '<div class="small text-muted">' + (uiState.empAttLoading ? 'Đang tải lịch sử chấm công từ Supabase...' : 'Chưa có lượt chấm công nào.') + '</div>') +
         '</div>';
 
       portalEl.innerHTML =
@@ -15860,7 +15894,35 @@
       const token = computeLocalQrToken(sid, slot, salt);
 
       const todayISO = utils.todayISO();
-      const logs = (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : [])
+      const supaSyncAtt = App.supabaseSync || null;
+      const supaAuthOwnerAtt = supaSyncAtt && supaSyncAtt.authState ? supaSyncAtt.authState : null;
+      if (supaSyncAtt && typeof supaSyncAtt.loadAttendanceLogs === 'function') {
+        const ownerLoadKey = String(sid) + ':' + String(todayISO);
+        if (uiState.ownerAttLoadedKey !== ownerLoadKey && !uiState.ownerAttLoading) {
+          uiState.ownerAttLoadedKey = ownerLoadKey;
+          uiState.ownerAttLoading = true;
+          uiState.ownerAttError = '';
+          Promise.resolve(supaSyncAtt.loadAttendanceLogs({ dateISO: todayISO })).then(function (res) {
+            uiState.ownerAttLoading = false;
+            if (!res || !res.ok) {
+              uiState.ownerAttError = (res && res.error) || 'Không tải được lượt chấm công từ Supabase.';
+            }
+            if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode && !isAdminDashboardActive()) {
+              renderAttendance();
+            }
+          }).catch(function (err) {
+            uiState.ownerAttLoading = false;
+            uiState.ownerAttError = (err && err.message) || 'Lỗi tải lượt chấm công.';
+            if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode && !isAdminDashboardActive()) {
+              renderAttendance();
+            }
+          });
+        }
+      }
+      const ownerRawLogs = (supaAuthOwnerAtt && Array.isArray(supaAuthOwnerAtt.attendanceLogs) && supaAuthOwnerAtt.attendanceLogs.length)
+        ? supaAuthOwnerAtt.attendanceLogs
+        : (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : []);
+      const logs = ownerRawLogs
         .filter(function (x) { return x && x.dateISO === todayISO; });
 
       rootEl.innerHTML =
@@ -15891,7 +15953,13 @@
         '    </div>' +
         '  </div>' +
         '  <div class="card">' +
-        '    <div class="card-header"><h3 class="card-title">📋 Lượt chấm công hôm nay (' + utils.formatDateVN(todayISO) + ')</h3></div>' +
+        '    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '      <h3 class="card-title">📋 Lượt chấm công hôm nay (' + utils.formatDateVN(todayISO) + ')</h3>' +
+        '      <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + (uiState.ownerAttLoading ? ' disabled' : '') + '>' + (uiState.ownerAttLoading ? '⏳ Đang tải...' : '🔄 Tải lại') + '</button>' +
+        '    </div>' +
+        (uiState.ownerAttError
+          ? '<div class="banner banner-danger mb-2"><span>❌ ' + utils.escapeHTML(uiState.ownerAttError) + '</span></div>'
+          : '') +
         (logs.length
           ? '<div class="admin-owner-list">' +
             logs.map(function (log) {
@@ -15906,7 +15974,7 @@
               );
             }).join('') +
             '</div>'
-          : '<div class="empty-state">Chưa có lượt chấm công nào hôm nay.</div>') +
+          : '<div class="empty-state">' + (uiState.ownerAttLoading ? 'Đang tải lượt chấm công từ Supabase...' : 'Chưa có lượt chấm công nào hôm nay.') + '</div>') +
         '  </div>' +
         '</div>';
 
@@ -17553,6 +17621,16 @@
           renderAttendance();
           return;
         }
+        if (action === 'attendance-refresh-logs') {
+          uiState.ownerAttLoadedKey = '';
+          renderAttendance();
+          return;
+        }
+        if (action === 'emp-refresh-attendance-logs') {
+          uiState.empAttLoadedKey = '';
+          renderEmployeePortal();
+          return;
+        }
         if (action === 'emp-portal-switch-tab') {
           const nextTab = actEl.getAttribute('data-portal-tab') === 'attendance' ? 'attendance' : 'payroll';
           uiState.empPortalTab = nextTab;
@@ -17660,17 +17738,48 @@
                 const timeText = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
                 const dateText = utils.formatDateVN(todayISO);
 
-                state.attendanceLogs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
-                const myTodayLogs = state.attendanceLogs.filter(function (x) {
-                  return x && x.employeeId === empId && x.dateISO === todayISO;
+                const supaSync = App.supabaseSync || null;
+                const supaAuth = supaSync && supaSync.authState ? supaSync.authState : null;
+                const currentLogs = (supaAuth && Array.isArray(supaAuth.attendanceLogs) && supaAuth.attendanceLogs.length)
+                  ? supaAuth.attendanceLogs
+                  : (Array.isArray(state.attendanceLogs) ? state.attendanceLogs : []);
+                const myTodayLogs = currentLogs.filter(function (x) {
+                  return x && (!empId || !x.employeeId || x.employeeId === empId) && x.dateISO === todayISO;
                 });
                 const lastLog = myTodayLogs.length ? myTodayLogs[0] : null;
                 const nextType = lastLog && lastLog.type === 'in' ? 'out' : 'in';
+                const empName = (empObj && empObj.name) || (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.staff_name) || 'Nhân viên';
+                const staffEmail = (supaAuth && supaAuth.user && supaAuth.user.email) || '';
 
-                state.attendanceLogs.unshift({
+                if (!supaSync || typeof supaSync.recordAttendanceLog !== 'function') {
+                  throw new Error('Không tìm thấy module đồng bộ Supabase (recordAttendanceLog).');
+                }
+                const saveRes = await supaSync.recordAttendanceLog({
+                  employeeId: empId,
+                  employeeName: empName,
+                  staffEmail: staffEmail,
+                  type: nextType,
+                  dateISO: todayISO,
+                  timeText: timeText,
+                  qrToken: parsed.token
+                });
+                if (!saveRes || !saveRes.ok) {
+                  const errMsg = (saveRes && saveRes.error) || 'Không lưu được lượt chấm công lên Supabase.';
+                  console.error('recordAttendanceLog failed:', errMsg);
+                  if (statusEl) {
+                    statusEl.textContent = '❌ Lỗi lưu Supabase: ' + errMsg;
+                    statusEl.className = 'small text-danger fw-600';
+                  }
+                  utils.showToast('Lỗi lưu Supabase: ' + errMsg, 'error', 6000);
+                  setTimeout(function () { isHandlingScan = false; }, 1500);
+                  return;
+                }
+
+                state.attendanceLogs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
+                state.attendanceLogs.unshift(saveRes.log || {
                   id: 'att_' + Date.now(),
                   employeeId: empId,
-                  employeeName: (empObj && empObj.name) || 'Nhân viên',
+                  employeeName: empName,
                   type: nextType,
                   dateISO: todayISO,
                   dateText: dateText,
@@ -17679,6 +17788,7 @@
                   createdAt: now.toISOString()
                 });
                 storage.saveStateRaw(state);
+                uiState.empAttLoadedKey = '';
 
                 cleanupScanner();
                 closeModal();
