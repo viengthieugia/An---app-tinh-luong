@@ -15925,6 +15925,11 @@
       const logs = ownerRawLogs
         .filter(function (x) { return x && x.dateISO === todayISO; });
 
+      const qrSalonName = String(
+        (state && state.settings && (state.settings.appName || state.settings.salonName)) ||
+        'Salon của tôi'
+      ).trim() || 'Salon của tôi';
+
       rootEl.innerHTML =
         '<div class="page-header">' +
         '  <div>' +
@@ -15943,7 +15948,7 @@
         (paused ? '⏸️ Đang tạm khóa mã QR' : '⏳ Tự đổi mã sau: ' + remain + 's') +
         '      </div>' +
         '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>' +
-        '      <div class="small text-muted">Mã cục bộ: <code id="attendance-qr-code-label">' + utils.escapeHTML(token) + '</code></div>' +
+        '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrSalonName) + '</div>' +
         '      <div class="btn-group">' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr">🔄 Làm mới mã</button>' +
         '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause">' +
@@ -15999,8 +16004,6 @@
             if (curSlot !== lastSlot) {
               lastSlot = curSlot;
               const nextToken = computeLocalQrToken(sid, curSlot, uiState.attendanceQrSalt || 0);
-              const lblEl = document.getElementById('attendance-qr-code-label');
-              if (lblEl) lblEl.textContent = nextToken;
               drawLocalQrMatrix(document.getElementById('attendance-qr-canvas'), nextToken);
             }
           } catch (e) { /* ignore */ }
