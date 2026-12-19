@@ -17602,14 +17602,24 @@
               return { ok: true, salonId: qrSalonId, slot: qrSlot, token: txt };
             };
 
-            const processDecodedQr = async function (rawText, statusEl) {
+            const processDecodedQr = async function (rawText, statusEl, debugRawEl) {
               if (isHandlingScan || stopped) return;
               isHandlingScan = true;
               try {
+                const now = new Date();
+                const hhmmss =
+                  String(now.getHours()).padStart(2, '0') + ':' +
+                  String(now.getMinutes()).padStart(2, '0') + ':' +
+                  String(now.getSeconds()).padStart(2, '0');
+                if (debugRawEl) {
+                  debugRawEl.textContent = '📥 Đọc được (' + hhmmss + '): ' + String(rawText || '');
+                  debugRawEl.className = 'small fw-600 text-primary';
+                }
+
                 const parsed = parseAttendanceQr(rawText);
                 if (!parsed.ok) {
                   if (statusEl) {
-                    statusEl.textContent = '⚠️ ' + parsed.error;
+                    statusEl.textContent = '❌ Từ chối: ' + parsed.error;
                     statusEl.className = 'small text-danger fw-600';
                   }
                   utils.showToast(parsed.error, 'warning');
@@ -17617,11 +17627,13 @@
                   return;
                 }
 
-                try {
-                  if (navigator && typeof navigator.vibrate === 'function') {
+                if (navigator && typeof navigator.vibrate === 'function') {
+                  try {
                     navigator.vibrate(100);
+                  } catch (vibErr) {
+                    console.warn('vibrate error:', vibErr);
                   }
-                } catch (e) { /* ignore */ }
+                }
 
                 if (statusEl) {
                   statusEl.textContent = '⏳ Đang xử lý chấm công...';
@@ -17633,7 +17645,6 @@
                   return e && e.id === empId;
                 });
                 const todayISO = utils.todayISO();
-                const now = new Date();
                 const timeText = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
                 const dateText = utils.formatDateVN(todayISO);
 
@@ -17669,7 +17680,7 @@
                 console.error('processDecodedQr error:', err);
                 const msg = (err && err.message) || 'Lỗi xử lý chấm công.';
                 if (statusEl) {
-                  statusEl.textContent = '❌ ' + msg;
+                  statusEl.textContent = '❌ Lỗi: ' + msg;
                   statusEl.className = 'small text-danger fw-600';
                 }
                 utils.showToast('Lỗi chấm công: ' + msg, 'error', 5000);
@@ -17680,9 +17691,10 @@
             openModal({
               title: '📷 Quét mã QR chấm công',
               bodyHTML:
-                '<div style="display:flex;flex-direction:column;align-items:center;gap:10px">' +
+                '<div style="display:flex;flex-direction:column;align-items:center;gap:8px">' +
                 '  <video id="emp-qr-video" class="qr-camera-video" autoplay playsinline muted></video>' +
-                '  <div id="emp-qr-cam-status" class="small text-muted">Đang khởi động camera...</div>' +
+                '  <div id="emp-qr-cam-status" class="small fw-600 text-muted" style="text-align:center">Đang mở camera...</div>' +
+                '  <div id="emp-qr-debug-raw" class="small text-muted" style="text-align:center;word-break:break-all">Chưa bắt được mã QR nào.</div>' +
                 '  <div style="width:100%;border-top:1px dashed var(--border);padding-top:10px">' +
                 '    <div class="small fw-600 mb-1">Hoặc nhập mã thủ công / chọn ảnh QR:</div>' +
                 '    <div class="btn-group" style="width:100%">' +
@@ -17708,13 +17720,14 @@
               onMount: function (bodyEl) {
                 const videoEl = bodyEl.querySelector('#emp-qr-video');
                 const statusEl = bodyEl.querySelector('#emp-qr-cam-status');
+                const debugRawEl = bodyEl.querySelector('#emp-qr-debug-raw');
                 const manualInp = bodyEl.querySelector('#emp-qr-manual-input');
                 const manualBtn = bodyEl.querySelector('#btn-emp-qr-manual-submit');
                 const fileInp = bodyEl.querySelector('#emp-qr-file-input');
 
                 if (manualBtn && manualInp) {
                   manualBtn.addEventListener('click', function () {
-                    processDecodedQr(manualInp.value, statusEl);
+                    processDecodedQr(manualInp.value, statusEl, debugRawEl);
                   });
                 }
 
@@ -17733,9 +17746,9 @@
                         ctx.drawImage(img, 0, 0);
                         if (typeof window.jsQR === 'function') {
                           const imgData = ctx.getImageData(0, 0, c.width, c.height);
-                          const code = window.jsQR(imgData.data, c.width, c.height);
+                          const code = window.jsQR(imgData.data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
                           if (code && code.data) {
-                            processDecodedQr(code.data, statusEl);
+                            processDecodedQr(code.data, statusEl, debugRawEl);
                             return;
                           }
                         }
@@ -17745,9 +17758,19 @@
                         }
                       } catch (err) {
                         console.error('QR image decode error:', err);
-                        utils.showToast('Lỗi đọc ảnh QR.', 'error');
+                        if (statusEl) {
+                          statusEl.textContent = '❌ Lỗi đọc ảnh QR: ' + (err && err.message ? err.message : 'Không xác định');
+                          statusEl.className = 'small text-danger fw-600';
+                        }
                       } finally {
-                        try { URL.revokeObjectURL(objUrl); } catch (e) { /* ignore */ }
+                        URL.revokeObjectURL(objUrl);
+                      }
+                    };
+                    img.onerror = function (err) {
+                      console.error('QR image load error:', err);
+                      if (statusEl) {
+                        statusEl.textContent = '❌ Không thể tải ảnh QR đã chọn.';
+                        statusEl.className = 'small text-danger fw-600';
                       }
                     };
                     img.src = objUrl;
@@ -17760,48 +17783,76 @@
                 if (typeof window !== 'undefined' && typeof window.BarcodeDetector === 'function') {
                   try {
                     detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-                  } catch (e) {
+                  } catch (detInitErr) {
+                    console.warn('BarcodeDetector init fallback to jsQR:', detInitErr);
                     detector = null;
                   }
                 }
+                const hasJsQr = typeof window.jsQR === 'function';
+                const decoderLabel = detector && hasJsQr
+                  ? 'BarcodeDetector + jsQR'
+                  : hasJsQr
+                    ? 'jsQR (Canvas)'
+                    : detector
+                      ? 'BarcodeDetector'
+                      : 'Không có';
 
                 const scanTick = async function () {
                   if (stopped) return;
                   try {
+                    if (!detector && !hasJsQr) {
+                      if (statusEl) {
+                        statusEl.textContent = '❌ Thiếu thư viện giải mã QR (jsQR). Hãy tải lại trang có mạng.';
+                        statusEl.className = 'small text-danger fw-600';
+                      }
+                      return;
+                    }
                     if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0 && !isHandlingScan) {
+                      let decodedValue = '';
                       if (detector) {
                         try {
                           const barcodes = await detector.detect(videoEl);
                           if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                            await processDecodedQr(barcodes[0].rawValue, statusEl);
+                            decodedValue = barcodes[0].rawValue;
                           }
                         } catch (detErr) {
+                          console.warn('BarcodeDetector detect fallback:', detErr);
                           detector = null;
                         }
                       }
-                      if (!detector && typeof window.jsQR === 'function' && offCtx) {
-                        const w = Math.min(480, videoEl.videoWidth);
+                      if (!decodedValue && hasJsQr && offCtx) {
+                        const w = Math.min(640, videoEl.videoWidth);
                         const h = Math.round((videoEl.videoHeight / videoEl.videoWidth) * w);
                         offCanvas.width = w;
                         offCanvas.height = h;
                         offCtx.drawImage(videoEl, 0, 0, w, h);
                         const frame = offCtx.getImageData(0, 0, w, h);
-                        const decoded = window.jsQR(frame.data, w, h, { inversionAttempts: 'dontInvert' });
+                        const decoded = window.jsQR(frame.data, w, h, { inversionAttempts: 'attemptBoth' });
                         if (decoded && decoded.data) {
-                          await processDecodedQr(decoded.data, statusEl);
+                          decodedValue = decoded.data;
                         }
+                      }
+                      if (decodedValue) {
+                        await processDecodedQr(decodedValue, statusEl, debugRawEl);
                       }
                     }
                   } catch (tickErr) {
                     console.error('QR scanTick error:', tickErr);
+                    if (statusEl) {
+                      statusEl.textContent = '❌ Lỗi quét khung hình: ' + (tickErr && tickErr.message ? tickErr.message : 'Không xác định');
+                      statusEl.className = 'small text-danger fw-600';
+                    }
                   }
                   if (!stopped) {
-                    scanTimerId = setTimeout(scanTick, 180);
+                    scanTimerId = setTimeout(scanTick, 160);
                   }
                 };
 
                 if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-                  if (statusEl) statusEl.textContent = 'Trình duyệt không hỗ trợ camera. Hãy nhập mã thủ công hoặc chọn ảnh QR.';
+                  if (statusEl) {
+                    statusEl.textContent = '❌ Trình duyệt không hỗ trợ camera. Hãy nhập mã thủ công hoặc chọn ảnh QR.';
+                    statusEl.className = 'small text-danger fw-600';
+                  }
                   return;
                 }
                 navigator.mediaDevices
@@ -17819,14 +17870,22 @@
                       videoEl.muted = true;
                       videoEl.playsInline = true;
                       videoEl.srcObject = stream;
-                      videoEl.play().catch(function () {});
+                      videoEl.play().catch(function (playErr) {
+                        console.error('video.play error:', playErr);
+                      });
                     }
-                    if (statusEl) statusEl.textContent = 'Camera đã sẵn sàng. Hướng vào mã QR tại quầy lễ tân.';
-                    scanTimerId = setTimeout(scanTick, 250);
+                    if (statusEl) {
+                      statusEl.textContent = '✅ Đã sẵn sàng quét (' + decoderLabel + ')';
+                      statusEl.className = 'small text-success fw-600';
+                    }
+                    scanTimerId = setTimeout(scanTick, 200);
                   })
                   .catch(function (camErr) {
                     console.error('getUserMedia error:', camErr);
-                    if (statusEl) statusEl.textContent = 'Không thể truy cập camera. Hãy cấp quyền hoặc nhập mã thủ công bên dưới.';
+                    if (statusEl) {
+                      statusEl.textContent = '❌ Lỗi mở camera: ' + (camErr && camErr.message ? camErr.message : 'Bị từ chối quyền camera');
+                      statusEl.className = 'small text-danger fw-600';
+                    }
                   });
               }
             });
