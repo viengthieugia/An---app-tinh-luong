@@ -15929,6 +15929,17 @@
         (state && state.settings && (state.settings.appName || state.settings.salonName)) ||
         'Salon của tôi'
       ).trim() || 'Salon của tôi';
+      const formatQrTimestamp = function (d) {
+        const dt = d instanceof Date ? d : new Date();
+        const dd = String(dt.getDate()).padStart(2, '0');
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        const yyyy = String(dt.getFullYear());
+        const hh = String(dt.getHours()).padStart(2, '0');
+        const mi = String(dt.getMinutes()).padStart(2, '0');
+        const ss = String(dt.getSeconds()).padStart(2, '0');
+        return dd + '/' + mm + '/' + yyyy + ' ' + hh + ':' + mi + ':' + ss;
+      };
+      const qrLabelText = qrSalonName + ' / ' + formatQrTimestamp(new Date());
 
       rootEl.innerHTML =
         '<div class="page-header">' +
@@ -15948,7 +15959,7 @@
         (paused ? '⏸️ Đang tạm khóa mã QR' : '⏳ Tự đổi mã sau: ' + remain + 's') +
         '      </div>' +
         '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>' +
-        '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrSalonName) + '</div>' +
+        '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrLabelText) + '</div>' +
         '      <div class="btn-group">' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr">🔄 Làm mới mã</button>' +
         '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause">' +
@@ -16004,6 +16015,8 @@
             if (curSlot !== lastSlot) {
               lastSlot = curSlot;
               const nextToken = computeLocalQrToken(sid, curSlot, uiState.attendanceQrSalt || 0);
+              const lblEl = document.getElementById('attendance-qr-salon-label');
+              if (lblEl) lblEl.textContent = qrSalonName + ' / ' + formatQrTimestamp(new Date());
               drawLocalQrMatrix(document.getElementById('attendance-qr-canvas'), nextToken);
             }
           } catch (e) { /* ignore */ }
