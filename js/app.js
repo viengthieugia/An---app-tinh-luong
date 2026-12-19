@@ -14883,7 +14883,7 @@
         (!isOnline
           ? '<div class="banner banner-warning mb-3"><span>📡 <strong>Cần có mạng để chấm công.</strong> Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.</span></div>'
           : '') +
-        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 30 giây) để ghi nhận giờ vào/ra ca.</p>' +
+        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 60 giây) để ghi nhận giờ vào/ra ca.</p>' +
         '  <button type="button" class="btn btn-primary" style="width:100%" data-action="emp-open-qr-scanner"' + (!isOnline ? ' disabled' : '') + '>📷 Mở camera quét QR</button>' +
         '</div>' +
         '<div class="card">' +
@@ -15855,8 +15855,8 @@
       const paused = Boolean(uiState.attendanceQrPaused);
       const salt = Math.trunc(Number(uiState.attendanceQrSalt) || 0);
       const nowSec = Math.floor(Date.now() / 1000);
-      const slot = Math.floor(nowSec / 30);
-      const remain = 30 - (nowSec % 30);
+      const slot = Math.floor(nowSec / 60);
+      const remain = 60 - (nowSec % 60);
       const token = computeLocalQrToken(sid, slot, salt);
 
       const todayISO = utils.todayISO();
@@ -15867,7 +15867,7 @@
         '<div class="page-header">' +
         '  <div>' +
         '    <h2 class="page-title">⏱️ Chấm công QR — Quầy lễ tân</h2>' +
-        '    <p class="page-desc">Mã QR tự động đổi mỗi 30 giây tại trình duyệt (không gọi API máy chủ)</p>' +
+        '    <p class="page-desc">Mã QR tự động đổi mỗi 60 giây tại trình duyệt (không gọi API máy chủ)</p>' +
         '  </div>' +
         '</div>' +
         '<div class="grid grid-2">' +
@@ -15880,7 +15880,7 @@
         '      <div class="small fw-600" id="qr-countdown-text">' +
         (paused ? '⏸️ Đang tạm khóa mã QR' : '⏳ Tự đổi mã sau: ' + remain + 's') +
         '      </div>' +
-        '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 30) * 100) + '%"></div></div>' +
+        '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>' +
         '      <div class="small text-muted">Mã cục bộ: <code id="attendance-qr-code-label">' + utils.escapeHTML(token) + '</code></div>' +
         '      <div class="btn-group">' +
         '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr">🔄 Làm mới mã</button>' +
@@ -15922,12 +15922,12 @@
               return;
             }
             const curSec = Math.floor(Date.now() / 1000);
-            const curSlot = Math.floor(curSec / 30);
-            const curRemain = 30 - (curSec % 30);
+            const curSlot = Math.floor(curSec / 60);
+            const curRemain = 60 - (curSec % 60);
             const txtEl = document.getElementById('qr-countdown-text');
             const fillEl = document.getElementById('qr-countdown-fill');
             if (txtEl) txtEl.textContent = '⏳ Tự đổi mã sau: ' + curRemain + 's';
-            if (fillEl) fillEl.style.width = Math.round((curRemain / 30) * 100) + '%';
+            if (fillEl) fillEl.style.width = Math.round((curRemain / 60) * 100) + '%';
             if (curSlot !== lastSlot) {
               lastSlot = curSlot;
               const nextToken = computeLocalQrToken(sid, curSlot, uiState.attendanceQrSalt || 0);
@@ -17587,17 +17587,29 @@
 
             const parseAttendanceQr = function (rawText) {
               const txt = String(rawText || '').trim();
-              if (!txt) return { ok: false, error: 'Mã QR trống.' };
+              if (!txt) return { ok: false, error: 'Sai định dạng: mã QR trống.' };
               const sep = txt.indexOf('|') !== -1 ? '|' : '-';
               const parts = txt.split(sep);
               if (parts.length < 4 || parts[0] !== 'SLQR') {
-                return { ok: false, error: 'Mã QR không hợp lệ hoặc không thuộc Sổ Lương.' };
+                return { ok: false, error: 'Sai định dạng: mã QR không thuộc Sổ Lương.' };
               }
               const qrSalonId = String(parts[1] || 'default');
               const qrSlot = parseInt(parts[2], 10);
-              const curSlot = Math.floor(Date.now() / 30000);
+              const qrCodePart = String(parts[3] || '').trim();
+              if (!qrCodePart) {
+                return { ok: false, error: 'Sai mã/secret: thiếu chữ ký xác thực.' };
+              }
+              const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+              const mySalonId =
+                (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.salon_id) ||
+                (supaAuth && supaAuth.activeSalonId) ||
+                '';
+              if (mySalonId && qrSalonId !== String(mySalonId)) {
+                return { ok: false, error: 'Sai salon_id: mã thuộc salon "' + qrSalonId + '" (bạn thuộc "' + mySalonId + '").' };
+              }
+              const curSlot = Math.floor(Date.now() / 60000);
               if (!Number.isFinite(qrSlot) || Math.abs(curSlot - qrSlot) > 1) {
-                return { ok: false, error: 'Mã QR không hợp lệ hoặc đã hết hạn.' };
+                return { ok: false, error: 'Hết hạn: mã QR đã quá chu kỳ 60s (±1 bước).' };
               }
               return { ok: true, salonId: qrSalonId, slot: qrSlot, token: txt };
             };
