@@ -338,6 +338,43 @@ Deno.serve(async (req: Request) => {
     const sRaw = rowJson(settingsRow as Json | null, ['data', 'settings_data', 'settings', 'payload']);
     const settings = sRaw ? filterEmployees(sRaw, empId) : null;
 
+    // Resolve authoritative salon name from owner's settings or __admin_salons__ metadata
+    const rawSettingsObj = (settings && typeof settings.settings === 'object' && settings.settings !== null
+      ? (settings.settings as Json)
+      : {}) as Json;
+    let resolvedSalonName = String(
+      rawSettingsObj.salonName ?? rawSettingsObj.appName ?? rawSettingsObj.name ?? ''
+    ).trim();
+    if (!resolvedSalonName || resolvedSalonName === 'Salon của tôi' || resolvedSalonName === 'Sổ Lương') {
+      const salonsMetaRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', '__admin_salons__')
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      const salonsMetaRow = (salonsMetaRes.data && salonsMetaRes.data[0]) || null;
+      const salonsMetaJson = rowJson(salonsMetaRow as Json | null, ['data', 'settings_data', 'settings', 'payload']);
+      const salonsArr = Array.isArray(salonsMetaJson?.salons) ? (salonsMetaJson?.salons as Json[]) : [];
+      const matchedSalon = salonsArr.find((s) => s && String(s.id ?? '') === salonId);
+      const metaName = String(matchedSalon?.name ?? '').trim();
+      if (metaName && metaName !== 'Sổ Lương') {
+        resolvedSalonName = metaName;
+      }
+    }
+    if (settings && resolvedSalonName) {
+      const nextSettingsObj: Json = { ...rawSettingsObj, appName: resolvedSalonName, salonName: resolvedSalonName };
+      settings.settings = nextSettingsObj;
+    }
+
+    // Prioritize latest employee name from owner's employees[] list matching employee_id
+    const matchedEmp = Array.isArray(settings?.employees)
+      ? ((settings?.employees as Json[]).find((e) => e && String(e.id ?? '') === empId) ?? null)
+      : null;
+    const resolvedEmployeeName = String(
+      matchedEmp?.name ?? access.employee_name ?? access.staff_name ?? ''
+    ).trim();
+
     const days: Array<{ work_date: string; payload: Json }> = [];
     for (const row of (dailyRes.data ?? []) as Json[]) {
       const workDate = String(row.work_date ?? '');
@@ -349,6 +386,7 @@ Deno.serve(async (req: Request) => {
     return reply(200, {
       ok: true,
       hasSettingsRow: Boolean(settingsRow),
+      salonName: resolvedSalonName,
       settings,
       days,
       access: {
@@ -356,6 +394,7 @@ Deno.serve(async (req: Request) => {
         salon_owner_id: ownerId,
         salon_id: salonId,
         employee_id: empId,
+        employee_name: resolvedEmployeeName,
         code_version: Number(access.code_version) || 1
       }
     });

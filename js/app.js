@@ -665,9 +665,9 @@
         return s && s !== 'Sổ Lương' ? s : '';
       };
 
-      // 1. salonSettings.name / appName
+      // 1. salonSettings.salonName / name / appName
       const settingsObj = state && state.settings ? state.settings : null;
-      const settingsName = settingsObj ? cleanName(settingsObj.name || settingsObj.appName) : '';
+      const settingsName = settingsObj ? cleanName(settingsObj.salonName || settingsObj.name || settingsObj.appName) : '';
       if (settingsName && settingsName !== 'Salon của tôi') {
         return settingsName;
       }
@@ -800,6 +800,11 @@
 
     // Undo & Inspect buttons
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const editAppNameBtn = document.getElementById('btn-edit-app-name');
+    if (editAppNameBtn) {
+      const isStaffView = Boolean((supaAuth && supaAuth.mode === 'staff') || uiState.employeePortalMode);
+      editAppNameBtn.classList.toggle('hidden', isStaffView);
+    }
     const isInspectingSalon = Boolean(
       supaAuth &&
       supaAuth.isAdmin &&
@@ -921,6 +926,10 @@
   }
 
   function openRenameAppModal() {
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if ((supaAuth && supaAuth.mode === 'staff') || uiState.employeePortalMode) {
+      return;
+    }
     openModal({
       title: '✏️ Đổi tên ứng dụng',
       bodyHTML:
@@ -14691,6 +14700,9 @@
         utils.showToast((res && res.error) || 'Đã lưu thông tin nhân viên (chưa đồng bộ được tài khoản).', 'warning');
       }
     } else {
+      if (App.supabaseSync && typeof App.supabaseSync.syncStaffAccessEmployeeNames === 'function') {
+        App.supabaseSync.syncStaffAccessEmployeeNames(state.employees);
+      }
       utils.showToast('Đã lưu thông tin nhân viên ' + name + '!', 'success');
     }
     renderAll();
@@ -14755,6 +14767,10 @@
         st.employees = finalEmployees;
       }
     });
+
+    if (App.supabaseSync && typeof App.supabaseSync.syncStaffAccessEmployeeNames === 'function') {
+      App.supabaseSync.syncStaffAccessEmployeeNames(state.employees);
+    }
 
     utils.showToast('Đã lưu cấu hình ' + updated.length + ' nhân viên!', 'success');
     renderAll();
@@ -15474,6 +15490,11 @@
         return;
       }
       uiState.employeePortalEmpId = emp.id;
+      const resolvedEmpName = String(
+        (emp && emp.name) ||
+          (isStaffOnly && supaAuth && supaAuth.staffAccess && (supaAuth.staffAccess.employee_name || supaAuth.staffAccess.staff_name)) ||
+          'Nhân viên'
+      ).trim();
 
       if (!uiState.employeePortalMonth) {
         uiState.employeePortalMonth = utils.todayISO().slice(0, 7);
@@ -15698,7 +15719,7 @@
           '  <div class="card-header"' + (dailyExpanded ? '' : ' style="margin-bottom:0"') + '>' +
           '    <div>' +
           '      <h3 class="card-title">' + renderAppIcon('calendar') + ' Chi tiết từng ngày (' + dailyRows.length + ' ngày)</h3>' +
-          '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(emp.name) + ' · Không thể chỉnh sửa</div>' +
+          '      <div class="small text-muted">Dữ liệu riêng của ' + utils.escapeHTML(resolvedEmpName) + ' · Không thể chỉnh sửa</div>' +
           '    </div>' +
           '    <button type="button" class="btn btn-xs btn-outline" data-action="toggle-emp-portal-daily">' +
           (dailyExpanded ? '▲ Thu gọn' : '▼ Xem chi tiết') +
@@ -15838,7 +15859,7 @@
           ? '📝 Ghi sổ trong ngày'
           : '👤 Lương của tôi') +
         '</h2>' +
-        '    <p class="page-desc">Tài khoản nhân viên · ' + utils.escapeHTML(emp.name) + '</p>' +
+        '    <p class="page-desc">Tài khoản nhân viên · ' + utils.escapeHTML(resolvedEmpName) + '</p>' +
         '  </div>' +
         topActionBtnHTML +
         '</div>' +
@@ -15864,7 +15885,7 @@
             '<div class="card mb-3">' +
             '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
             '  <div class="emp-portal-profile-grid">' +
-            '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(emp.name || 'Nhân viên') + '</strong></div>' +
+            '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(resolvedEmpName) + '</strong></div>' +
             '    <div class="summary-line"><span>Điện thoại</span><strong>' + utils.escapeHTML(empPhoneText) + '</strong></div>' +
             '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
             '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
@@ -20042,7 +20063,7 @@
                 });
                 const lastLog = myTodayLogs.length ? myTodayLogs[0] : null;
                 const nextType = lastLog && lastLog.type === 'in' ? 'out' : 'in';
-                const empName = (empObj && empObj.name) || (supaAuth && supaAuth.staffAccess && supaAuth.staffAccess.staff_name) || 'Nhân viên';
+                const empName = (empObj && empObj.name) || (supaAuth && supaAuth.staffAccess && (supaAuth.staffAccess.employee_name || supaAuth.staffAccess.staff_name)) || 'Nhân viên';
                 const staffEmail = (supaAuth && supaAuth.user && supaAuth.user.email) || '';
 
                 if (!supaSync || typeof supaSync.recordAttendanceLog !== 'function') {

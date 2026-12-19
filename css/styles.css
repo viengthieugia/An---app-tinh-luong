@@ -5477,6 +5477,7 @@ body.is-employee-portal .desktop-nav,
 body.is-employee-portal .mobile-nav,
 body.is-employee-portal #btn-global-undo,
 body.is-employee-portal #btn-header-apikey,
+body.is-employee-portal #btn-edit-app-name,
 body.is-employee-portal #system-banners {
   display: none !important;
 }

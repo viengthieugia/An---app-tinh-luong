@@ -129,6 +129,8 @@
             (!o.clearLastUid && k === ADMIN_VIEW_KEY) ||
             (!o.clearLastUid && /^so_luong_5nv_active_tab_v1/i.test(k)) ||
             (!o.clearSalonNames && k === SALON_NAME_CACHE_KEY) ||
+            (!o.clearSavedCreds &&
+              (k === 'soluong_saved_staff_creds_v1' || k === 'soluong_saved_owner_creds_v1')) ||
             k.indexOf(TRIAL_META_PREFIX) === 0)
         ) {
           preserved[k] = localStorage.getItem(k);
@@ -151,7 +153,10 @@
     authState.lastSyncedDatesJson = {};
     authState.lastSyncedSettingsJson = '';
 
-    clearStoragePreservingSupabaseAuth({ clearSalonNames: Boolean(o.clearLastUid) });
+    clearStoragePreservingSupabaseAuth({
+      clearSalonNames: Boolean(o.clearLastUid),
+      clearSavedCreds: Boolean(o.clearSavedCreds)
+    });
     if (!o.clearLastUid && o.nextOwnerId) {
       setActiveSalonOwnerId(o.nextOwnerId);
       setLastActiveUserId(o.nextOwnerId);
@@ -554,8 +559,16 @@
     if (!st || !payload || typeof payload !== 'object') return;
     if (payload.settings && typeof payload.settings === 'object') {
       st.settings = Object.assign({}, st.settings || {}, payload.settings);
-      if ((!st.settings.appName || String(st.settings.appName).trim() === '') && st.settings.name) {
-        st.settings.appName = String(st.settings.name).trim();
+      const resolvedSettingsName = String(
+        st.settings.salonName || st.settings.appName || st.settings.name || ''
+      ).trim();
+      if (
+        resolvedSettingsName &&
+        (!st.settings.appName ||
+          String(st.settings.appName).trim() === '' ||
+          String(st.settings.appName).trim() === 'Salon của tôi')
+      ) {
+        st.settings.appName = resolvedSettingsName;
       }
       if (!authState.inspectingOwner && typeof storage.saveAIConfig === 'function') {
         const cloudKey = typeof st.settings.geminiApiKey === 'string' ? st.settings.geminiApiKey.trim() : '';
@@ -1251,6 +1264,47 @@
     }
   }
 
+  async function syncStaffAccessEmployeeNames(employees) {
+    try {
+      const client = getClient();
+      const ownerId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
+      const list = Array.isArray(employees) ? employees : [];
+      if (!list.length) return;
+      const res = await client
+        .from('staff_access')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId);
+      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
+      for (let i = 0; i < res.data.length; i++) {
+        const row = res.data[i];
+        if (!row || !row.id) continue;
+        const empId = String(row.employee_id || '');
+        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
+        const nextName = emp && emp.name ? String(emp.name).trim() : '';
+        if (!nextName) continue;
+        const patch = {};
+        let changed = false;
+        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
+          patch.employee_name = nextName;
+          changed = true;
+        }
+        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
+          patch.staff_name = nextName;
+          changed = true;
+        }
+        if (changed) {
+          patch.updated_at = new Date().toISOString();
+          await client.from('staff_access').update(patch).eq('id', row.id);
+        }
+      }
+    } catch (e) {
+      // ignore if staff_access has no name column or transient network error
+    }
+  }
+
   let lockPollTimer = null;
 
   function cleanupProfileRealtime() {
@@ -1637,6 +1691,47 @@
     }
   }
 
+  async function syncStaffAccessEmployeeNames(employees) {
+    try {
+      const client = getClient();
+      const ownerId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
+      const list = Array.isArray(employees) ? employees : [];
+      if (!list.length) return;
+      const res = await client
+        .from('staff_access')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId);
+      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
+      for (let i = 0; i < res.data.length; i++) {
+        const row = res.data[i];
+        if (!row || !row.id) continue;
+        const empId = String(row.employee_id || '');
+        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
+        const nextName = emp && emp.name ? String(emp.name).trim() : '';
+        if (!nextName) continue;
+        const patch = {};
+        let changed = false;
+        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
+          patch.employee_name = nextName;
+          changed = true;
+        }
+        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
+          patch.staff_name = nextName;
+          changed = true;
+        }
+        if (changed) {
+          patch.updated_at = new Date().toISOString();
+          await client.from('staff_access').update(patch).eq('id', row.id);
+        }
+      }
+    } catch (e) {
+      // ignore if staff_access has no name column or transient network error
+    }
+  }
+
   // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
   // employee's own records. There is intentionally NO fallback to direct table reads.
   async function loadStaffStateFromServer() {
@@ -1656,6 +1751,41 @@
           ? storage.createDefaultState()
           : storage.loadState();
       if (data.settings) applySettingsPayloadToState(base, data.settings);
+      const staffSalonId =
+        (data.access && data.access.salon_id) ||
+        (authState.staffAccess && authState.staffAccess.salon_id) ||
+        authState.activeSalonId ||
+        DEFAULT_SALON_ID;
+      const serverSalonName = String(
+        data.salonName ||
+          (base.settings && (base.settings.salonName || base.settings.appName || base.settings.name)) ||
+          ''
+      ).trim();
+      if (serverSalonName && serverSalonName !== 'Sổ Lương') {
+        base.settings = base.settings || {};
+        base.settings.appName = serverSalonName;
+        base.settings.salonName = serverSalonName;
+        setCachedSalonName(staffSalonId, serverSalonName);
+      }
+      const staffEmpId =
+        (data.access && data.access.employee_id) ||
+        (authState.staffAccess && authState.staffAccess.employee_id) ||
+        '';
+      const matchedServerEmp = Array.isArray(base.employees)
+        ? base.employees.find(function (e) { return e && String(e.id || '') === String(staffEmpId || ''); })
+        : null;
+      const latestEmpName = String(
+        (matchedServerEmp && matchedServerEmp.name) ||
+          (data.access && (data.access.employee_name || data.access.staff_name)) ||
+          ''
+      ).trim();
+      if (matchedServerEmp && !String(matchedServerEmp.name || '').trim() && latestEmpName) {
+        matchedServerEmp.name = latestEmpName;
+      }
+      if (authState.staffAccess && latestEmpName) {
+        authState.staffAccess.employee_name = latestEmpName;
+        authState.staffAccess.staff_name = latestEmpName;
+      }
       base.dailyEntries = [];
       base.bonuses = [];
       base.penalties = [];
@@ -1687,6 +1817,7 @@
             salon_owner_id: sa.salon_owner_id || '',
             salon_id: sa.salon_id || DEFAULT_SALON_ID,
             employee_id: sa.employee_id || '',
+            employee_name: sa.employee_name || sa.staff_name || '',
             code_version: Number(sa.code_version) || 1
           }
         });
@@ -3170,7 +3301,7 @@
     authState.salonNetIncomes = {};
     authState.ownerSalonMetaMap = {};
     authState.inspectingOwner = null;
-    clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+    clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true, clearSavedCreds: true });
     if (storage && typeof storage.clearAIConfig === 'function') {
       storage.clearAIConfig();
     }
@@ -3180,7 +3311,12 @@
     // Even if the network call failed, make sure no session token / role cache / payroll data stays on the device.
     try {
       Object.keys(localStorage).forEach(function (k) {
-        if (/^sb-.*-auth-token/i.test(k) || /^supabase\.auth\./i.test(k) || k === ROLE_CACHE_KEY) {
+        if (
+          /^sb-.*-auth-token/i.test(k) ||
+          /^supabase\.auth\./i.test(k) ||
+          k === ROLE_CACHE_KEY ||
+          k === 'soluong_saved_staff_creds_v1'
+        ) {
           localStorage.removeItem(k);
         }
       });
@@ -3213,6 +3349,9 @@
       }
       authState.pendingSettings = false;
       authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
+      if (st && Array.isArray(st.employees)) {
+        syncStaffAccessEmployeeNames(st.employees);
+      }
       return { ok: true };
     } catch (err) {
       console.error('saveUserSettingsNow error:', err);
@@ -3906,6 +4045,47 @@
     }
   }
 
+  async function syncStaffAccessEmployeeNames(employees) {
+    try {
+      const client = getClient();
+      const ownerId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
+      const list = Array.isArray(employees) ? employees : [];
+      if (!list.length) return;
+      const res = await client
+        .from('staff_access')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId);
+      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
+      for (let i = 0; i < res.data.length; i++) {
+        const row = res.data[i];
+        if (!row || !row.id) continue;
+        const empId = String(row.employee_id || '');
+        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
+        const nextName = emp && emp.name ? String(emp.name).trim() : '';
+        if (!nextName) continue;
+        const patch = {};
+        let changed = false;
+        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
+          patch.employee_name = nextName;
+          changed = true;
+        }
+        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
+          patch.staff_name = nextName;
+          changed = true;
+        }
+        if (changed) {
+          patch.updated_at = new Date().toISOString();
+          await client.from('staff_access').update(patch).eq('id', row.id);
+        }
+      }
+    } catch (e) {
+      // ignore if staff_access has no name column or transient network error
+    }
+  }
+
   async function deleteStaffAccount(target) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -4023,6 +4203,47 @@
     }
   }
 
+  async function syncStaffAccessEmployeeNames(employees) {
+    try {
+      const client = getClient();
+      const ownerId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
+      const list = Array.isArray(employees) ? employees : [];
+      if (!list.length) return;
+      const res = await client
+        .from('staff_access')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId);
+      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
+      for (let i = 0; i < res.data.length; i++) {
+        const row = res.data[i];
+        if (!row || !row.id) continue;
+        const empId = String(row.employee_id || '');
+        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
+        const nextName = emp && emp.name ? String(emp.name).trim() : '';
+        if (!nextName) continue;
+        const patch = {};
+        let changed = false;
+        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
+          patch.employee_name = nextName;
+          changed = true;
+        }
+        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
+          patch.staff_name = nextName;
+          changed = true;
+        }
+        if (changed) {
+          patch.updated_at = new Date().toISOString();
+          await client.from('staff_access').update(patch).eq('id', row.id);
+        }
+      }
+    } catch (e) {
+      // ignore if staff_access has no name column or transient network error
+    }
+  }
+
   async function provisionStaffAccess(emp, newCode) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -4056,7 +4277,7 @@
 
       const existingRes = await client
         .from('staff_access')
-        .select('id, code_version')
+        .select('*')
         .eq('salon_owner_id', ownerId)
         .eq('salon_id', salonId)
         .eq('employee_id', emp.id)
@@ -4075,6 +4296,10 @@
         code_version: nextVersion,
         updated_at: new Date().toISOString()
       };
+      if (existingRes && existingRes.data && emp.name) {
+        if ('employee_name' in existingRes.data) upsertPayload.employee_name = String(emp.name).trim();
+        if ('staff_name' in existingRes.data) upsertPayload.staff_name = String(emp.name).trim();
+      }
 
       const saRes = existingRes && existingRes.data && existingRes.data.id
         ? await client.from('staff_access').update(upsertPayload).eq('id', existingRes.data.id)
@@ -4090,6 +4315,47 @@
       return { ok: true, codeVersion: nextVersion, email: email, code: code };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
+  async function syncStaffAccessEmployeeNames(employees) {
+    try {
+      const client = getClient();
+      const ownerId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
+      const list = Array.isArray(employees) ? employees : [];
+      if (!list.length) return;
+      const res = await client
+        .from('staff_access')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId);
+      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
+      for (let i = 0; i < res.data.length; i++) {
+        const row = res.data[i];
+        if (!row || !row.id) continue;
+        const empId = String(row.employee_id || '');
+        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
+        const nextName = emp && emp.name ? String(emp.name).trim() : '';
+        if (!nextName) continue;
+        const patch = {};
+        let changed = false;
+        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
+          patch.employee_name = nextName;
+          changed = true;
+        }
+        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
+          patch.staff_name = nextName;
+          changed = true;
+        }
+        if (changed) {
+          patch.updated_at = new Date().toISOString();
+          await client.from('staff_access').update(patch).eq('id', row.id);
+        }
+      }
+    } catch (e) {
+      // ignore if staff_access has no name column or transient network error
     }
   }
 
@@ -4236,6 +4502,7 @@
     getSuperAdminProfiles: getSuperAdminProfiles,
     deleteAdminUser: deleteAdminUser,
     provisionStaffAccess: provisionStaffAccess,
+    syncStaffAccessEmployeeNames: syncStaffAccessEmployeeNames,
     deleteStaffAccount: deleteStaffAccount,
     getCachedSalonName: getCachedSalonName,
     setCachedSalonName: setCachedSalonName,
