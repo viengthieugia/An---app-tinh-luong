@@ -217,6 +217,7 @@
     adminLoading: false,
     ownerStaffByEmpId: {},
     ownerStaffList: [],
+    attendanceLogs: [],
     realtimeChannel: null,
     profileChannel: null,
     staffChannel: null,
@@ -3141,6 +3142,136 @@
     }
   }
 
+  async function recordAttendanceLog(entry) {
+    const client = getClient();
+    if (!client) return { ok: false, error: 'Supabase SDK chưa sẵn sàng.' };
+    try {
+      const e = entry || {};
+      const isStaff = authState.mode === 'staff' && authState.staffAccess;
+      const ownerId = isStaff
+        ? String(authState.staffAccess.salon_owner_id || '')
+        : getEffectiveOwnerId();
+      const salonId = isStaff
+        ? String(authState.staffAccess.salon_id || DEFAULT_SALON_ID)
+        : (getEffectiveSalonId() || DEFAULT_SALON_ID);
+      const staffEmail = isStaff
+        ? normalizeEmail(authState.staffAccess.email || authState.staffAccess.staff_email || (authState.session && authState.session.user && authState.session.user.email))
+        : normalizeEmail(e.staffEmail);
+      const empId = String(
+        e.employeeId ||
+        (isStaff && (authState.staffAccess.employee_id || authState.staffAccess.staff_id)) ||
+        ''
+      );
+      if (!ownerId || !empId) {
+        return { ok: false, error: 'Thiếu thông tin chủ salon hoặc mã nhân viên.' };
+      }
+
+      const row = {
+        salon_owner_id: ownerId,
+        salon_id: salonId,
+        employee_id: empId,
+        employee_name: String(e.employeeName || 'Nhân viên'),
+        staff_email: staffEmail,
+        type: e.type === 'out' ? 'out' : 'in',
+        work_date: String(e.dateISO || utils.todayISO()),
+        time_text: String(e.timeText || ''),
+        qr_token: String(e.qrToken || '')
+      };
+
+      const res = await client
+        .from('attendance_logs')
+        .insert(row)
+        .select('*')
+        .maybeSingle();
+
+      if (res && res.error) {
+        console.error('recordAttendanceLog insert error:', res.error);
+        return { ok: false, error: res.error.message || 'Không thể lưu chấm công lên Supabase.' };
+      }
+
+      const saved = (res && res.data) || row;
+      const normalized = {
+        id: saved.id || ('att_' + Date.now()),
+        employeeId: saved.employee_id,
+        employeeName: saved.employee_name || 'Nhân viên',
+        staffEmail: saved.staff_email || staffEmail,
+        type: saved.type === 'out' ? 'out' : 'in',
+        dateISO: saved.work_date,
+        dateText: utils.formatDateVN(saved.work_date),
+        timeText: saved.time_text || '',
+        salonId: saved.salon_id || salonId,
+        createdAt: saved.created_at || new Date().toISOString()
+      };
+      authState.attendanceLogs = [normalized].concat(
+        (Array.isArray(authState.attendanceLogs) ? authState.attendanceLogs : []).filter(function (x) {
+          return x && x.id !== normalized.id;
+        })
+      );
+      return { ok: true, log: normalized };
+    } catch (err) {
+      console.error('recordAttendanceLog exception:', err);
+      return { ok: false, error: (err && err.message) || 'Lỗi lưu chấm công.' };
+    }
+  }
+
+  async function loadAttendanceLogs(opts) {
+    const client = getClient();
+    if (!client) return { ok: false, error: 'Supabase SDK chưa sẵn sàng.', logs: [] };
+    try {
+      const o = opts || {};
+      const isStaff = authState.mode === 'staff' && authState.staffAccess;
+      const ownerId = isStaff
+        ? String(authState.staffAccess.salon_owner_id || '')
+        : getEffectiveOwnerId();
+      const salonId = isStaff
+        ? String(authState.staffAccess.salon_id || DEFAULT_SALON_ID)
+        : (getEffectiveSalonId() || DEFAULT_SALON_ID);
+      if (!ownerId) return { ok: false, error: 'Chưa xác định chủ salon.', logs: [] };
+
+      let query = client
+        .from('attendance_logs')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId);
+
+      if (isStaff) {
+        const empId = String(authState.staffAccess.employee_id || authState.staffAccess.staff_id || '');
+        if (empId) query = query.eq('employee_id', empId);
+      } else if (o.dateISO) {
+        query = query.eq('work_date', String(o.dateISO));
+      }
+
+      const res = await query
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+      if (res && res.error) {
+        console.error('loadAttendanceLogs error:', res.error);
+        return { ok: false, error: res.error.message || 'Lỗi tải dữ liệu chấm công.', logs: [] };
+      }
+
+      const mapped = (Array.isArray(res && res.data) ? res.data : []).map(function (r) {
+        return {
+          id: r.id,
+          employeeId: r.employee_id,
+          employeeName: r.employee_name || 'Nhân viên',
+          staffEmail: r.staff_email || '',
+          type: r.type === 'out' ? 'out' : 'in',
+          dateISO: r.work_date,
+          dateText: utils.formatDateVN(r.work_date),
+          timeText: r.time_text || '',
+          salonId: r.salon_id || salonId,
+          createdAt: r.created_at || ''
+        };
+      });
+      authState.attendanceLogs = mapped;
+      return { ok: true, logs: mapped };
+    } catch (err) {
+      console.error('loadAttendanceLogs exception:', err);
+      return { ok: false, error: (err && err.message) || 'Lỗi tải dữ liệu chấm công.', logs: [] };
+    }
+  }
+
   async function loadOwnerStaffAccounts() {
     const client = getClient();
     const ownerId = getEffectiveOwnerId();
@@ -3946,6 +4077,8 @@
     setCachedSalonName: setCachedSalonName,
     syncRenamedSalonName: syncRenamedSalonName,
     saveUserGeminiConfig: saveUserGeminiConfig,
+    recordAttendanceLog: recordAttendanceLog,
+    loadAttendanceLogs: loadAttendanceLogs,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);
