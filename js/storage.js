@@ -36,6 +36,8 @@
         appName: DEFAULT_APP_NAME,
         salonStreet: '',
         salonHouseNumber: '',
+        salonPostalCode: '',
+        salonCity: '',
         salonPostalCity: '',
         salonEmail: '',
         salonPhone: '',

@@ -3204,6 +3204,8 @@
             const extractedInfo = {
               salonStreet: settingsObj ? String(settingsObj.salonStreet || '').trim() : '',
               salonHouseNumber: settingsObj ? String(settingsObj.salonHouseNumber || '').trim() : '',
+              salonPostalCode: settingsObj ? String(settingsObj.salonPostalCode || '').trim() : '',
+              salonCity: settingsObj ? String(settingsObj.salonCity || '').trim() : '',
               salonPostalCity: settingsObj ? String(settingsObj.salonPostalCity || '').trim() : '',
               salonEmail: settingsObj ? String(settingsObj.salonEmail || '').trim() : '',
               salonPhone: settingsObj ? String(settingsObj.salonPhone || '').trim() : ''
@@ -3258,6 +3260,8 @@
                   name: picked,
                   salonStreet: rInfo.salonStreet || '',
                   salonHouseNumber: rInfo.salonHouseNumber || '',
+                  salonPostalCode: rInfo.salonPostalCode || '',
+                  salonCity: rInfo.salonCity || '',
                   salonPostalCity: rInfo.salonPostalCity || '',
                   salonEmail: rInfo.salonEmail || '',
                   salonPhone: rInfo.salonPhone || ''
@@ -3278,6 +3282,8 @@
                   name: r.name || 'Salon của tôi',
                   salonStreet: r.salonStreet || '',
                   salonHouseNumber: r.salonHouseNumber || '',
+                  salonPostalCode: r.salonPostalCode || '',
+                  salonCity: r.salonCity || '',
                   salonPostalCity: r.salonPostalCity || '',
                   salonEmail: r.salonEmail || '',
                   salonPhone: r.salonPhone || ''

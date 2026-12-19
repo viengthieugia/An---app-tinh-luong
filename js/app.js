@@ -7314,9 +7314,10 @@
       '  </div>' +
       '</div>' +
 
-      // Cài đặt salon (mở modal chỉnh sửa thông tin salon)
+      // Cài đặt salon (mở modal xem / chỉnh sửa thông tin salon)
       (function () {
         const curName = getAppName();
+        const isLockedInspectView = Boolean(getSuperAdminInspectFlags().isLockedReadOnly);
         return (
           '<div class="card mb-3">' +
           '  <div class="icon-pack-accordion-btn" style="cursor:default">' +
@@ -7324,7 +7325,9 @@
           '      <span class="fw-bold">' + renderAppIcon('tag') + ' Cài đặt salon</span>' +
           '      <span class="badge badge-neutral">' + utils.escapeHTML(curName) + '</span>' +
           '    </span>' +
-          '    <button type="button" class="btn btn-outline btn-xs" data-action="open-salon-settings-modal">' + renderAppIcon('edit') + ' Chỉnh sửa</button>' +
+          '    <button type="button" class="btn btn-outline btn-xs" data-action="open-salon-settings-modal">' +
+          (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
+          '</button>' +
           '  </div>' +
           '</div>'
         );
@@ -15646,8 +15649,7 @@
         '#btn-paste-settings-api-key',
         '#btn-test-save-ai-settings',
         '#btn-save-ai-settings',
-        // 8. Khôi phục từ JSON & Cài đặt salon
-        '[data-action="open-salon-settings-modal"]',
+        // 8. Khôi phục từ JSON
         '#restore-json-input'
       ];
 
@@ -16542,81 +16544,108 @@
 
         if (action === 'open-salon-settings-modal') {
           try {
+            const isReadOnly = Boolean(getSuperAdminInspectFlags().isLockedReadOnly);
             const stSettings = (state && state.settings) || {};
             const curName = String(getAppName() || 'Salon của tôi').slice(0, 15);
             const curStreet = String(stSettings.salonStreet || '');
             const curHouse = String(stSettings.salonHouseNumber || '');
-            const curPostalCity = String(stSettings.salonPostalCity || '');
+            let curPostalCode = String(stSettings.salonPostalCode || '').trim();
+            let curCity = String(stSettings.salonCity || '').trim();
+            if (!curPostalCode && !curCity && stSettings.salonPostalCity) {
+              const legacy = String(stSettings.salonPostalCity || '').trim();
+              const m = legacy.match(/^([0-9A-Za-z\-]{3,10})\s+(.+)$/);
+              if (m) {
+                curPostalCode = m[1];
+                curCity = m[2];
+              } else {
+                curCity = legacy;
+              }
+            }
             const curEmail = String(stSettings.salonEmail || '');
             const curPhone = String(stSettings.salonPhone || '');
+            const roAttrs = isReadOnly ? ' disabled readonly' : '';
+            const modalButtons = [{ label: 'Đóng', className: 'btn-outline' }];
+            if (!isReadOnly) {
+              modalButtons.push({
+                label: '💾 Lưu',
+                className: 'btn-primary',
+                onClick: function (close, bodyEl) {
+                  if (getSuperAdminInspectFlags().isLockedReadOnly) return;
+                  const nameVal = String((bodyEl.querySelector('#salon-cfg-name') && bodyEl.querySelector('#salon-cfg-name').value) || '').trim().slice(0, 15);
+                  if (!nameVal) {
+                    utils.showToast('Vui lòng nhập Tên salon.', 'warning');
+                    return;
+                  }
+                  const postalCodeVal = String((bodyEl.querySelector('#salon-cfg-postal-code') && bodyEl.querySelector('#salon-cfg-postal-code').value) || '').trim();
+                  const cityVal = String((bodyEl.querySelector('#salon-cfg-city') && bodyEl.querySelector('#salon-cfg-city').value) || '').trim();
+                  state.settings = state.settings || {};
+                  state.settings.appName = nameVal;
+                  state.settings.salonStreet = String((bodyEl.querySelector('#salon-cfg-street') && bodyEl.querySelector('#salon-cfg-street').value) || '').trim();
+                  state.settings.salonHouseNumber = String((bodyEl.querySelector('#salon-cfg-house') && bodyEl.querySelector('#salon-cfg-house').value) || '').trim();
+                  state.settings.salonPostalCode = postalCodeVal;
+                  state.settings.salonCity = cityVal;
+                  state.settings.salonPostalCity = [postalCodeVal, cityVal].filter(Boolean).join(' ');
+                  state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
+                  state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
+                  storage.saveStateRaw(state);
+                  if (App.supabaseSync) {
+                    const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
+                    if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
+                      App.supabaseSync.syncRenamedSalonName(sid, nameVal, state);
+                    } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
+                      App.supabaseSync.setCachedSalonName(sid, nameVal);
+                    }
+                  }
+                  close();
+                  renderSystemChrome();
+                  if (uiState.activeTab === 'settings') renderSettings();
+                  utils.showToast('Đã lưu cài đặt salon "' + nameVal + '".', 'success');
+                }
+              });
+            }
             openModal({
-              title: '🏪 Cài đặt salon',
+              title: isReadOnly ? '👁️ Xem cài đặt salon' : '🏪 Cài đặt salon',
               bodyHTML:
                 '<div class="form-group">' +
                 '  <label class="form-label" for="salon-cfg-name">Tên salon * <span class="small text-muted">(tối đa 15 ký tự)</span></label>' +
-                '  <input id="salon-cfg-name" class="input" type="text" maxlength="15" value="' + utils.escapeHTML(curName) + '" placeholder="Salon của tôi" />' +
+                '  <input id="salon-cfg-name" class="input" type="text" maxlength="15" value="' + utils.escapeHTML(curName) + '" placeholder="Salon của tôi"' + roAttrs + ' />' +
                 '</div>' +
                 '<div class="grid grid-2" style="gap:10px">' +
                 '  <div class="form-group">' +
                 '    <label class="form-label" for="salon-cfg-street">Đường phố</label>' +
-                '    <input id="salon-cfg-street" class="input" type="text" value="' + utils.escapeHTML(curStreet) + '" placeholder="Nhập tên đường..." />' +
+                '    <input id="salon-cfg-street" class="input" type="text" value="' + utils.escapeHTML(curStreet) + '" placeholder="Nhập tên đường..."' + roAttrs + ' />' +
                 '  </div>' +
                 '  <div class="form-group">' +
                 '    <label class="form-label" for="salon-cfg-house">Số nhà</label>' +
-                '    <input id="salon-cfg-house" class="input" type="text" value="' + utils.escapeHTML(curHouse) + '" placeholder="VD: 12A/4..." />' +
+                '    <input id="salon-cfg-house" class="input" type="text" value="' + utils.escapeHTML(curHouse) + '" placeholder="VD: 12A/4..."' + roAttrs + ' />' +
                 '  </div>' +
                 '</div>' +
-                '<div class="form-group">' +
-                '  <label class="form-label" for="salon-cfg-postal-city">Mã bưu điện - Thành phố</label>' +
-                '  <input id="salon-cfg-postal-city" class="input" type="text" value="' + utils.escapeHTML(curPostalCity) + '" placeholder="VD: 00-001 Warszawa" />' +
+                '<div class="grid grid-2" style="gap:10px">' +
+                '  <div class="form-group">' +
+                '    <label class="form-label" for="salon-cfg-postal-code">Mã bưu điện</label>' +
+                '    <input id="salon-cfg-postal-code" class="input" type="text" value="' + utils.escapeHTML(curPostalCode) + '" placeholder="VD: 00-001"' + roAttrs + ' />' +
+                '  </div>' +
+                '  <div class="form-group">' +
+                '    <label class="form-label" for="salon-cfg-city">Thành phố</label>' +
+                '    <input id="salon-cfg-city" class="input" type="text" value="' + utils.escapeHTML(curCity) + '" placeholder="VD: Warszawa"' + roAttrs + ' />' +
+                '  </div>' +
                 '</div>' +
                 '<div class="grid grid-2" style="gap:10px">' +
                 '  <div class="form-group mb-0">' +
                 '    <label class="form-label" for="salon-cfg-email">Email</label>' +
-                '    <input id="salon-cfg-email" class="input" type="email" value="' + utils.escapeHTML(curEmail) + '" placeholder="salon@example.com" />' +
+                '    <input id="salon-cfg-email" class="input" type="email" value="' + utils.escapeHTML(curEmail) + '" placeholder="salon@example.com"' + roAttrs + ' />' +
                 '  </div>' +
                 '  <div class="form-group mb-0">' +
                 '    <label class="form-label" for="salon-cfg-phone">Số điện thoại</label>' +
-                '    <input id="salon-cfg-phone" class="input" type="tel" value="' + utils.escapeHTML(curPhone) + '" placeholder="Nhập số điện thoại..." />' +
+                '    <input id="salon-cfg-phone" class="input" type="tel" value="' + utils.escapeHTML(curPhone) + '" placeholder="Nhập số điện thoại..."' + roAttrs + ' />' +
                 '  </div>' +
                 '</div>',
-              buttons: [
-                { label: 'Đóng', className: 'btn-outline' },
-                {
-                  label: '💾 Lưu',
-                  className: 'btn-primary',
-                  onClick: function (close, bodyEl) {
-                    const nameVal = String((bodyEl.querySelector('#salon-cfg-name') && bodyEl.querySelector('#salon-cfg-name').value) || '').trim().slice(0, 15);
-                    if (!nameVal) {
-                      utils.showToast('Vui lòng nhập Tên salon.', 'warning');
-                      return;
-                    }
-                    state.settings = state.settings || {};
-                    state.settings.appName = nameVal;
-                    state.settings.salonStreet = String((bodyEl.querySelector('#salon-cfg-street') && bodyEl.querySelector('#salon-cfg-street').value) || '').trim();
-                    state.settings.salonHouseNumber = String((bodyEl.querySelector('#salon-cfg-house') && bodyEl.querySelector('#salon-cfg-house').value) || '').trim();
-                    state.settings.salonPostalCity = String((bodyEl.querySelector('#salon-cfg-postal-city') && bodyEl.querySelector('#salon-cfg-postal-city').value) || '').trim();
-                    state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
-                    state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
-                    storage.saveStateRaw(state);
-                    if (App.supabaseSync) {
-                      const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
-                      if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
-                        App.supabaseSync.syncRenamedSalonName(sid, nameVal, state);
-                      } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
-                        App.supabaseSync.setCachedSalonName(sid, nameVal);
-                      }
-                    }
-                    close();
-                    renderSystemChrome();
-                    if (uiState.activeTab === 'settings') renderSettings();
-                    utils.showToast('Đã lưu cài đặt salon "' + nameVal + '".', 'success');
-                  }
-                }
-              ],
+              buttons: modalButtons,
               onMount: function (bodyEl) {
-                const inp = bodyEl.querySelector('#salon-cfg-name');
-                if (inp) setTimeout(function () { inp.focus(); }, 40);
+                if (!isReadOnly) {
+                  const inp = bodyEl.querySelector('#salon-cfg-name');
+                  if (inp) setTimeout(function () { inp.focus(); }, 40);
+                }
               }
             });
           } catch (e) { /* ignore */ }
@@ -17410,7 +17439,13 @@
               salonsList.forEach(function (s) {
                 if (!s) return;
                 const sname = String(s.name || 'Salon của tôi').trim() || 'Salon của tôi';
-                const addrParts = [s.salonStreet || '', s.salonHouseNumber || '', s.salonPostalCity || '']
+                const addrParts = [
+                  s.salonStreet || '',
+                  s.salonHouseNumber || '',
+                  s.salonPostalCode || '',
+                  s.salonCity || '',
+                  (!s.salonPostalCode && !s.salonCity ? (s.salonPostalCity || '') : '')
+                ]
                   .map(function (x) { return String(x || '').trim(); })
                   .filter(Boolean);
                 allEntries.push({
@@ -20079,7 +20114,7 @@
         if (target.closest('#btn-inspect-edit, #btn-inspect-exit-logo, #btn-inspect-exit-action, #btn-admin-home')) return true;
         if (target.closest('.nav-btn, [data-tab], [data-goto-tab], .quick-tab-btn, .cal-nav-btn, .ai-day-tab')) return true;
         if (target.closest('details, summary, .emp-settings-card-main, .emp-info-pill, .emp-info-past-row, .emp-cfg-accordion-btn, .salon-month-picker-btn, .emp-portal-month-picker-btn')) return true;
-        if (target.closest('#past-period-select, #past-period-start, #past-period-end, #btn-past-apply-range, #btn-past-step-next, #btn-past-step-prev, #btn-print-all-payslips, [data-action="toggle-payslip-expand"], [data-action="payslip-pdf"], [data-action="payslip-png"], [data-action="view-archive-payslip"], [data-action="view-past-periods"], [data-action="view-snapshot-payslip"], [data-action="open-past-payslip"]')) return true;
+        if (target.closest('#past-period-select, #past-period-start, #past-period-end, #btn-past-apply-range, #btn-past-step-next, #btn-past-step-prev, #btn-print-all-payslips, [data-action="open-salon-settings-modal"], [data-action="toggle-payslip-expand"], [data-action="payslip-pdf"], [data-action="payslip-png"], [data-action="view-archive-payslip"], [data-action="view-past-periods"], [data-action="view-snapshot-payslip"], [data-action="open-past-payslip"]')) return true;
         if (
           target.closest('select') &&
           !target.closest('#settings-theme-select, #settings-icon-pack-select, #settings-review-mode2-min, #settings-review-mode2-max, #settings-rounding-mode, #settings-ai-model') &&
@@ -20091,6 +20126,7 @@
       }
 
       const READ_ONLY_SAFE_ACTIONS = {
+        'open-salon-settings-modal': true,
         'toggle-payslip-expand': true,
         'payslip-pdf': true,
         'payslip-png': true,
@@ -20105,7 +20141,6 @@
       };
 
       const READ_ONLY_BLOCKED_ACTIONS = {
-        'open-salon-settings-modal': true,
         'mark-paid': true,
         'rate-employee-day': true,
         'toggle-offday': true,
