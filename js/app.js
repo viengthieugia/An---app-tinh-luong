@@ -474,6 +474,10 @@
 
   function closeModal() {
     try {
+      if (typeof window.__empQrScanCleanup === 'function') {
+        window.__empQrScanCleanup();
+        window.__empQrScanCleanup = null;
+      }
       const vid = document.getElementById('emp-qr-video');
       if (vid && vid.srcObject && typeof vid.srcObject.getTracks === 'function') {
         vid.srcObject.getTracks().forEach(function (tr) {
@@ -15782,16 +15786,17 @@
 
   function computeLocalQrToken(salonId, slot, salt) {
     try {
-      const raw = String(salonId || 'default') + '|' + String(slot) + '|' + String(salt || 0);
+      const sid = String(salonId || 'default').replace(/\|/g, '_');
+      const raw = sid + '|' + String(slot) + '|' + String(salt || 0);
       let h = 2166136261;
       for (let i = 0; i < raw.length; i++) {
         h ^= raw.charCodeAt(i);
         h = Math.imul(h, 16777619);
       }
       const code = (h >>> 0).toString(36).toUpperCase().padStart(7, '0');
-      return 'SLQR-' + String(salonId || 'default') + '-' + String(slot) + '-' + code;
+      return 'SLQR|' + sid + '|' + String(slot) + '|' + code;
     } catch (e) {
-      return 'SLQR-LOCAL';
+      return 'SLQR|default|0|LOCAL';
     }
   }
 
@@ -15800,45 +15805,40 @@
       if (!canvas || typeof canvas.getContext !== 'function') return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const n = 21;
       const size = canvas.width;
+      if (typeof window !== 'undefined' && typeof window.qrcode === 'function') {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(String(text || 'SLQR'));
+        qr.make();
+        const count = qr.getModuleCount();
+        const margin = 2;
+        const cell = Math.floor(size / (count + margin * 2));
+        const offset = Math.floor((size - cell * count) / 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = '#0f172a';
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
+            }
+          }
+        }
+        return;
+      }
+      // Offline fallback if qrcode-generator script did not load
+      const n = 21;
       const cell = Math.floor(size / (n + 2));
       const offset = Math.floor((size - cell * n) / 2);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, size, size);
       ctx.fillStyle = '#0f172a';
-
-      const drawFinder = function (r0, c0) {
-        for (let r = 0; r < 7; r++) {
-          for (let c = 0; c < 7; c++) {
-            const border = r === 0 || r === 6 || c === 0 || c === 6;
-            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-            if (border || center) {
-              ctx.fillRect(offset + (c0 + c) * cell, offset + (r0 + r) * cell, cell, cell);
-            }
-          }
-        }
-      };
-      drawFinder(0, 0);
-      drawFinder(0, n - 7);
-      drawFinder(n - 7, 0);
-
-      let seed = 0x811c9dc5;
-      const str = String(text || 'SLQR');
-      for (let i = 0; i < str.length; i++) {
-        seed ^= str.charCodeAt(i);
-        seed = Math.imul(seed, 16777619);
-      }
-      for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n; c++) {
-          const inTL = r < 8 && c < 8;
-          const inTR = r < 8 && c >= n - 8;
-          const inBL = r >= n - 8 && c < 8;
-          if (inTL || inTR || inBL) continue;
-          seed ^= (r * 31 + c * 17);
-          seed = Math.imul(seed, 1664525) + 1013904223;
-          if ((seed >>> 28) & 1) {
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          if (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4)) {
             ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
+            ctx.fillRect(offset + (n - 7 + c) * cell, offset + r * cell, cell, cell);
+            ctx.fillRect(offset + c * cell, offset + (n - 7 + r) * cell, cell, cell);
           }
         }
       }
@@ -17566,7 +17566,16 @@
               return;
             }
             let activeStream = null;
-            const stopStream = function () {
+            let scanTimerId = null;
+            let isHandlingScan = false;
+            let stopped = false;
+
+            const cleanupScanner = function () {
+              stopped = true;
+              if (scanTimerId !== null) {
+                clearTimeout(scanTimerId);
+                scanTimerId = null;
+              }
               if (activeStream && typeof activeStream.getTracks === 'function') {
                 activeStream.getTracks().forEach(function (tr) {
                   try { tr.stop(); } catch (e) { /* ignore */ }
@@ -17574,19 +17583,124 @@
                 activeStream = null;
               }
             };
+            window.__empQrScanCleanup = cleanupScanner;
+
+            const parseAttendanceQr = function (rawText) {
+              const txt = String(rawText || '').trim();
+              if (!txt) return { ok: false, error: 'Mã QR trống.' };
+              const sep = txt.indexOf('|') !== -1 ? '|' : '-';
+              const parts = txt.split(sep);
+              if (parts.length < 4 || parts[0] !== 'SLQR') {
+                return { ok: false, error: 'Mã QR không hợp lệ hoặc không thuộc Sổ Lương.' };
+              }
+              const qrSalonId = String(parts[1] || 'default');
+              const qrSlot = parseInt(parts[2], 10);
+              const curSlot = Math.floor(Date.now() / 30000);
+              if (!Number.isFinite(qrSlot) || Math.abs(curSlot - qrSlot) > 1) {
+                return { ok: false, error: 'Mã QR không hợp lệ hoặc đã hết hạn.' };
+              }
+              return { ok: true, salonId: qrSalonId, slot: qrSlot, token: txt };
+            };
+
+            const processDecodedQr = async function (rawText, statusEl) {
+              if (isHandlingScan || stopped) return;
+              isHandlingScan = true;
+              try {
+                const parsed = parseAttendanceQr(rawText);
+                if (!parsed.ok) {
+                  if (statusEl) {
+                    statusEl.textContent = '⚠️ ' + parsed.error;
+                    statusEl.className = 'small text-danger fw-600';
+                  }
+                  utils.showToast(parsed.error, 'warning');
+                  setTimeout(function () { isHandlingScan = false; }, 1500);
+                  return;
+                }
+
+                try {
+                  if (navigator && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(100);
+                  }
+                } catch (e) { /* ignore */ }
+
+                if (statusEl) {
+                  statusEl.textContent = '⏳ Đang xử lý chấm công...';
+                  statusEl.className = 'small text-primary fw-600';
+                }
+
+                const empId = uiState.employeePortalEmpId || '';
+                const empObj = (Array.isArray(state && state.employees) ? state.employees : []).find(function (e) {
+                  return e && e.id === empId;
+                });
+                const todayISO = utils.todayISO();
+                const now = new Date();
+                const timeText = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+                const dateText = utils.formatDateVN(todayISO);
+
+                state.attendanceLogs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
+                const myTodayLogs = state.attendanceLogs.filter(function (x) {
+                  return x && x.employeeId === empId && x.dateISO === todayISO;
+                });
+                const lastLog = myTodayLogs.length ? myTodayLogs[0] : null;
+                const nextType = lastLog && lastLog.type === 'in' ? 'out' : 'in';
+
+                state.attendanceLogs.unshift({
+                  id: 'att_' + Date.now(),
+                  employeeId: empId,
+                  employeeName: (empObj && empObj.name) || 'Nhân viên',
+                  type: nextType,
+                  dateISO: todayISO,
+                  dateText: dateText,
+                  timeText: timeText,
+                  salonId: parsed.salonId,
+                  createdAt: now.toISOString()
+                });
+                storage.saveStateRaw(state);
+
+                cleanupScanner();
+                closeModal();
+                renderEmployeePortal();
+                utils.showToast(
+                  '✅ Chấm công thành công (' + (nextType === 'out' ? 'Ra ca' : 'Vào ca') + ' lúc ' + timeText + ')!',
+                  'success',
+                  4000
+                );
+              } catch (err) {
+                console.error('processDecodedQr error:', err);
+                const msg = (err && err.message) || 'Lỗi xử lý chấm công.';
+                if (statusEl) {
+                  statusEl.textContent = '❌ ' + msg;
+                  statusEl.className = 'small text-danger fw-600';
+                }
+                utils.showToast('Lỗi chấm công: ' + msg, 'error', 5000);
+                setTimeout(function () { isHandlingScan = false; }, 1500);
+              }
+            };
+
             openModal({
               title: '📷 Quét mã QR chấm công',
               bodyHTML:
                 '<div style="display:flex;flex-direction:column;align-items:center;gap:10px">' +
                 '  <video id="emp-qr-video" class="qr-camera-video" autoplay playsinline muted></video>' +
                 '  <div id="emp-qr-cam-status" class="small text-muted">Đang khởi động camera...</div>' +
+                '  <div style="width:100%;border-top:1px dashed var(--border);padding-top:10px">' +
+                '    <div class="small fw-600 mb-1">Hoặc nhập mã thủ công / chọn ảnh QR:</div>' +
+                '    <div class="btn-group" style="width:100%">' +
+                '      <input id="emp-qr-manual-input" class="input" type="text" placeholder="SLQR|default|..." autocomplete="off" />' +
+                '      <button type="button" class="btn btn-primary btn-sm" id="btn-emp-qr-manual-submit">Xác nhận</button>' +
+                '    </div>' +
+                '    <label class="btn btn-outline btn-xs mt-2" style="cursor:pointer">' +
+                '      🖼️ Chọn ảnh QR từ máy' +
+                '      <input id="emp-qr-file-input" type="file" accept="image/*" class="hidden" />' +
+                '    </label>' +
+                '  </div>' +
                 '</div>',
               buttons: [
                 {
                   label: 'Đóng',
                   className: 'btn-outline',
                   onClick: function (close) {
-                    stopStream();
+                    cleanupScanner();
                     close();
                   }
                 }
@@ -17594,23 +17708,130 @@
               onMount: function (bodyEl) {
                 const videoEl = bodyEl.querySelector('#emp-qr-video');
                 const statusEl = bodyEl.querySelector('#emp-qr-cam-status');
+                const manualInp = bodyEl.querySelector('#emp-qr-manual-input');
+                const manualBtn = bodyEl.querySelector('#btn-emp-qr-manual-submit');
+                const fileInp = bodyEl.querySelector('#emp-qr-file-input');
+
+                if (manualBtn && manualInp) {
+                  manualBtn.addEventListener('click', function () {
+                    processDecodedQr(manualInp.value, statusEl);
+                  });
+                }
+
+                if (fileInp) {
+                  fileInp.addEventListener('change', function (ev) {
+                    const f = ev.target && ev.target.files && ev.target.files[0];
+                    if (!f) return;
+                    const img = new Image();
+                    const objUrl = URL.createObjectURL(f);
+                    img.onload = function () {
+                      try {
+                        const c = document.createElement('canvas');
+                        c.width = img.width;
+                        c.height = img.height;
+                        const ctx = c.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        if (typeof window.jsQR === 'function') {
+                          const imgData = ctx.getImageData(0, 0, c.width, c.height);
+                          const code = window.jsQR(imgData.data, c.width, c.height);
+                          if (code && code.data) {
+                            processDecodedQr(code.data, statusEl);
+                            return;
+                          }
+                        }
+                        if (statusEl) {
+                          statusEl.textContent = '⚠️ Không tìm thấy mã QR hợp lệ trong ảnh.';
+                          statusEl.className = 'small text-warning fw-600';
+                        }
+                      } catch (err) {
+                        console.error('QR image decode error:', err);
+                        utils.showToast('Lỗi đọc ảnh QR.', 'error');
+                      } finally {
+                        try { URL.revokeObjectURL(objUrl); } catch (e) { /* ignore */ }
+                      }
+                    };
+                    img.src = objUrl;
+                  });
+                }
+
+                const offCanvas = document.createElement('canvas');
+                const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+                let detector = null;
+                if (typeof window !== 'undefined' && typeof window.BarcodeDetector === 'function') {
+                  try {
+                    detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                  } catch (e) {
+                    detector = null;
+                  }
+                }
+
+                const scanTick = async function () {
+                  if (stopped) return;
+                  try {
+                    if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0 && !isHandlingScan) {
+                      if (detector) {
+                        try {
+                          const barcodes = await detector.detect(videoEl);
+                          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                            await processDecodedQr(barcodes[0].rawValue, statusEl);
+                          }
+                        } catch (detErr) {
+                          detector = null;
+                        }
+                      }
+                      if (!detector && typeof window.jsQR === 'function' && offCtx) {
+                        const w = Math.min(480, videoEl.videoWidth);
+                        const h = Math.round((videoEl.videoHeight / videoEl.videoWidth) * w);
+                        offCanvas.width = w;
+                        offCanvas.height = h;
+                        offCtx.drawImage(videoEl, 0, 0, w, h);
+                        const frame = offCtx.getImageData(0, 0, w, h);
+                        const decoded = window.jsQR(frame.data, w, h, { inversionAttempts: 'dontInvert' });
+                        if (decoded && decoded.data) {
+                          await processDecodedQr(decoded.data, statusEl);
+                        }
+                      }
+                    }
+                  } catch (tickErr) {
+                    console.error('QR scanTick error:', tickErr);
+                  }
+                  if (!stopped) {
+                    scanTimerId = setTimeout(scanTick, 180);
+                  }
+                };
+
                 if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-                  if (statusEl) statusEl.textContent = 'Trình duyệt không hỗ trợ mở camera trực tiếp.';
+                  if (statusEl) statusEl.textContent = 'Trình duyệt không hỗ trợ camera. Hãy nhập mã thủ công hoặc chọn ảnh QR.';
                   return;
                 }
                 navigator.mediaDevices
-                  .getUserMedia({ video: { facingMode: 'environment' } })
+                  .getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
                   .then(function (stream) {
+                    if (stopped) {
+                      stream.getTracks().forEach(function (t) { t.stop(); });
+                      return;
+                    }
                     activeStream = stream;
-                    if (videoEl) videoEl.srcObject = stream;
+                    if (videoEl) {
+                      videoEl.setAttribute('playsinline', '');
+                      videoEl.setAttribute('muted', '');
+                      videoEl.setAttribute('autoplay', '');
+                      videoEl.muted = true;
+                      videoEl.playsInline = true;
+                      videoEl.srcObject = stream;
+                      videoEl.play().catch(function () {});
+                    }
                     if (statusEl) statusEl.textContent = 'Camera đã sẵn sàng. Hướng vào mã QR tại quầy lễ tân.';
+                    scanTimerId = setTimeout(scanTick, 250);
                   })
-                  .catch(function () {
-                    if (statusEl) statusEl.textContent = 'Không thể truy cập camera. Vui lòng cấp quyền camera cho trình duyệt.';
+                  .catch(function (camErr) {
+                    console.error('getUserMedia error:', camErr);
+                    if (statusEl) statusEl.textContent = 'Không thể truy cập camera. Hãy cấp quyền hoặc nhập mã thủ công bên dưới.';
                   });
               }
             });
           } catch (e) {
+            console.error('emp-open-qr-scanner error:', e);
             utils.showToast('Không thể mở camera quét QR.', 'error');
           }
           return;
