@@ -26,6 +26,69 @@
     return 'regular';
   }
 
+  function normalizeTimeHHMMCalc(val) {
+    if (typeof val !== 'string') return '';
+    const m = val.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return '';
+    const hh = Math.trunc(Number(m[1]));
+    const mm = Math.trunc(Number(m[2]));
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return '';
+    return (hh < 10 ? '0' + hh : String(hh)) + ':' + (mm < 10 ? '0' + mm : String(mm));
+  }
+
+  function resolveCloseTimeHHMMCalc(dateISO, employee, state) {
+    const stSettings = (state && state.settings) || {};
+    const overrides =
+      stSettings.attendanceDateOverrides && typeof stSettings.attendanceDateOverrides === 'object'
+        ? stSettings.attendanceDateOverrides
+        : null;
+    const dateOvr = overrides && dateISO ? overrides[dateISO] : null;
+    const ovrClose = dateOvr && typeof dateOvr === 'object' ? normalizeTimeHHMMCalc(dateOvr.close) : '';
+    if (ovrClose) return ovrClose;
+
+    const empClose = employee ? normalizeTimeHHMMCalc(employee.workEndTime) : '';
+    if (empClose) return empClose;
+
+    const dtObj = utils && utils.parseISODate ? utils.parseISODate(dateISO) : null;
+    if (dtObj) {
+      const wdMap =
+        stSettings.attendanceWeekdayHours && typeof stSettings.attendanceWeekdayHours === 'object'
+          ? stSettings.attendanceWeekdayHours
+          : null;
+      const wd = wdMap ? wdMap[String(dtObj.getDay())] : null;
+      const wdClose = wd && typeof wd === 'object' ? normalizeTimeHHMMCalc(wd.close) : '';
+      if (wdClose) return wdClose;
+    }
+
+    return normalizeTimeHHMMCalc(stSettings.attendanceDefaultClose) || '19:00';
+  }
+
+  /**
+   * Only past dates, or today after the configured closing time, are eligible
+   * for automatic absence/off-day detection. Future dates never auto-mark off.
+   */
+  function isDateEligibleForAutoOff(dateISO, employee, state) {
+    if (!dateISO || !utils || typeof utils.todayISO !== 'function') return false;
+    const todayISO = utils.todayISO();
+    if (dateISO > todayISO) return false;
+    if (dateISO < todayISO) return true;
+    const closeHHMM = resolveCloseTimeHHMMCalc(dateISO, employee, state);
+    const now = new Date();
+    const hh = now.getHours();
+    const mm = now.getMinutes();
+    const nowHHMM = (hh < 10 ? '0' + hh : String(hh)) + ':' + (mm < 10 ? '0' + mm : String(mm));
+    return nowHHMM >= closeHHMM;
+  }
+
+  function hasAttendanceWorkOverride(dateISO, employeeId, entry, state) {
+    if (entry && entry.manualWorkOverride === true) return true;
+    const attOverrides =
+      state && state.attendanceOffOverrides && Array.isArray(state.attendanceOffOverrides[dateISO])
+        ? state.attendanceOffOverrides[dateISO]
+        : [];
+    return Boolean(employeeId && attOverrides.indexOf(employeeId) !== -1);
+  }
+
   function applySplitRounding(totalRevenue, roundingMode) {
     const rev = Math.max(0, Math.trunc(Number(totalRevenue) || 0));
     const mode = roundingMode || 'floor';
@@ -279,12 +342,8 @@
     let noDataDays = 0;
 
     const allDates = utils.enumerateDatesISO(startDate, endDate);
-    let totalSundaysInPeriod = 0;
-    allDates.forEach(function (date) {
-      const dt = utils.parseISODate(date);
-      if (dt && dt.getDay() === 0) totalSundaysInPeriod++;
-    });
-    const requiredSundays = Math.max(0, totalSundaysInPeriod - allowedSundaysOff);
+    let totalOffDeduction = 0;
+    let offDeductDaysCount = 0;
 
     let baseRev = 0;
     let sundayExtraRev = 0;
@@ -309,6 +368,15 @@
       let offDayRefRevenue = 0;
       let note = '';
       let isOvertimeDay = false;
+      let isAutoOff = false;
+      let autoOffReason = '';
+      let offDeduct = false;
+      let offDeductAmount = 0;
+
+      const hasAdvance = dayAdvances.some(function (a) {
+        return Math.max(0, Math.trunc(Number(a.amount) || 0)) > 0;
+      });
+      const hasManualWorkOverride = hasAttendanceWorkOverride(date, employee.id, entry, state);
 
       if (entry) {
         note = entry.note || '';
@@ -316,6 +384,15 @@
         if (entry.isOffDay === true) {
           status = 'off';
           offDays++;
+          if (entry.offDeduct === true) {
+            const amt = Math.max(0, Math.trunc(Number(entry.offDeductAmount) || 0));
+            if (amt > 0) {
+              offDeduct = true;
+              offDeductAmount = amt;
+              totalOffDeduction += amt;
+              offDeductDaysCount++;
+            }
+          }
           if (entry.revenue !== null && entry.revenue !== undefined) {
             offDayRefRevenue = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
           }
@@ -326,7 +403,7 @@
         } else {
           const hasPositiveRev =
             entry.revenue !== null && entry.revenue !== undefined && Number(entry.revenue) > 0;
-          if (hasCheckIn || hasPositiveRev || tip > 0) {
+          if (hasCheckIn || hasPositiveRev || tip > 0 || hasAdvance) {
             status = 'worked';
             rev = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
             isOvertimeDay = entry.isOvertimeDay === true;
@@ -351,10 +428,27 @@
               baseRev += rev;
             }
           } else {
-            noDataDays++;
+            const effHoliday = getEffectiveHolidayName(date, state);
+            const hOverrides =
+              state && state.holidayOffOverrides && Array.isArray(state.holidayOffOverrides[date])
+                ? state.holidayOffOverrides[date]
+                : [];
+            if (effHoliday && employee.id && hOverrides.indexOf(employee.id) === -1) {
+              status = 'off';
+              isAutoOff = true;
+              autoOffReason = 'holiday';
+              offDays++;
+            } else if (!hasManualWorkOverride && isDateEligibleForAutoOff(date, employee, state)) {
+              status = 'off';
+              isAutoOff = true;
+              autoOffReason = 'no_attendance';
+              offDays++;
+            } else {
+              noDataDays++;
+            }
           }
         }
-      } else if (hasCheckIn) {
+      } else if (hasCheckIn || hasAdvance) {
         status = 'worked';
         workingDays++;
       } else {
@@ -365,6 +459,13 @@
             : [];
         if (effHoliday && employee.id && hOverrides.indexOf(employee.id) === -1) {
           status = 'off';
+          isAutoOff = true;
+          autoOffReason = 'holiday';
+          offDays++;
+        } else if (!hasManualWorkOverride && isDateEligibleForAutoOff(date, employee, state)) {
+          status = 'off';
+          isAutoOff = true;
+          autoOffReason = 'no_attendance';
           offDays++;
         } else {
           noDataDays++;
@@ -376,6 +477,10 @@
       return {
         date: date,
         status: status, // 'worked' | 'off' | 'nodata'
+        isAutoOff: isAutoOff,
+        autoOffReason: autoOffReason,
+        offDeduct: offDeduct,
+        offDeductAmount: offDeductAmount,
         isOvertimeDay: isOvertimeDay,
         isSalonClosed: closedSet.has(date),
         revenue: rev,
@@ -497,7 +602,14 @@
     // Only unpaidTip is added to netPay; shop salary cost counts Revenue Salary + Custom/Other Bonuses + net Review adjustment.
     // ZUS (paid by company on employee's behalf) is deducted from netPay like advances, and never added to company revenue/income.
     const netPay =
-      revenueSalary + unpaidTip + totalBonus + reviewNet - totalPenalty - totalAdvance - totalZus;
+      revenueSalary +
+      unpaidTip +
+      totalBonus +
+      reviewNet -
+      totalPenalty -
+      totalOffDeduction -
+      totalAdvance -
+      totalZus;
     const shopSalaryCost = revenueSalary + totalBonus + reviewNet;
     const ownerRemaining = totalRevenue - shopSalaryCost;
 
@@ -539,6 +651,8 @@
       reviewMode1: mode1,
       reviewMode2: mode2,
       totalPenalty: totalPenalty,
+      totalOffDeduction: totalOffDeduction,
+      offDeductDaysCount: offDeductDaysCount,
       totalAdvance: totalAdvance,
       totalZus: totalZus,
       zusSalon: zusSalon,
@@ -556,8 +670,6 @@
       noDataDays: noDataDays,
       totalPeriodDays: allDates.length,
       allowedSundaysOff: allowedSundaysOff,
-      totalSundaysInPeriod: totalSundaysInPeriod,
-      requiredSundays: requiredSundays,
       workedSundaysCount: workedSundaysCount,
       extraSundaysCount: extraSundaysCount,
       extraHolidaysCount: extraHolidaysCount,
@@ -730,6 +842,8 @@
         reviewPenalty: rpSnap,
         reviewNet: rNetSnap,
         totalPenalty: totalPenalty,
+        totalOffDeduction: Math.max(0, Math.trunc(Number(snap.totalOffDeduction) || 0)),
+        offDeductDaysCount: Math.max(0, Math.trunc(Number(snap.offDeductDaysCount) || 0)),
         totalAdvance: totalAdvance,
         totalZus: totalZus,
         zusSalon: zusSalon,
@@ -995,6 +1109,8 @@
         totalAllBonus: totalAllBonus,
         totalEmployeeCost: totalEmployeeCost,
         totalPenalty: totalPenalty,
+        totalOffDeduction: Math.max(0, Math.trunc(Number(snap.totalOffDeduction) || 0)),
+        offDeductDaysCount: Math.max(0, Math.trunc(Number(snap.offDeductDaysCount) || 0)),
         totalAdvance: totalAdvance,
         totalZus: totalZus,
         totalNetPay: totalNetPay,
@@ -1639,6 +1755,8 @@
     getZusLabel: getZusLabel,
     getEffectiveHolidayName: getEffectiveHolidayName,
     classifyPayrollDayType: classifyPayrollDayType,
+    isDateEligibleForAutoOff: isDateEligibleForAutoOff,
+    hasAttendanceWorkOverride: hasAttendanceWorkOverride,
     calculateEmployeePayroll: calculateEmployeePayroll,
     calculateEmployeeMonthAccumulated: calculateEmployeeMonthAccumulated,
     getLockedPeriodForDate: getLockedPeriodForDate,

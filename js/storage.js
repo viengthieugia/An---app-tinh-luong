@@ -73,6 +73,7 @@
       manualHolidays: [],
       ignoredHolidays: [],
       holidayOffOverrides: {},
+      attendanceOffOverrides: {},
       salonDailyFinance: {},
       salonCashCollections: {},
       empTipPayments: {},
@@ -105,6 +106,7 @@
         manualHolidays: state.manualHolidays || [],
         ignoredHolidays: state.ignoredHolidays || [],
         holidayOffOverrides: state.holidayOffOverrides || {},
+        attendanceOffOverrides: state.attendanceOffOverrides || {},
         salonDailyFinance: state.salonDailyFinance || {},
         salonCashCollections: state.salonCashCollections || {},
         empTipPayments: state.empTipPayments || {},
@@ -302,6 +304,12 @@
         typeof parsed.holidayOffOverrides === 'object' &&
         !Array.isArray(parsed.holidayOffOverrides)
           ? parsed.holidayOffOverrides
+          : {};
+      parsed.attendanceOffOverrides =
+        parsed.attendanceOffOverrides &&
+        typeof parsed.attendanceOffOverrides === 'object' &&
+        !Array.isArray(parsed.attendanceOffOverrides)
+          ? parsed.attendanceOffOverrides
           : {};
       parsed.salonDailyFinance =
         parsed.salonDailyFinance &&
@@ -692,6 +700,7 @@
     state.manualHolidays = before.manualHolidays || [];
     state.ignoredHolidays = before.ignoredHolidays || [];
     state.holidayOffOverrides = before.holidayOffOverrides || {};
+    state.attendanceOffOverrides = before.attendanceOffOverrides || {};
     state.salonDailyFinance = before.salonDailyFinance || {};
     state.salonCashCollections = before.salonCashCollections || {};
     state.empTipPayments = before.empTipPayments || {};

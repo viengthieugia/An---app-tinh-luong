@@ -185,6 +185,21 @@
       });
     }
     lines.push('• Tổng phạt (-): -' + utils.formatPLN(s.totalPenalty, true));
+    if (Number(s.totalOffDeduction) > 0) {
+      lines.push('• Trừ lương ngày nghỉ (-): -' + utils.formatPLN(s.totalOffDeduction, true));
+    }
+    const specialDaysShare = (Array.isArray(s.dailyBreakdown) ? s.dailyBreakdown : []).filter(function (d) {
+      return d && ((d.status === 'off' && d.offDeduct === true && d.offDeductAmount > 0) || d.isOvertimeDay === true);
+    });
+    if (specialDaysShare.length) {
+      specialDaysShare.forEach(function (d) {
+        if (d.isOvertimeDay === true) {
+          lines.push('   ⚡ ' + utils.formatDateVN(d.date) + ': Ngày làm thêm (DT: ' + utils.formatPLN(d.revenue || 0, true) + ')');
+        } else {
+          lines.push('   💸 ' + utils.formatDateVN(d.date) + ': Nghỉ trừ lương -' + utils.formatPLN(d.offDeductAmount, true));
+        }
+      });
+    }
     if (s.penalties && s.penalties.length) {
       s.penalties.forEach(function (p) {
         lines.push(
@@ -449,7 +464,10 @@
       extraRevPng > 0 || overtimePng > 0 || extraSunPng > 0 || extraHolPng > 0;
     const formulaSubH = hasFormulaSubLine ? 32 : 0;
 
-    const H = Math.max(1256, 956 + formulaSubH + autoNoteBlockH + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 112);
+    const offDeductPng = toNonNegInt(safeS.totalOffDeduction);
+    const offDeductRowH = offDeductPng > 0 ? 48 : 0;
+
+    const H = Math.max(1256, 956 + formulaSubH + offDeductRowH + autoNoteBlockH + noteBlockH + daysBlockH + bonusBlockH + penaltyBlockH + advanceBlockH + 112);
     const scale = 2;
     const canvas = document.createElement('canvas');
     canvas.width = W * scale;
@@ -621,6 +639,9 @@
         false,
         rNetPng > 0 ? '#15803d' : rNetPng < 0 ? '#b91c1c' : '#64748b'
       );
+    }
+    if (offDeductPng > 0) {
+      drawLineRow('Trừ lương ngày nghỉ (-)', '-' + utils.formatPLN(offDeductPng, true), false, '#b91c1c');
     }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(toNonNegInt(safeS.totalAdvance), true), false, '#b45309');
     const zusLblPdf = (safeS.isSnapshot && typeof safeS.zusLabel === 'string' && safeS.zusLabel.trim())

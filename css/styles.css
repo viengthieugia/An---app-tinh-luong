@@ -541,6 +541,61 @@ body {
   border-color: #fde68a;
 }
 
+.emp-cal-cell.is-off.is-auto-off {
+  background: #fefce8;
+  border-style: dashed;
+  border-color: #fcd34d;
+}
+
+.emp-cal-line.is-auto-off-lbl {
+  color: #b45309;
+  font-weight: 700;
+  font-size: 9px;
+}
+
+.emp-cal-cell.is-off.is-off-deduct {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.emp-cal-line.is-off-deduct-lbl {
+  color: #dc2626;
+  font-weight: 800;
+  font-size: 9px;
+}
+
+.payslip-offdays-box {
+  margin-top: 10px;
+}
+
+.payslip-offday-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 12px;
+}
+
+.payslip-offday-row:last-child {
+  border-bottom: none;
+}
+
+.payslip-offday-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.payslip-offday-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .emp-cal-cell.is-today {
   background: #eef2ff;
   border: 2px solid #4338ca;
