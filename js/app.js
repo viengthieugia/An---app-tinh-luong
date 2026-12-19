@@ -19,7 +19,7 @@
   }
 
   const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
-  const VALID_TABS = ['overview', 'daily', 'payroll', 'salon', 'employees', 'settings'];
+  const VALID_TABS = ['overview', 'daily', 'payroll', 'salon', 'employees', 'attendance', 'settings'];
 
   function getActiveTabSalonSuffix() {
     try {
@@ -473,6 +473,15 @@
   }
 
   function closeModal() {
+    try {
+      const vid = document.getElementById('emp-qr-video');
+      if (vid && vid.srcObject && typeof vid.srcObject.getTracks === 'function') {
+        vid.srcObject.getTracks().forEach(function (tr) {
+          try { tr.stop(); } catch (e) { /* ignore */ }
+        });
+        vid.srcObject = null;
+      }
+    } catch (e) { /* ignore */ }
     const overlay = document.getElementById('modal-overlay');
     if (overlay) overlay.classList.add('hidden');
   }
@@ -14853,45 +14862,86 @@
           '  </div>' +
           '</div>';
 
+      const portalTab = uiState.empPortalTab === 'attendance' ? 'attendance' : 'payroll';
+      const portalTabsHTML =
+        '<div class="btn-group mb-3">' +
+        '  <button type="button" class="btn btn-sm ' + (portalTab === 'attendance' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-portal-switch-tab" data-portal-tab="attendance">⏱️ Chấm công</button>' +
+        '  <button type="button" class="btn btn-sm ' + (portalTab === 'payroll' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-portal-switch-tab" data-portal-tab="payroll">👤 Lương của tôi</button>' +
+        '</div>';
+
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+      const myAttLogs = (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : [])
+        .filter(function (x) { return x && x.employeeId === emp.id; })
+        .slice(0, 20);
+      const empAttendanceHTML =
+        '<div class="card mb-3">' +
+        '  <div class="card-header"><h3 class="card-title">📷 Chấm công QR</h3></div>' +
+        (!isOnline
+          ? '<div class="banner banner-warning mb-3"><span>📡 <strong>Cần có mạng để chấm công.</strong> Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.</span></div>'
+          : '') +
+        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 30 giây) để ghi nhận giờ vào/ra ca.</p>' +
+        '  <button type="button" class="btn btn-primary" style="width:100%" data-action="emp-open-qr-scanner"' + (!isOnline ? ' disabled' : '') + '>📷 Mở camera quét QR</button>' +
+        '</div>' +
+        '<div class="card">' +
+        '  <div class="card-header"><h3 class="card-title">🕒 Lịch sử chấm công cá nhân</h3></div>' +
+        (myAttLogs.length
+          ? '<div class="admin-owner-list">' +
+            myAttLogs.map(function (log) {
+              return (
+                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '  <div class="admin-owner-info-line">' +
+                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
+                '    <span class="fw-600">' + utils.escapeHTML(log.timeText || '') + '</span>' +
+                '  </div>' +
+                '  <span class="small text-muted">' + utils.escapeHTML(log.dateText || '') + '</span>' +
+                '</div>'
+              );
+            }).join('') +
+            '</div>'
+          : '<div class="small text-muted">Chưa có lượt chấm công nào.</div>') +
+        '</div>';
+
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
-        '    <h2 class="page-title">👤 Lương của tôi</h2>' +
-        '    <p class="page-desc">Chế độ chỉ xem (Read-only) · Dữ liệu cá nhân của ' + utils.escapeHTML(emp.name) + '</p>' +
+        '    <h2 class="page-title">' + (portalTab === 'attendance' ? '⏱️ Chấm công' : '👤 Lương của tôi') + '</h2>' +
+        '    <p class="page-desc">Tài khoản nhân viên · ' + utils.escapeHTML(emp.name) + '</p>' +
         '  </div>' +
         topActionBtnHTML +
         '</div>' +
+        portalTabsHTML +
+        (portalTab === 'attendance'
+          ? empAttendanceHTML
+          : '<div class="card mb-3">' +
+            '  <div class="emp-portal-controls">' +
+            empSelectControlHTML +
+            '    <div class="form-group">' +
+            '      <label class="form-label">Kỳ lương theo tháng</label>' +
+            '      <button type="button" class="emp-portal-month-picker-btn" data-action="toggle-emp-portal-month-picker">' +
+            '        <span>📅 ' + utils.escapeHTML(monthInfo.label) + '</span>' +
+            '        <span class="small text-muted">' + (monthPickerOpen ? '▲' : '▼') + '</span>' +
+            '      </button>' +
+            '    </div>' +
+            '  </div>' +
+            monthGridHTML +
+            '</div>' +
 
-        '<div class="card mb-3">' +
-        '  <div class="emp-portal-controls">' +
-        empSelectControlHTML +
-        '    <div class="form-group">' +
-        '      <label class="form-label">Kỳ lương theo tháng</label>' +
-        '      <button type="button" class="emp-portal-month-picker-btn" data-action="toggle-emp-portal-month-picker">' +
-        '        <span>📅 ' + utils.escapeHTML(monthInfo.label) + '</span>' +
-        '        <span class="small text-muted">' + (monthPickerOpen ? '▲' : '▼') + '</span>' +
-        '      </button>' +
-        '    </div>' +
-        '  </div>' +
-        monthGridHTML +
-        '</div>' +
+            '<div class="card mb-3">' +
+            '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
+            '  <div class="emp-portal-profile-grid">' +
+            '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(emp.name || 'Nhân viên') + '</strong></div>' +
+            '    <div class="summary-line"><span>Điện thoại</span><strong>' + utils.escapeHTML(empPhoneText) + '</strong></div>' +
+            '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
+            '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
+            '    <div class="summary-line"><span>Ngày bắt đầu làm việc</span><strong>' + utils.escapeHTML(empStartWorkText) + '</strong></div>' +
+            '  </div>' +
+            '  <div class="payslip-summary-box mt-2">' +
+            '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
+            buildEmployeeMonthlyBadStarsHTML(emp.id) +
+            '  </div>' +
+            '</div>' +
 
-        '<div class="card mb-3">' +
-        '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
-        '  <div class="emp-portal-profile-grid">' +
-        '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(emp.name || 'Nhân viên') + '</strong></div>' +
-        '    <div class="summary-line"><span>Điện thoại</span><strong>' + utils.escapeHTML(empPhoneText) + '</strong></div>' +
-        '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
-        '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
-        '    <div class="summary-line"><span>Ngày bắt đầu làm việc</span><strong>' + utils.escapeHTML(empStartWorkText) + '</strong></div>' +
-        '  </div>' +
-        '  <div class="payslip-summary-box mt-2">' +
-        '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
-        buildEmployeeMonthlyBadStarsHTML(emp.id) +
-        '  </div>' +
-        '</div>' +
-
-        portalPayrollContentHTML;
+            portalPayrollContentHTML);
     } catch (err) {
       console.error(err);
       const errMsg = err && err.message ? err.message : String(err || 'Unknown error');
@@ -15685,6 +15735,7 @@
     document.body.classList.toggle('is-admin-dashboard', adminDash);
     syncThemeColorMeta();
     if (adminDash) {
+      stopAttendanceQrTimer();
       document.body.classList.remove('is-employee-portal');
       document.querySelectorAll('.tab-view').forEach(function (v) {
         v.classList.toggle('active', v.id === 'view-admin-dashboard');
@@ -15694,6 +15745,7 @@
     }
     document.body.classList.toggle('is-employee-portal', Boolean(uiState.employeePortalMode));
     if (uiState.employeePortalMode) {
+      stopAttendanceQrTimer();
       document.querySelectorAll('.tab-view').forEach(function (v) {
         v.classList.toggle('active', v.id === 'view-employee-portal');
       });
@@ -15706,13 +15758,189 @@
     document.querySelectorAll('.tab-view').forEach(function (v) {
       v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
     });
+    if (uiState.activeTab !== 'attendance') {
+      stopAttendanceQrTimer();
+    }
     if (uiState.activeTab === 'overview') renderOverview();
     else if (uiState.activeTab === 'daily') renderDaily();
     else if (uiState.activeTab === 'payroll') renderPayroll();
     else if (uiState.activeTab === 'salon') renderSalon();
     else if (uiState.activeTab === 'employees') renderEmployees();
+    else if (uiState.activeTab === 'attendance') renderAttendance();
     else if (uiState.activeTab === 'settings') renderSettings();
     applyInspectLockToDom();
+  }
+
+  let attendanceQrTimer = null;
+
+  function stopAttendanceQrTimer() {
+    if (attendanceQrTimer !== null) {
+      clearInterval(attendanceQrTimer);
+      attendanceQrTimer = null;
+    }
+  }
+
+  function computeLocalQrToken(salonId, slot, salt) {
+    try {
+      const raw = String(salonId || 'default') + '|' + String(slot) + '|' + String(salt || 0);
+      let h = 2166136261;
+      for (let i = 0; i < raw.length; i++) {
+        h ^= raw.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const code = (h >>> 0).toString(36).toUpperCase().padStart(7, '0');
+      return 'SLQR-' + String(salonId || 'default') + '-' + String(slot) + '-' + code;
+    } catch (e) {
+      return 'SLQR-LOCAL';
+    }
+  }
+
+  function drawLocalQrMatrix(canvas, text) {
+    try {
+      if (!canvas || typeof canvas.getContext !== 'function') return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const n = 21;
+      const size = canvas.width;
+      const cell = Math.floor(size / (n + 2));
+      const offset = Math.floor((size - cell * n) / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#0f172a';
+
+      const drawFinder = function (r0, c0) {
+        for (let r = 0; r < 7; r++) {
+          for (let c = 0; c < 7; c++) {
+            const border = r === 0 || r === 6 || c === 0 || c === 6;
+            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            if (border || center) {
+              ctx.fillRect(offset + (c0 + c) * cell, offset + (r0 + r) * cell, cell, cell);
+            }
+          }
+        }
+      };
+      drawFinder(0, 0);
+      drawFinder(0, n - 7);
+      drawFinder(n - 7, 0);
+
+      let seed = 0x811c9dc5;
+      const str = String(text || 'SLQR');
+      for (let i = 0; i < str.length; i++) {
+        seed ^= str.charCodeAt(i);
+        seed = Math.imul(seed, 16777619);
+      }
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const inTL = r < 8 && c < 8;
+          const inTR = r < 8 && c >= n - 8;
+          const inBL = r >= n - 8 && c < 8;
+          if (inTL || inTR || inBL) continue;
+          seed ^= (r * 31 + c * 17);
+          seed = Math.imul(seed, 1664525) + 1013904223;
+          if ((seed >>> 28) & 1) {
+            ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function renderAttendance() {
+    const rootEl = document.getElementById('view-attendance');
+    if (!rootEl) return;
+    try {
+      stopAttendanceQrTimer();
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      const sid = (supaAuth && supaAuth.activeSalonId) || 'default';
+      const paused = Boolean(uiState.attendanceQrPaused);
+      const salt = Math.trunc(Number(uiState.attendanceQrSalt) || 0);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const slot = Math.floor(nowSec / 30);
+      const remain = 30 - (nowSec % 30);
+      const token = computeLocalQrToken(sid, slot, salt);
+
+      const todayISO = utils.todayISO();
+      const logs = (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : [])
+        .filter(function (x) { return x && x.dateISO === todayISO; });
+
+      rootEl.innerHTML =
+        '<div class="page-header">' +
+        '  <div>' +
+        '    <h2 class="page-title">⏱️ Chấm công QR — Quầy lễ tân</h2>' +
+        '    <p class="page-desc">Mã QR tự động đổi mỗi 30 giây tại trình duyệt (không gọi API máy chủ)</p>' +
+        '  </div>' +
+        '</div>' +
+        '<div class="grid grid-2">' +
+        '  <div class="card">' +
+        '    <div class="card-header"><h3 class="card-title">📱 Mã QR Điểm Danh</h3></div>' +
+        '    <div class="qr-reception-box">' +
+        '      <div class="qr-canvas-frame' + (paused ? ' is-paused' : '') + '">' +
+        '        <canvas id="attendance-qr-canvas" width="210" height="210" aria-label="Mã QR chấm công"></canvas>' +
+        '      </div>' +
+        '      <div class="small fw-600" id="qr-countdown-text">' +
+        (paused ? '⏸️ Đang tạm khóa mã QR' : '⏳ Tự đổi mã sau: ' + remain + 's') +
+        '      </div>' +
+        '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 30) * 100) + '%"></div></div>' +
+        '      <div class="small text-muted">Mã cục bộ: <code id="attendance-qr-code-label">' + utils.escapeHTML(token) + '</code></div>' +
+        '      <div class="btn-group">' +
+        '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr">🔄 Làm mới mã</button>' +
+        '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause">' +
+        (paused ? '▶️ Mở lại QR' : '⏸️ Khóa tạm') +
+        '</button>' +
+        '      </div>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="card">' +
+        '    <div class="card-header"><h3 class="card-title">📋 Lượt chấm công hôm nay (' + utils.formatDateVN(todayISO) + ')</h3></div>' +
+        (logs.length
+          ? '<div class="admin-owner-list">' +
+            logs.map(function (log) {
+              return (
+                '<div class="admin-owner-row admin-owner-row-compact">' +
+                '  <div class="admin-owner-info-line">' +
+                '    <span class="fw-600">' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '</span>' +
+                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra ca' : 'Vào ca') + '</span>' +
+                '  </div>' +
+                '  <span class="small text-muted">' + utils.escapeHTML(log.timeText || '') + '</span>' +
+                '</div>'
+              );
+            }).join('') +
+            '</div>'
+          : '<div class="empty-state">Chưa có lượt chấm công nào hôm nay.</div>') +
+        '  </div>' +
+        '</div>';
+
+      const canvas = document.getElementById('attendance-qr-canvas');
+      drawLocalQrMatrix(canvas, token);
+
+      if (!paused) {
+        let lastSlot = slot;
+        attendanceQrTimer = setInterval(function () {
+          try {
+            if (uiState.activeTab !== 'attendance' || uiState.employeePortalMode || isAdminDashboardActive()) {
+              stopAttendanceQrTimer();
+              return;
+            }
+            const curSec = Math.floor(Date.now() / 1000);
+            const curSlot = Math.floor(curSec / 30);
+            const curRemain = 30 - (curSec % 30);
+            const txtEl = document.getElementById('qr-countdown-text');
+            const fillEl = document.getElementById('qr-countdown-fill');
+            if (txtEl) txtEl.textContent = '⏳ Tự đổi mã sau: ' + curRemain + 's';
+            if (fillEl) fillEl.style.width = Math.round((curRemain / 30) * 100) + '%';
+            if (curSlot !== lastSlot) {
+              lastSlot = curSlot;
+              const nextToken = computeLocalQrToken(sid, curSlot, uiState.attendanceQrSalt || 0);
+              const lblEl = document.getElementById('attendance-qr-code-label');
+              if (lblEl) lblEl.textContent = nextToken;
+              drawLocalQrMatrix(document.getElementById('attendance-qr-canvas'), nextToken);
+            }
+          } catch (e) { /* ignore */ }
+        }, 1000);
+      }
+    } catch (e) {
+      rootEl.innerHTML = '<div class="card"><p class="text-muted mb-0">Không thể hiển thị màn hình chấm công.</p></div>';
+    }
   }
 
   function getSuperAdminInspectFlags() {
@@ -17313,6 +17541,78 @@
         if (action === 'toggle-emp-portal-rev-logs') {
           uiState.empPortalRevLogsOpen = !uiState.empPortalRevLogsOpen;
           renderEmployeePortal();
+          return;
+        }
+        if (action === 'attendance-refresh-qr') {
+          uiState.attendanceQrSalt = (Math.trunc(Number(uiState.attendanceQrSalt) || 0) + 1) % 100000;
+          renderAttendance();
+          return;
+        }
+        if (action === 'attendance-toggle-qr-pause') {
+          uiState.attendanceQrPaused = !uiState.attendanceQrPaused;
+          renderAttendance();
+          return;
+        }
+        if (action === 'emp-portal-switch-tab') {
+          const nextTab = actEl.getAttribute('data-portal-tab') === 'attendance' ? 'attendance' : 'payroll';
+          uiState.empPortalTab = nextTab;
+          renderEmployeePortal();
+          return;
+        }
+        if (action === 'emp-open-qr-scanner') {
+          try {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              utils.showToast('Cần có mạng để chấm công', 'warning');
+              return;
+            }
+            let activeStream = null;
+            const stopStream = function () {
+              if (activeStream && typeof activeStream.getTracks === 'function') {
+                activeStream.getTracks().forEach(function (tr) {
+                  try { tr.stop(); } catch (e) { /* ignore */ }
+                });
+                activeStream = null;
+              }
+            };
+            openModal({
+              title: '📷 Quét mã QR chấm công',
+              bodyHTML:
+                '<div style="display:flex;flex-direction:column;align-items:center;gap:10px">' +
+                '  <video id="emp-qr-video" class="qr-camera-video" autoplay playsinline muted></video>' +
+                '  <div id="emp-qr-cam-status" class="small text-muted">Đang khởi động camera...</div>' +
+                '</div>',
+              buttons: [
+                {
+                  label: 'Đóng',
+                  className: 'btn-outline',
+                  onClick: function (close) {
+                    stopStream();
+                    close();
+                  }
+                }
+              ],
+              onMount: function (bodyEl) {
+                const videoEl = bodyEl.querySelector('#emp-qr-video');
+                const statusEl = bodyEl.querySelector('#emp-qr-cam-status');
+                if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                  if (statusEl) statusEl.textContent = 'Trình duyệt không hỗ trợ mở camera trực tiếp.';
+                  return;
+                }
+                navigator.mediaDevices
+                  .getUserMedia({ video: { facingMode: 'environment' } })
+                  .then(function (stream) {
+                    activeStream = stream;
+                    if (videoEl) videoEl.srcObject = stream;
+                    if (statusEl) statusEl.textContent = 'Camera đã sẵn sàng. Hướng vào mã QR tại quầy lễ tân.';
+                  })
+                  .catch(function () {
+                    if (statusEl) statusEl.textContent = 'Không thể truy cập camera. Vui lòng cấp quyền camera cho trình duyệt.';
+                  });
+              }
+            });
+          } catch (e) {
+            utils.showToast('Không thể mở camera quét QR.', 'error');
+          }
           return;
         }
         if (action === 'toggle-emp-portal-daily') {
@@ -20483,7 +20783,10 @@
       }
       updateTrialCountdownBadge();
     });
-    window.addEventListener('pagehide', stopTrialCountdownTimer);
+    window.addEventListener('pagehide', function () {
+      stopTrialCountdownTimer();
+      stopAttendanceQrTimer();
+    });
 
     renderSystemChrome();
     applyAppIconPackToChrome();
