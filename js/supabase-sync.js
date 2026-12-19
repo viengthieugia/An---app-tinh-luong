@@ -1264,47 +1264,6 @@
     }
   }
 
-  async function syncStaffAccessEmployeeNames(employees) {
-    try {
-      const client = getClient();
-      const ownerId = getEffectiveOwnerId();
-      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
-      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
-      const list = Array.isArray(employees) ? employees : [];
-      if (!list.length) return;
-      const res = await client
-        .from('staff_access')
-        .select('*')
-        .eq('salon_owner_id', ownerId)
-        .eq('salon_id', salonId);
-      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
-      for (let i = 0; i < res.data.length; i++) {
-        const row = res.data[i];
-        if (!row || !row.id) continue;
-        const empId = String(row.employee_id || '');
-        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
-        const nextName = emp && emp.name ? String(emp.name).trim() : '';
-        if (!nextName) continue;
-        const patch = {};
-        let changed = false;
-        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
-          patch.employee_name = nextName;
-          changed = true;
-        }
-        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
-          patch.staff_name = nextName;
-          changed = true;
-        }
-        if (changed) {
-          patch.updated_at = new Date().toISOString();
-          await client.from('staff_access').update(patch).eq('id', row.id);
-        }
-      }
-    } catch (e) {
-      // ignore if staff_access has no name column or transient network error
-    }
-  }
-
   let lockPollTimer = null;
 
   function cleanupProfileRealtime() {
@@ -1688,47 +1647,6 @@
       return { ok: true, payload: data.payload || null };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
-    }
-  }
-
-  async function syncStaffAccessEmployeeNames(employees) {
-    try {
-      const client = getClient();
-      const ownerId = getEffectiveOwnerId();
-      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
-      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
-      const list = Array.isArray(employees) ? employees : [];
-      if (!list.length) return;
-      const res = await client
-        .from('staff_access')
-        .select('*')
-        .eq('salon_owner_id', ownerId)
-        .eq('salon_id', salonId);
-      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
-      for (let i = 0; i < res.data.length; i++) {
-        const row = res.data[i];
-        if (!row || !row.id) continue;
-        const empId = String(row.employee_id || '');
-        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
-        const nextName = emp && emp.name ? String(emp.name).trim() : '';
-        if (!nextName) continue;
-        const patch = {};
-        let changed = false;
-        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
-          patch.employee_name = nextName;
-          changed = true;
-        }
-        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
-          patch.staff_name = nextName;
-          changed = true;
-        }
-        if (changed) {
-          patch.updated_at = new Date().toISOString();
-          await client.from('staff_access').update(patch).eq('id', row.id);
-        }
-      }
-    } catch (e) {
-      // ignore if staff_access has no name column or transient network error
     }
   }
 
@@ -4045,47 +3963,6 @@
     }
   }
 
-  async function syncStaffAccessEmployeeNames(employees) {
-    try {
-      const client = getClient();
-      const ownerId = getEffectiveOwnerId();
-      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
-      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
-      const list = Array.isArray(employees) ? employees : [];
-      if (!list.length) return;
-      const res = await client
-        .from('staff_access')
-        .select('*')
-        .eq('salon_owner_id', ownerId)
-        .eq('salon_id', salonId);
-      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
-      for (let i = 0; i < res.data.length; i++) {
-        const row = res.data[i];
-        if (!row || !row.id) continue;
-        const empId = String(row.employee_id || '');
-        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
-        const nextName = emp && emp.name ? String(emp.name).trim() : '';
-        if (!nextName) continue;
-        const patch = {};
-        let changed = false;
-        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
-          patch.employee_name = nextName;
-          changed = true;
-        }
-        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
-          patch.staff_name = nextName;
-          changed = true;
-        }
-        if (changed) {
-          patch.updated_at = new Date().toISOString();
-          await client.from('staff_access').update(patch).eq('id', row.id);
-        }
-      }
-    } catch (e) {
-      // ignore if staff_access has no name column or transient network error
-    }
-  }
-
   async function deleteStaffAccount(target) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -4200,47 +4077,6 @@
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
-    }
-  }
-
-  async function syncStaffAccessEmployeeNames(employees) {
-    try {
-      const client = getClient();
-      const ownerId = getEffectiveOwnerId();
-      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
-      if (!client || !ownerId || authState.mode !== 'owner' || isReadOnlyInspect()) return;
-      const list = Array.isArray(employees) ? employees : [];
-      if (!list.length) return;
-      const res = await client
-        .from('staff_access')
-        .select('*')
-        .eq('salon_owner_id', ownerId)
-        .eq('salon_id', salonId);
-      if (!res || res.error || !Array.isArray(res.data) || !res.data.length) return;
-      for (let i = 0; i < res.data.length; i++) {
-        const row = res.data[i];
-        if (!row || !row.id) continue;
-        const empId = String(row.employee_id || '');
-        const emp = list.find(function (e) { return e && String(e.id || '') === empId; });
-        const nextName = emp && emp.name ? String(emp.name).trim() : '';
-        if (!nextName) continue;
-        const patch = {};
-        let changed = false;
-        if ('employee_name' in row && String(row.employee_name || '').trim() !== nextName) {
-          patch.employee_name = nextName;
-          changed = true;
-        }
-        if ('staff_name' in row && String(row.staff_name || '').trim() !== nextName) {
-          patch.staff_name = nextName;
-          changed = true;
-        }
-        if (changed) {
-          patch.updated_at = new Date().toISOString();
-          await client.from('staff_access').update(patch).eq('id', row.id);
-        }
-      }
-    } catch (e) {
-      // ignore if staff_access has no name column or transient network error
     }
   }
 
