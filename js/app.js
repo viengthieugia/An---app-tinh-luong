@@ -275,6 +275,7 @@
       payroll: '💰',
       salon: '🏪',
       employees: '👥',
+      attendance: '⏱️',
       settings: '⚙️',
       undo: '↩️',
       key: '🔑',
@@ -308,6 +309,7 @@
         payroll: '<rect x="2" y="5" width="20" height="14" rx="3"/><rect x="2" y="9" width="20" height="2.5" fill="#ecfdf5"/><rect x="14" y="13.5" width="5" height="2.5" rx="1" fill="#ecfdf5"/>',
         salon: '<path d="M4 4h16l2 5H2l2-5Z"/><path d="M4 10h16v10H4V10Z"/><rect x="9.5" y="13.5" width="5" height="6.5" fill="#ecfdf5"/>',
         employees: '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6H2.5Z"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.5c2.8.3 5 2.3 5.5 5.5h-4.5"/>',
+        attendance: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3.5 2" stroke="#ecfdf5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
         settings: '<path d="M12 2.5a2 2 0 0 1 2 1.6l.3 1.2a7 7 0 0 1 1.7 1l1.2-.4a2 2 0 0 1 2.4 1.1l1 1.8a2 2 0 0 1-.5 2.5l-.9.8c.1.6.1 1.2 0 1.8l.9.8a2 2 0 0 1 .5 2.5l-1 1.8a2 2 0 0 1-2.4 1.1l-1.2-.4a7 7 0 0 1-1.7 1l-.3 1.2a2 2 0 0 1-2 1.6h-2a2 2 0 0 1-2-1.6l-.3-1.2a7 7 0 0 1-1.7-1l-1.2.4a2 2 0 0 1-2.4-1.1l-1-1.8a2 2 0 0 1 .5-2.5l.9-.8a7 7 0 0 1 0-1.8l-.9-.8a2 2 0 0 1-.5-2.5l1-1.8a2 2 0 0 1 2.4-1.1l1.2.4a7 7 0 0 1 1.7-1l.3-1.2a2 2 0 0 1 2-1.6h2Z"/><circle cx="11" cy="12" r="3.2" fill="#ecfdf5"/>',
         undo: '<path d="M9 5 3 11l6 6v-4h5.5a3.5 3.5 0 0 1 0 7H12v3h2.5a6.5 6.5 0 0 0 0-13H9V5Z"/>',
         key: '<circle cx="7.5" cy="15.5" r="5"/><circle cx="7.5" cy="15.5" r="1.8" fill="#ecfdf5"/><path d="m11 12 8.5-8.5 2.5 2.5-2 2-1.5-1.5-1.5 1.5 1.5 1.5-2 2-3.5-3.5"/>',
@@ -339,6 +341,7 @@
       payroll: '<rect x="2" y="5" width="20" height="14" rx="' + rxVal + '"/><path d="M2 10h20"/><path d="M15 15h3"/>',
       salon: '<path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/>',
       employees: '<circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2.5 4.5 5.5"/>',
+      attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
       settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
       undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
       key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
@@ -16317,7 +16320,7 @@
       const supaAuthOwnerAtt = supaSyncAtt && supaSyncAtt.authState ? supaSyncAtt.authState : null;
       const inspectAttFlags = getSuperAdminInspectFlags();
       const isAttReadOnly = Boolean(inspectAttFlags && inspectAttFlags.isReadOnly);
-      const attDisAttr = isAttReadOnly ? ' disabled' : '';
+      const attDisAttr = isAttReadOnly ? ' disabled aria-disabled="true"' : '';
       if (supaSyncAtt && typeof supaSyncAtt.loadAttendanceLogs === 'function') {
         const ownerLoadKey = String(sid) + ':all:' + String(todayISO);
         if (uiState.ownerAttLoadedKey !== ownerLoadKey && !uiState.ownerAttLoading) {
@@ -16431,7 +16434,7 @@
       rootEl.innerHTML =
         '<div class="page-header">' +
         '  <div>' +
-        '    <h2 class="page-title">⏱️ Chấm công QR — Quầy lễ tân</h2>' +
+        '    <h2 class="page-title">' + renderAppIcon('attendance') + ' Chấm công QR — Quầy lễ tân</h2>' +
         '    <p class="page-desc">Mã QR tự động đổi mỗi 60 giây tại trình duyệt (không gọi API máy chủ)</p>' +
         '  </div>' +
         '</div>' +
@@ -16448,8 +16451,8 @@
         '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>' +
         '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrLabelText) + '</div>' +
         '      <div class="btn-group">' +
-        '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr">🔄 Làm mới mã</button>' +
-        '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause">' +
+        '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr"' + attDisAttr + '>🔄 Làm mới mã</button>' +
+        '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause"' + attDisAttr + '>' +
         (paused ? '▶️ Mở lại QR' : '⏸️ Khóa tạm') +
         '</button>' +
         '      </div>' +
@@ -16458,7 +16461,7 @@
         '  <div class="card">' +
         '    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
         '      <h3 class="card-title">📋 Lượt chấm công hôm nay (' + utils.formatDateVN(todayISO) + ')</h3>' +
-        '      <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + (uiState.ownerAttLoading ? ' disabled' : '') + '>' + (uiState.ownerAttLoading ? '⏳ Đang tải...' : '🔄 Tải lại') + '</button>' +
+        '      <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + ((uiState.ownerAttLoading || isAttReadOnly) ? ' disabled aria-disabled="true"' : '') + '>' + (uiState.ownerAttLoading ? '⏳ Đang tải...' : '🔄 Tải lại') + '</button>' +
         '    </div>' +
         (uiState.ownerAttError
           ? '<div class="banner banner-danger mb-2"><span>❌ ' + utils.escapeHTML(uiState.ownerAttError) + '</span></div>'
@@ -16566,7 +16569,7 @@
         '<div class="card mt-3">' +
         '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
         '    <h3 class="card-title">🕒 Lịch sử chấm công</h3>' +
-        '    <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + (uiState.ownerAttLoading ? ' disabled' : '') + '>🔄 Tải lại</button>' +
+        '    <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-logs"' + ((uiState.ownerAttLoading || isAttReadOnly) ? ' disabled aria-disabled="true"' : '') + '>🔄 Tải lại</button>' +
         '  </div>' +
         (historyLogs.length
           ? '<div class="admin-owner-list">' +
@@ -18209,16 +18212,19 @@
           return;
         }
         if (action === 'attendance-refresh-qr') {
+          if (getSuperAdminInspectFlags().isReadOnly) return;
           uiState.attendanceQrSalt = (Math.trunc(Number(uiState.attendanceQrSalt) || 0) + 1) % 100000;
           renderAttendance();
           return;
         }
         if (action === 'attendance-toggle-qr-pause') {
+          if (getSuperAdminInspectFlags().isReadOnly) return;
           uiState.attendanceQrPaused = !uiState.attendanceQrPaused;
           renderAttendance();
           return;
         }
         if (action === 'attendance-refresh-logs') {
+          if (getSuperAdminInspectFlags().isReadOnly) return;
           uiState.ownerAttLoadedKey = '';
           renderAttendance();
           return;
@@ -18229,7 +18235,7 @@
           return;
         }
         if (action === 'attendance-save-hours') {
-          if (blockIfSuperAdminInspectReadOnly('lưu cài đặt giờ chấm công')) return;
+          if (getSuperAdminInspectFlags().isReadOnly) return;
           (async function () {
             try {
               const readTime24FromSelects = function (baseId) {
@@ -18276,7 +18282,7 @@
           return;
         }
         if (action === 'attendance-add-date-override') {
-          if (blockIfSuperAdminInspectReadOnly('thêm ngày ghi đè giờ chấm công')) return;
+          if (getSuperAdminInspectFlags().isReadOnly) return;
           (async function () {
             try {
               const readTime24FromSelects = function (baseId) {
@@ -18327,7 +18333,7 @@
           return;
         }
         if (action === 'attendance-remove-date-override') {
-          if (blockIfSuperAdminInspectReadOnly('xóa ngày ghi đè giờ chấm công')) return;
+          if (getSuperAdminInspectFlags().isReadOnly) return;
           (async function () {
             try {
               const dKey = String(actEl.getAttribute('data-date') || '').trim();
