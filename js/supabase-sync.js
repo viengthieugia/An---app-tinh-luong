@@ -1621,7 +1621,67 @@
     if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
   }
 
+  async function formatEdgeFunctionError(fnName, err) {
+    const errObj = err || {};
+    const errName = String(errObj.name || '');
+    const rawMsg = String(errObj.message || errObj || 'Lỗi gọi Edge Function.');
+    let status = 0;
+    let detailMsg = '';
+    let detailReason = '';
+
+    try {
+      const ctx = errObj.context;
+      if (ctx && typeof ctx.status === 'number') {
+        status = ctx.status;
+      }
+      if (ctx && typeof ctx.clone === 'function') {
+        const cloned = ctx.clone();
+        const text = await cloned.text();
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            detailMsg = String((parsed && (parsed.error || parsed.message)) || text);
+            detailReason = String((parsed && parsed.reason) || '');
+          } catch (e) {
+            detailMsg = text;
+          }
+        }
+      }
+    } catch (e) { /* ignore context read error */ }
+
+    console.error('[EdgeFunction:' + fnName + ']', {
+      functionName: fnName,
+      errorName: errName,
+      status: status || null,
+      reason: detailReason || null,
+      message: rawMsg,
+      detail: detailMsg || null
+    });
+
+    const isNotDeployedOrBlocked =
+      status === 404 ||
+      errName === 'FunctionsRelayError' ||
+      /Failed to send a request to the Edge Function/i.test(rawMsg);
+
+    if (isNotDeployedOrBlocked) {
+      return (
+        'Không kết nối được Edge Function "' +
+        fnName +
+        '"' +
+        (status ? ' (HTTP ' + status + ')' : '') +
+        '. Có thể hàm chưa được deploy hoặc bị chặn CORS. Chạy lệnh: supabase functions deploy ' +
+        fnName
+      );
+    }
+
+    if (detailMsg) {
+      return (status ? '[HTTP ' + status + '] ' : '') + detailMsg;
+    }
+    return (status ? '[HTTP ' + status + '] ' : '') + rawMsg;
+  }
+
   async function saveStaffDayEntry(dayRecord) {
+    const fnName = 'staff-payroll-data';
     const client = getClient();
     if (!client || authState.mode !== 'staff') {
       return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
@@ -1630,7 +1690,7 @@
       return { ok: false, error: 'Thiếu ngày ghi sổ.' };
     }
     try {
-      const res = await client.functions.invoke('staff-payroll-data', {
+      const res = await client.functions.invoke(fnName, {
         body: {
           action: 'save_staff_day',
           workDate: dayRecord.date,
@@ -1638,27 +1698,35 @@
         }
       });
       if (res.error) {
-        return { ok: false, error: res.error.message || 'Lỗi kết nối máy chủ.' };
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
       }
       const data = res.data;
       if (!data || data.error || data.ok !== true) {
-        return { ok: false, error: (data && data.error) || 'Không lưu được sổ ngày.' };
+        const serverErr = (data && data.error) || 'Không lưu được sổ ngày.';
+        console.error('[EdgeFunction:' + fnName + '] Invalid payload:', data);
+        return { ok: false, error: serverErr };
       }
       return { ok: true, payload: data.payload || null };
     } catch (err) {
-      return { ok: false, error: err && err.message ? err.message : String(err) };
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
     }
   }
 
   // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
   // employee's own records. There is intentionally NO fallback to direct table reads.
   async function loadStaffStateFromServer() {
+    const fnName = 'staff-payroll-data';
     const client = getClient();
     if (!client || authState.mode !== 'staff') return false;
     const uid = authState.session && authState.session.user ? authState.session.user.id : '';
     try {
-      const res = await client.functions.invoke('staff-payroll-data', { body: {} });
-      if (res.error) throw res.error;
+      const res = await client.functions.invoke(fnName, { body: {} });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        throw new Error(msg);
+      }
       const data = res.data;
       if (!data || data.error || data.ok !== true) {
         throw new Error((data && data.error) || 'Phản hồi không hợp lệ từ máy chủ.');

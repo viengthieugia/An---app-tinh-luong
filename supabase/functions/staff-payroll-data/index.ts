@@ -19,6 +19,13 @@ const DEV_ORIGINS = [
   'http://127.0.0.1:5500'
 ];
 
+function isAllowedOrigin(origin: string, fromEnv: string[]): boolean {
+  if (!origin) return false;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  if (fromEnv.length === 0) return true;
+  return fromEnv.includes(origin.replace(/\/+$/, ''));
+}
+
 function buildCors(req: Request): Record<string, string> {
   const fromEnv = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
     .split(',')
@@ -29,9 +36,11 @@ function buildCors(req: Request): Record<string, string> {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin'
   };
-  const origin = req.headers.get('Origin') ?? '';
-  if (origin && [...fromEnv, ...DEV_ORIGINS].includes(origin)) {
+  const origin = (req.headers.get('Origin') ?? '').trim();
+  if (origin && isAllowedOrigin(origin, fromEnv)) {
     headers['Access-Control-Allow-Origin'] = origin;
+  } else if (fromEnv.length === 0) {
+    headers['Access-Control-Allow-Origin'] = '*';
   }
   return headers;
 }
@@ -108,7 +117,7 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: corsHeaders });
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -120,27 +129,63 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }
     });
     const { data: userData, error: userErr } = await callerClient.auth.getUser();
+    const userId = String(userData?.user?.id ?? '').trim();
     const email = (userData?.user?.email ?? '').trim().toLowerCase();
-    if (userErr || !userData?.user || !email) return reply(401, { error: 'Unauthorized' });
+    if (userErr || !userData?.user || !email) {
+      return reply(401, { error: 'Unauthorized', reason: 'invalid_or_missing_jwt' });
+    }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     });
 
-    // Server-controlled authorization record
+    // Server-controlled authorization record (case-insensitive email/staff_email, plus user_id fallback)
     let access: Json | null = null;
-    const byEmail = await adminClient.from('staff_access').select('*').eq('email', email).maybeSingle();
-    if (byEmail.data) access = byEmail.data as Json;
+    const byEmail = await adminClient
+      .from('staff_access')
+      .select('*')
+      .ilike('email', email)
+      .limit(1);
+    if (byEmail.data && byEmail.data[0]) access = byEmail.data[0] as Json;
     if (!access) {
-      const byStaff = await adminClient.from('staff_access').select('*').eq('staff_email', email).maybeSingle();
-      if (byStaff.data) access = byStaff.data as Json;
+      const byStaff = await adminClient
+        .from('staff_access')
+        .select('*')
+        .ilike('staff_email', email)
+        .limit(1);
+      if (byStaff.data && byStaff.data[0]) access = byStaff.data[0] as Json;
     }
-    if (!access) return reply(403, { error: 'Không có quyền truy cập bảng lương nhân viên.' });
+    if (!access && userId) {
+      const byUid = await adminClient
+        .from('staff_access')
+        .select('*')
+        .eq('user_id', userId)
+        .limit(1);
+      if (!byUid.error && byUid.data && byUid.data[0]) access = byUid.data[0] as Json;
+    }
+    if (!access) {
+      console.warn('[staff-payroll-data] 403 staff_access_not_found', { userId, email });
+      return reply(403, {
+        error: 'Không có quyền truy cập bảng lương nhân viên.',
+        reason: 'staff_access_not_found'
+      });
+    }
 
-    const ownerId = String(access.salon_owner_id ?? '');
-    const empId = String(access.employee_id ?? '');
-    const salonId = String(access.salon_id ?? 'default') || 'default';
-    if (!ownerId || !empId) return reply(403, { error: 'Tài khoản chưa được gán nhân viên.' });
+    const ownerId = String(access.salon_owner_id ?? access.owner_id ?? '').trim();
+    const empId = String(access.employee_id ?? access.staff_id ?? '').trim();
+    const salonId = String(access.salon_id ?? 'default').trim() || 'default';
+    if (!ownerId || !empId) {
+      console.warn('[staff-payroll-data] 403 staff_access_missing_owner_or_employee', {
+        userId,
+        email,
+        ownerId,
+        empId
+      });
+      return reply(403, {
+        error: 'Tài khoản chưa được gán nhân viên hoặc Chủ salon.',
+        reason: 'staff_access_missing_owner_or_employee'
+      });
+    }
 
     let reqBody: Json = {};
     try {
@@ -179,7 +224,10 @@ Deno.serve(async (req: Request) => {
         return Boolean(sDate && eDate && workDate >= sDate && workDate <= eDate);
       });
       if (isPeriodLocked) {
-        return reply(403, { error: 'Kỳ lương chứa ngày này đã được chốt, không thể chỉnh sửa.' });
+        return reply(403, {
+          error: 'Kỳ lương chứa ngày này đã được chốt, không thể chỉnh sửa.',
+          reason: 'payroll_period_locked'
+        });
       }
 
       const dayRes = await adminClient
@@ -198,7 +246,10 @@ Deno.serve(async (req: Request) => {
         : [];
       const prevMine = existingStaffArr.find((x) => x && String(x.employeeId ?? '') === empId);
       if (prevMine && prevMine.isClosed === true) {
-        return reply(403, { error: 'Sổ ngày này đã chốt. Liên hệ Chủ salon để mở khóa.' });
+        return reply(403, {
+          error: 'Sổ ngày này đã chốt. Liên hệ Chủ salon để mở khóa.',
+          reason: 'staff_day_closed'
+        });
       }
 
       const rawItems = Array.isArray(rawEntry.items) ? (rawEntry.items as Json[]) : [];
