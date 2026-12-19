@@ -63,6 +63,7 @@
       },
       employees: employees,
       dailyEntries: [],
+      staffDayEntries: [],
       bonuses: [],
       penalties: [],
       advances: [],
@@ -96,6 +97,7 @@
         settings: state.settings,
         employees: state.employees,
         dailyEntries: state.dailyEntries,
+        staffDayEntries: state.staffDayEntries || [],
         bonuses: state.bonuses,
         penalties: state.penalties,
         advances: state.advances,
@@ -285,6 +287,7 @@
         return Object.assign({ isHidden: false, cycleDay: 1 }, e);
       });
       parsed.dailyEntries = Array.isArray(parsed.dailyEntries) ? parsed.dailyEntries : [];
+      parsed.staffDayEntries = Array.isArray(parsed.staffDayEntries) ? parsed.staffDayEntries : [];
       parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
       parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
@@ -363,6 +366,7 @@
     );
     const collections = [
       'dailyEntries',
+      'staffDayEntries',
       'bonuses',
       'penalties',
       'advances',
@@ -690,6 +694,7 @@
     if (before.settings) state.settings = before.settings;
     state.employees = before.employees;
     state.dailyEntries = before.dailyEntries;
+    state.staffDayEntries = before.staffDayEntries || [];
     state.bonuses = before.bonuses;
     state.penalties = before.penalties;
     state.advances = before.advances;

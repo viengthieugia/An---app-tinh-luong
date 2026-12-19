@@ -399,7 +399,7 @@
   function collectAllWorkDatesFromState(st) {
     const dates = new Set();
     if (!st) return dates;
-    ['dailyEntries', 'bonuses', 'penalties', 'advances', 'zus', 'ratings'].forEach(function (k) {
+    ['dailyEntries', 'staffDayEntries', 'bonuses', 'penalties', 'advances', 'zus', 'ratings'].forEach(function (k) {
       (Array.isArray(st[k]) ? st[k] : []).forEach(function (item) {
         if (item && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
           dates.add(item.date);
@@ -438,6 +438,7 @@
     };
     return {
       dailyEntries: filterDate(st.dailyEntries),
+      staffDayEntries: filterDate(st.staffDayEntries),
       bonuses: filterDate(st.bonuses),
       penalties: filterDate(st.penalties),
       advances: filterDate(st.advances),
@@ -478,6 +479,7 @@
     };
     const p = payload && typeof payload === 'object' ? payload : {};
     st.dailyEntries = stripDate(st.dailyEntries).concat(Array.isArray(p.dailyEntries) ? p.dailyEntries : []);
+    st.staffDayEntries = stripDate(st.staffDayEntries).concat(Array.isArray(p.staffDayEntries) ? p.staffDayEntries : []);
     st.bonuses = stripDate(st.bonuses).concat(Array.isArray(p.bonuses) ? p.bonuses : []);
     st.penalties = stripDate(st.penalties).concat(Array.isArray(p.penalties) ? p.penalties : []);
     st.advances = stripDate(st.advances).concat(Array.isArray(p.advances) ? p.advances : []);
@@ -612,6 +614,7 @@
     if (!payload || typeof payload !== 'object') return true;
     const hasArr =
       (Array.isArray(payload.dailyEntries) && payload.dailyEntries.length > 0) ||
+      (Array.isArray(payload.staffDayEntries) && payload.staffDayEntries.length > 0) ||
       (Array.isArray(payload.bonuses) && payload.bonuses.length > 0) ||
       (Array.isArray(payload.penalties) && payload.penalties.length > 0) ||
       (Array.isArray(payload.advances) && payload.advances.length > 0) ||
@@ -891,6 +894,7 @@
 
     // Reset daily collections before applying authoritative cloud daily_records
     base.dailyEntries = [];
+    base.staffDayEntries = [];
     base.bonuses = [];
     base.penalties = [];
     base.advances = [];
@@ -1602,6 +1606,35 @@
         'Không thể xác thực quyền truy cập (mất kết nối hoặc lỗi máy chủ). Hãy bật mạng — ứng dụng sẽ tự thử lại.';
     }
     if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+  }
+
+  async function saveStaffDayEntry(dayRecord) {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    if (!dayRecord || !dayRecord.date) {
+      return { ok: false, error: 'Thiếu ngày ghi sổ.' };
+    }
+    try {
+      const res = await client.functions.invoke('staff-payroll-data', {
+        body: {
+          action: 'save_staff_day',
+          workDate: dayRecord.date,
+          staffDayEntry: dayRecord
+        }
+      });
+      if (res.error) {
+        return { ok: false, error: res.error.message || 'Lỗi kết nối máy chủ.' };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không lưu được sổ ngày.' };
+      }
+      return { ok: true, payload: data.payload || null };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
   }
 
   // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
@@ -4189,6 +4222,7 @@
     computeTrialInfo: computeTrialInfo,
     enforceTrialExpired: enforceTrialExpired,
     checkOwnerLockStatus: checkOwnerLockStatus,
+    saveStaffDayEntry: saveStaffDayEntry,
     exitAdminSalon: exitAdminSalon,
     createAdminSalon: createAdminSalon,
     renameAdminSalon: renameAdminSalon,

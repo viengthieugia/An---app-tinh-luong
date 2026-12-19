@@ -564,6 +564,65 @@ body {
   font-size: 9px;
 }
 
+.staff-log-amt-current {
+  color: #2563eb;
+  font-weight: 800;
+}
+
+.staff-log-amt-old {
+  color: #111827;
+  text-decoration: line-through;
+}
+
+.staff-log-item-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: #ffffff;
+}
+
+.staff-log-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.staff-log-history-list {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+}
+
+.staff-log-history-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.staff-log-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.staff-log-summary-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.staff-log-pay-toggle {
+  display: inline-flex;
+  gap: 6px;
+}
+
 .payslip-offdays-box {
   margin-top: 10px;
 }

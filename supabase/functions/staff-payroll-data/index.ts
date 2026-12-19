@@ -87,6 +87,7 @@ function filterDayPayload(p: Json, empId: string): Json {
     : null;
   return {
     dailyEntries: arr(p.dailyEntries),
+    staffDayEntries: arr(p.staffDayEntries),
     bonuses: arr(p.bonuses),
     penalties: arr(p.penalties),
     advances: arr(p.advances),
@@ -140,6 +141,181 @@ Deno.serve(async (req: Request) => {
     const empId = String(access.employee_id ?? '');
     const salonId = String(access.salon_id ?? 'default') || 'default';
     if (!ownerId || !empId) return reply(403, { error: 'Tài khoản chưa được gán nhân viên.' });
+
+    let reqBody: Json = {};
+    try {
+      reqBody = (await req.json()) as Json;
+    } catch {
+      reqBody = {};
+    }
+    const reqAction = String(reqBody?.action ?? '').trim().toLowerCase();
+
+    if (reqAction === 'save_staff_day') {
+      const workDate = String(reqBody?.workDate ?? '').trim();
+      const rawEntry = (reqBody?.staffDayEntry && typeof reqBody.staffDayEntry === 'object'
+        ? reqBody.staffDayEntry
+        : null) as Json | null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !rawEntry) {
+        return reply(400, { error: 'Dữ liệu ngày ghi sổ không hợp lệ.' });
+      }
+
+      // Check locked/paid payroll period
+      const settingsCheckRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      const settingsCheckRow = (settingsCheckRes.data && settingsCheckRes.data[0]) || null;
+      const settingsRaw = rowJson(settingsCheckRow as Json | null, ['data', 'settings_data', 'settings', 'payload']);
+      const closedPeriods = Array.isArray(settingsRaw?.closedPeriods) ? (settingsRaw?.closedPeriods as Json[]) : [];
+      const isPeriodLocked = closedPeriods.some((p) => {
+        if (!p || String(p.employeeId ?? '') !== empId) return false;
+        const st = String(p.status ?? '');
+        if (st !== 'locked' && st !== 'paid') return false;
+        const sDate = String(p.startDate ?? '');
+        const eDate = String(p.endDate ?? '');
+        return Boolean(sDate && eDate && workDate >= sDate && workDate <= eDate);
+      });
+      if (isPeriodLocked) {
+        return reply(403, { error: 'Kỳ lương chứa ngày này đã được chốt, không thể chỉnh sửa.' });
+      }
+
+      const dayRes = await adminClient
+        .from('daily_records')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('work_date', workDate)
+        .maybeSingle();
+      if (dayRes.error) throw dayRes.error;
+
+      const existingRow = (dayRes.data ?? null) as Json | null;
+      const existingPayload = rowJson(existingRow, ['data', 'record_data', 'payload']) ?? {};
+      const existingStaffArr = Array.isArray(existingPayload.staffDayEntries)
+        ? (existingPayload.staffDayEntries as Json[])
+        : [];
+      const prevMine = existingStaffArr.find((x) => x && String(x.employeeId ?? '') === empId);
+      if (prevMine && prevMine.isClosed === true) {
+        return reply(403, { error: 'Sổ ngày này đã chốt. Liên hệ Chủ salon để mở khóa.' });
+      }
+
+      const rawItems = Array.isArray(rawEntry.items) ? (rawEntry.items as Json[]) : [];
+      const sanitizedItems = rawItems.map((it) => {
+        const amt = Math.max(0, Math.trunc(Number(it?.amount) || 0));
+        const tipVal = Math.max(0, Math.trunc(Number(it?.tip) || 0));
+        const pm = String(it?.paymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
+        const hist = Array.isArray(it?.editHistory) ? (it.editHistory as Json[]).slice(0, 10) : [];
+        return {
+          id: String(it?.id ?? ''),
+          service: String(it?.service ?? '').trim(),
+          amount: amt,
+          paymentMethod: pm,
+          tip: tipVal,
+          createdAt: String(it?.createdAt ?? ''),
+          editCount: Math.min(10, Math.max(0, Math.trunc(Number(it?.editCount) || hist.length))),
+          editHistory: hist
+        };
+      });
+
+      let totalCash = 0;
+      let totalCard = 0;
+      let totalTip = 0;
+      for (const it of sanitizedItems) {
+        if (it.paymentMethod === 'card') totalCard += it.amount;
+        else totalCash += it.amount;
+        totalTip += it.tip;
+      }
+      const totalRevenue = totalCash + totalCard;
+      const advanceAmount = Math.max(0, Math.trunc(Number(rawEntry.advanceAmount) || 0));
+      const advanceTime = String(rawEntry.advanceTime ?? '');
+      const isClosed = rawEntry.isClosed === true;
+      const closedAt = isClosed ? String(rawEntry.closedAt ?? new Date().toISOString()) : '';
+
+      const nextStaffRecord: Json = {
+        id: String(rawEntry.id ?? `sde_${empId}_${workDate}`),
+        employeeId: empId,
+        date: workDate,
+        items: sanitizedItems,
+        advanceAmount,
+        advanceTime,
+        isClosed,
+        closedAt,
+        updatedAt: new Date().toISOString()
+      };
+
+      const nextStaffDayEntries = existingStaffArr
+        .filter((x) => !(x && String(x.employeeId ?? '') === empId))
+        .concat([nextStaffRecord]);
+
+      const existingDailyArr = Array.isArray(existingPayload.dailyEntries)
+        ? (existingPayload.dailyEntries as Json[])
+        : [];
+      const prevDaily = existingDailyArr.find((x) => x && String(x.employeeId ?? '') === empId);
+      const nextDailyEntry: Json = {
+        ...(prevDaily ?? {}),
+        id: String(prevDaily?.id ?? `ent_${empId}_${workDate}`),
+        employeeId: empId,
+        date: workDate,
+        cash: totalCash,
+        card: totalCard,
+        revenue: totalRevenue,
+        tip: totalTip,
+        isOffDay: false
+      };
+      const nextDailyEntries = existingDailyArr
+        .filter((x) => !(x && String(x.employeeId ?? '') === empId))
+        .concat([nextDailyEntry]);
+
+      const existingAdvArr = Array.isArray(existingPayload.advances)
+        ? (existingPayload.advances as Json[])
+        : [];
+      const otherAdvs = existingAdvArr.filter(
+        (x) => !(x && String(x.employeeId ?? '') === empId && x.staffLogAdvance === true)
+      );
+      const nextAdvances =
+        advanceAmount > 0
+          ? otherAdvs.concat([
+              {
+                id: `adv_staff_${empId}_${workDate}`,
+                employeeId: empId,
+                date: workDate,
+                amount: advanceAmount,
+                reason: 'Nhân viên ghi ứng trong ngày' + (advanceTime ? ` (${advanceTime})` : ''),
+                note: '',
+                staffLogAdvance: true
+              }
+            ])
+          : otherAdvs;
+
+      const nextPayload: Json = {
+        ...existingPayload,
+        staffDayEntries: nextStaffDayEntries,
+        dailyEntries: nextDailyEntries,
+        advances: nextAdvances
+      };
+
+      const upsertRes = await adminClient
+        .from('daily_records')
+        .upsert(
+          {
+            user_id: ownerId,
+            salon_id: salonId,
+            work_date: workDate,
+            data: nextPayload,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id,salon_id,work_date' }
+        );
+      if (upsertRes.error) throw upsertRes.error;
+
+      return reply(200, {
+        ok: true,
+        workDate,
+        payload: filterDayPayload(nextPayload, empId)
+      });
+    }
 
     const settingsRes = await adminClient
       .from('user_settings')
