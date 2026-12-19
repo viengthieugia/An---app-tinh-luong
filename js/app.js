@@ -130,6 +130,7 @@
     employeePortalMonth: '',
     empPortalLogDate: '',
     empPortalLogPayMethod: 'cash',
+    empPortalLogTipPayMethod: 'cash',
     empPortalLogSaving: false,
     ownerStaffLogExpanded: {},
     employeePortalMonthPickerOpen: false,
@@ -16078,16 +16079,23 @@
     const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
     const isReadOnly = Boolean(isClosed || lockedPeriod);
     const payMethod = uiState.empPortalLogPayMethod === 'card' ? 'card' : 'cash';
+    const tipPayMethod = uiState.empPortalLogTipPayMethod === 'card' ? 'card' : 'cash';
     const services = getSalonServiceSuggestions(emp.id);
 
     const itemsHTML = items.length
       ? items
           .map(function (it, idx) {
-            const editCount = Math.min(10, Math.max(0, Math.trunc(Number(it.editCount) || 0)));
-            const remainingEdits = Math.max(0, 10 - editCount);
+            const maxEdits = Math.max(1, Math.trunc(Number(it.maxEdits) || 10));
+            const editCount = Math.min(maxEdits, Math.max(0, Math.trunc(Number(it.editCount) || 0)));
+            const remainingEdits = Math.max(0, maxEdits - editCount);
             const hist = Array.isArray(it.editHistory) ? it.editHistory : [];
             const pmLabel = it.paymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
+            const tipPmLabel = it.tipPaymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
             const tipVal = Math.max(0, Math.trunc(Number(it.tip) || 0));
+            const lastEditTime = hist.length && hist[hist.length - 1] && hist[hist.length - 1].editedAt ? hist[hist.length - 1].editedAt : '';
+            const timeParts = [];
+            if (it.createdAt) timeParts.push('tạo ' + it.createdAt);
+            if (lastEditTime) timeParts.push('sửa ' + lastEditTime);
             return (
               '<div class="staff-log-item-card">' +
               '  <div class="staff-log-item-top">' +
@@ -16101,28 +16109,30 @@
               '">' +
               pmLabel +
               '</span>' +
-              (it.createdAt ? ' <span class="small text-muted">(' + utils.escapeHTML(it.createdAt) + ')</span>' : '') +
+              (timeParts.length ? ' <span class="small text-muted">(' + utils.escapeHTML(timeParts.join(' · ')) + ')</span>' : '') +
               '      </div>' +
               '      <div style="margin-top:4px">' +
               '        <span class="staff-log-amt-current money">' +
               utils.formatPLN(it.amount || 0, true) +
               '</span>' +
               (tipVal > 0
-                ? ' <span class="badge badge-success" style="margin-left:4px">+Bo ' +
+                ? ' <span class="badge badge-success" style="margin-left:4px">+Tip ' +
                   utils.formatPLN(tipVal, true) +
-                  '</span>'
+                  ' (' +
+                  tipPmLabel +
+                  ')</span>'
                 : '') +
               '      </div>' +
               '      <div class="small text-muted" style="margin-top:3px">' +
-              (remainingEdits > 0 ? 'Còn ' + remainingEdits + ' lần sửa' : '<span class="text-danger fw-600">Đã hết lượt sửa</span>') +
+              (remainingEdits > 0 ? 'Còn ' + remainingEdits + ' lần sửa' : '<span class="text-danger fw-600">Đã hết ' + maxEdits + ' lần sửa</span>') +
               '      </div>' +
               '    </div>' +
               (!isReadOnly
                 ? '<button type="button" class="btn btn-xs btn-outline" data-action="emp-log-edit-item" data-item-id="' +
                   utils.escapeHTML(it.id) +
-                  '"' +
+                  '" aria-label="Chỉnh sửa" title="Chỉnh sửa"' +
                   (remainingEdits <= 0 || uiState.empPortalLogSaving ? ' disabled' : '') +
-                  '>✏️ Sửa</button>'
+                  '>✏️ Chỉnh sửa</button>'
                 : '') +
               '  </div>' +
               (hist.length
@@ -16130,6 +16140,7 @@
                   hist
                     .map(function (h) {
                       const hPm = h.paymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
+                      const hTipPm = h.tipPaymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
                       const hTip = Math.max(0, Math.trunc(Number(h.tip) || 0));
                       return (
                         '<div class="staff-log-history-line">' +
@@ -16139,7 +16150,7 @@
                         hPm +
                         ' · ' +
                         utils.formatPLN(h.amount || 0, true) +
-                        (hTip > 0 ? ' · Bo ' + utils.formatPLN(hTip, true) : '') +
+                        (hTip > 0 ? ' · Tip ' + utils.formatPLN(hTip, true) + ' (' + hTipPm + ')' : '') +
                         '</span>' +
                         (h.editedAt ? '<span class="text-muted">(sửa lúc ' + utils.escapeHTML(h.editedAt) + ')</span>' : '') +
                         '</div>'
@@ -16171,7 +16182,7 @@
         : '') +
       (!isReadOnly
         ? '<div class="payslip-summary-box mb-3">' +
-          '  <div class="fw-bold small mb-2">➕ Thêm mục mới</div>' +
+          '  <div class="fw-bold small mb-2">📝 Ghi phiếu dịch vụ mới</div>' +
           '  <div class="form-group mb-2">' +
           '    <label class="form-label" for="emp-log-service">Dịch vụ</label>' +
           '    <input id="emp-log-service" list="emp-log-service-list" class="input" type="text" placeholder="Chọn hoặc nhập tên dịch vụ..." />' +
@@ -16185,16 +16196,24 @@
           '      <input id="emp-log-amount" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
           '    </div>' +
           '    <div class="form-group mb-0">' +
-          '      <label class="form-label" for="emp-log-tip">Tiền bo / Tip (PLN)</label>' +
+          '      <label class="form-label" for="emp-log-tip">Tiền Tip (PLN)</label>' +
           '      <input id="emp-log-tip" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
           '    </div>' +
           '  </div>' +
           '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px">' +
-          '    <div class="staff-log-pay-toggle">' +
-          '      <button type="button" class="btn btn-sm ' + (payMethod === 'cash' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-pay-method" data-pay-method="cash">💵 Tiền mặt (TM)</button>' +
-          '      <button type="button" class="btn btn-sm ' + (payMethod === 'card' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-pay-method" data-pay-method="card">💳 CK / Thẻ</button>' +
+          '    <div style="display:flex;flex-direction:column;gap:6px">' +
+          '      <div class="staff-log-pay-toggle">' +
+          '        <span class="small text-muted" style="align-self:center;min-width:62px">Dịch vụ:</span>' +
+          '        <button type="button" class="btn btn-xs ' + (payMethod === 'cash' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-pay-method" data-pay-method="cash">💵 TM</button>' +
+          '        <button type="button" class="btn btn-xs ' + (payMethod === 'card' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-pay-method" data-pay-method="card">💳 Thẻ</button>' +
+          '      </div>' +
+          '      <div class="staff-log-pay-toggle">' +
+          '        <span class="small text-muted" style="align-self:center;min-width:62px">Tiền Tip:</span>' +
+          '        <button type="button" class="btn btn-xs ' + (tipPayMethod === 'cash' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-tip-pay-method" data-tip-pay-method="cash">💵 TM</button>' +
+          '        <button type="button" class="btn btn-xs ' + (tipPayMethod === 'card' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-tip-pay-method" data-tip-pay-method="card">💳 Thẻ</button>' +
+          '      </div>' +
           '    </div>' +
-          '    <button type="button" class="btn btn-primary btn-sm" data-action="emp-log-add-item"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>' + (uiState.empPortalLogSaving ? '⏳ Đang lưu...' : '➕ Thêm mục') + '</button>' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="emp-log-add-item" aria-label="Xác nhận" title="Xác nhận"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>' + (uiState.empPortalLogSaving ? '⏳ Đang lưu...' : '✓ Xác nhận') + '</button>' +
           '  </div>' +
           '</div>'
         : '') +
@@ -16250,6 +16269,7 @@
                 .map(function (it, idx) {
                   const hist = Array.isArray(it.editHistory) ? it.editHistory : [];
                   const pmLabel = it.paymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
+                  const tipPmLabel = it.tipPaymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
                   const tipVal = Math.max(0, Math.trunc(Number(it.tip) || 0));
                   return (
                     '<div class="staff-log-item-card">' +
@@ -16259,16 +16279,17 @@
                     (it.createdAt ? ' (' + utils.escapeHTML(it.createdAt) + ')' : '') +
                     '  </div>' +
                     '  <div><span class="staff-log-amt-current money">' + utils.formatPLN(it.amount || 0, true) + '</span>' +
-                    (tipVal > 0 ? ' <span class="badge badge-success">+Bo ' + utils.formatPLN(tipVal, true) + '</span>' : '') +
+                    (tipVal > 0 ? ' <span class="badge badge-success">+Tip ' + utils.formatPLN(tipVal, true) + ' (' + tipPmLabel + ')</span>' : '') +
                     '  </div>' +
                     (hist.length
                       ? '<div class="staff-log-history-list">' +
                         hist.map(function (h) {
                           const hPm = h.paymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
+                          const hTipPm = h.tipPaymentMethod === 'card' ? 'CK/Thẻ' : 'TM';
                           const hTip = Math.max(0, Math.trunc(Number(h.tip) || 0));
                           return (
                             '<div class="staff-log-history-line">' +
-                            '  <span class="staff-log-amt-old">' + utils.escapeHTML(h.service || 'Dịch vụ') + ' · ' + hPm + ' · ' + utils.formatPLN(h.amount || 0, true) + (hTip > 0 ? ' · Bo ' + utils.formatPLN(hTip, true) : '') + '</span>' +
+                            '  <span class="staff-log-amt-old">' + utils.escapeHTML(h.service || 'Dịch vụ') + ' · ' + hPm + ' · ' + utils.formatPLN(h.amount || 0, true) + (hTip > 0 ? ' · Tip ' + utils.formatPLN(hTip, true) + ' (' + hTipPm + ')' : '') + '</span>' +
                             (h.editedAt ? '<span class="text-muted">(sửa lúc ' + utils.escapeHTML(h.editedAt) + ')</span>' : '') +
                             '</div>'
                           );
@@ -19675,10 +19696,24 @@
           renderEmployeePortal();
           return;
         }
-        if (action === 'emp-log-set-pay-method') {
-          uiState.empPortalLogPayMethod =
-            actEl.getAttribute('data-pay-method') === 'card' ? 'card' : 'cash';
+        if (action === 'emp-log-set-pay-method' || action === 'emp-log-set-tip-pay-method') {
+          const prevSvc = (document.getElementById('emp-log-service') || {}).value || '';
+          const prevAmt = (document.getElementById('emp-log-amount') || {}).value || '';
+          const prevTip = (document.getElementById('emp-log-tip') || {}).value || '';
+          if (action === 'emp-log-set-pay-method') {
+            uiState.empPortalLogPayMethod =
+              actEl.getAttribute('data-pay-method') === 'card' ? 'card' : 'cash';
+          } else {
+            uiState.empPortalLogTipPayMethod =
+              actEl.getAttribute('data-tip-pay-method') === 'card' ? 'card' : 'cash';
+          }
           renderEmployeePortal();
+          const nextSvcEl = document.getElementById('emp-log-service');
+          const nextAmtEl = document.getElementById('emp-log-amount');
+          const nextTipEl = document.getElementById('emp-log-tip');
+          if (nextSvcEl && prevSvc) nextSvcEl.value = prevSvc;
+          if (nextAmtEl && prevAmt) nextAmtEl.value = prevAmt;
+          if (nextTipEl && prevTip) nextTipEl.value = prevTip;
           return;
         }
         if (action === 'emp-log-add-item') {
@@ -19703,7 +19738,7 @@
             return;
           }
           if (isNaN(tipVal) || tipVal < 0) {
-            utils.showToast('Tiền bo phải là số không âm.', 'warning');
+            utils.showToast('Tiền Tip phải là số không âm.', 'warning');
             if (tipInp) tipInp.focus();
             return;
           }
@@ -19729,13 +19764,20 @@
                 amount: Math.trunc(amt),
                 paymentMethod: uiState.empPortalLogPayMethod === 'card' ? 'card' : 'cash',
                 tip: Math.trunc(tipVal),
+                tipPaymentMethod: uiState.empPortalLogTipPayMethod === 'card' ? 'card' : 'cash',
                 createdAt: getNowHHMM(),
                 editCount: 0,
+                maxEdits: 10,
                 editHistory: []
               }
             ])
           });
-          await saveStaffDayRecordAndSync(emp, dateISO, nextRec, 'Đã thêm mục & đồng bộ!');
+          const okSaved = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, 'Đã xác nhận phiếu & đồng bộ!');
+          if (okSaved) {
+            uiState.empPortalLogPayMethod = 'cash';
+            uiState.empPortalLogTipPayMethod = 'cash';
+            renderEmployeePortal();
+          }
           return;
         }
         if (action === 'emp-log-edit-item') {
@@ -19747,16 +19789,17 @@
           const itemId = actEl.getAttribute('data-item-id');
           const item = (rec.items || []).find(function (x) { return x && x.id === itemId; });
           if (!item) return;
+          const maxEdits = Math.max(1, Math.trunc(Number(item.maxEdits) || 10));
           const editCount = Math.trunc(Number(item.editCount) || 0);
-          if (editCount >= 10) {
-            utils.showToast('Mục này đã hết 10 lượt sửa.', 'warning');
+          if (editCount >= maxEdits) {
+            utils.showToast('Phiếu này đã hết ' + maxEdits + ' lần sửa.', 'warning');
             return;
           }
           const services = getSalonServiceSuggestions(emp.id);
           const editModalRes = await openFormModal({
-            title: '✏️ Sửa mục ghi sổ (Còn ' + (10 - editCount) + ' lần sửa)',
+            title: '✏️ Chỉnh sửa phiếu (Còn ' + (maxEdits - editCount) + ' lần sửa)',
             subtitle: 'Giá trị cũ sẽ được giữ lại (gạch ngang màu đen) kèm giờ sửa.',
-            submitLabel: '💾 Lưu sửa đổi',
+            submitLabel: '💾 Lưu chỉnh sửa',
             fields: [
               {
                 id: 'service',
@@ -19774,7 +19817,7 @@
               },
               {
                 id: 'paymentMethod',
-                label: 'Hình thức thanh toán',
+                label: 'Hình thức thanh toán dịch vụ',
                 type: 'select',
                 value: item.paymentMethod === 'card' ? 'card' : 'cash',
                 options: [
@@ -19784,10 +19827,20 @@
               },
               {
                 id: 'tip',
-                label: 'Tiền bo / Tip (PLN)',
+                label: 'Tiền Tip (PLN)',
                 type: 'text',
                 inputmode: 'numeric',
                 value: utils.formatPLN(item.tip || 0, false)
+              },
+              {
+                id: 'tipPaymentMethod',
+                label: 'Hình thức nhận Tip',
+                type: 'select',
+                value: item.tipPaymentMethod === 'card' ? 'card' : 'cash',
+                options: [
+                  { value: 'cash', label: 'Tiền mặt (TM)' },
+                  { value: 'card', label: 'Chuyển khoản / Thẻ (CK/Thẻ)' }
+                ]
               }
             ]
           });
@@ -19796,6 +19849,7 @@
           const nextAmt = utils.parsePLN(editModalRes.values.amount, false);
           const nextTip = (editModalRes.values.tip || '').trim() === '' ? 0 : utils.parsePLN(editModalRes.values.tip, false);
           const nextPm = editModalRes.values.paymentMethod === 'card' ? 'card' : 'cash';
+          const nextTipPm = editModalRes.values.tipPaymentMethod === 'card' ? 'card' : 'cash';
           if (!nextService || isNaN(nextAmt) || nextAmt <= 0 || isNaN(nextTip) || nextTip < 0) {
             utils.showToast('Vui lòng nhập dịch vụ và số tiền hợp lệ.', 'warning');
             return;
@@ -19806,6 +19860,7 @@
               amount: Math.trunc(Number(item.amount) || 0),
               paymentMethod: item.paymentMethod === 'card' ? 'card' : 'cash',
               tip: Math.trunc(Number(item.tip) || 0),
+              tipPaymentMethod: item.tipPaymentMethod === 'card' ? 'card' : 'cash',
               editedAt: getNowHHMM()
             }
           ]);
@@ -19816,12 +19871,19 @@
               amount: Math.trunc(nextAmt),
               paymentMethod: nextPm,
               tip: Math.trunc(nextTip),
+              tipPaymentMethod: nextTipPm,
               editCount: editCount + 1,
+              maxEdits: maxEdits,
               editHistory: nextHist
             });
           });
           const nextRec = Object.assign({}, rec, { items: nextItems });
-          await saveStaffDayRecordAndSync(emp, dateISO, nextRec, 'Đã cập nhật mục (còn ' + Math.max(0, 9 - editCount) + ' lần sửa).');
+          const leftAfter = Math.max(0, maxEdits - (editCount + 1));
+          const editMsg =
+            leftAfter > 0
+              ? 'Đã cập nhật phiếu (còn ' + leftAfter + ' lần sửa).'
+              : 'Đã cập nhật phiếu (đã hết ' + maxEdits + ' lần sửa).';
+          await saveStaffDayRecordAndSync(emp, dateISO, nextRec, editMsg);
           return;
         }
         if (action === 'emp-log-set-advance') {

@@ -206,6 +206,7 @@ Deno.serve(async (req: Request) => {
         const amt = Math.max(0, Math.trunc(Number(it?.amount) || 0));
         const tipVal = Math.max(0, Math.trunc(Number(it?.tip) || 0));
         const pm = String(it?.paymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
+        const tipPm = String(it?.tipPaymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
         const hist = Array.isArray(it?.editHistory) ? (it.editHistory as Json[]).slice(0, 10) : [];
         return {
           id: String(it?.id ?? ''),
@@ -213,8 +214,10 @@ Deno.serve(async (req: Request) => {
           amount: amt,
           paymentMethod: pm,
           tip: tipVal,
+          tipPaymentMethod: tipPm,
           createdAt: String(it?.createdAt ?? ''),
           editCount: Math.min(10, Math.max(0, Math.trunc(Number(it?.editCount) || hist.length))),
+          maxEdits: 10,
           editHistory: hist
         };
       });
