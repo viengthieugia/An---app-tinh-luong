@@ -92,6 +92,7 @@
     salonCashCollectSelectedDates: [],
     empTipPayModeEmpId: '',
     empTipPaySelectedDates: [],
+    empCalViewMode: {},
     payrollColEditMode: false,
     overviewKpiEditMode: false,
     overviewKpiOrderSnapshot: null,
@@ -3971,9 +3972,11 @@
       cellsHTML += '<div class="emp-cal-empty"></div>';
     }
 
-    for (let day = 1; day <= daysInMonth; day++) {
-      const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
-      const dow = new Date(year, month, day).getDay();
+    dateList.forEach(function (item) {
+      const iso = item.iso;
+      const day = item.dayNum;
+      const dtCell = utils.parseISODate(iso);
+      const dow = dtCell ? dtCell.getDay() : 0;
       const isSunday = dow === 0;
       const isToday = iso === todayISO;
       const isSelected = !isCollectMode && iso === selectedDateISO;
@@ -4089,7 +4092,7 @@
         salonTopHTML +
         linesHTML +
         '</button>';
-    }
+    });
 
     const collectBarHTML = isCollectMode
       ? '<div class="salon-cash-collect-bar">' +
@@ -4658,14 +4661,46 @@
     const year = dt.getFullYear();
     const month = dt.getMonth(); // 0-based
     const ymPrefix = year + '-' + (month + 1 < 10 ? '0' + (month + 1) : String(month + 1));
+    const isPeriodView = Boolean(
+      uiState.empCalViewMode &&
+        uiState.empCalViewMode[emp.id] === 'period' &&
+        emp.periodStart &&
+        emp.periodEnd &&
+        emp.periodStart <= emp.periodEnd
+    );
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
-    const leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
+    let dateList = [];
+    let leadingBlanks = 0;
+    if (isPeriodView) {
+      const periodDates = utils.enumerateDatesISO(emp.periodStart, emp.periodEnd);
+      const firstPeriodDt = utils.parseISODate(emp.periodStart) || new Date();
+      leadingBlanks = (firstPeriodDt.getDay() + 6) % 7;
+      dateList = periodDates.map(function (iso) {
+        return {
+          iso: iso,
+          dayNum: Math.trunc(Number(iso.slice(8, 10)) || 1)
+        };
+      });
+    } else {
+      const firstDow = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
+      leadingBlanks = (firstDow + 6) % 7; // Mon=0 .. Sun=6 (CN rightmost)
+      for (let d = 1; d <= daysInMonth; d++) {
+        dateList.push({
+          iso: ymPrefix + '-' + (d < 10 ? '0' + d : String(d)),
+          dayNum: d
+        });
+      }
+    }
+    const inCalendarRange = function (dStr) {
+      if (!dStr) return false;
+      if (isPeriodView) return utils.isDateInRange(dStr, emp.periodStart, emp.periodEnd);
+      return dStr.startsWith(ymPrefix);
+    };
     const todayISO = utils.todayISO();
 
     const entryMap = {};
     (state.dailyEntries || []).forEach(function (e) {
-      if (e.employeeId === emp.id && e.date && e.date.startsWith(ymPrefix)) {
+      if (e.employeeId === emp.id && inCalendarRange(e.date)) {
         entryMap[e.date] = e;
       }
     });
@@ -4674,7 +4709,7 @@
     const ratingMap = {};
     if (reviewEnabled) {
       (state.ratings || []).forEach(function (r) {
-        if (r.employeeId === emp.id && r.date && r.date.startsWith(ymPrefix)) {
+        if (r.employeeId === emp.id && inCalendarRange(r.date)) {
           ratingMap[r.date] = r;
         }
       });
@@ -4682,7 +4717,7 @@
 
     const advanceMap = {};
     (state && Array.isArray(state.advances) ? state.advances : []).forEach(function (a) {
-      if (a && a.employeeId === emp.id && a.date && a.date.startsWith(ymPrefix)) {
+      if (a && a.employeeId === emp.id && inCalendarRange(a.date)) {
         const amt = Math.trunc(Number(a.amount) || 0);
         if (amt > 0) {
           advanceMap[a.date] = (advanceMap[a.date] || 0) + amt;
@@ -4697,17 +4732,34 @@
       arr.forEach(function (log) {
         if (!log || log.employeeId !== emp.id || log.type !== 'in') return;
         const dStr = typeof log.dateISO === 'string' ? log.dateISO : '';
-        if (dStr && dStr.startsWith(ymPrefix)) attendanceInDateSet.add(dStr);
+        if (inCalendarRange(dStr)) attendanceInDateSet.add(dStr);
       });
     };
     collectCalAttLogs(supaAuthCal && supaAuthCal.attendanceLogs);
     collectCalAttLogs(state && state.attendanceLogs);
 
-    const paidTipDatesSet = getPaidTipDatesSet(emp.id, ymPrefix);
+    const paidTipDatesSet = (function () {
+      if (!isPeriodView) return getPaidTipDatesSet(emp.id, ymPrefix);
+      const pSet = new Set();
+      if (state.empTipPayments && typeof state.empTipPayments === 'object') {
+        Object.keys(state.empTipPayments).forEach(function (ymKey) {
+          const arr = state.empTipPayments[ymKey];
+          if (!Array.isArray(arr)) return;
+          arr.forEach(function (rec) {
+            if (rec && rec.employeeId === emp.id && Array.isArray(rec.dates)) {
+              rec.dates.forEach(function (d) {
+                if (inCalendarRange(d)) pSet.add(d);
+              });
+            }
+          });
+        });
+      }
+      return pSet;
+    })();
     const isTipPayMode = uiState.empTipPayModeEmpId === emp.id;
     if (isTipPayMode) {
       uiState.empTipPaySelectedDates = (uiState.empTipPaySelectedDates || []).filter(function (iso) {
-        if (!iso || !iso.startsWith(ymPrefix)) return false;
+        if (!inCalendarRange(iso)) return false;
         const en = entryMap[iso];
         const tipVal = en && en.tip > 0 ? Math.trunc(Number(en.tip) || 0) : 0;
         return tipVal > 0 && !paidTipDatesSet.has(iso);
@@ -4731,9 +4783,11 @@
       cellsHTML += '<div class="emp-cal-empty"></div>';
     }
 
-    for (let day = 1; day <= daysInMonth; day++) {
-      const iso = ymPrefix + '-' + (day < 10 ? '0' + day : String(day));
-      const dow = new Date(year, month, day).getDay();
+    dateList.forEach(function (item) {
+      const iso = item.iso;
+      const day = item.dayNum;
+      const dtCell = utils.parseISODate(iso);
+      const dow = dtCell ? dtCell.getDay() : 0;
       const isSunday = dow === 0;
       const isToday = iso === todayISO;
       const isSelected = iso === selectedDateISO;
@@ -4939,7 +4993,7 @@
         empTopHTML +
         linesHTML +
         '</button>';
-    }
+    });
 
     const selectedEntry = entryMap[selectedDateISO];
     const selectedIsManualOff = Boolean(selectedEntry && selectedEntry.isOffDay === true);
@@ -5054,13 +5108,30 @@
       '">' +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
-      '      <button type="button" class="daily-cal-month-trigger small fw-bold" data-action="toggle-daily-emp-month-picker" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name || '') +
-      ' <span class="text-muted">' + (empPickerOpen ? '▲' : '▼') + '</span>' +
-      '</button>' +
+      (isPeriodView
+        ? '<span class="small fw-bold">' +
+          renderAppIcon('calendar') +
+          ' Kỳ lương ' +
+          utils.formatDateVN(emp.periodStart) +
+          ' – ' +
+          utils.formatDateVN(emp.periodEnd) +
+          ' — ' +
+          utils.escapeHTML(emp.name || '') +
+          '</span>'
+        : '<button type="button" class="daily-cal-month-trigger small fw-bold" data-action="toggle-daily-emp-month-picker" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
+          renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name || '') +
+          ' <span class="text-muted">' + (empPickerOpen ? '▲' : '▼') + '</span>' +
+          '</button>') +
       '    </div>' +
+      '    <button type="button" class="btn btn-xs ' +
+      (isPeriodView ? 'btn-primary' : 'btn-outline') +
+      '" data-action="toggle-emp-cal-view-mode" data-emp-id="' +
+      utils.escapeHTML(emp.id) +
+      '">' +
+      (isPeriodView ? '📅 Về lịch tháng' : '📆 Xem theo kỳ lương') +
+      '</button>' +
       '  </div>' +
-      empPickerHTML +
+      (isPeriodView ? '' : empPickerHTML) +
       '  <div class="salon-cal-top-bar">' +
       '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
       '    <div class="emp-tip-bar-right">' +
@@ -21557,6 +21628,39 @@
         }
         if (action === 'reset-daily-emp') {
           await handleResetDailyEmployee(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'toggle-emp-cal-view-mode') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = getEmployee(empId);
+          if (!emp) return;
+          uiState.empCalViewMode = uiState.empCalViewMode || {};
+          if (uiState.empCalViewMode[emp.id] === 'period') {
+            delete uiState.empCalViewMode[emp.id];
+            renderDaily();
+            return;
+          }
+          if (!emp.periodStart || !emp.periodEnd || emp.periodStart > emp.periodEnd) {
+            utils.showToast('Nhân viên chưa có kỳ lương hợp lệ.', 'warning');
+            return;
+          }
+          const conf = await askConfirm({
+            title: 'Chuyển sang xem theo kỳ lương?',
+            message:
+              'Lịch sẽ hiển thị đúng theo kỳ lương riêng của ' +
+              emp.name +
+              ' (từ ' +
+              utils.formatDateVN(emp.periodStart) +
+              ' đến ' +
+              utils.formatDateVN(emp.periodEnd) +
+              '). Cách xem này tiện để kiểm tra ngày công và chốt lương, nhưng sẽ khác với lịch tháng chung của salon ở phía trên.',
+            cancelLabel: 'Hủy',
+            confirmLabel: 'Đồng ý',
+            confirmClass: 'btn-primary'
+          });
+          if (!conf.confirmed) return;
+          uiState.empCalViewMode[emp.id] = 'period';
+          renderDaily();
           return;
         }
         if (action === 'toggle-offday') {
