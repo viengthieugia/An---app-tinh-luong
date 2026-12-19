@@ -14,6 +14,18 @@
     return autoName || '';
   }
 
+  /**
+   * Classify a calendar date for Sunday/Holiday priority.
+   * When a holiday falls on a Sunday, Sunday takes priority by default.
+   * Returns 'sunday' | 'holiday' | 'regular'.
+   */
+  function classifyPayrollDayType(dateISO, state) {
+    const dtObj = utils && utils.parseISODate ? utils.parseISODate(dateISO) : null;
+    if (dtObj && dtObj.getDay() === 0) return 'sunday';
+    if (getEffectiveHolidayName(dateISO, state)) return 'holiday';
+    return 'regular';
+  }
+
   function applySplitRounding(totalRevenue, roundingMode) {
     const rev = Math.max(0, Math.trunc(Number(totalRevenue) || 0));
     const mode = roundingMode || 'floor';
@@ -258,7 +270,6 @@
     let baseRev = 0;
     let sundayExtraRev = 0;
     let holidayExtraRev = 0;
-    const workedSundays = [];
     let workedSundaysCount = 0;
     let extraSundaysCount = 0;
     let extraHolidaysCount = 0;
@@ -300,25 +311,9 @@
           if (tip > 0 && paidTipDateSet.has(date)) paidTip += tip;
           workingDays++;
           if (rev > 0) {
-            const holidayName = getEffectiveHolidayName(date, state);
-            const dtObj = utils.parseISODate(date);
-            const isSunday = Boolean(dtObj && dtObj.getDay() === 0);
-            if (holidayName) {
-              holidayExtraRev += rev;
-              extraHolidaysCount++;
-            } else if (isSunday) {
-              workedSundaysCount++;
-              if (workedSundays.length < requiredSundays) {
-                workedSundays.push({ date: date, revenue: rev, isExtra: false });
-                baseRev += rev;
-              } else {
-                workedSundays.push({ date: date, revenue: rev, isExtra: true });
-                sundayExtraRev += rev;
-                extraSundaysCount++;
-              }
-            } else {
-              baseRev += rev;
-            }
+            // Do not infer Sunday/holiday work from daily revenue;
+            // Sunday/holiday extra calculation will be wired to attendance_logs in the next step.
+            baseRev += rev;
           }
         } else {
           noDataDays++;
@@ -1597,6 +1592,7 @@
     getBonusSlotLabels: getBonusSlotLabels,
     getZusLabel: getZusLabel,
     getEffectiveHolidayName: getEffectiveHolidayName,
+    classifyPayrollDayType: classifyPayrollDayType,
     calculateEmployeePayroll: calculateEmployeePayroll,
     calculateEmployeeMonthAccumulated: calculateEmployeeMonthAccumulated,
     getLockedPeriodForDate: getLockedPeriodForDate,
