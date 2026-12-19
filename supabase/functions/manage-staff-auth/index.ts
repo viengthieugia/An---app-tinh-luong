@@ -363,14 +363,29 @@ Deno.serve(async (req: Request) => {
       staffUserId = created.user.id;
     }
 
-    // Ensure any trigger-created profiles row is marked as role='staff' (never owner/pending)
+    // Ensure any trigger-created (or missing) profiles row is marked as role='staff' (never role='user' / pending owner)
     if (staffUserId) {
-      await adminClient
+      const { data: staffProf } = await adminClient
         .from('profiles')
-        .update({ role: 'staff', is_approved: false, is_locked: false })
+        .select('id, role, is_approved')
         .eq('id', staffUserId)
-        .neq('role', 'admin')
-        .neq('is_approved', true);
+        .maybeSingle();
+      const staffProfRole = String(staffProf?.role ?? '').trim().toLowerCase();
+      if (staffProf?.id) {
+        if (staffProfRole !== 'admin' && staffProf?.is_approved !== true) {
+          await adminClient
+            .from('profiles')
+            .update({ role: 'staff', is_approved: false, is_locked: false })
+            .eq('id', staffUserId);
+        }
+      } else {
+        await adminClient
+          .from('profiles')
+          .upsert(
+            { id: staffUserId, email, role: 'staff', is_approved: false, is_locked: false },
+            { onConflict: 'id' }
+          );
+      }
     }
 
     return reply(200, { ok: true, userId: staffUserId, email, employeeId });
