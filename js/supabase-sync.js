@@ -250,7 +250,19 @@
     return App.supabaseConfig ? App.supabaseConfig.getClient() : null;
   }
 
-  const TRIAL_DURATION_MS = 3 * 60 * 1000;
+  const TRIAL_DURATION_MS = 24 * 60 * 60 * 1000;
+
+  function parseUtcMs(raw) {
+    try {
+      const s = String(raw || '').trim();
+      if (!s) return NaN;
+      const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s);
+      const iso = s.indexOf(' ') !== -1 && s.indexOf('T') === -1 ? s.replace(' ', 'T') : s;
+      return Date.parse(hasTz ? iso : iso + 'Z');
+    } catch (e) {
+      return NaN;
+    }
+  }
 
   function getSavedTrialMeta(uid) {
     try {
@@ -334,14 +346,14 @@
         (savedMeta && savedMeta.trialStartedAt) ||
         (!hasExplicitNullTrial ? profile.created_at : '') ||
         '';
-      const parsedStart = rawStart ? Date.parse(String(rawStart)) : NaN;
+      const parsedStart = rawStart ? parseUtcMs(rawStart) : NaN;
       const startMs = Number.isFinite(parsedStart) ? parsedStart : nowMs;
       const rawEnd =
         profile.trial_ends_at ||
         profile.trial_expires_at ||
         (savedMeta && savedMeta.trialEndsAt) ||
         '';
-      const parsedEnd = rawEnd ? Date.parse(String(rawEnd)) : NaN;
+      const parsedEnd = rawEnd ? parseUtcMs(rawEnd) : NaN;
       const endMs = Number.isFinite(parsedEnd) ? parsedEnd : (startMs + TRIAL_DURATION_MS);
 
       const startIso = new Date(startMs).toISOString();

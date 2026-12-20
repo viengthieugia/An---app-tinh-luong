@@ -16,6 +16,15 @@ const DEV_ORIGINS = [
   'http://127.0.0.1:5500'
 ];
 const VALID_ACTIONS = ['provision', 'delete', 'delete_user', 'cleanup_orphaned_staff'];
+const TRIAL_DURATION_MS = 24 * 60 * 60 * 1000;
+
+function parseUtcMs(val: unknown): number {
+  const s = String(val ?? '').trim();
+  if (!s) return NaN;
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  const iso = s.includes(' ') && !s.includes('T') ? s.replace(' ', 'T') : s;
+  return Date.parse(hasTz ? iso : `${iso}Z`);
+}
 
 function getAllowedOrigins(): string[] {
   const fromEnv = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
@@ -213,25 +222,76 @@ Deno.serve(async (req: Request) => {
     }
 
     // Verify caller is approved owner, active trial owner, or admin (and not locked)
-    const { data: ownerProfile } = await adminClient
+    let ownerProfile: Record<string, unknown> | null = null;
+    const { data: profFull, error: profFullErr } = await adminClient
       .from('profiles')
-      .select('is_approved, role, is_locked, trial_ends_at')
+      .select('is_approved, role, is_locked, trial_started_at, trial_ends_at, created_at')
       .eq('id', salonOwnerId)
       .maybeSingle();
 
+    if (profFullErr) {
+      const { data: profBasic } = await adminClient
+        .from('profiles')
+        .select('is_approved, role, is_locked, created_at')
+        .eq('id', salonOwnerId)
+        .maybeSingle();
+      ownerProfile = (profBasic as Record<string, unknown> | null) ?? null;
+    } else {
+      ownerProfile = (profFull as Record<string, unknown> | null) ?? null;
+    }
+
+    const ownerRole = String(ownerProfile?.role ?? '').trim().toLowerCase();
     const isCallerAdmin =
       (ownerProfile?.is_locked !== true) &&
-      (String(ownerProfile?.role ?? '').trim().toLowerCase() === 'admin' ||
+      (ownerRole === 'admin' ||
+        ownerRole === 'super_admin' ||
         (userData.user.email ?? '').toLowerCase() === ADMIN_EMAIL);
-    const trialEndsMs = ownerProfile?.trial_ends_at ? Date.parse(String(ownerProfile.trial_ends_at)) : NaN;
+
+    if (ownerProfile?.is_locked === true) {
+      return reply(403, { error: 'Tài khoản Chủ tiệm đang bị khóa.', reason: 'owner_locked' });
+    }
+
+    let trialEndsMs = parseUtcMs(ownerProfile?.trial_ends_at);
+    if (!Number.isFinite(trialEndsMs)) {
+      const startMs = parseUtcMs(
+        ownerProfile?.trial_started_at ?? ownerProfile?.created_at ?? userData.user.created_at
+      );
+      if (Number.isFinite(startMs)) {
+        trialEndsMs = startMs + TRIAL_DURATION_MS;
+      }
+    }
+
     const isCallerTrialActive = Boolean(
-      ownerProfile &&
-      ownerProfile.is_locked !== true &&
+      ownerProfile?.is_locked !== true &&
       Number.isFinite(trialEndsMs) &&
       Date.now() < trialEndsMs
     );
-    if (!ownerProfile || ownerProfile?.is_locked === true || (ownerProfile.is_approved !== true && !isCallerTrialActive && !isCallerAdmin)) {
-      return reply(403, { error: 'Tài khoản Chủ tiệm chưa được kích hoạt hoặc đang bị khóa' });
+
+    if (isCallerTrialActive && ownerProfile && !ownerProfile.trial_ends_at) {
+      const startMs = parseUtcMs(
+        ownerProfile.trial_started_at ?? ownerProfile.created_at ?? userData.user.created_at
+      );
+      const startIso = new Date(Number.isFinite(startMs) ? startMs : Date.now()).toISOString();
+      const endIso = new Date(trialEndsMs).toISOString();
+      try {
+        await adminClient
+          .from('profiles')
+          .update({ trial_started_at: startIso, trial_ends_at: endIso })
+          .eq('id', salonOwnerId);
+      } catch (_e) { /* ignore if trial columns do not exist */ }
+    }
+
+    if (ownerProfile?.is_approved !== true && !isCallerTrialActive && !isCallerAdmin) {
+      if (Number.isFinite(trialEndsMs) && Date.now() >= trialEndsMs) {
+        return reply(403, {
+          error: 'Thời gian dùng thử đã kết thúc. Vui lòng liên hệ quản trị viên để kích hoạt tài khoản.',
+          reason: 'trial_expired'
+        });
+      }
+      return reply(403, {
+        error: 'Tài khoản Chủ tiệm chưa được kích hoạt hoặc đang bị khóa.',
+        reason: 'owner_not_approved'
+      });
     }
 
     if (action === 'cleanup_orphaned_staff') {

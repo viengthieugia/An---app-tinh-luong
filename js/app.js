@@ -1019,7 +1019,10 @@
         stopTrialCountdownTimer();
         return;
       }
-      const parsedEnd = supaAuth.trialEndsAt ? Date.parse(String(supaAuth.trialEndsAt)) : NaN;
+      const rawEndStr = supaAuth.trialEndsAt ? String(supaAuth.trialEndsAt).trim() : '';
+      const hasTzEnd = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawEndStr);
+      const normEndStr = rawEndStr.indexOf(' ') !== -1 && rawEndStr.indexOf('T') === -1 ? rawEndStr.replace(' ', 'T') : rawEndStr;
+      const parsedEnd = normEndStr ? Date.parse(hasTzEnd ? normEndStr : normEndStr + 'Z') : NaN;
       if (!Number.isFinite(parsedEnd)) {
         badgeEl.textContent = '⏳ Thời gian dùng thử còn lại: 0 ngày - 0 giờ - 0 phút';
         badgeEl.classList.remove('hidden');
@@ -8402,7 +8405,7 @@
       '  </div>' +
       '  <div class="btn-group">' +
       (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial
-        ? '    <span class="small text-muted">🔒 Chức năng sao lưu / khôi phục JSON bị khóa trong thời gian dùng thử 3 phút.</span>'
+        ? '    <span class="small text-muted">🔒 Chức năng sao lưu / khôi phục JSON bị khóa trong thời gian dùng thử 1 ngày.</span>'
         : '    <button class="btn btn-primary btn-sm" data-action="quick-backup-json">⬇️ Xuất toàn bộ dữ liệu (JSON)</button>' +
           '    <label class="btn btn-outline btn-sm" style="cursor:pointer">' +
           '      ⬆️ Khôi phục từ JSON' +
@@ -24119,7 +24122,7 @@
         }
         if (action === 'quick-backup-json') {
           if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.isTrial) {
-            utils.showToast('Chức năng sao lưu JSON bị khóa trong thời gian dùng thử 3 phút.', 'warning');
+            utils.showToast('Chức năng sao lưu JSON bị khóa trong thời gian dùng thử 1 ngày.', 'warning');
             return;
           }
           exporter.exportBackupJSON(state);
