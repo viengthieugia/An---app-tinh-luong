@@ -4505,6 +4505,21 @@ button.emp-stat-box.is-clickable:active {
   box-shadow: 0 0 0 2px #fca5a5;
 }
 
+.staff-log-unlock-btn.is-disabled {
+  background: #ffffff !important;
+  color: #9ca3af !important;
+  border-color: #e5e7eb !important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+.staff-log-unlock-btn.is-pending {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #f59e0b !important;
+  font-weight: 700;
+}
+
 .badge-resigned {
   display: inline-block;
   margin-left: 4px;

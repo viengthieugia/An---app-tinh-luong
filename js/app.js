@@ -117,6 +117,7 @@
     employeesSelectedInfoId: '',
     employeesConfigSelectedId: '',
     empInfoRevLogsOpen: false,
+    empInfoAccessOpen: false,
     empPortalRevLogsOpen: false,
     empReorderMode: false,
     empReorderDraftIds: [],
@@ -1961,7 +1962,7 @@
       '    </div>' +
       '  </div>' +
       '  <div class="payslip-summary-box mt-2">' +
-      '    <div class="fw-bold mb-1">Hoàn tác chốt sổ ngày cho nhân viên</div>' +
+      '    <div class="fw-bold mb-1">6. Hoàn tác chốt sổ ngày cho nhân viên</div>' +
       (function () {
         const empDayRecs = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : [])
           .filter(function (r) { return r && r.employeeId === emp.id && r.isClosed === true; })
@@ -1993,30 +1994,37 @@
       })() +
       '  </div>' +
       '  <div class="payslip-summary-box mt-2">' +
-      '    <div class="fw-bold mb-1">6. Tài khoản xem lương của nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
-      '    <div class="small text-muted mb-2">Nhân viên dùng Email + Mã kích hoạt 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
-      '    <div class="emp-access-grid">' +
-      '      <div class="form-group mb-0">' +
-      '        <label class="form-label" for="emp-access-email-input">Email nhân viên</label>' +
-      '        <input id="emp-access-email-input" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
-      '      </div>' +
-      '      <div class="form-group mb-0">' +
-      '        <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
-      '        <div class="emp-code-inline-row">' +
-      '          <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
-      '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
-      '        </div>' +
-      '      </div>' +
-      '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
-      '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy</button>' +
-      '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Lưu và cấp mã</button>' +
-      '        <button type="button" id="btn-delete-emp-access" class="btn btn-sm emp-access-btn-wide ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
-      '      </div>' +
-      '    </div>' +
-      '    <div class="emp-settings-detail-footer">' +
-      '      <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-info-profile">▲ Thu gọn</button>' +
-      '      <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu</button>' +
-      '    </div>' +
+      '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-info-access">' +
+      '      <span class="fw-bold">7. Tài khoản xem lương của nhân viên (' + utils.escapeHTML(emp.name) + ')</span>' +
+      '      <span class="small text-muted">' + (uiState.empInfoAccessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
+      '    </button>' +
+      (uiState.empInfoAccessOpen
+        ? '    <div class="mt-2">' +
+          '      <div class="small text-muted mb-2">Nhân viên dùng Email + Mã kích hoạt 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
+          '      <div class="emp-access-grid">' +
+          '        <div class="form-group mb-0">' +
+          '          <label class="form-label" for="emp-access-email-input">Email nhân viên</label>' +
+          '          <input id="emp-access-email-input" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
+          '        </div>' +
+          '        <div class="form-group mb-0">' +
+          '          <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
+          '          <div class="emp-code-inline-row">' +
+          '            <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+          '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
+          '          </div>' +
+          '        </div>' +
+          '        <div class="btn-group emp-access-actions emp-access-actions-3row">' +
+          '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy</button>' +
+          '          <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Lưu và cấp mã</button>' +
+          '          <button type="button" id="btn-delete-emp-access" class="btn btn-sm emp-access-btn-wide ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
+          '        </div>' +
+          '      </div>' +
+          '      <div class="emp-settings-detail-footer">' +
+          '        <button type="button" class="btn btn-outline btn-sm" data-action="toggle-emp-info-access">▲ Thu gọn</button>' +
+          '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu</button>' +
+          '      </div>' +
+          '    </div>'
+        : '') +
       '  </div>' +
       '</div>'
     );
@@ -16392,33 +16400,38 @@
     );
     const isClosed = rec.isClosed === true;
     const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
-    const isReadOnly = Boolean(isPast || isClosed || lockedPeriod || isBeforeStartWork);
-    const canSaveToday = Boolean(isToday && !isClosed && !lockedPeriod);
+    const isReadOnly = Boolean(isClosed || lockedPeriod || isBeforeStartWork);
+    const canSaveToday = Boolean(!isBeforeStartWork && !isClosed && !lockedPeriod);
     const payMethod = uiState.empPortalLogPayMethod === 'card' ? 'card' : 'cash';
     const tipPayMethod = uiState.empPortalLogTipPayMethod === 'card' ? 'card' : 'cash';
     const datePickerOpen = Boolean(uiState.empPortalLogDatePickerOpen);
     const historyOpen = Boolean(uiState.empPortalLogHistoryOpen);
 
-    let dayEmptyMessage = 'Chưa có phiếu nào trong hôm nay (' + utils.formatDateVN(dateISO) + ').';
+    let dayEmptyMessage = 'Chưa có phiếu nào trong ngày ' + utils.formatDateVN(dateISO) + '.';
     if (isBeforeStartWork) {
       dayEmptyMessage = 'Bạn chưa gia nhập salon nên ngày này không có dữ liệu.';
-    } else if (!isToday && !hasAnyDayData) {
+    } else if (!isToday && !hasAnyDayData && isClosed) {
       dayEmptyMessage = 'Không có dữ liệu.';
     }
 
     const itemsHTML = renderStaffLogItemsHTML(items, {
-      isReadOnly: isReadOnly || isFuture,
+      isReadOnly: isReadOnly,
       saving: uiState.empPortalLogSaving,
       emptyText: dayEmptyMessage
     });
 
     const statusBadgeHTML = isClosed
       ? '<span class="badge badge-paid">🔒 Đã chốt</span>'
-      : isPast
-      ? '<span class="badge badge-neutral">Chỉ xem</span>'
-      : isFuture
-      ? '<span class="badge badge-warning">Tương lai</span>'
       : '<span class="badge badge-open">Đang mở</span>';
+
+    const unlockBtnHTML =
+      !isBeforeStartWork && !lockedPeriod
+        ? !isClosed
+          ? '<button type="button" class="btn btn-xs btn-outline staff-log-unlock-btn is-disabled" disabled>✏️ Sửa chốt sổ</button>'
+          : rec.unlockRequested === true
+          ? '<button type="button" class="btn btn-xs staff-log-unlock-btn is-pending" data-action="emp-log-request-unlock">⏳ Đang chờ</button>'
+          : '<button type="button" class="btn btn-xs btn-outline staff-log-unlock-btn" data-action="emp-log-request-unlock">✏️ Sửa chốt sổ</button>'
+        : '';
 
     return (
       '<div class="card mb-3">' +
@@ -16431,9 +16444,7 @@
       '    </div>' +
       '    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
       statusBadgeHTML +
-      (isToday && isClosed
-        ? '<button type="button" class="btn btn-xs btn-warning" data-action="emp-log-request-unlock">✏️ Sửa chốt sổ</button>'
-        : '') +
+      unlockBtnHTML +
       '    </div>' +
       '  </div>' +
       (datePickerOpen
@@ -16448,22 +16459,19 @@
         : '') +
       (isBeforeStartWork
         ? '<div class="banner banner-warning mb-2"><span>ℹ️ <strong>Bạn chưa gia nhập salon nên ngày này không có dữ liệu.</strong></span></div>'
-        : isPast
-        ? (!hasAnyDayData
-            ? '<div class="banner banner-neutral mb-2"><span>ℹ️ <strong>Không có dữ liệu.</strong> (Ngày trong quá khứ chỉ để xem)</span></div>'
-            : '<div class="banner banner-info mb-2"><span>👁️ <strong>Ngày trong quá khứ (' + utils.formatDateVN(dateISO) + '):</strong> Chỉ hiển thị để xem, đã khóa chỉnh sửa/xóa.' + (isClosed && rec.closedAt ? ' Đã chốt lúc ' + utils.escapeHTML(rec.closedAt) + '.' : '') + '</span></div>')
-        : isFuture
-        ? '<div class="banner banner-warning mb-2"><span>⚠️ <strong>Ngày trong tương lai (' + utils.formatDateVN(dateISO) + '):</strong> Không cho phép lưu dữ liệu. Vui lòng chọn ngày hôm nay để ghi sổ.</span></div>'
         : isClosed
-        ? '<div class="banner banner-success mb-2"><span>🔒 <strong>Đã chốt sổ hôm nay (' +
+        ? '<div class="banner banner-success mb-2"><span>🔒 <strong>Đã chốt sổ ngày ' +
           utils.formatDateVN(dateISO) +
-          ')</strong>' +
+          '</strong>' +
           (rec.closedAt ? ' lúc ' + utils.escapeHTML(rec.closedAt) : '') +
-          '. Nếu cần sửa lại, vui lòng báo Chủ salon mở khóa.</span></div>'
+          (rec.unlockRequested === true
+            ? ' — ⏳ Đang chờ Chủ salon duyệt mở khóa.'
+            : '. Nếu cần sửa lại, bấm "Sửa chốt sổ" và liên hệ Chủ salon.') +
+          '</span></div>'
         : lockedPeriod
-        ? '<div class="banner banner-warning mb-2"><span>🔒 Kỳ lương chứa ngày hôm nay đã chốt, chỉ xem.</span></div>'
+        ? '<div class="banner banner-warning mb-2"><span>🔒 Kỳ lương chứa ngày này đã chốt, chỉ xem.</span></div>'
         : '') +
-      ((canSaveToday || isFuture) && !isBeforeStartWork
+      (canSaveToday
         ? '<div class="payslip-summary-box mb-3">' +
           '  <div class="fw-bold small mb-2">📝 Ghi phiếu dịch vụ mới</div>' +
           '  <div class="form-group mb-2">' +
@@ -16505,11 +16513,11 @@
           '  <div class="form-group mb-2">' +
           '    <div class="staff-log-inline-row">' +
           '      <input id="emp-log-customer-note" class="input" type="text" placeholder="Ghi chú khách hàng" value="' + utils.escapeHTML(uiState.empPortalLogCustomerNoteDraft || '') + '" />' +
-          '      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap" data-action="emp-log-save-customer-note"' + (uiState.empPortalLogSaving || isFuture ? ' disabled' : '') + '>💾 Lưu ghi chú</button>' +
+          '      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap" data-action="emp-log-save-customer-note"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>💾 Lưu ghi chú</button>' +
           '    </div>' +
           '  </div>' +
           '  <div style="display:flex;justify-content:flex-end;margin-top:10px">' +
-          '    <button type="button" class="btn btn-primary btn-sm" data-action="emp-log-add-item" aria-label="Xác nhận" title="Xác nhận"' + (uiState.empPortalLogSaving || isFuture ? ' disabled' : '') + '>' + (uiState.empPortalLogSaving ? '⏳ Đang lưu...' : '✓ Xác nhận') + '</button>' +
+          '    <button type="button" class="btn btn-primary btn-sm" data-action="emp-log-add-item" aria-label="Xác nhận" title="Xác nhận"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>' + (uiState.empPortalLogSaving ? '⏳ Đang lưu...' : '✓ Xác nhận') + '</button>' +
           '  </div>' +
           '</div>'
         : '') +
@@ -16558,7 +16566,7 @@
       '</div>' +
 
       (canSaveToday
-        ? '<button type="button" class="btn btn-primary" style="width:100%" data-action="emp-log-close-day"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>🔒 Chốt sổ hôm nay</button>'
+        ? '<button type="button" class="btn btn-primary" style="width:100%" data-action="emp-log-close-day"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>' + (isToday ? '🔒 Chốt sổ hôm nay' : '🔒 Chốt sổ ngày ' + utils.formatDateVN(dateISO)) + '</button>'
         : '')
     );
   }
@@ -20055,10 +20063,15 @@
           renderEmployeePortal();
           return;
         }
+        if (action === 'toggle-emp-info-access') {
+          uiState.empInfoAccessOpen = !uiState.empInfoAccessOpen;
+          renderEmployees();
+          return;
+        }
         if (action === 'emp-log-request-unlock') {
           const emp = getEmployee(uiState.employeePortalEmpId);
           if (!emp) return;
-          const dateISO = utils.todayISO();
+          const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO);
           if (!rec || rec.isClosed !== true) return;
           const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
@@ -20099,7 +20112,6 @@
           if (!emp) return;
           const todayISO = utils.todayISO();
           const dateISO = uiState.empPortalLogDate || todayISO;
-          if (dateISO !== todayISO) return;
           const noteInp = document.getElementById('emp-log-customer-note');
           const custNoteVal = noteInp ? String(noteInp.value || '').trim() : '';
           uiState.empPortalLogCustomerNoteDraft = custNoteVal;
@@ -20187,15 +20199,6 @@
           if (!emp) return;
           const todayISO = utils.todayISO();
           const dateISO = uiState.empPortalLogDate || todayISO;
-          if (dateISO !== todayISO) {
-            utils.showToast(
-              dateISO > todayISO
-                ? 'Ngày trong tương lai: không cho phép lưu dữ liệu.'
-                : 'Ngày trong quá khứ: chỉ xem, không thể thêm mới.',
-              'warning'
-            );
-            return;
-          }
           const svcInp = document.getElementById('emp-log-service');
           const amtInp = document.getElementById('emp-log-amount');
           const custSel = document.getElementById('emp-log-customer-type');
@@ -20276,7 +20279,6 @@
           if (!emp) return;
           const todayISO = utils.todayISO();
           const dateISO = uiState.empPortalLogDate || todayISO;
-          if (dateISO !== todayISO) return;
           const rec = getStaffDayRecord(emp.id, dateISO);
           if (!rec || rec.isClosed) {
             if (rec && rec.isClosed) {
@@ -20419,7 +20421,7 @@
         if (action === 'emp-log-confirm-advance') {
           const emp = getEmployee(uiState.employeePortalEmpId);
           if (!emp) return;
-          const dateISO = utils.todayISO();
+          const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO) || {
             id: 'sde_' + emp.id + '_' + dateISO,
             employeeId: emp.id,
@@ -20529,7 +20531,7 @@
         if (action === 'emp-log-save-note') {
           const emp = getEmployee(uiState.employeePortalEmpId);
           if (!emp) return;
-          const dateISO = utils.todayISO();
+          const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO) || {
             id: 'sde_' + emp.id + '_' + dateISO,
             employeeId: emp.id,
@@ -20554,7 +20556,7 @@
         if (action === 'emp-log-save-now') {
           const emp = getEmployee(uiState.employeePortalEmpId);
           if (!emp) return;
-          const dateISO = utils.todayISO();
+          const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO);
           if (!rec) {
             utils.showToast('Chưa có phiếu nào hôm nay để lưu.', 'info');
@@ -20570,7 +20572,7 @@
         if (action === 'emp-log-close-day') {
           const emp = getEmployee(uiState.employeePortalEmpId);
           if (!emp) return;
-          const dateISO = utils.todayISO();
+          const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO) || {
             id: 'sde_' + emp.id + '_' + dateISO,
             employeeId: emp.id,
@@ -20682,6 +20684,9 @@
                     }
                   });
                   utils.showToast('Đã hoàn tác chốt sổ ngày ' + utils.formatDateVN(dISO) + ' cho ' + emp.name + '.', 'success');
+                  if (App.supabaseSync && typeof App.supabaseSync.flushPendingSync === 'function') {
+                    App.supabaseSync.flushPendingSync(state);
+                  }
                   renderAll();
                 }
               }
