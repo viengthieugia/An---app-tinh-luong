@@ -20106,41 +20106,6 @@
           const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO);
           if (!rec || rec.isClosed !== true) return;
-          const allMyRecs = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : []).filter(function (r) {
-            return r && r.employeeId === emp.id;
-          });
-          const pendingOtherRec = allMyRecs.find(function (r) {
-            return r.date !== dateISO && r.isClosed === true && r.unlockRequested === true;
-          });
-          if (pendingOtherRec) {
-            const msgPending =
-              'Bạn đang có yêu cầu sửa chốt sổ ngày ' +
-              utils.formatDateVN(pendingOtherRec.date) +
-              ' đang chờ duyệt. Mỗi lần chỉ được gửi 1 yêu cầu.';
-            utils.showToast(msgPending, 'warning', 5000);
-            openModal({
-              title: '⏳ Đang có yêu cầu chờ duyệt',
-              bodyHTML: '<p class="mb-0">' + utils.escapeHTML(msgPending) + '</p>',
-              buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
-            });
-            return;
-          }
-          const reopenedOtherRec = allMyRecs.find(function (r) {
-            return r.date !== dateISO && r.reopenedFromClose === true && r.isClosed !== true;
-          });
-          if (reopenedOtherRec) {
-            const msgReopened =
-              'Ngày ' +
-              utils.formatDateVN(reopenedOtherRec.date) +
-              ' đã được Chủ salon mở khóa. Bạn cần sửa và chốt sổ lại ngày đó trước khi gửi yêu cầu cho ngày khác.';
-            utils.showToast(msgReopened, 'warning', 5000);
-            openModal({
-              title: '⚠️ Cần chốt sổ lại ngày đã mở khóa',
-              bodyHTML: '<p class="mb-0">' + utils.escapeHTML(msgReopened) + '</p>',
-              buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
-            });
-            return;
-          }
           const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
           if (
             supaAuth &&
