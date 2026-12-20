@@ -26,23 +26,34 @@ function parseUtcMs(val: unknown): number {
   return Date.parse(hasTz ? iso : `${iso}Z`);
 }
 
-function getAllowedOrigins(): string[] {
+const PROD_ORIGINS = [
+  'https://so-luong-vtg.netlify.app'
+];
+
+function isAllowedOrigin(origin: string, fromEnv: string[]): boolean {
+  if (!origin) return false;
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin)) return true;
+  if (PROD_ORIGINS.includes(cleanOrigin)) return true;
+  if (fromEnv.length === 0) return true;
+  return fromEnv.includes(cleanOrigin);
+}
+
+function buildCors(req: Request): Record<string, string> {
   const fromEnv = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
     .split(',')
     .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean);
-  return [...fromEnv, ...DEV_ORIGINS];
-}
-
-function buildCors(req: Request): Record<string, string> {
   const headers: Record<string, string> = {
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin'
   };
-  const origin = req.headers.get('Origin') ?? '';
-  if (origin && getAllowedOrigins().includes(origin)) {
+  const origin = (req.headers.get('Origin') ?? '').trim();
+  if (origin && isAllowedOrigin(origin, fromEnv)) {
     headers['Access-Control-Allow-Origin'] = origin;
+  } else if (fromEnv.length === 0) {
+    headers['Access-Control-Allow-Origin'] = '*';
   }
   return headers;
 }
