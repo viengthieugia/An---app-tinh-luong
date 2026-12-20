@@ -7413,3 +7413,152 @@ body.is-inspect-readonly .app-main textarea {
     flex-wrap: wrap;
   }
 }
+
+/* =========================================================
+   KIOSK MODE DARK THEME ONLY (body.is-kiosk-mode.kiosk-dark)
+   Strictly scoped to Kiosk Mode; keeps all other tabs Light.
+   ========================================================= */
+html[data-kiosk-theme="dark"],
+body.is-kiosk-mode.kiosk-dark {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .app-header {
+  background: #1e293b;
+  border-bottom-color: #334155;
+}
+
+body.is-kiosk-mode.kiosk-dark .app-header .brand-sub,
+body.is-kiosk-mode.kiosk-dark .page-desc,
+body.is-kiosk-mode.kiosk-dark .text-muted {
+  color: #cbd5e1;
+}
+
+body.is-kiosk-mode.kiosk-dark .page-title,
+body.is-kiosk-mode.kiosk-dark .card-title,
+body.is-kiosk-mode.kiosk-dark #qr-countdown-text,
+body.is-kiosk-mode.kiosk-dark #attendance-qr-salon-label {
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark #qr-countdown-text {
+  font-size: 14px;
+}
+
+body.is-kiosk-mode.kiosk-dark .card {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+}
+
+body.is-kiosk-mode.kiosk-dark .card-header {
+  border-bottom-color: #334155;
+}
+
+body.is-kiosk-mode.kiosk-dark .qr-reception-box {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+/* Keep QR container pure white with white padding so phone cameras scan fast */
+body.is-kiosk-mode.kiosk-dark .qr-canvas-frame {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  padding: 14px;
+}
+
+body.is-kiosk-mode.kiosk-dark #attendance-qr-canvas {
+  background: #ffffff;
+}
+
+body.is-kiosk-mode.kiosk-dark .qr-countdown-track {
+  background: #334155;
+}
+
+body.is-kiosk-mode.kiosk-dark .btn-outline {
+  background: #1e293b;
+  border-color: #475569;
+  color: #e2e8f0;
+}
+
+body.is-kiosk-mode.kiosk-dark .btn-outline:hover:not(:disabled) {
+  background: #334155;
+  border-color: #64748b;
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-card,
+body.is-kiosk-mode.kiosk-dark .kiosk-qr-offhours-box {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-card:hover {
+  border-color: #38bdf8;
+  background: #263449;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-name {
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-customers {
+  color: #cbd5e1;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-amount-row {
+  border-top-color: #334155;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-amount {
+  color: #60a5fa;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-emp-amount.is-masked {
+  color: #94a3b8;
+}
+
+body.is-kiosk-mode.kiosk-dark .empty-state {
+  color: #cbd5e1;
+}
+
+/* Modals opened while in Kiosk Mode (Exit PIN / Recovery Code) */
+body.is-kiosk-mode.kiosk-dark .modal-box {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .modal-header,
+body.is-kiosk-mode.kiosk-dark .modal-footer {
+  border-color: #334155;
+}
+
+body.is-kiosk-mode.kiosk-dark .modal-close {
+  color: #cbd5e1;
+}
+
+body.is-kiosk-mode.kiosk-dark .modal-close:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .input {
+  background: #0f172a;
+  border-color: #475569;
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .input::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
+body.is-kiosk-mode.kiosk-dark .toast {
+  background: #1e293b;
+  color: #f8fafc;
+  border-color: #475569;
+}

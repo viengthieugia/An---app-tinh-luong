@@ -167,6 +167,28 @@
     }
   }
 
+  const KIOSK_THEME_STORAGE_KEY = 'so_luong_kiosk_theme_v1';
+
+  function getSavedKioskTheme() {
+    try {
+      return localStorage.getItem(KIOSK_THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    } catch (e) {
+      return 'dark';
+    }
+  }
+
+  function syncKioskThemeClass() {
+    const activeDark = isKioskModeActive() && getSavedKioskTheme() === 'dark';
+    if (document.body) {
+      document.body.classList.toggle('kiosk-dark', activeDark);
+    }
+    if (activeDark) {
+      document.documentElement.setAttribute('data-kiosk-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-kiosk-theme');
+    }
+  }
+
   function syncKioskHistoryLock(enabled) {
     try {
       if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
@@ -1153,6 +1175,7 @@
     if (logoutBtn) {
       logoutBtn.classList.toggle('hidden', !showHeaderLogout || isKioskModeActive());
     }
+    syncKioskThemeClass();
 
     // System banners (wait until Supabase auth/sync finishes initializing to avoid transient flash on reload)
     syncTrialCountdownTimer();
@@ -18430,6 +18453,8 @@
       const qrLabelText = qrSalonName + ' / ' + formatQrTimestamp(new Date());
 
       if (isKioskModeActive()) {
+        syncKioskThemeClass();
+        const isKioskDark = getSavedKioskTheme() === 'dark';
         const nowHour = new Date().getHours();
         const isOperatingHours = nowHour >= 6 && nowHour < 23;
         const qrUnlockedNow = isOperatingHours || Boolean(uiState.kioskManualQrUnlocked);
@@ -18468,11 +18493,14 @@
           : '<div class="empty-state">Chưa có nhân viên đang làm việc.</div>';
 
         rootEl.innerHTML =
-          '<div class="page-header">' +
+          '<div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
           '  <div>' +
           '    <h2 class="page-title">🖥️ Chế độ máy chấm công — ' + utils.escapeHTML(qrSalonName) + '</h2>' +
           '    <p class="page-desc">Ngày ' + utils.formatDateVN(todayISO) + ' · Mã QR hoạt động tự động 06:00–23:00 (offline)</p>' +
           '  </div>' +
+          '  <button type="button" class="btn btn-outline btn-sm" data-action="kiosk-toggle-theme" title="Đổi giao diện Sáng / Tối máy chấm công">' +
+          (isKioskDark ? '☀️ Sáng' : '🌙 Tối') +
+          '  </button>' +
           '</div>' +
           '<div class="card mb-3">' +
           '  <div class="card-header"><h3 class="card-title">📱 Mã QR Chấm Công</h3></div>' +
@@ -20479,6 +20507,16 @@
             ]
           });
           bindModalKioskPinInputs();
+          return;
+        }
+        if (action === 'kiosk-toggle-theme') {
+          if (!isKioskModeActive()) return;
+          const nextKioskTheme = getSavedKioskTheme() === 'dark' ? 'light' : 'dark';
+          try {
+            localStorage.setItem(KIOSK_THEME_STORAGE_KEY, nextKioskTheme);
+          } catch (e) { /* ignore */ }
+          syncKioskThemeClass();
+          renderAttendance();
           return;
         }
         if (action === 'kiosk-refresh-qr') {
