@@ -273,45 +273,214 @@
           }
           ctx.clearRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-
-          // Prefer WebP (keeps transparency & high compression); fallback to PNG/JPEG if WebP unsupported
-          const qualities = [0.8, 0.72, 0.62, 0.5];
-          let bestUrl = '';
-          let bestBytes = Infinity;
-          let mimeUsed = 'image/webp';
-          for (let i = 0; i < qualities.length; i++) {
-            const url = canvas.toDataURL('image/webp', qualities[i]);
-            if (url.indexOf('data:image/webp') !== 0) break;
-            const b = estimateDataUrlBytes(url);
-            bestUrl = url;
-            bestBytes = b;
-            if (b <= SALON_LOGO_TARGET_BYTES) break;
-          }
-          if (!bestUrl) {
-            const pngUrl = canvas.toDataURL('image/png');
-            const pngBytes = estimateDataUrlBytes(pngUrl);
-            if (pngBytes <= SALON_LOGO_HARD_MAX_BYTES) {
-              bestUrl = pngUrl;
-              bestBytes = pngBytes;
-              mimeUsed = 'image/png';
-            } else {
-              // Fill white background for JPEG fallback
-              ctx.globalCompositeOperation = 'destination-over';
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, w, h);
-              bestUrl = canvas.toDataURL('image/jpeg', 0.78);
-              bestBytes = estimateDataUrlBytes(bestUrl);
-              mimeUsed = 'image/jpeg';
-            }
-          }
-          if (!bestUrl || bestBytes > SALON_LOGO_HARD_MAX_BYTES) {
-            reject(new Error('Ảnh logo sau nén vẫn vượt quá 60 KB. Vui lòng chọn ảnh đơn giản hơn.'));
-            return;
-          }
-          resolve({ dataUrl: bestUrl, bytes: bestBytes, mime: mimeUsed, width: w, height: h });
+          resolve(encodeLogoCanvasToWebp(canvas, ctx));
         } catch (err) {
           reject(err);
         }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('Không đọc được file ảnh đã chọn.'));
+      };
+      img.src = objUrl;
+    });
+  }
+
+  function encodeLogoCanvasToWebp(canvas, ctx) {
+    const qualities = [0.8, 0.72, 0.62, 0.5];
+    let bestUrl = '';
+    let bestBytes = Infinity;
+    let mimeUsed = 'image/webp';
+    for (let i = 0; i < qualities.length; i++) {
+      const url = canvas.toDataURL('image/webp', qualities[i]);
+      if (url.indexOf('data:image/webp') !== 0) break;
+      const b = estimateDataUrlBytes(url);
+      bestUrl = url;
+      bestBytes = b;
+      if (b <= SALON_LOGO_TARGET_BYTES) break;
+    }
+    if (!bestUrl) {
+      const pngUrl = canvas.toDataURL('image/png');
+      const pngBytes = estimateDataUrlBytes(pngUrl);
+      if (pngBytes <= SALON_LOGO_HARD_MAX_BYTES) {
+        bestUrl = pngUrl;
+        bestBytes = pngBytes;
+        mimeUsed = 'image/png';
+      } else {
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        bestUrl = canvas.toDataURL('image/jpeg', 0.78);
+        bestBytes = estimateDataUrlBytes(bestUrl);
+        mimeUsed = 'image/jpeg';
+      }
+    }
+    if (!bestUrl || bestBytes > SALON_LOGO_HARD_MAX_BYTES) {
+      throw new Error('Ảnh logo sau nén vẫn vượt quá 60 KB. Vui lòng chọn ảnh đơn giản hơn.');
+    }
+    return { dataUrl: bestUrl, bytes: bestBytes, mime: mimeUsed, width: canvas.width, height: canvas.height };
+  }
+
+  function openSalonLogoCropperModal(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\/(png|jpeg|webp)$/i.test(String(file.type || ''))) {
+        reject(new Error('Vui lòng chọn ảnh PNG, JPG hoặc WebP.'));
+        return;
+      }
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () {
+        const w0 = img.naturalWidth || img.width || 1;
+        const h0 = img.naturalHeight || img.height || 1;
+        const CIRCLE_SIZE = 210;
+        const baseScale = Math.max(CIRCLE_SIZE / w0, CIRCLE_SIZE / h0);
+        let zoom = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        const existing = document.getElementById('logo-crop-overlay');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'logo-crop-overlay';
+        overlay.className = 'logo-crop-overlay';
+        overlay.innerHTML =
+          '<div class="logo-crop-dialog">' +
+          '  <div class="logo-crop-head">' +
+          '    <span class="fw-bold">✂️ Căn chỉnh logo hình tròn</span>' +
+          '    <button type="button" class="modal-close" id="logo-crop-close-x" aria-label="Đóng">✕</button>' +
+          '  </div>' +
+          '  <p class="small text-muted mb-2">Kéo ảnh để căn giữa và trượt thanh zoom để phóng to / thu nhỏ.</p>' +
+          '  <div class="logo-crop-stage" id="logo-crop-stage">' +
+          '    <img id="logo-crop-img" class="logo-crop-img" draggable="false" alt="Xem trước cắt logo" />' +
+          '    <div class="logo-crop-circle-mask" aria-hidden="true"></div>' +
+          '  </div>' +
+          '  <div class="logo-crop-zoom-row">' +
+          '    <span class="small fw-600">🔍 Zoom</span>' +
+          '    <input id="logo-crop-zoom" type="range" min="1" max="3" step="0.02" value="1" />' +
+          '    <button type="button" id="logo-crop-reset" class="btn btn-outline btn-xs">↺ Đặt lại</button>' +
+          '  </div>' +
+          '  <div class="logo-crop-foot">' +
+          '    <button type="button" id="logo-crop-cancel" class="btn btn-outline btn-sm">Hủy</button>' +
+          '    <button type="button" id="logo-crop-save" class="btn btn-primary btn-sm">✓ Lưu logo</button>' +
+          '  </div>' +
+          '</div>';
+        document.body.appendChild(overlay);
+
+        const previewImg = overlay.querySelector('#logo-crop-img');
+        const stageEl = overlay.querySelector('#logo-crop-stage');
+        const zoomInput = overlay.querySelector('#logo-crop-zoom');
+        previewImg.src = objUrl;
+
+        function clampOffsets() {
+          const dispW = w0 * baseScale * zoom;
+          const dispH = h0 * baseScale * zoom;
+          const maxX = Math.max(0, (dispW - CIRCLE_SIZE) / 2);
+          const maxY = Math.max(0, (dispH - CIRCLE_SIZE) / 2);
+          offsetX = Math.max(-maxX, Math.min(maxX, offsetX));
+          offsetY = Math.max(-maxY, Math.min(maxY, offsetY));
+        }
+
+        function updateTransform() {
+          clampOffsets();
+          const dispW = w0 * baseScale * zoom;
+          const dispH = h0 * baseScale * zoom;
+          previewImg.style.width = dispW + 'px';
+          previewImg.style.height = dispH + 'px';
+          previewImg.style.transform =
+            'translate(calc(-50% + ' + offsetX + 'px), calc(-50% + ' + offsetY + 'px))';
+        }
+
+        updateTransform();
+
+        let dragPtrId = null;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let startOffX = 0;
+        let startOffY = 0;
+
+        stageEl.addEventListener('pointerdown', function (e) {
+          dragPtrId = e.pointerId;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          startOffX = offsetX;
+          startOffY = offsetY;
+          if (stageEl.setPointerCapture) {
+            try { stageEl.setPointerCapture(dragPtrId); } catch (_err) { /* ignore */ }
+          }
+        });
+
+        stageEl.addEventListener('pointermove', function (e) {
+          if (dragPtrId !== e.pointerId) return;
+          offsetX = startOffX + (e.clientX - dragStartX);
+          offsetY = startOffY + (e.clientY - dragStartY);
+          updateTransform();
+        });
+
+        const endDrag = function (e) {
+          if (dragPtrId === e.pointerId) dragPtrId = null;
+        };
+        stageEl.addEventListener('pointerup', endDrag);
+        stageEl.addEventListener('pointercancel', endDrag);
+
+        stageEl.addEventListener('wheel', function (e) {
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.1 : -0.1;
+          zoom = Math.max(1, Math.min(3, +(zoom + delta).toFixed(2)));
+          zoomInput.value = String(zoom);
+          updateTransform();
+        }, { passive: false });
+
+        zoomInput.addEventListener('input', function () {
+          zoom = Math.max(1, Math.min(3, parseFloat(zoomInput.value) || 1));
+          updateTransform();
+        });
+
+        overlay.querySelector('#logo-crop-reset').addEventListener('click', function () {
+          zoom = 1;
+          offsetX = 0;
+          offsetY = 0;
+          zoomInput.value = '1';
+          updateTransform();
+        });
+
+        function closeCropper(result) {
+          URL.revokeObjectURL(objUrl);
+          overlay.remove();
+          resolve(result);
+        }
+
+        overlay.querySelector('#logo-crop-close-x').addEventListener('click', function () { closeCropper(null); });
+        overlay.querySelector('#logo-crop-cancel').addEventListener('click', function () { closeCropper(null); });
+
+        overlay.querySelector('#logo-crop-save').addEventListener('click', function () {
+          try {
+            const outSize = SALON_LOGO_MAX_DIM; // 256px
+            const canvas = document.createElement('canvas');
+            canvas.width = outSize;
+            canvas.height = outSize;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh canvas.');
+            ctx.clearRect(0, 0, outSize, outSize);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(outSize / 2, outSize / 2, outSize / 2, 0, Math.PI * 2);
+            ctx.clip();
+            const ratio = outSize / CIRCLE_SIZE;
+            const dispW = w0 * baseScale * zoom * ratio;
+            const dispH = h0 * baseScale * zoom * ratio;
+            const drawX = outSize / 2 - dispW / 2 + offsetX * ratio;
+            const drawY = outSize / 2 - dispH / 2 + offsetY * ratio;
+            ctx.drawImage(img, drawX, drawY, dispW, dispH);
+            ctx.restore();
+            const encoded = encodeLogoCanvasToWebp(canvas, ctx);
+            closeCropper(encoded);
+          } catch (err) {
+            URL.revokeObjectURL(objUrl);
+            overlay.remove();
+            reject(err);
+          }
+        });
       };
       img.onerror = function () {
         URL.revokeObjectURL(objUrl);
@@ -17855,6 +18024,32 @@
         '</button>'
       : '';
 
+    const renderSalonCardWatermarkHTML = function (sid) {
+      let logoUrl = '';
+      if (supaAuth && supaAuth.salonLogosById && typeof supaAuth.salonLogosById[sid] === 'string') {
+        const fromServer = supaAuth.salonLogosById[sid].trim();
+        if (fromServer.indexOf('data:image/') === 0) logoUrl = fromServer;
+      }
+      if (!logoUrl) {
+        try {
+          const rawMap = localStorage.getItem(SALON_LOGOS_CACHE_KEY);
+          if (rawMap) {
+            const map = JSON.parse(rawMap);
+            const cached = map && typeof map[sid] === 'string' ? map[sid].trim() : '';
+            if (cached.indexOf('data:image/') === 0) logoUrl = cached;
+          }
+        } catch (e) { /* ignore */ }
+      }
+      if (logoUrl) {
+        return (
+          '<img class="admin-salon-tile-watermark" src="' +
+          utils.escapeHTML(logoUrl) +
+          '" alt="" aria-hidden="true" onerror="this.outerHTML=\'<div class=\\\'admin-salon-tile-watermark-default\\\' aria-hidden=\\\'true\\\'>$</div>\'" />'
+        );
+      }
+      return '<div class="admin-salon-tile-watermark-default" aria-hidden="true">$</div>';
+    };
+
     const salonGridHTML = salons.length
       ? '<div class="admin-salon-grid-3">' +
         emptySlotsHTML +
@@ -17863,9 +18058,11 @@
             const sid = String(salon.id || 'default');
             const sname = String(salon.name || 'Salon của tôi');
             const netVal = Math.trunc(Number(netMap[sid]) || 0);
+            const watermarkHTML = renderSalonCardWatermarkHTML(sid);
             if (isReorder) {
               return (
                 '<div class="admin-salon-tile is-editing" data-drag-group="salon" data-drag-key="' + utils.escapeHTML(sid) + '">' +
+                watermarkHTML +
                 '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
                 formatDashboardNetHTML(netVal) +
                 '</div>'
@@ -17873,6 +18070,7 @@
             }
             return (
               '<button type="button" class="admin-salon-tile" data-action="admin-open-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-salon-name="' + utils.escapeHTML(sname) + '">' +
+              watermarkHTML +
               '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
               formatDashboardNetHTML(netVal) +
               '</button>'
@@ -20056,8 +20254,16 @@
                       const f = logoInput.files && logoInput.files[0];
                       if (!f) return;
                       try {
-                        if (metaEl) metaEl.textContent = '⏳ Đang nén ảnh logo...';
-                        const res = await compressSalonLogoFile(f);
+                        if (metaEl) metaEl.textContent = '⏳ Đang mở khung căn chỉnh logo...';
+                        const res = await openSalonLogoCropperModal(f);
+                        if (!res) {
+                          if (metaEl) {
+                            metaEl.textContent = pendingSalonLogo
+                              ? 'Đang dùng logo đã lưu (~' + Math.max(1, Math.round(estimateDataUrlBytes(pendingSalonLogo) / 1024)) + ' KB).'
+                              : 'Chưa cài logo (chế độ máy chấm công sẽ tự ẩn khung logo).';
+                          }
+                          return;
+                        }
                         pendingSalonLogo = res.dataUrl;
                         if (previewImg) previewImg.src = res.dataUrl;
                         if (previewBox) previewBox.classList.remove('hidden');

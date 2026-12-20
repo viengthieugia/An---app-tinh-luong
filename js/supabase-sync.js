@@ -2708,6 +2708,17 @@
       list.forEach(function (s) {
         if (!s || !s.id) return;
         try {
+          const payloadObj = settingsBySalon[s.id] || null;
+          const rawSettingsObj =
+            payloadObj && payloadObj.settings && typeof payloadObj.settings === 'object'
+              ? payloadObj.settings
+              : payloadObj;
+          const logoStr = rawSettingsObj && typeof rawSettingsObj.salonLogo === 'string'
+            ? rawSettingsObj.salonLogo.trim()
+            : '';
+          authState.salonLogosById = authState.salonLogosById || {};
+          authState.salonLogosById[s.id] = logoStr.indexOf('data:image/') === 0 ? logoStr : '';
+
           const tempState = typeof storage.createDefaultState === 'function'
             ? storage.createDefaultState()
             : storage.loadState();

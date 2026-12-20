@@ -7574,10 +7574,10 @@ body.is-kiosk-mode.kiosk-dark .toast {
 .salon-logo-preview-box {
   width: 56px;
   height: 56px;
-  border-radius: 12px;
+  border-radius: 50%;
   border: 1px solid var(--border);
   background: #ffffff;
-  padding: 4px;
+  padding: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7588,7 +7588,8 @@ body.is-kiosk-mode.kiosk-dark .toast {
 .salon-logo-preview-box img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  border-radius: 50%;
+  object-fit: cover;
   display: block;
 }
 
@@ -7601,7 +7602,7 @@ body.is-kiosk-mode.kiosk-dark .toast {
 .header-salon-logo-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   border-radius: 50%;
   display: block;
 }
@@ -7609,10 +7610,10 @@ body.is-kiosk-mode.kiosk-dark .toast {
 .kiosk-salon-logo {
   width: 60px;
   height: 60px;
-  object-fit: contain;
-  border-radius: 12px;
+  object-fit: cover;
+  border-radius: 50%;
   background: #ffffff;
-  padding: 4px;
+  padding: 2px;
   border: 1px solid #cbd5e1;
   flex-shrink: 0;
   display: block;
@@ -7626,4 +7627,141 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 /* Hide header rename pencil icon (renaming remains in Cài đặt -> Cài đặt salon) */
 #btn-edit-app-name {
   display: none !important;
+}
+
+/* Watermark logo inside salon cards (Multi-salon & Super Admin dashboard) */
+.admin-salon-tile {
+  position: relative;
+  overflow: hidden;
+}
+
+.admin-salon-tile > *:not(.admin-salon-tile-watermark):not(.admin-salon-tile-watermark-default) {
+  position: relative;
+  z-index: 1;
+}
+
+.admin-salon-tile-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.11;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.admin-salon-tile-watermark-default {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--primary);
+  opacity: 0.1;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+/* Circular Logo Cropper Overlay */
+.logo-crop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.logo-crop-dialog {
+  width: 100%;
+  max-width: 340px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: var(--shadow-lg);
+}
+
+.logo-crop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.logo-crop-stage {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0f172a;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.logo-crop-stage:active {
+  cursor: grabbing;
+}
+
+.logo-crop-img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.logo-crop-circle-mask {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 210px;
+  height: 210px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.65);
+  pointer-events: none;
+}
+
+.logo-crop-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.logo-crop-zoom-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.logo-crop-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
