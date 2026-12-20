@@ -195,6 +195,61 @@ Deno.serve(async (req: Request) => {
     }
     const reqAction = String(reqBody?.action ?? '').trim().toLowerCase();
 
+    if (reqAction === 'request_unlock_staff_day') {
+      const workDate = String(reqBody?.workDate ?? '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
+        return reply(400, { error: 'Ngày yêu cầu mở khóa không hợp lệ.' });
+      }
+      const dayRes = await adminClient
+        .from('daily_records')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('work_date', workDate)
+        .maybeSingle();
+      if (dayRes.error) throw dayRes.error;
+      const existingRow = (dayRes.data ?? null) as Json | null;
+      const existingPayload = rowJson(existingRow, ['data', 'record_data', 'payload']) ?? {};
+      const existingStaffArr = Array.isArray(existingPayload.staffDayEntries)
+        ? (existingPayload.staffDayEntries as Json[])
+        : [];
+      const prevMine = existingStaffArr.find((x) => x && String(x.employeeId ?? '') === empId);
+      if (!prevMine || prevMine.isClosed !== true) {
+        return reply(400, { error: 'Ngày này chưa chốt sổ.' });
+      }
+      const updatedMine: Json = {
+        ...prevMine,
+        unlockRequested: true,
+        unlockRequestedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      const nextStaffDayEntries = existingStaffArr
+        .filter((x) => !(x && String(x.employeeId ?? '') === empId))
+        .concat([updatedMine]);
+      const nextPayload: Json = {
+        ...existingPayload,
+        staffDayEntries: nextStaffDayEntries
+      };
+      const upsertRes = await adminClient
+        .from('daily_records')
+        .upsert(
+          {
+            user_id: ownerId,
+            salon_id: salonId,
+            work_date: workDate,
+            data: nextPayload,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id,salon_id,work_date' }
+        );
+      if (upsertRes.error) throw upsertRes.error;
+      return reply(200, {
+        ok: true,
+        workDate,
+        payload: filterDayPayload(nextPayload, empId)
+      });
+    }
+
     if (reqAction === 'save_staff_day') {
       const workDate = String(reqBody?.workDate ?? '').trim();
       const rawEntry = (reqBody?.staffDayEntry && typeof reqBody.staffDayEntry === 'object'
@@ -259,6 +314,7 @@ Deno.serve(async (req: Request) => {
         const pm = String(it?.paymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
         const tipPm = String(it?.tipPaymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
         const customerType = String(it?.customerType ?? '').trim();
+        const customerNote = String(it?.customerNote ?? '').trim();
         const hist = Array.isArray(it?.editHistory) ? (it.editHistory as Json[]).slice(0, 10) : [];
         return {
           id: String(it?.id ?? ''),
@@ -266,6 +322,7 @@ Deno.serve(async (req: Request) => {
           amount: amt,
           paymentMethod: pm,
           customerType,
+          customerNote,
           tip: tipVal,
           tipPaymentMethod: tipPm,
           createdAt: String(it?.createdAt ?? ''),

@@ -1714,6 +1714,38 @@
     }
   }
 
+  async function requestUnlockStaffDay(workDate) {
+    const fnName = 'staff-payroll-data';
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    const dISO = String(workDate || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dISO)) {
+      return { ok: false, error: 'Ngày yêu cầu mở khóa không hợp lệ.' };
+    }
+    try {
+      const res = await client.functions.invoke(fnName, {
+        body: {
+          action: 'request_unlock_staff_day',
+          workDate: dISO
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không gửi được yêu cầu mở khóa.' };
+      }
+      return { ok: true, payload: data.payload || null };
+    } catch (err) {
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
+    }
+  }
+
   // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
   // employee's own records. There is intentionally NO fallback to direct table reads.
   async function loadStaffStateFromServer() {
@@ -4403,6 +4435,7 @@
     enforceTrialExpired: enforceTrialExpired,
     checkOwnerLockStatus: checkOwnerLockStatus,
     saveStaffDayEntry: saveStaffDayEntry,
+    requestUnlockStaffDay: requestUnlockStaffDay,
     exitAdminSalon: exitAdminSalon,
     createAdminSalon: createAdminSalon,
     renameAdminSalon: renameAdminSalon,

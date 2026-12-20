@@ -4491,6 +4491,20 @@ button.emp-stat-box.is-clickable:active {
   color: #ffffff;
 }
 
+.emp-info-pill.has-unlock-request {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.emp-info-pill.has-unlock-request.is-selected {
+  background: #991b1b;
+  border-color: #7f1d1d;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px #fca5a5;
+}
+
 .badge-resigned {
   display: inline-block;
   margin-left: 4px;
