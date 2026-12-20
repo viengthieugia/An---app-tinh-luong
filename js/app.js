@@ -1700,27 +1700,30 @@
           '">' +
           '<span>' + utils.escapeHTML(e.name) + '</span>' +
           (e.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') +
+          (hasUnlockReq ? '<span class="emp-info-pill-sub">chờ xác nhận</span>' : '') +
           '</button>'
         );
       })
       .join('');
 
-    if (!emp) {
-      return (
-        '<div class="card mb-3">' +
-        '  <div class="card-header">' +
-        '    <div>' +
-        '      <h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên (' + allEmps.length + ')</h3>' +
-        '      <div class="small text-muted">Bấm vào tên nhân viên để xem chi tiết hồ sơ, các kỳ lương trước, số sao xấu và tổng tip từng kỳ</div>' +
-        '    </div>' +
-        '  </div>' +
-        '  <div class="emp-info-picker">' +
-        pickerHTML +
-        '  </div>' +
-        '</div>'
-      );
-    }
+    return (
+      '<div class="card mb-3">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên (' + allEmps.length + ')</h3>' +
+      '      <div class="small text-muted">Bấm vào tên nhân viên để mở bảng chi tiết hồ sơ, hoàn tác chốt sổ và tài khoản</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="emp-info-picker">' +
+      pickerHTML +
+      '  </div>' +
+      '</div>'
+    );
+  }
 
+  function buildEmployeeInfoDetailModalBodyHTML(emp) {
+    if (!emp) return '';
+    const allEmps = Array.isArray(state && state.employees) ? state.employees : [];
     const buildPeriodDetailLinesHTML = function (s, opts) {
       const safeSum = s || {};
       const excludeZus = Boolean(opts && opts.excludeZus);
@@ -1912,18 +1915,17 @@
         : {};
     const empAccessEmail = String(emp.email || supaStaffMap[emp.id] || '').trim();
     const hasAccessEmail = Boolean(empAccessEmail && empAccessEmail.indexOf('@') !== -1);
+    const unlockReqEntries = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : [])
+      .filter(function (r) { return r && r.employeeId === emp.id && r.isClosed === true && r.unlockRequested === true; })
+      .sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    const unlockBannerHTML = unlockReqEntries.length
+      ? '<div class="banner banner-danger mb-2"><span>⚠️ <strong>Nhân viên này đang cần hoàn tác việc chốt sổ ngày ' +
+        unlockReqEntries.map(function (r) { return utils.formatDateVN(r.date); }).join(', ') +
+        '. Vui lòng xuống mục 6 để chấp nhận.</strong></span></div>'
+      : '';
 
     return (
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên (' + allEmps.length + ')</h3>' +
-      '      <div class="small text-muted">Bấm vào tên nhân viên để mở hoặc thu gọn chi tiết hồ sơ</div>' +
-      '    </div>' +
-      '  </div>' +
-      '  <div class="emp-info-picker mb-2">' +
-      pickerHTML +
-      '  </div>' +
+      unlockBannerHTML +
       '  <div class="grid grid-2">' +
       '    <div class="payslip-summary-box">' +
       '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
@@ -2028,6 +2030,37 @@
       '  </div>' +
       '</div>'
     );
+  }
+
+  function refreshEmployeeInfoDetailModalIfOpen() {
+    const bodyEl = document.getElementById('emp-info-detail-modal-body');
+    if (!bodyEl || !uiState.employeesSelectedInfoId) return;
+    const emp = getEmployee(uiState.employeesSelectedInfoId);
+    if (!emp) return;
+    bodyEl.innerHTML = buildEmployeeInfoDetailModalBodyHTML(emp);
+  }
+
+  function openEmployeeInfoDetailModal(empId) {
+    const emp = getEmployee(empId);
+    if (!emp) return;
+    uiState.employeesSelectedInfoId = emp.id;
+    uiState.empInfoExpandedPastKey = '';
+    openModal({
+      title: '👤 Thông tin nhân viên — ' + (emp.name || 'Nhân viên'),
+      bodyHTML: '<div id="emp-info-detail-modal-body">' + buildEmployeeInfoDetailModalBodyHTML(emp) + '</div>',
+      buttons: [
+        {
+          label: '← Quay lại / Đóng',
+          className: 'btn-outline',
+          onClick: function (close) {
+            uiState.employeesSelectedInfoId = '';
+            uiState.empInfoExpandedPastKey = '';
+            close();
+            renderEmployees();
+          }
+        }
+      ]
+    });
   }
 
   function getEmployeeStarCounts(employeeId, startDate, endDate) {
@@ -19410,15 +19443,14 @@
         if (action === 'select-emp-info-profile') {
           const empId = actEl.getAttribute('data-emp-id');
           if (empId) {
-            uiState.employeesSelectedInfoId = uiState.employeesSelectedInfoId === empId ? '' : empId;
-            uiState.empInfoExpandedPastKey = '';
-            renderEmployees();
+            openEmployeeInfoDetailModal(empId);
           }
           return;
         }
         if (action === 'collapse-emp-info-profile') {
           uiState.employeesSelectedInfoId = '';
           uiState.empInfoExpandedPastKey = '';
+          closeActiveModal();
           renderEmployees();
           return;
         }
@@ -19730,7 +19762,7 @@
           const pKey = actEl.getAttribute('data-period-key');
           if (pKey) {
             uiState.empInfoExpandedPastKey = uiState.empInfoExpandedPastKey === pKey ? '' : pKey;
-            renderEmployees();
+            refreshEmployeeInfoDetailModalIfOpen();
           }
           return;
         }
@@ -19856,7 +19888,7 @@
         }
         if (action === 'toggle-emp-info-rev-logs') {
           uiState.empInfoRevLogsOpen = !uiState.empInfoRevLogsOpen;
-          renderEmployees();
+          refreshEmployeeInfoDetailModalIfOpen();
           return;
         }
         if (action === 'toggle-emp-portal-rev-logs') {
@@ -20065,7 +20097,7 @@
         }
         if (action === 'toggle-emp-info-access') {
           uiState.empInfoAccessOpen = !uiState.empInfoAccessOpen;
-          renderEmployees();
+          refreshEmployeeInfoDetailModalIfOpen();
           return;
         }
         if (action === 'emp-log-request-unlock') {
@@ -20074,6 +20106,41 @@
           const dateISO = uiState.empPortalLogDate || utils.todayISO();
           const rec = getStaffDayRecord(emp.id, dateISO);
           if (!rec || rec.isClosed !== true) return;
+          const allMyRecs = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : []).filter(function (r) {
+            return r && r.employeeId === emp.id;
+          });
+          const pendingOtherRec = allMyRecs.find(function (r) {
+            return r.date !== dateISO && r.isClosed === true && r.unlockRequested === true;
+          });
+          if (pendingOtherRec) {
+            const msgPending =
+              'Bạn đang có yêu cầu sửa chốt sổ ngày ' +
+              utils.formatDateVN(pendingOtherRec.date) +
+              ' đang chờ duyệt. Mỗi lần chỉ được gửi 1 yêu cầu.';
+            utils.showToast(msgPending, 'warning', 5000);
+            openModal({
+              title: '⏳ Đang có yêu cầu chờ duyệt',
+              bodyHTML: '<p class="mb-0">' + utils.escapeHTML(msgPending) + '</p>',
+              buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
+            });
+            return;
+          }
+          const reopenedOtherRec = allMyRecs.find(function (r) {
+            return r.date !== dateISO && r.reopenedFromClose === true && r.isClosed !== true;
+          });
+          if (reopenedOtherRec) {
+            const msgReopened =
+              'Ngày ' +
+              utils.formatDateVN(reopenedOtherRec.date) +
+              ' đã được Chủ salon mở khóa. Bạn cần sửa và chốt sổ lại ngày đó trước khi gửi yêu cầu cho ngày khác.';
+            utils.showToast(msgReopened, 'warning', 5000);
+            openModal({
+              title: '⚠️ Cần chốt sổ lại ngày đã mở khóa',
+              bodyHTML: '<p class="mb-0">' + utils.escapeHTML(msgReopened) + '</p>',
+              buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
+            });
+            return;
+          }
           const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
           if (
             supaAuth &&
@@ -20608,7 +20675,9 @@
                   close();
                   const nextRec = Object.assign({}, rec, {
                     isClosed: true,
-                    closedAt: getNowHHMM()
+                    closedAt: getNowHHMM(),
+                    unlockRequested: false,
+                    reopenedFromClose: false
                   });
                   const okClosed = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, '');
                   if (okClosed) {
@@ -20680,6 +20749,7 @@
                         target.closedAt = '';
                         target.unlockRequested = false;
                         target.unlockRequestedAt = '';
+                        target.reopenedFromClose = true;
                       }
                     }
                   });
@@ -20688,6 +20758,7 @@
                     App.supabaseSync.flushPendingSync(state);
                   }
                   renderAll();
+                  openEmployeeInfoDetailModal(emp.id);
                 }
               }
             ]

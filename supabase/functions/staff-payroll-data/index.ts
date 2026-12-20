@@ -357,6 +357,8 @@ Deno.serve(async (req: Request) => {
         note: noteText,
         isClosed,
         closedAt,
+        unlockRequested: isClosed ? Boolean(prevMine?.unlockRequested) : false,
+        reopenedFromClose: isClosed ? false : Boolean(prevMine?.reopenedFromClose || rawEntry.reopenedFromClose),
         updatedAt: new Date().toISOString()
       };
 

@@ -4492,17 +4492,26 @@ button.emp-stat-box.is-clickable:active {
 }
 
 .emp-info-pill.has-unlock-request {
-  background: #dc2626;
-  border-color: #b91c1c;
-  color: #ffffff;
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
   font-weight: 700;
 }
 
 .emp-info-pill.has-unlock-request.is-selected {
-  background: #991b1b;
-  border-color: #7f1d1d;
-  color: #ffffff;
+  background: #fecaca;
+  border-color: #ef4444;
+  color: #7f1d1d;
   box-shadow: 0 0 0 2px #fca5a5;
+}
+
+.emp-info-pill-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #b91c1c;
+  margin-top: 2px;
+  line-height: 1.2;
 }
 
 .staff-log-unlock-btn.is-disabled {
