@@ -1739,7 +1739,21 @@
       if (!data || data.error || data.ok !== true) {
         return { ok: false, error: (data && data.error) || 'Không gửi được yêu cầu mở khóa.' };
       }
-      return { ok: true, payload: data.payload || null };
+      const hasUnlockPayload = Boolean(
+        data.payload &&
+          Array.isArray(data.payload.staffDayEntries) &&
+          data.payload.staffDayEntries.some(function (x) {
+            return x && (x.unlockRequested === true || x.unlock_requested === true);
+          })
+      );
+      if (!hasUnlockPayload) {
+        return {
+          ok: false,
+          error:
+            'Edge Function staff-payroll-data trên Supabase chưa được deploy bản mới (chưa lưu unlockRequested). Vui lòng deploy lại staff-payroll-data trên Supabase Dashboard.'
+        };
+      }
+      return { ok: true, payload: data.payload };
     } catch (err) {
       const msg = await formatEdgeFunctionError(fnName, err);
       return { ok: false, error: msg };

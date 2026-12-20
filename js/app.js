@@ -1669,6 +1669,17 @@
     );
   }
 
+  function isStaffDayUnlockRequested(rec) {
+    if (!rec || rec.isClosed !== true) return false;
+    return (
+      rec.unlockRequested === true ||
+      rec.unlockRequested === 'true' ||
+      rec.unlock_requested === true ||
+      rec.unlock_requested === 'true' ||
+      rec.status === 'unlock_requested'
+    );
+  }
+
   function buildEmployeeInfoCardHTML(workingEmps) {
     const allEmps = Array.isArray(workingEmps) ? workingEmps : [];
     if (!allEmps.length) {
@@ -1689,7 +1700,7 @@
       .map(function (e) {
         const isSel = Boolean(emp && e.id === emp.id);
         const hasUnlockReq = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : []).some(function (r) {
-          return r && r.employeeId === e.id && r.isClosed === true && r.unlockRequested === true;
+          return r && r.employeeId === e.id && isStaffDayUnlockRequested(r);
         });
         return (
           '<button type="button" class="emp-info-pill' +
@@ -1916,7 +1927,7 @@
     const empAccessEmail = String(emp.email || supaStaffMap[emp.id] || '').trim();
     const hasAccessEmail = Boolean(empAccessEmail && empAccessEmail.indexOf('@') !== -1);
     const unlockReqEntries = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : [])
-      .filter(function (r) { return r && r.employeeId === emp.id && r.isClosed === true && r.unlockRequested === true; })
+      .filter(function (r) { return r && r.employeeId === emp.id && isStaffDayUnlockRequested(r); })
       .sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
     const unlockBannerHTML = unlockReqEntries.length
       ? '<div class="banner banner-danger mb-2"><span>⚠️ <strong>Nhân viên này đang cần hoàn tác việc chốt sổ ngày ' +
@@ -1969,22 +1980,22 @@
         const empDayRecs = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : [])
           .filter(function (r) { return r && r.employeeId === emp.id && r.isClosed === true; })
           .sort(function (a, b) {
-            const reqDiff = (b.unlockRequested === true ? 1 : 0) - (a.unlockRequested === true ? 1 : 0);
+            const reqDiff = (isStaffDayUnlockRequested(b) ? 1 : 0) - (isStaffDayUnlockRequested(a) ? 1 : 0);
             if (reqDiff !== 0) return reqDiff;
             return String(b.date || '').localeCompare(String(a.date || ''));
           });
-        const requestedRecs = empDayRecs.filter(function (r) { return r.unlockRequested === true; });
-        const listToShow = requestedRecs.length ? requestedRecs : empDayRecs.slice(0, 5);
-        if (!listToShow.length) {
+        const requestedRecs = empDayRecs.filter(function (r) { return isStaffDayUnlockRequested(r); });
+        if (!empDayRecs.length) {
           return '<div class="small text-muted">Không có ngày nào đã chốt sổ hoặc đang yêu cầu hoàn tác.</div>';
         }
-        return listToShow
+        return empDayRecs
+          .slice(0, Math.max(5, requestedRecs.length))
           .map(function (r) {
-            const isReq = r.unlockRequested === true;
+            const isReq = isStaffDayUnlockRequested(r);
             return (
               '<div class="summary-line" style="padding:6px 0;border-bottom:1px dashed var(--border)">' +
               '  <span>' +
-              (isReq ? '<span class="badge badge-danger" style="margin-right:6px">Yêu cầu sửa</span>' : '') +
+              (isReq ? '<span class="badge badge-danger" style="margin-right:6px">chờ xác nhận</span>' : '') +
               'Ngày <strong>' + utils.formatDateVN(r.date) + '</strong>' +
               (r.closedAt ? ' <span class="small text-muted">(chốt ' + utils.escapeHTML(r.closedAt) + ')</span>' : '') +
               '  </span>' +
@@ -16461,7 +16472,7 @@
       !isBeforeStartWork && !lockedPeriod
         ? !isClosed
           ? '<button type="button" class="btn btn-xs btn-outline staff-log-unlock-btn is-disabled" disabled>✏️ Sửa chốt sổ</button>'
-          : rec.unlockRequested === true
+          : isStaffDayUnlockRequested(rec)
           ? '<button type="button" class="btn btn-xs staff-log-unlock-btn is-pending" data-action="emp-log-request-unlock">⏳ Đang chờ</button>'
           : '<button type="button" class="btn btn-xs btn-outline staff-log-unlock-btn" data-action="emp-log-request-unlock">✏️ Sửa chốt sổ</button>'
         : '';
@@ -16497,7 +16508,7 @@
           utils.formatDateVN(dateISO) +
           '</strong>' +
           (rec.closedAt ? ' lúc ' + utils.escapeHTML(rec.closedAt) : '') +
-          (rec.unlockRequested === true
+          (isStaffDayUnlockRequested(rec)
             ? ' — ⏳ Đang chờ Chủ salon duyệt mở khóa.'
             : '. Nếu cần sửa lại, bấm "Sửa chốt sổ" và liên hệ Chủ salon.') +
           '</span></div>'
