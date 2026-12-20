@@ -131,6 +131,8 @@
             (!o.clearSalonNames && k === SALON_NAME_CACHE_KEY) ||
             (!o.clearSavedCreds &&
               (k === 'soluong_saved_staff_creds_v1' || k === 'soluong_saved_owner_creds_v1')) ||
+            k === 'soluong_kiosk_mode_pin_v1' ||
+            (!o.clearLastUid && k === 'soluong_kiosk_mode_active_v1') ||
             k.indexOf(TRIAL_META_PREFIX) === 0)
         ) {
           preserved[k] = localStorage.getItem(k);
@@ -3391,6 +3393,64 @@
     }
   }
 
+  async function fetchCurrentSalonKioskConfig() {
+    try {
+      const client = getClient();
+      const userId = getEffectiveOwnerId();
+      const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+      if (!client || !userId || authState.mode !== 'owner') {
+        return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ salon.' };
+      }
+      const res = await client
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      if (res && res.error) {
+        return { ok: false, error: res.error.message || 'Lỗi tải cấu hình Kiosk.' };
+      }
+      const row = res && Array.isArray(res.data) && res.data[0] ? res.data[0] : null;
+      const raw = getRowJson(row, ['data', 'settings_data', 'settings', 'payload']) || {};
+      const s = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+      return {
+        ok: true,
+        salonId: salonId,
+        kiosk_pin: /^\d{6}$/.test(String(s.kiosk_pin || '').trim()) ? String(s.kiosk_pin).trim() : '',
+        kiosk_pin_reset: Boolean(s.kiosk_pin_reset),
+        kiosk_recovery_code: String(s.kiosk_recovery_code || '').trim().toUpperCase()
+      };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi kết nối.' };
+    }
+  }
+
+  async function saveCurrentSalonKioskConfig(patch, currentState) {
+    try {
+      const st = currentState || (storage && typeof storage.loadState === 'function' ? storage.loadState() : null);
+      if (!st) return { ok: false, error: 'Không tìm thấy dữ liệu cài đặt.' };
+      st.settings = st.settings || {};
+      const p = patch || {};
+      if ('kiosk_pin' in p) st.settings.kiosk_pin = String(p.kiosk_pin || '').trim();
+      if ('kiosk_pin_reset' in p) st.settings.kiosk_pin_reset = Boolean(p.kiosk_pin_reset);
+      if ('kiosk_recovery_code' in p) st.settings.kiosk_recovery_code = String(p.kiosk_recovery_code || '').trim().toUpperCase();
+      authState.applyingRemote = true;
+      try {
+        storage.saveStateRaw(st);
+      } finally {
+        authState.applyingRemote = false;
+      }
+      const saveRes = await saveUserSettingsNow(st);
+      if (!saveRes || !saveRes.ok) {
+        return { ok: false, error: (saveRes && saveRes.error) || 'Không lưu được cấu hình Kiosk lên Supabase.' };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi lưu cấu hình Kiosk.' };
+    }
+  }
+
   async function recordAttendanceLog(entry) {
     const client = getClient();
     if (!client) return { ok: false, error: 'Supabase SDK chưa sẵn sàng.' };
@@ -4470,6 +4530,8 @@
     syncRenamedSalonName: syncRenamedSalonName,
     saveUserGeminiConfig: saveUserGeminiConfig,
     saveUserSettingsNow: saveUserSettingsNow,
+    fetchCurrentSalonKioskConfig: fetchCurrentSalonKioskConfig,
+    saveCurrentSalonKioskConfig: saveCurrentSalonKioskConfig,
     recordAttendanceLog: recordAttendanceLog,
     loadAttendanceLogs: loadAttendanceLogs,
     loadSalonDailyAttendanceQuotes: loadSalonDailyAttendanceQuotes,

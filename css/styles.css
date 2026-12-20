@@ -5650,8 +5650,90 @@ body.is-employee-portal .mobile-nav,
 body.is-employee-portal #btn-global-undo,
 body.is-employee-portal #btn-header-apikey,
 body.is-employee-portal #btn-edit-app-name,
-body.is-employee-portal #system-banners {
+body.is-employee-portal #system-banners,
+body.is-kiosk-mode .desktop-nav,
+body.is-kiosk-mode .mobile-nav,
+body.is-kiosk-mode #btn-global-undo,
+body.is-kiosk-mode #btn-header-apikey,
+body.is-kiosk-mode #btn-edit-app-name,
+body.is-kiosk-mode #btn-admin-home,
+body.is-kiosk-mode #btn-header-logout,
+body.is-kiosk-mode #btn-inspect-exit-logo,
+body.is-kiosk-mode #btn-inspect-exit-action,
+body.is-kiosk-mode #system-banners,
+body.is-kiosk-mode .app-header-actions {
   display: none !important;
+}
+
+body.is-kiosk-mode #header-brand-logo,
+body.is-kiosk-mode #header-app-name {
+  pointer-events: none;
+  cursor: default;
+}
+
+.kiosk-emp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 10px;
+}
+
+.kiosk-emp-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kiosk-emp-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.kiosk-emp-name {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.kiosk-emp-customers {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.kiosk-emp-amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.kiosk-emp-amount {
+  font-weight: 800;
+  font-size: 15px;
+  color: #2563eb;
+}
+
+.kiosk-emp-amount.is-masked {
+  color: var(--text-muted);
+  letter-spacing: 2px;
+}
+
+.kiosk-qr-offhours-box {
+  padding: 20px 14px;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  text-align: center;
+  width: 100%;
 }
 
 body.is-employee-portal .app-main {

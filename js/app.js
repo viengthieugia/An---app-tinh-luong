@@ -141,8 +141,276 @@
     empPortalLogCustomerNoteDraft: '',
     ownerStaffLogExpanded: {},
     employeePortalMonthPickerOpen: false,
-    employeePortalDailyExpanded: false
+    employeePortalDailyExpanded: false,
+    kioskModeActive: false,
+    kioskManualQrUnlocked: false,
+    kioskRevealedEmpId: '',
+    kioskRecoveryVisible: false
   };
+
+  const KIOSK_MODE_ACTIVE_KEY = 'soluong_kiosk_mode_active_v1';
+  const KIOSK_MODE_PIN_KEY = 'soluong_kiosk_mode_pin_v1';
+  let kioskRevealTimer = null;
+  let kioskHistoryPushed = false;
+  let kioskPopstateBound = false;
+
+  function isKioskModeActive() {
+    try {
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      if (uiState.employeePortalMode || (supaAuth && supaAuth.mode === 'staff')) return false;
+      if (uiState.kioskModeActive) return true;
+      return localStorage.getItem(KIOSK_MODE_ACTIVE_KEY) === '1';
+    } catch (e) {
+      return Boolean(uiState.kioskModeActive);
+    }
+  }
+
+  function syncKioskHistoryLock(enabled) {
+    try {
+      if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
+      if (!kioskPopstateBound) {
+        kioskPopstateBound = true;
+        window.addEventListener('popstate', function () {
+          if (isKioskModeActive()) {
+            try {
+              window.history.pushState({ kioskLocked: true }, '', window.location.href);
+            } catch (e) { /* ignore */ }
+            renderActiveTab();
+          }
+        });
+      }
+      if (enabled) {
+        if (!kioskHistoryPushed) {
+          kioskHistoryPushed = true;
+          window.history.pushState({ kioskLocked: true }, '', window.location.href);
+        }
+      } else {
+        kioskHistoryPushed = false;
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function hasSavedKioskExitPin() {
+    try {
+      const p = String(localStorage.getItem(KIOSK_MODE_PIN_KEY) || '').trim();
+      return /^\d{6}$/.test(p);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getKioskExitPin() {
+    try {
+      const p = String(localStorage.getItem(KIOSK_MODE_PIN_KEY) || '').trim();
+      return /^\d{6}$/.test(p) ? p : '123456';
+    } catch (e) {
+      return '123456';
+    }
+  }
+
+  function setKioskExitPin(pin) {
+    try {
+      localStorage.setItem(KIOSK_MODE_PIN_KEY, String(pin || '123456').trim());
+    } catch (e) { /* ignore */ }
+  }
+
+  function downloadKioskRecoveryCodePNG(recoveryCode) {
+    try {
+      const code = String(recoveryCode || '').trim().toUpperCase();
+      if (!code) return;
+      const salonName = String(getAppName() || 'Salon của tôi').trim() || 'Salon của tôi';
+      const dateStr = utils.formatDateVN(utils.todayISO()) + ' ' + getNowHHMM();
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 600;
+      canvas.height = 400;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // White card background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 600, 400);
+
+      // Subtle border
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(14, 14, 572, 372);
+
+      // Top accent bar
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(14, 14, 572, 10);
+
+      // Salon name
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(salonName, 300, 82, 520);
+
+      // Subtitle
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      ctx.fillText('MÃ KHÔI PHỤC MÁY CHẤM CÔNG', 300, 126);
+
+      // Highlight box for 8-char code
+      ctx.fillStyle = '#eff6ff';
+      ctx.fillRect(80, 155, 440, 105);
+      ctx.strokeStyle = '#93c5fd';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(80, 155, 440, 105);
+
+      // 8-char recovery code
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = 'bold 46px monospace, system-ui, sans-serif';
+      ctx.fillText(code, 300, 224);
+
+      // Created date/time
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 16px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      ctx.fillText('Ngày tạo: ' + dateStr, 300, 305);
+
+      // Reminder footer
+      ctx.fillStyle = '#334155';
+      ctx.font = '500 14px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      ctx.fillText('Lưu giữ bảo mật trên điện thoại cá nhân của Chủ salon', 300, 348);
+
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ma-khoi-phuc-cham-cong-' + code + '.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      utils.showToast('Đã tải ảnh mã khôi phục về máy!', 'success');
+    } catch (err) {
+      utils.showToast('Không thể tạo ảnh mã khôi phục.', 'error');
+    }
+  }
+
+  function showKioskRecoveryCodeModal(recoveryCode, opts) {
+    const o = opts || {};
+    const enterKioskOnDone = Boolean(o.enterKioskOnDone);
+    const code = String(recoveryCode || '').trim().toUpperCase();
+    openModal({
+      title: '🔑 Mã khôi phục máy chấm công của salon',
+      bodyHTML:
+        '<p class="small mb-2">Hãy <strong>chụp ảnh màn hình hoặc lưu ảnh mã khôi phục 8 ký tự</strong> này vào điện thoại cá nhân để mở khóa khi quên mật khẩu 6 số:</p>' +
+        '<div class="payslip-summary-box text-center mb-2" style="padding:14px">' +
+        '  <div style="font-size:24px;font-weight:800;letter-spacing:3px;color:#1d4ed8">' + utils.escapeHTML(code) + '</div>' +
+        '</div>' +
+        '<p class="small text-muted mb-0">Mã khôi phục cũ (nếu có) đã tự động hết hiệu lực.</p>',
+      buttons: [
+        {
+          label: '💾 Lưu ảnh về máy',
+          className: 'btn-outline',
+          onClick: function () {
+            downloadKioskRecoveryCodePNG(code);
+          }
+        },
+        {
+          label: enterKioskOnDone ? '🖥️ Vào máy chấm công ngay' : 'Đã lưu / Đóng',
+          className: 'btn-primary',
+          onClick: function (close2) {
+            close2();
+            if (enterKioskOnDone) {
+              try { localStorage.setItem(KIOSK_MODE_ACTIVE_KEY, '1'); } catch (e) { /* ignore */ }
+              uiState.kioskModeActive = true;
+              uiState.kioskManualQrUnlocked = false;
+              uiState.kioskRevealedEmpId = '';
+              renderAll();
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  function generateKioskRecoveryCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 8; i++) {
+      out += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return out;
+  }
+
+  function attachKioskPin6Behavior(inp) {
+    if (!inp || inp._kioskPin6Bound) return;
+    inp._kioskPin6Bound = true;
+    const sanitize = function () {
+      const cleaned = String(inp.value || '').replace(/\D/g, '').slice(0, 6);
+      if (inp.value !== cleaned) inp.value = cleaned;
+    };
+    inp.addEventListener('keydown', function (e) {
+      if (e.key && e.key.length === 1 && !/\d/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+      }
+    });
+    inp.addEventListener('input', sanitize);
+    inp.addEventListener('paste', function () { setTimeout(sanitize, 0); });
+    inp.addEventListener('blur', sanitize);
+    sanitize();
+  }
+
+  function bindModalKioskPinInputs() {
+    document.querySelectorAll('#modal-body .kiosk-pin-6').forEach(attachKioskPin6Behavior);
+  }
+
+  function buildKioskPinFieldHTML(id, label, placeholder, initialVal) {
+    return (
+      '<div class="form-group mb-2">' +
+      '  <label class="form-label" for="' + utils.escapeHTML(id) + '">' + label + '</label>' +
+      '  <div class="auth-pw-wrap">' +
+      '    <input id="' + utils.escapeHTML(id) + '" class="input kiosk-pin-6" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="' + utils.escapeHTML(placeholder || '••••••') + '" value="' + utils.escapeHTML(initialVal || '') + '" autocomplete="off" />' +
+      '    <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="' + utils.escapeHTML(id) + '" data-pw-eye="1" aria-label="Hiện hoặc ẩn mật khẩu">👁️</button>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function getLocalKioskConfigFallback() {
+    const s = (state && state.settings) || {};
+    const pin = /^\d{6}$/.test(String(s.kiosk_pin || '').trim()) ? String(s.kiosk_pin).trim() : '';
+    return {
+      kiosk_pin: pin,
+      kiosk_pin_reset: Boolean(s.kiosk_pin_reset),
+      kiosk_recovery_code: String(s.kiosk_recovery_code || '').trim().toUpperCase()
+    };
+  }
+
+  async function fetchEffectiveKioskConfig() {
+    const localCfg = getLocalKioskConfigFallback();
+    if (App.supabaseSync && typeof App.supabaseSync.fetchCurrentSalonKioskConfig === 'function') {
+      const res = await App.supabaseSync.fetchCurrentSalonKioskConfig();
+      if (res && res.ok) {
+        state.settings = state.settings || {};
+        state.settings.kiosk_pin = res.kiosk_pin || '';
+        state.settings.kiosk_pin_reset = Boolean(res.kiosk_pin_reset);
+        state.settings.kiosk_recovery_code = res.kiosk_recovery_code || '';
+        storage.saveStateRaw(state);
+        return {
+          kiosk_pin: res.kiosk_pin || '',
+          kiosk_pin_reset: Boolean(res.kiosk_pin_reset),
+          kiosk_recovery_code: res.kiosk_recovery_code || ''
+        };
+      }
+    }
+    return localCfg;
+  }
+
+  async function saveEffectiveKioskConfig(patch) {
+    state.settings = state.settings || {};
+    if ('kiosk_pin' in patch) {
+      state.settings.kiosk_pin = String(patch.kiosk_pin || '').trim();
+      if (/^\d{6}$/.test(state.settings.kiosk_pin)) setKioskExitPin(state.settings.kiosk_pin);
+    }
+    if ('kiosk_pin_reset' in patch) state.settings.kiosk_pin_reset = Boolean(patch.kiosk_pin_reset);
+    if ('kiosk_recovery_code' in patch) state.settings.kiosk_recovery_code = String(patch.kiosk_recovery_code || '').trim().toUpperCase();
+    if (App.supabaseSync && typeof App.supabaseSync.saveCurrentSalonKioskConfig === 'function') {
+      return await App.supabaseSync.saveCurrentSalonKioskConfig(patch, state);
+    }
+    storage.saveState(state);
+    return { ok: true };
+  }
 
   const LEDGER_JSON_PROMPT_TEMPLATE = [
     'Hãy đọc ảnh chụp sổ tay doanh thu tiệm salon (đơn vị tiền tệ) và trả về DUY NHẤT một khối mã JSON hợp lệ (không thêm giải thích bên ngoài) theo đúng cấu trúc sau:',
@@ -875,10 +1143,10 @@
       (supaAuth.mode === 'owner' || supaAuth.mode === 'staff' || supaAuth.mode === 'pending' || supaAuth.mode === 'locked')
     );
     if (adminHomeBtn) {
-      adminHomeBtn.classList.toggle('hidden', !isAdminSalon);
+      adminHomeBtn.classList.toggle('hidden', !isAdminSalon || isKioskModeActive());
     }
     if (logoutBtn) {
-      logoutBtn.classList.toggle('hidden', !showHeaderLogout);
+      logoutBtn.classList.toggle('hidden', !showHeaderLogout || isKioskModeActive());
     }
 
     // System banners (wait until Supabase auth/sync finishes initializing to avoid transient flash on reload)
@@ -7897,6 +8165,18 @@
           '    <button type="button" class="btn btn-outline btn-xs" data-action="open-salon-settings-modal">' +
           (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
           '</button>' +
+          '  </div>' +
+          '</div>' +
+          '<div class="card mb-3">' +
+          '  <div class="icon-pack-accordion-btn" style="cursor:default;flex-wrap:wrap;gap:8px">' +
+          '    <span class="icon-pack-acc-left">' +
+          '      <span class="fw-bold">🔐 Mật khẩu máy chấm công</span>' +
+          '      <span class="small text-muted">Lưu riêng theo salon hiện tại (6 chữ số)</span>' +
+          '    </span>' +
+          '    <div class="btn-group">' +
+          '      <button type="button" class="btn btn-outline btn-xs" data-action="kiosk-change-pin"' + (isLockedInspectView ? ' disabled' : '') + '>Đổi mật khẩu</button>' +
+          '      <button type="button" class="btn btn-outline btn-xs" data-action="kiosk-reset-pin"' + (isLockedInspectView ? ' disabled' : '') + '>Reset mật khẩu</button>' +
+          '    </div>' +
           '  </div>' +
           '</div>'
         );
@@ -17517,25 +17797,42 @@
   }
 
   function renderActiveTab() {
-    const adminDash = isAdminDashboardActive();
-    document.body.classList.toggle('is-admin-dashboard', adminDash);
     syncThemeColorMeta();
-    if (adminDash) {
-      stopAttendanceQrTimer();
-      document.body.classList.remove('is-employee-portal');
-      document.querySelectorAll('.tab-view').forEach(function (v) {
-        v.classList.toggle('active', v.id === 'view-admin-dashboard');
-      });
-      renderAdminDashboard();
-      return;
-    }
     document.body.classList.toggle('is-employee-portal', Boolean(uiState.employeePortalMode));
     if (uiState.employeePortalMode) {
       stopAttendanceQrTimer();
+      document.body.classList.remove('is-kiosk-mode');
+      document.body.classList.remove('is-admin-dashboard');
+      syncKioskHistoryLock(false);
       document.querySelectorAll('.tab-view').forEach(function (v) {
         v.classList.toggle('active', v.id === 'view-employee-portal');
       });
       renderEmployeePortal();
+      return;
+    }
+    const kioskActive = isKioskModeActive();
+    document.body.classList.toggle('is-kiosk-mode', kioskActive);
+    syncKioskHistoryLock(kioskActive);
+    if (kioskActive) {
+      uiState.kioskModeActive = true;
+      uiState.activeTab = 'attendance';
+      document.body.classList.remove('is-admin-dashboard');
+      document.querySelectorAll('.tab-view').forEach(function (v) {
+        v.classList.toggle('active', v.id === 'view-attendance');
+      });
+      renderAttendance();
+      return;
+    }
+    const adminDash = isAdminDashboardActive();
+    document.body.classList.toggle('is-admin-dashboard', adminDash);
+    if (adminDash) {
+      stopAttendanceQrTimer();
+      document.body.classList.remove('is-employee-portal');
+      document.body.classList.remove('is-kiosk-mode');
+      document.querySelectorAll('.tab-view').forEach(function (v) {
+        v.classList.toggle('active', v.id === 'view-admin-dashboard');
+      });
+      renderAdminDashboard();
       return;
     }
     document.querySelectorAll('.nav-btn').forEach(function (b) {
@@ -18124,12 +18421,127 @@
       };
       const qrLabelText = qrSalonName + ' / ' + formatQrTimestamp(new Date());
 
+      if (isKioskModeActive()) {
+        const nowHour = new Date().getHours();
+        const isOperatingHours = nowHour >= 6 && nowHour < 23;
+        const qrUnlockedNow = isOperatingHours || Boolean(uiState.kioskManualQrUnlocked);
+        const kioskEmps = getActiveEmployees();
+        const empCardsHTML = kioskEmps.length
+          ? '<div class="kiosk-emp-grid">' +
+            kioskEmps
+              .map(function (emp) {
+                const staffRec = getStaffDayRecord(emp.id, todayISO);
+                const customerCount =
+                  staffRec && Array.isArray(staffRec.items) ? staffRec.items.length : 0;
+                const staffRev = staffRec ? computeStaffDayTotals(staffRec).totalRevenue : 0;
+                const dailyEnt = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).find(
+                  function (d) { return d && d.employeeId === emp.id && d.date === todayISO && !d.isOffDay; }
+                );
+                const dailyRev = dailyEnt ? Math.max(0, Math.trunc(Number(dailyEnt.revenue) || 0)) : 0;
+                const todayMoney = Math.max(staffRev, dailyRev);
+                const isRevealed = uiState.kioskRevealedEmpId === emp.id;
+                return (
+                  '<button type="button" class="kiosk-emp-card" data-action="kiosk-toggle-emp-amount" data-emp-id="' +
+                  utils.escapeHTML(emp.id) +
+                  '">' +
+                  '  <div class="kiosk-emp-name">' + utils.escapeHTML(emp.name || 'Nhân viên') + '</div>' +
+                  '  <div class="kiosk-emp-customers">👥 ' + customerCount + ' khách hôm nay</div>' +
+                  '  <div class="kiosk-emp-amount-row">' +
+                  '    <span class="kiosk-emp-amount' + (isRevealed ? '' : ' is-masked') + '">' +
+                  (isRevealed ? utils.formatPLN(todayMoney, true) : '••••') +
+                  '    </span>' +
+                  '    <span class="small text-muted" aria-hidden="true">' + (isRevealed ? '🙈' : '👁️') + '</span>' +
+                  '  </div>' +
+                  '</button>'
+                );
+              })
+              .join('') +
+            '</div>'
+          : '<div class="empty-state">Chưa có nhân viên đang làm việc.</div>';
+
+        rootEl.innerHTML =
+          '<div class="page-header">' +
+          '  <div>' +
+          '    <h2 class="page-title">🖥️ Chế độ máy chấm công — ' + utils.escapeHTML(qrSalonName) + '</h2>' +
+          '    <p class="page-desc">Ngày ' + utils.formatDateVN(todayISO) + ' · Mã QR hoạt động tự động 06:00–23:00 (offline)</p>' +
+          '  </div>' +
+          '</div>' +
+          '<div class="card mb-3">' +
+          '  <div class="card-header"><h3 class="card-title">📱 Mã QR Chấm Công</h3></div>' +
+          '  <div class="qr-reception-box">' +
+          (qrUnlockedNow
+            ? '    <div class="qr-canvas-frame">' +
+              '      <canvas id="attendance-qr-canvas" width="220" height="220" aria-label="Mã QR chấm công"></canvas>' +
+              '    </div>' +
+              '    <div class="small fw-600" id="qr-countdown-text">' +
+              (isOperatingHours ? '⏳ Tự đổi mã sau: ' + remain + 's' : '🔓 Đã mở mã tạm ngoài giờ (23:00–06:00)') +
+              '    </div>' +
+              (isOperatingHours
+                ? '    <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>'
+                : '') +
+              '    <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrLabelText) + '</div>' +
+              '    <div class="btn-group">' +
+              '      <button type="button" class="btn btn-outline btn-sm" data-action="kiosk-refresh-qr">🔄 Làm mới mã</button>' +
+              '    </div>'
+            : '    <div class="kiosk-qr-offhours-box">' +
+              '      <div class="fw-bold mb-1">🌙 Đang ngoài giờ hoạt động (23:00 – 06:00)</div>' +
+              '      <p class="small text-muted mb-3">Mã QR tạm khóa để bảo mật vào ban đêm. Bấm nút bên dưới nếu cần lấy mã đột xuất.</p>' +
+              '      <button type="button" class="btn btn-primary btn-sm" data-action="kiosk-refresh-qr">🔄 Làm mới mã</button>' +
+              '    </div>') +
+          '  </div>' +
+          '</div>' +
+          '<div class="card mb-3">' +
+          '  <div class="card-header"><h3 class="card-title">👥 Nhân viên hôm nay (' + kioskEmps.length + ')</h3></div>' +
+          '  <p class="small text-muted mb-2">Bấm vào ô nhân viên (biểu tượng 👁️) để xem nhanh số tiền hôm nay (tự ẩn sau 5 giây).</p>' +
+          empCardsHTML +
+          '</div>' +
+          '<button type="button" class="btn btn-danger" style="width:100%" data-action="kiosk-open-exit">🔓 Thoát chế độ</button>';
+
+        if (qrUnlockedNow) {
+          drawLocalQrMatrix(document.getElementById('attendance-qr-canvas'), token);
+        }
+        if (isOperatingHours) {
+          let lastKioskSlot = slot;
+          attendanceQrTimer = setInterval(function () {
+            try {
+              if (!isKioskModeActive() || uiState.employeePortalMode || isAdminDashboardActive()) {
+                stopAttendanceQrTimer();
+                return;
+              }
+              const hNow = new Date().getHours();
+              if (hNow < 6 || hNow >= 23) {
+                uiState.kioskManualQrUnlocked = false;
+                stopAttendanceQrTimer();
+                renderAttendance();
+                return;
+              }
+              const curSec = Math.floor(Date.now() / 1000);
+              const curSlot = Math.floor(curSec / 60);
+              const curRemain = 60 - (curSec % 60);
+              const txtEl = document.getElementById('qr-countdown-text');
+              const fillEl = document.getElementById('qr-countdown-fill');
+              if (txtEl) txtEl.textContent = '⏳ Tự đổi mã sau: ' + curRemain + 's';
+              if (fillEl) fillEl.style.width = Math.round((curRemain / 60) * 100) + '%';
+              if (curSlot !== lastKioskSlot) {
+                lastKioskSlot = curSlot;
+                const nextToken = computeLocalQrToken(sid, curSlot, uiState.attendanceQrSalt || 0);
+                const lblEl = document.getElementById('attendance-qr-salon-label');
+                if (lblEl) lblEl.textContent = qrSalonName + ' / ' + formatQrTimestamp(new Date());
+                drawLocalQrMatrix(document.getElementById('attendance-qr-canvas'), nextToken);
+              }
+            } catch (e) { /* ignore */ }
+          }, 1000);
+        }
+        return;
+      }
+
       rootEl.innerHTML =
-        '<div class="page-header">' +
+        '<div class="page-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
         '  <div>' +
         '    <h2 class="page-title">' + renderAppIcon('attendance') + ' Chấm công QR — Quầy lễ tân</h2>' +
         '    <p class="page-desc">Mã QR tự động đổi mỗi 60 giây tại trình duyệt (không gọi API máy chủ)</p>' +
         '  </div>' +
+        '  <button type="button" class="btn btn-primary btn-sm" data-action="kiosk-open-setup"' + attDisAttr + '>🖥️ Chuyển sang máy chấm công</button>' +
         '</div>' +
         '<div class="grid grid-2">' +
         '  <div class="card">' +
@@ -19932,6 +20344,370 @@
           renderAttendance();
           return;
         }
+        if (action === 'kiosk-open-setup') {
+          const cfg = await fetchEffectiveKioskConfig();
+          const hasValidPin = Boolean(cfg.kiosk_pin && /^\d{6}$/.test(cfg.kiosk_pin));
+          const mustRecreatePin = Boolean(hasValidPin && (cfg.kiosk_pin_reset || cfg.kiosk_pin === '123456'));
+          if (hasValidPin && !mustRecreatePin) {
+            setKioskExitPin(cfg.kiosk_pin);
+            try { localStorage.setItem(KIOSK_MODE_ACTIVE_KEY, '1'); } catch (e) { /* ignore */ }
+            uiState.kioskModeActive = true;
+            uiState.kioskManualQrUnlocked = false;
+            uiState.kioskRevealedEmpId = '';
+            renderAll();
+            return;
+          }
+          if (mustRecreatePin) {
+            openModal({
+              title: '🔑 Tạo lại mật khẩu máy chấm công',
+              bodyHTML:
+                '<p class="small text-muted mb-3">Mật khẩu hiện tại đang là mật khẩu mặc định sau khi reset. Vui lòng tạo mật khẩu mới (khác <strong>123456</strong>) trước khi vào Chế độ máy chấm công.</p>' +
+                '<div class="form-group mb-2">' +
+                '  <label class="form-label" for="kiosk-recreate-default-pin">Mật khẩu mặc định</label>' +
+                '  <div class="auth-pw-wrap">' +
+                '    <input id="kiosk-recreate-default-pin" class="input kiosk-pin-6" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="123456" readonly autocomplete="off" />' +
+                '    <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="kiosk-recreate-default-pin" data-pw-eye="1" aria-label="Hiện hoặc ẩn mật khẩu">👁️</button>' +
+                '  </div>' +
+                '</div>' +
+                buildKioskPinFieldHTML('kiosk-recreate-new-pin', 'Mật khẩu mới (6 chữ số) *', '••••••', '') +
+                buildKioskPinFieldHTML('kiosk-recreate-new-pin-confirm', 'Xác nhận mật khẩu mới (6 chữ số) *', '••••••', '') +
+                '<div id="kiosk-recreate-err" class="small text-danger hidden"></div>',
+              buttons: [
+                { label: 'Hủy', className: 'btn-outline' },
+                {
+                  label: '💾 Lưu & tiếp tục',
+                  className: 'btn-primary',
+                  onClick: async function (close, bodyEl) {
+                    const newPin = String((bodyEl.querySelector('#kiosk-recreate-new-pin') || {}).value || '').trim();
+                    const confirmPin = String((bodyEl.querySelector('#kiosk-recreate-new-pin-confirm') || {}).value || '').trim();
+                    const errEl = bodyEl.querySelector('#kiosk-recreate-err');
+                    const showErr = function (msg) {
+                      if (errEl) {
+                        errEl.textContent = msg;
+                        errEl.classList.remove('hidden');
+                      }
+                    };
+                    if (!/^\d{6}$/.test(newPin)) {
+                      showErr('Mật khẩu mới phải gồm đúng 6 chữ số.');
+                      return;
+                    }
+                    if (newPin === '123456') {
+                      showErr('Mật khẩu mới phải khác mật khẩu mặc định (123456).');
+                      return;
+                    }
+                    if (newPin !== confirmPin) {
+                      showErr('Xác nhận mật khẩu mới không khớp.');
+                      return;
+                    }
+                    let newRecoveryCode = generateKioskRecoveryCode();
+                    if (cfg.kiosk_recovery_code && newRecoveryCode === cfg.kiosk_recovery_code) {
+                      newRecoveryCode = generateKioskRecoveryCode();
+                    }
+                    const saveRes = await saveEffectiveKioskConfig({
+                      kiosk_pin: newPin,
+                      kiosk_pin_reset: false,
+                      kiosk_recovery_code: newRecoveryCode
+                    });
+                    if (!saveRes || !saveRes.ok) {
+                      showErr((saveRes && saveRes.error) || 'Không lưu được mật khẩu mới lên Supabase.');
+                      return;
+                    }
+                    close();
+                    showKioskRecoveryCodeModal(newRecoveryCode, { enterKioskOnDone: true });
+                  }
+                }
+              ]
+            });
+            bindModalKioskPinInputs();
+            return;
+          }
+          openModal({
+            title: '🖥️ Cài đặt mật khẩu máy chấm công lần đầu',
+            bodyHTML:
+              '<p class="small text-muted mb-3">Chế độ máy chấm công sẽ ẩn toàn bộ menu quản lý, chỉ hiển thị mã QR chấm công (06:00–23:00) và danh sách khách/doanh thu ẩn. Tạo mật khẩu gồm đúng <strong>6 chữ số</strong> cho salon này để dùng khi thoát.</p>' +
+              buildKioskPinFieldHTML('kiosk-setup-pin', 'Mật khẩu thoát (6 chữ số) *', '••••••', '') +
+              buildKioskPinFieldHTML('kiosk-setup-pin-confirm', 'Nhập lại mật khẩu (6 chữ số) *', '••••••', '') +
+              '<div id="kiosk-setup-err" class="small text-danger hidden"></div>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: '🖥️ Tạo mật khẩu & tiếp tục',
+                className: 'btn-primary',
+                onClick: async function (close, bodyEl) {
+                  const p1 = String((bodyEl.querySelector('#kiosk-setup-pin') || {}).value || '').trim();
+                  const p2 = String((bodyEl.querySelector('#kiosk-setup-pin-confirm') || {}).value || '').trim();
+                  const errEl = bodyEl.querySelector('#kiosk-setup-err');
+                  if (!/^\d{6}$/.test(p1)) {
+                    if (errEl) {
+                      errEl.textContent = 'Mật khẩu phải gồm đúng 6 chữ số.';
+                      errEl.classList.remove('hidden');
+                    }
+                    return;
+                  }
+                  if (p1 !== p2) {
+                    if (errEl) {
+                      errEl.textContent = 'Mật khẩu xác nhận không khớp.';
+                      errEl.classList.remove('hidden');
+                    }
+                    return;
+                  }
+                  const recoveryCode = generateKioskRecoveryCode();
+                  const saveRes = await saveEffectiveKioskConfig({
+                    kiosk_pin: p1,
+                    kiosk_pin_reset: false,
+                    kiosk_recovery_code: recoveryCode
+                  });
+                  if (!saveRes || !saveRes.ok) {
+                    if (errEl) {
+                      errEl.textContent = (saveRes && saveRes.error) || 'Không lưu được mật khẩu lên Supabase.';
+                      errEl.classList.remove('hidden');
+                    }
+                    return;
+                  }
+                  close();
+                  showKioskRecoveryCodeModal(recoveryCode, { enterKioskOnDone: true });
+                }
+              }
+            ]
+          });
+          bindModalKioskPinInputs();
+          return;
+        }
+        if (action === 'kiosk-refresh-qr') {
+          uiState.kioskManualQrUnlocked = true;
+          uiState.attendanceQrSalt = (Math.trunc(Number(uiState.attendanceQrSalt) || 0) + 1) % 100000;
+          renderAttendance();
+          return;
+        }
+        if (action === 'kiosk-toggle-emp-amount') {
+          const empId = actEl.getAttribute('data-emp-id');
+          if (!empId) return;
+          if (kioskRevealTimer) {
+            clearTimeout(kioskRevealTimer);
+            kioskRevealTimer = null;
+          }
+          if (uiState.kioskRevealedEmpId === empId) {
+            uiState.kioskRevealedEmpId = '';
+            renderAttendance();
+          } else {
+            uiState.kioskRevealedEmpId = empId;
+            renderAttendance();
+            kioskRevealTimer = setTimeout(function () {
+              kioskRevealTimer = null;
+              if (uiState.kioskRevealedEmpId === empId) {
+                uiState.kioskRevealedEmpId = '';
+                if (isKioskModeActive()) renderAttendance();
+              }
+            }, 5000);
+          }
+          return;
+        }
+        if (action === 'kiosk-open-exit') {
+          openModal({
+            title: '🔓 Thoát chế độ máy chấm công',
+            bodyHTML:
+              '<p class="small text-muted mb-2">Nhập mật khẩu 6 chữ số để quay lại giao diện Chủ salon bình thường.</p>' +
+              buildKioskPinFieldHTML('kiosk-exit-pin', 'Mật khẩu (6 chữ số)', '••••••', '') +
+              '<div style="display:flex;justify-content:flex-end;margin-bottom:6px">' +
+              '  <button type="button" class="btn btn-ghost btn-xs" style="color:#2563eb;padding:2px 4px" data-action="kiosk-open-recovery">Quên mật khẩu?</button>' +
+              '</div>' +
+              '<div id="kiosk-exit-err" class="small text-danger hidden"></div>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: '🔓 Xác nhận thoát',
+                className: 'btn-primary',
+                onClick: async function (close, bodyEl) {
+                  const entered = String((bodyEl.querySelector('#kiosk-exit-pin') || {}).value || '').trim();
+                  const errEl = bodyEl.querySelector('#kiosk-exit-err');
+                  const cfg = await fetchEffectiveKioskConfig();
+                  const expected = cfg.kiosk_pin || getKioskExitPin();
+                  if (!/^\d{6}$/.test(entered) || entered !== expected) {
+                    if (errEl) {
+                      errEl.textContent = 'Mật khẩu không đúng. Vui lòng thử lại.';
+                      errEl.classList.remove('hidden');
+                    }
+                    return;
+                  }
+                  if (kioskRevealTimer) {
+                    clearTimeout(kioskRevealTimer);
+                    kioskRevealTimer = null;
+                  }
+                  try { localStorage.removeItem(KIOSK_MODE_ACTIVE_KEY); } catch (e) { /* ignore */ }
+                  uiState.kioskModeActive = false;
+                  uiState.kioskManualQrUnlocked = false;
+                  uiState.kioskRevealedEmpId = '';
+                  syncKioskHistoryLock(false);
+                  close();
+                  renderAll();
+                }
+              }
+            ]
+          });
+          bindModalKioskPinInputs();
+          return;
+        }
+        if (action === 'kiosk-open-recovery') {
+          openModal({
+            title: '🔑 Khôi phục bằng Mã khôi phục 8 ký tự',
+            bodyHTML:
+              '<p class="small mb-2">Nhập mã khôi phục 8 ký tự (chữ in hoa và số) của salon này để thoát chế độ máy chấm công và đặt mật khẩu tạm về mật khẩu mặc định.</p>' +
+              '<p class="small text-muted mb-2">Sau khi thoát hãy vào tab <strong>Cài đặt → mục Mật khẩu máy chấm công → Đổi mật khẩu</strong> để tạo mật khẩu mới.</p>' +
+              '<div class="form-group mb-2">' +
+              '  <label class="form-label" for="kiosk-recovery-input">Mã khôi phục 8 ký tự</label>' +
+              '  <input id="kiosk-recovery-input" class="input" type="text" maxlength="8" placeholder="VD: AB12CD34" style="text-transform:uppercase;letter-spacing:2px;font-weight:700" autocomplete="off" />' +
+              '</div>' +
+              '<div id="kiosk-recovery-err" class="small text-danger hidden"></div>',
+            buttons: [
+              { label: 'Quay lại', className: 'btn-outline' },
+              {
+                label: '✓ Xác nhận khôi phục',
+                className: 'btn-primary',
+                onClick: async function (close, bodyEl) {
+                  const enteredCode = String((bodyEl.querySelector('#kiosk-recovery-input') || {}).value || '').trim().toUpperCase();
+                  const errEl = bodyEl.querySelector('#kiosk-recovery-err');
+                  const cfg = await fetchEffectiveKioskConfig();
+                  const expectedCode = String(cfg.kiosk_recovery_code || '').trim().toUpperCase();
+                  if (!expectedCode || enteredCode !== expectedCode) {
+                    if (errEl) {
+                      errEl.innerHTML =
+                        '<div>Mã khôi phục không đúng hoặc đã hết hiệu lực, hãy thử lại mã khác. Nếu không được bạn có thể dùng Cách 2:</div>' +
+                        '<div class="mt-1">Mở ứng dụng trên điện thoại/máy khác → Lựa chọn salon (nếu tài khoản của bạn có nhiều salon) → vào tab Cài đặt → mục Mật khẩu máy chấm công → bấm Reset mật khẩu để đưa mật khẩu về mặc định, sau đó quay lại máy này nhập mật khẩu mặc định để thoát.</div>';
+                      errEl.classList.remove('hidden');
+                    }
+                    const footerEl = document.getElementById('modal-footer');
+                    if (footerEl && footerEl.children.length >= 2) {
+                      const oldCancelBtn = footerEl.children[0];
+                      const exitToPinBtn = document.createElement('button');
+                      exitToPinBtn.type = 'button';
+                      exitToPinBtn.className = 'btn btn-outline';
+                      exitToPinBtn.textContent = 'Thoát';
+                      exitToPinBtn.addEventListener('click', function () {
+                        close();
+                        const exitTrigger = document.querySelector('[data-action="kiosk-open-exit"]');
+                        if (exitTrigger) exitTrigger.click();
+                      });
+                      footerEl.replaceChild(exitToPinBtn, oldCancelBtn);
+                    }
+                    return;
+                  }
+                  await saveEffectiveKioskConfig({ kiosk_pin: '123456', kiosk_pin_reset: true });
+                  if (kioskRevealTimer) {
+                    clearTimeout(kioskRevealTimer);
+                    kioskRevealTimer = null;
+                  }
+                  try { localStorage.removeItem(KIOSK_MODE_ACTIVE_KEY); } catch (e) { /* ignore */ }
+                  uiState.kioskModeActive = false;
+                  uiState.kioskManualQrUnlocked = false;
+                  uiState.kioskRevealedEmpId = '';
+                  syncKioskHistoryLock(false);
+                  close();
+                  renderAll();
+                  utils.showToast('Đã khôi phục thành công! Hãy vào Cài đặt → Mật khẩu máy chấm công để đổi mật khẩu mới.', 'success', 6000);
+                }
+              }
+            ]
+          });
+          return;
+        }
+        if (action === 'kiosk-change-pin') {
+          const cfg = await fetchEffectiveKioskConfig();
+          const currentPinNow = cfg.kiosk_pin || getKioskExitPin();
+          const isResetMode = Boolean(cfg.kiosk_pin_reset || currentPinNow === '123456');
+          const firstFieldLabel = isResetMode ? 'Mật khẩu mặc định (6 chữ số) *' : 'Mật khẩu cũ (6 chữ số) *';
+          openModal({
+            title: '🔑 Đổi mật khẩu máy chấm công',
+            bodyHTML:
+              (isResetMode
+                ? '<div class="banner banner-info mb-2"><span>ℹ️ Đang dùng mật khẩu mặc định (<strong>123456</strong>) sau khi reset.</span></div>'
+                : '') +
+              buildKioskPinFieldHTML('kiosk-old-pin', firstFieldLabel, '••••••', isResetMode ? '123456' : '') +
+              buildKioskPinFieldHTML('kiosk-new-pin', 'Mật khẩu mới (6 chữ số) *', '••••••', '') +
+              buildKioskPinFieldHTML('kiosk-new-pin-confirm', 'Xác nhận mật khẩu mới (6 chữ số) *', '••••••', '') +
+              '<div id="kiosk-change-err" class="small text-danger hidden"></div>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: '💾 Lưu mật khẩu mới',
+                className: 'btn-primary',
+                onClick: async function (close, bodyEl) {
+                  const oldPin = String((bodyEl.querySelector('#kiosk-old-pin') || {}).value || '').trim();
+                  const newPin = String((bodyEl.querySelector('#kiosk-new-pin') || {}).value || '').trim();
+                  const confirmPin = String((bodyEl.querySelector('#kiosk-new-pin-confirm') || {}).value || '').trim();
+                  const errEl = bodyEl.querySelector('#kiosk-change-err');
+                  const showErr = function (msg) {
+                    if (errEl) {
+                      errEl.textContent = msg;
+                      errEl.classList.remove('hidden');
+                    }
+                  };
+                  const currentExpected = cfg.kiosk_pin || getKioskExitPin();
+                  if (oldPin !== currentExpected) {
+                    showErr('Mật khẩu cũ không đúng.');
+                    return;
+                  }
+                  if (!/^\d{6}$/.test(newPin)) {
+                    showErr('Mật khẩu mới phải gồm đúng 6 chữ số.');
+                    return;
+                  }
+                  if (isResetMode && newPin === '123456') {
+                    showErr('Mật khẩu mới phải khác mật khẩu mặc định (123456).');
+                    return;
+                  }
+                  if (newPin !== confirmPin) {
+                    showErr('Xác nhận mật khẩu mới không khớp.');
+                    return;
+                  }
+                  let newRecoveryCode = generateKioskRecoveryCode();
+                  if (cfg.kiosk_recovery_code && newRecoveryCode === cfg.kiosk_recovery_code) {
+                    newRecoveryCode = generateKioskRecoveryCode();
+                  }
+                  const saveRes = await saveEffectiveKioskConfig({
+                    kiosk_pin: newPin,
+                    kiosk_pin_reset: false,
+                    kiosk_recovery_code: newRecoveryCode
+                  });
+                  if (!saveRes || !saveRes.ok) {
+                    showErr((saveRes && saveRes.error) || 'Không lưu được mật khẩu mới lên Supabase.');
+                    return;
+                  }
+                  close();
+                  utils.showToast('Đã đổi mật khẩu máy chấm công & tạo mã khôi phục mới!', 'success');
+                  showKioskRecoveryCodeModal(newRecoveryCode, { enterKioskOnDone: false });
+                }
+              }
+            ]
+          });
+          bindModalKioskPinInputs();
+          return;
+        }
+        if (action === 'kiosk-reset-pin') {
+          openModal({
+            title: '🔐 Reset mật khẩu máy chấm công',
+            bodyHTML:
+              '<p class="mb-0">Nếu bạn đã quên mật khẩu, khi xác nhận mật khẩu máy chấm công sẽ được đặt lại về mặc định là <strong>123456</strong>.</p>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: 'Xác nhận',
+                className: 'btn-primary',
+                onClick: async function (close) {
+                  close();
+                  const res = await saveEffectiveKioskConfig({
+                    kiosk_pin: '123456',
+                    kiosk_pin_reset: true
+                  });
+                  if (res && res.ok) {
+                    utils.showToast('Đã đặt lại mật khẩu máy chấm công về mặc định: 123456', 'success');
+                  } else {
+                    utils.showToast((res && res.error) || 'Không reset được mật khẩu lên Supabase.', 'error');
+                  }
+                }
+              }
+            ]
+          });
+          return;
+        }
         if (action === 'attendance-toggle-qr-pause') {
           if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           uiState.attendanceQrPaused = !uiState.attendanceQrPaused;
@@ -21318,7 +22094,11 @@
           if (!inp) return;
           const isHidden = inp.type === 'password';
           inp.type = isHidden ? 'text' : 'password';
-          actEl.textContent = isHidden ? 'Ẩn' : 'Hiện';
+          if (actEl.hasAttribute('data-pw-eye')) {
+            actEl.textContent = isHidden ? '🙈' : '👁️';
+          } else {
+            actEl.textContent = isHidden ? 'Ẩn' : 'Hiện';
+          }
           return;
         }
         if (action === 'supabase-login-owner-pw' || action === 'supabase-signup-owner-pw') {
@@ -23882,6 +24662,9 @@
 
     document.addEventListener('click', function (e) {
       if (e.target.closest && (e.target.closest('.brand-logo') || e.target.closest('#header-app-name'))) {
+        if (isKioskModeActive()) {
+          return;
+        }
         if (isAdminDashboardActive()) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'staff') {
@@ -24328,7 +25111,7 @@
     if (nextMode === 'owner') {
       uiState.employeePortalMode = false;
       uiState.employeePortalEmpId = '';
-      if (isFreshLogin) {
+      if (isFreshLogin && !isKioskModeActive()) {
         if (authState.isAdmin || authState.isMultiSalonOwner) {
           if (authState.adminView !== 'dashboard' && App.supabaseSync && typeof App.supabaseSync.exitAdminSalon === 'function') {
             App.supabaseSync.exitAdminSalon();

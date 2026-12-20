@@ -69,8 +69,13 @@ function filterSettingsPayload(p: Json, empId: string): Json {
     if (Array.isArray(arr)) tips[ym] = arr.filter(mine(empId));
   }
 
+  const rawSettings = (p.settings && typeof p.settings === 'object' ? { ...(p.settings as Json) } : {}) as Json;
+  delete rawSettings.kiosk_pin;
+  delete rawSettings.kiosk_pin_reset;
+  delete rawSettings.kiosk_recovery_code;
+
   return {
-    settings: p.settings ?? {},
+    settings: rawSettings,
     employees,
     empTipPayments: tips,
     salonExpenses: {}, // salon finance: never sent to staff
