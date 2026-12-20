@@ -3618,6 +3618,49 @@
     }
   }
 
+  async function cancelTodayAttendanceLogs(empId, dateISO) {
+    const client = getClient();
+    const targetDate = String(dateISO || utils.todayISO());
+    const isStaff = authState.mode === 'staff' && authState.staffAccess;
+    const ownerId = isStaff
+      ? String(authState.staffAccess.salon_owner_id || '')
+      : getEffectiveOwnerId();
+    const salonId = isStaff
+      ? String(authState.staffAccess.salon_id || DEFAULT_SALON_ID)
+      : (getEffectiveSalonId() || DEFAULT_SALON_ID);
+    const targetEmpId = String(
+      empId ||
+      (isStaff ? (authState.staffAccess.employee_id || authState.staffAccess.staff_id || '') : '')
+    ).trim();
+
+    if (client && ownerId && targetEmpId) {
+      try {
+        const res = await client
+          .from('attendance_logs')
+          .delete()
+          .eq('salon_owner_id', ownerId)
+          .eq('salon_id', salonId)
+          .eq('employee_id', targetEmpId)
+          .eq('work_date', targetDate);
+        if (res && res.error) {
+          console.error('cancelTodayAttendanceLogs delete error:', res.error);
+          return { ok: false, error: res.error.message || 'Không thể xóa chấm công trên Supabase.' };
+        }
+      } catch (err) {
+        console.error('cancelTodayAttendanceLogs exception:', err);
+        return { ok: false, error: (err && err.message) || 'Lỗi xóa chấm công.' };
+      }
+    }
+
+    authState.attendanceLogs = (Array.isArray(authState.attendanceLogs) ? authState.attendanceLogs : []).filter(function (x) {
+      if (!x) return false;
+      const sameDate = String(x.dateISO || '') === targetDate;
+      const sameEmp = !targetEmpId || String(x.employeeId || '') === targetEmpId;
+      return !(sameDate && sameEmp);
+    });
+    return { ok: true };
+  }
+
   async function loadSalonDailyAttendanceQuotes(dateISO) {
     const client = getClient();
     const targetDate = String(dateISO || utils.todayISO());
@@ -4546,6 +4589,7 @@
     saveCurrentSalonKioskConfig: saveCurrentSalonKioskConfig,
     recordAttendanceLog: recordAttendanceLog,
     loadAttendanceLogs: loadAttendanceLogs,
+    cancelTodayAttendanceLogs: cancelTodayAttendanceLogs,
     loadSalonDailyAttendanceQuotes: loadSalonDailyAttendanceQuotes,
     generate6DigitCode: generate6DigitCode
   };

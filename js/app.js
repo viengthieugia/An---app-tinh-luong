@@ -20,6 +20,8 @@
 
   const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
   const VALID_TABS = ['overview', 'daily', 'payroll', 'salon', 'employees', 'attendance', 'settings'];
+  // Temporary test flag for staff "Hủy chấm công hôm nay" button (set false to disable after testing)
+  const ENABLE_CANCEL_CHECKIN_TEST = true;
 
   function getActiveTabSalonSuffix() {
     try {
@@ -16210,6 +16212,9 @@
         })() +
         '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 60 giây) để ghi nhận giờ mở cửa/ra về.</p>' +
         '  <button type="button" class="btn btn-primary" style="width:100%" data-action="emp-open-qr-scanner"' + (!isOnline ? ' disabled' : '') + '>📷 Mở camera quét QR</button>' +
+        (ENABLE_CANCEL_CHECKIN_TEST && myAttLogs.some(function (l) { return l && l.dateISO === utils.todayISO(); })
+          ? '  <button type="button" class="btn btn-outline btn-sm mt-2" style="width:100%" data-action="emp-cancel-today-checkin-test">🧪 Hủy chấm công hôm nay (Test)</button>'
+          : '') +
         '</div>' +
         '<div class="card">' +
         '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
@@ -21594,6 +21599,37 @@
           renderDaily();
           return;
         }
+        if (action === 'emp-cancel-today-checkin-test') {
+          if (!ENABLE_CANCEL_CHECKIN_TEST) return;
+          const empId = uiState.employeePortalEmpId || '';
+          const todayISO = utils.todayISO();
+          actEl.disabled = true;
+          (async function () {
+            try {
+              if (App.supabaseSync && typeof App.supabaseSync.cancelTodayAttendanceLogs === 'function') {
+                const res = await App.supabaseSync.cancelTodayAttendanceLogs(empId, todayISO);
+                if (res && !res.ok) {
+                  utils.showToast(res.error || 'Không thể hủy chấm công trên server.', 'error');
+                  return;
+                }
+              }
+              if (Array.isArray(state.attendanceLogs)) {
+                state.attendanceLogs = state.attendanceLogs.filter(function (x) {
+                  if (!x) return false;
+                  const sameDate = String(x.dateISO || '') === todayISO;
+                  const sameEmp = !empId || String(x.employeeId || '') === empId;
+                  return !(sameDate && sameEmp);
+                });
+                storage.saveStateRaw(state);
+              }
+              utils.showToast('Đã hủy chấm công hôm nay để test lại.', 'info');
+              renderEmployeePortal();
+            } finally {
+              actEl.disabled = false;
+            }
+          })();
+          return;
+        }
         if (action === 'emp-open-qr-scanner') {
           try {
             if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -21654,7 +21690,10 @@
                 (supaAuth && supaAuth.activeSalonId) ||
                 '';
               if (mySalonId && qrSalonId !== String(mySalonId)) {
-                return { ok: false, error: 'Sai salon_id: mã thuộc salon "' + qrSalonId + '" (bạn thuộc "' + mySalonId + '").' };
+                return {
+                  ok: false,
+                  error: 'Bạn đang quét mã QR của salon khác. Vui lòng quét đúng mã QR tại salon bạn đang làm việc.'
+                };
               }
               const curSlot = Math.floor(Date.now() / 60000);
               if (!Number.isFinite(qrSlot) || Math.abs(curSlot - qrSlot) > 1) {
