@@ -7562,3 +7562,68 @@ body.is-kiosk-mode.kiosk-dark .toast {
   color: #f8fafc;
   border-color: #475569;
 }
+
+/* Salon Logo UI (Settings modal, Header, and Kiosk Mode) */
+.salon-logo-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.salon-logo-preview-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.salon-logo-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+#header-brand-logo.has-custom-logo {
+  background: #ffffff;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.header-salon-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+  display: block;
+}
+
+.kiosk-salon-logo {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 4px;
+  border: 1px solid #cbd5e1;
+  flex-shrink: 0;
+  display: block;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
+  border-color: #475569;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Hide header rename pencil icon (renaming remains in Cài đặt -> Cài đặt salon) */
+#btn-edit-app-name {
+  display: none !important;
+}

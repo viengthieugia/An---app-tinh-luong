@@ -189,6 +189,138 @@
     }
   }
 
+  const SALON_LOGOS_CACHE_KEY = 'so_luong_salon_logos_cache_v1';
+  const SALON_LOGO_MAX_DIM = 256;
+  const SALON_LOGO_TARGET_BYTES = 40 * 1024;
+  const SALON_LOGO_HARD_MAX_BYTES = 60 * 1024;
+
+  function getActiveSalonIdForLogo() {
+    try {
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      if (supaAuth && supaAuth.mode === 'staff' && supaAuth.staffAccess && supaAuth.staffAccess.salon_id) {
+        return String(supaAuth.staffAccess.salon_id).trim() || 'default';
+      }
+      return String(
+        (supaAuth && supaAuth.activeSalonId) ||
+        localStorage.getItem('active_salon_id') ||
+        'default'
+      ).trim() || 'default';
+    } catch (e) {
+      return 'default';
+    }
+  }
+
+  function getSalonLogo() {
+    if (state && state.settings && 'salonLogo' in state.settings) {
+      const fromState = typeof state.settings.salonLogo === 'string' ? state.settings.salonLogo.trim() : '';
+      return fromState && fromState.indexOf('data:image/') === 0 ? fromState : '';
+    }
+    try {
+      const raw = localStorage.getItem(SALON_LOGOS_CACHE_KEY);
+      if (!raw) return '';
+      const map = JSON.parse(raw);
+      const sid = getActiveSalonIdForLogo();
+      const cached = map && typeof map[sid] === 'string' ? map[sid].trim() : '';
+      return cached && cached.indexOf('data:image/') === 0 ? cached : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function setCachedSalonLogo(salonId, dataUrl) {
+    try {
+      const sid = String(salonId || getActiveSalonIdForLogo() || 'default').trim() || 'default';
+      const raw = localStorage.getItem(SALON_LOGOS_CACHE_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      if (dataUrl) {
+        map[sid] = dataUrl;
+      } else if (map && sid in map) {
+        delete map[sid];
+      }
+      localStorage.setItem(SALON_LOGOS_CACHE_KEY, JSON.stringify(map));
+    } catch (e) { /* ignore quota */ }
+  }
+
+  function estimateDataUrlBytes(dataUrl) {
+    const idx = String(dataUrl || '').indexOf(',');
+    if (idx === -1) return 0;
+    return Math.round((dataUrl.length - idx - 1) * 0.75);
+  }
+
+  function compressSalonLogoFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\/(png|jpeg|webp)$/i.test(String(file.type || ''))) {
+        reject(new Error('Vui lòng chọn ảnh PNG, JPG hoặc WebP.'));
+        return;
+      }
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () {
+        try {
+          URL.revokeObjectURL(objUrl);
+          const w0 = img.naturalWidth || img.width || 1;
+          const h0 = img.naturalHeight || img.height || 1;
+          const scale = Math.min(1, SALON_LOGO_MAX_DIM / Math.max(w0, h0));
+          const w = Math.max(1, Math.round(w0 * scale));
+          const h = Math.max(1, Math.round(h0 * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Trình duyệt không hỗ trợ xử lý ảnh canvas.'));
+            return;
+          }
+          ctx.clearRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          // Prefer WebP (keeps transparency & high compression); fallback to PNG/JPEG if WebP unsupported
+          const qualities = [0.8, 0.72, 0.62, 0.5];
+          let bestUrl = '';
+          let bestBytes = Infinity;
+          let mimeUsed = 'image/webp';
+          for (let i = 0; i < qualities.length; i++) {
+            const url = canvas.toDataURL('image/webp', qualities[i]);
+            if (url.indexOf('data:image/webp') !== 0) break;
+            const b = estimateDataUrlBytes(url);
+            bestUrl = url;
+            bestBytes = b;
+            if (b <= SALON_LOGO_TARGET_BYTES) break;
+          }
+          if (!bestUrl) {
+            const pngUrl = canvas.toDataURL('image/png');
+            const pngBytes = estimateDataUrlBytes(pngUrl);
+            if (pngBytes <= SALON_LOGO_HARD_MAX_BYTES) {
+              bestUrl = pngUrl;
+              bestBytes = pngBytes;
+              mimeUsed = 'image/png';
+            } else {
+              // Fill white background for JPEG fallback
+              ctx.globalCompositeOperation = 'destination-over';
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, w, h);
+              bestUrl = canvas.toDataURL('image/jpeg', 0.78);
+              bestBytes = estimateDataUrlBytes(bestUrl);
+              mimeUsed = 'image/jpeg';
+            }
+          }
+          if (!bestUrl || bestBytes > SALON_LOGO_HARD_MAX_BYTES) {
+            reject(new Error('Ảnh logo sau nén vẫn vượt quá 60 KB. Vui lòng chọn ảnh đơn giản hơn.'));
+            return;
+          }
+          resolve({ dataUrl: bestUrl, bytes: bestBytes, mime: mimeUsed, width: w, height: h });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('Không đọc được file ảnh đã chọn.'));
+      };
+      img.src = objUrl;
+    });
+  }
+
   function syncKioskHistoryLock(enabled) {
     try {
       if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
@@ -1128,8 +1260,25 @@
     const inspectExitLogoBtn = document.getElementById('btn-inspect-exit-logo');
     const inspectEditBtn = document.getElementById('btn-inspect-edit');
     const inspectExitActionBtn = document.getElementById('btn-inspect-exit-action');
+    const isInsideSpecificSalon = Boolean(
+      supaAuth &&
+      supaAuth.initialized &&
+      !isAdminDashboardActive() &&
+      (supaAuth.mode === 'staff' || supaAuth.mode === 'owner' || isInspectingSalon)
+    );
     if (brandLogoEl) {
       brandLogoEl.classList.toggle('hidden', isInspectMulti);
+      const headerLogo = isInsideSpecificSalon ? getSalonLogo() : '';
+      if (headerLogo) {
+        brandLogoEl.innerHTML =
+          '<img class="header-salon-logo-img" src="' +
+          utils.escapeHTML(headerLogo) +
+          '" alt="Logo" onerror="this.parentNode.classList.remove(\'has-custom-logo\');this.parentNode.textContent=\'$\'" />';
+        brandLogoEl.classList.add('has-custom-logo');
+      } else {
+        brandLogoEl.textContent = '$';
+        brandLogoEl.classList.remove('has-custom-logo');
+      }
     }
     if (inspectExitLogoBtn) {
       inspectExitLogoBtn.classList.toggle('hidden', !isInspectMulti);
@@ -1238,8 +1387,8 @@
       title: '✏️ Đổi tên ứng dụng',
       bodyHTML:
         '<div class="form-group">' +
-        '  <label class="form-label">Tên salon (tối đa 15 ký tự)</label>' +
-        '  <input id="modal-app-name-input" class="input" type="text" maxlength="15" value="' +
+        '  <label class="form-label">Tên salon (tối đa 16 ký tự)</label>' +
+        '  <input id="modal-app-name-input" class="input" type="text" maxlength="16" value="' +
         utils.escapeHTML(getAppName()) +
         '" placeholder="Ví dụ: Salon của tôi" />' +
         '</div>' +
@@ -1250,7 +1399,7 @@
           label: '💾 Lưu tên',
           className: 'btn-primary',
           onClick: function (close, bodyEl) {
-            const val = bodyEl.querySelector('#modal-app-name-input').value.trim().slice(0, 15);
+            const val = bodyEl.querySelector('#modal-app-name-input').value.trim().slice(0, 16);
             if (!val) {
               utils.showToast('Tên ứng dụng không được để trống.', 'warning');
               return;
@@ -18492,11 +18641,17 @@
             '</div>'
           : '<div class="empty-state">Chưa có nhân viên đang làm việc.</div>';
 
+        const kioskLogo = getSalonLogo();
         rootEl.innerHTML =
           '<div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
-          '  <div>' +
-          '    <h2 class="page-title">🖥️ Chế độ máy chấm công — ' + utils.escapeHTML(qrSalonName) + '</h2>' +
-          '    <p class="page-desc">Ngày ' + utils.formatDateVN(todayISO) + ' · Mã QR hoạt động tự động 06:00–23:00 (offline)</p>' +
+          '  <div style="display:flex;align-items:center;gap:12px;min-width:0">' +
+          (kioskLogo
+            ? '    <img class="kiosk-salon-logo" src="' + utils.escapeHTML(kioskLogo) + '" alt="Logo salon" onerror="this.style.display=\'none\'" />'
+            : '') +
+          '    <div>' +
+          '      <h2 class="page-title">🖥️ Chế độ máy chấm công — ' + utils.escapeHTML(qrSalonName) + '</h2>' +
+          '      <p class="page-desc">Ngày ' + utils.formatDateVN(todayISO) + ' · Mã QR hoạt động tự động 06:00–23:00 (offline)</p>' +
+          '    </div>' +
           '  </div>' +
           '  <button type="button" class="btn btn-outline btn-sm" data-action="kiosk-toggle-theme" title="Đổi giao diện Sáng / Tối máy chấm công">' +
           (isKioskDark ? '☀️ Sáng' : '🌙 Tối') +
@@ -19758,7 +19913,7 @@
           try {
             const isReadOnly = Boolean(getSuperAdminInspectFlags().isLockedReadOnly);
             const stSettings = (state && state.settings) || {};
-            const curName = String(getAppName() || 'Salon của tôi').slice(0, 15);
+            const curName = String(getAppName() || 'Salon của tôi').slice(0, 16);
             const curStreet = String(stSettings.salonStreet || '');
             const curHouse = String(stSettings.salonHouseNumber || '');
             let curPostalCode = String(stSettings.salonPostalCode || '').trim();
@@ -19775,6 +19930,7 @@
             }
             const curEmail = String(stSettings.salonEmail || '');
             const curPhone = String(stSettings.salonPhone || '');
+            let pendingSalonLogo = getSalonLogo();
             const roAttrs = isReadOnly ? ' disabled readonly' : '';
             const modalButtons = [{ label: 'Đóng', className: 'btn-outline' }];
             if (!isReadOnly) {
@@ -19783,7 +19939,7 @@
                 className: 'btn-primary',
                 onClick: function (close, bodyEl) {
                   if (getSuperAdminInspectFlags().isLockedReadOnly) return;
-                  const nameVal = String((bodyEl.querySelector('#salon-cfg-name') && bodyEl.querySelector('#salon-cfg-name').value) || '').trim().slice(0, 15);
+                  const nameVal = String((bodyEl.querySelector('#salon-cfg-name') && bodyEl.querySelector('#salon-cfg-name').value) || '').trim().slice(0, 16);
                   if (!nameVal) {
                     utils.showToast('Vui lòng nhập Tên salon.', 'warning');
                     return;
@@ -19792,6 +19948,7 @@
                   const cityVal = String((bodyEl.querySelector('#salon-cfg-city') && bodyEl.querySelector('#salon-cfg-city').value) || '').trim();
                   state.settings = state.settings || {};
                   state.settings.appName = nameVal;
+                  state.settings.salonLogo = pendingSalonLogo || '';
                   state.settings.salonStreet = String((bodyEl.querySelector('#salon-cfg-street') && bodyEl.querySelector('#salon-cfg-street').value) || '').trim();
                   state.settings.salonHouseNumber = String((bodyEl.querySelector('#salon-cfg-house') && bodyEl.querySelector('#salon-cfg-house').value) || '').trim();
                   state.settings.salonPostalCode = postalCodeVal;
@@ -19799,18 +19956,23 @@
                   state.settings.salonPostalCity = [postalCodeVal, cityVal].filter(Boolean).join(' ');
                   state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
                   state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
+                  const sid = getActiveSalonIdForLogo();
+                  setCachedSalonLogo(sid, state.settings.salonLogo);
                   storage.saveStateRaw(state);
                   if (App.supabaseSync) {
-                    const sid = (App.supabaseSync.authState && App.supabaseSync.authState.activeSalonId) || 'default';
                     if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
                       App.supabaseSync.syncRenamedSalonName(sid, nameVal, state);
                     } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
                       App.supabaseSync.setCachedSalonName(sid, nameVal);
                     }
+                    if (typeof App.supabaseSync.saveUserSettingsNow === 'function') {
+                      App.supabaseSync.saveUserSettingsNow(state);
+                    }
                   }
                   close();
                   renderSystemChrome();
                   if (uiState.activeTab === 'settings') renderSettings();
+                  if (isKioskModeActive()) renderAttendance();
                   utils.showToast('Đã lưu cài đặt salon "' + nameVal + '".', 'success');
                 }
               });
@@ -19819,8 +19981,28 @@
               title: isReadOnly ? '👁️ Xem cài đặt salon' : '🏪 Cài đặt salon',
               bodyHTML:
                 '<div class="form-group">' +
-                '  <label class="form-label" for="salon-cfg-name">Tên salon * <span class="small text-muted">(tối đa 15 ký tự)</span></label>' +
-                '  <input id="salon-cfg-name" class="input" type="text" maxlength="15" value="' + utils.escapeHTML(curName) + '" placeholder="Salon của tôi"' + roAttrs + ' />' +
+                '  <label class="form-label" for="salon-cfg-name">Tên salon * <span class="small text-muted">(tối đa 16 ký tự)</span></label>' +
+                '  <input id="salon-cfg-name" class="input" type="text" maxlength="16" value="' + utils.escapeHTML(curName) + '" placeholder="Salon của tôi"' + roAttrs + ' />' +
+                '</div>' +
+                '<div class="form-group">' +
+                '  <label class="form-label">Logo salon <span class="small text-muted">(tối đa 256px · tự nén WebP ~10–40 KB)</span></label>' +
+                '  <div class="salon-logo-setting-row">' +
+                '    <div id="salon-cfg-logo-preview-box" class="salon-logo-preview-box' + (pendingSalonLogo ? '' : ' hidden') + '">' +
+                '      <img id="salon-cfg-logo-preview" src="' + utils.escapeHTML(pendingSalonLogo) + '" alt="Logo salon" />' +
+                '    </div>' +
+                (!isReadOnly
+                  ? '<div class="btn-group">' +
+                    '  <input id="salon-cfg-logo-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />' +
+                    '  <button type="button" id="salon-cfg-logo-pick-btn" class="btn btn-outline btn-sm">🖼️ Chọn logo</button>' +
+                    '  <button type="button" id="salon-cfg-logo-clear-btn" class="btn btn-outline btn-sm' + (pendingSalonLogo ? '' : ' hidden') + '">🗑️ Xóa logo</button>' +
+                    '</div>'
+                  : '') +
+                '  </div>' +
+                '  <div id="salon-cfg-logo-meta" class="small text-muted mt-1">' +
+                (pendingSalonLogo
+                  ? 'Đang dùng logo đã lưu (~' + Math.max(1, Math.round(estimateDataUrlBytes(pendingSalonLogo) / 1024)) + ' KB).'
+                  : 'Chưa cài logo (chế độ máy chấm công sẽ tự ẩn khung logo).') +
+                '  </div>' +
                 '</div>' +
                 '<div class="grid grid-2" style="gap:10px">' +
                 '  <div class="form-group">' +
@@ -19857,6 +20039,52 @@
                 if (!isReadOnly) {
                   const inp = bodyEl.querySelector('#salon-cfg-name');
                   if (inp) setTimeout(function () { inp.focus(); }, 40);
+                  const logoInput = bodyEl.querySelector('#salon-cfg-logo-input');
+                  const pickBtn = bodyEl.querySelector('#salon-cfg-logo-pick-btn');
+                  const clearBtn = bodyEl.querySelector('#salon-cfg-logo-clear-btn');
+                  const previewBox = bodyEl.querySelector('#salon-cfg-logo-preview-box');
+                  const previewImg = bodyEl.querySelector('#salon-cfg-logo-preview');
+                  const metaEl = bodyEl.querySelector('#salon-cfg-logo-meta');
+                  if (pickBtn && logoInput) {
+                    pickBtn.addEventListener('click', function () {
+                      logoInput.value = '';
+                      logoInput.click();
+                    });
+                  }
+                  if (logoInput) {
+                    logoInput.addEventListener('change', async function () {
+                      const f = logoInput.files && logoInput.files[0];
+                      if (!f) return;
+                      try {
+                        if (metaEl) metaEl.textContent = '⏳ Đang nén ảnh logo...';
+                        const res = await compressSalonLogoFile(f);
+                        pendingSalonLogo = res.dataUrl;
+                        if (previewImg) previewImg.src = res.dataUrl;
+                        if (previewBox) previewBox.classList.remove('hidden');
+                        if (clearBtn) clearBtn.classList.remove('hidden');
+                        if (metaEl) {
+                          metaEl.textContent =
+                            '✅ Sẵn sàng lưu: ' +
+                            res.width + '×' + res.height + 'px · ~' +
+                            Math.max(1, Math.round(res.bytes / 1024)) + ' KB (' +
+                            (res.mime === 'image/webp' ? 'WebP' : res.mime === 'image/png' ? 'PNG' : 'JPEG') + ').';
+                        }
+                      } catch (err) {
+                        if (metaEl) metaEl.textContent = '❌ ' + ((err && err.message) || 'Không xử lý được ảnh.');
+                        utils.showToast((err && err.message) || 'Không xử lý được ảnh logo.', 'error');
+                      }
+                    });
+                  }
+                  if (clearBtn) {
+                    clearBtn.addEventListener('click', function () {
+                      pendingSalonLogo = '';
+                      if (logoInput) logoInput.value = '';
+                      if (previewImg) previewImg.src = '';
+                      if (previewBox) previewBox.classList.add('hidden');
+                      clearBtn.classList.add('hidden');
+                      if (metaEl) metaEl.textContent = 'Đã chọn xóa logo. Bấm "Lưu" để áp dụng.';
+                    });
+                  }
                 }
               }
             });
