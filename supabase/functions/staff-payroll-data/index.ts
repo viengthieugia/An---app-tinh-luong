@@ -258,12 +258,14 @@ Deno.serve(async (req: Request) => {
         const tipVal = Math.max(0, Math.trunc(Number(it?.tip) || 0));
         const pm = String(it?.paymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
         const tipPm = String(it?.tipPaymentMethod ?? 'cash') === 'card' ? 'card' : 'cash';
+        const customerType = String(it?.customerType ?? '').trim();
         const hist = Array.isArray(it?.editHistory) ? (it.editHistory as Json[]).slice(0, 10) : [];
         return {
           id: String(it?.id ?? ''),
           service: String(it?.service ?? '').trim(),
           amount: amt,
           paymentMethod: pm,
+          customerType,
           tip: tipVal,
           tipPaymentMethod: tipPm,
           createdAt: String(it?.createdAt ?? ''),
@@ -284,6 +286,7 @@ Deno.serve(async (req: Request) => {
       const totalRevenue = totalCash + totalCard;
       const advanceAmount = Math.max(0, Math.trunc(Number(rawEntry.advanceAmount) || 0));
       const advanceTime = String(rawEntry.advanceTime ?? '');
+      const noteText = String(rawEntry.note ?? '').trim();
       const isClosed = rawEntry.isClosed === true;
       const closedAt = isClosed ? String(rawEntry.closedAt ?? new Date().toISOString()) : '';
 
@@ -294,6 +297,7 @@ Deno.serve(async (req: Request) => {
         items: sanitizedItems,
         advanceAmount,
         advanceTime,
+        note: noteText,
         isClosed,
         closedAt,
         updatedAt: new Date().toISOString()
