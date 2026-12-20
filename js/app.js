@@ -16043,6 +16043,12 @@
 
   async function saveStaffDayRecordAndSync(emp, dateISO, nextRecord, successMsg) {
     if (!emp || !dateISO || !nextRecord) return false;
+    const existingDayRec = getStaffDayRecord(emp.id, dateISO);
+    if (existingDayRec && existingDayRec.isClosed === true) {
+      utils.showToast('Sổ ngày hôm nay đã chốt, không thể cập nhật hay thay đổi thông tin.', 'warning');
+      renderEmployeePortal();
+      return false;
+    }
     const totals = computeStaffDayTotals(nextRecord);
     const applyLocal = function () {
       state.staffDayEntries = Array.isArray(state.staffDayEntries) ? state.staffDayEntries : [];
@@ -20133,7 +20139,12 @@
           const dateISO = uiState.empPortalLogDate || todayISO;
           if (dateISO !== todayISO) return;
           const rec = getStaffDayRecord(emp.id, dateISO);
-          if (!rec || rec.isClosed) return;
+          if (!rec || rec.isClosed) {
+            if (rec && rec.isClosed) {
+              utils.showToast('Sổ ngày hôm nay đã chốt, không thể chỉnh sửa.', 'warning');
+            }
+            return;
+          }
           const itemId = actEl.getAttribute('data-item-id');
           const item = (rec.items || []).find(function (x) { return x && x.id === itemId; });
           if (!item) return;
@@ -20273,7 +20284,10 @@
             isClosed: false,
             closedAt: ''
           };
-          if (rec.isClosed) return;
+          if (rec.isClosed) {
+            utils.showToast('Sổ ngày hôm nay đã chốt, không thể thay đổi tiền ứng.', 'warning');
+            return;
+          }
           const advInp = document.getElementById('emp-log-advance-input');
           const rawDigits = advInp ? String(advInp.value || '').replace(/\D/g, '').slice(0, 4) : '';
           const nextAdv = rawDigits === '' ? 0 : parseInt(rawDigits, 10);
@@ -20380,7 +20394,10 @@
             isClosed: false,
             closedAt: ''
           };
-          if (rec.isClosed) return;
+          if (rec.isClosed) {
+            utils.showToast('Sổ ngày hôm nay đã chốt, không thể thay đổi ghi chú.', 'warning');
+            return;
+          }
           const noteInp = document.getElementById('emp-log-note-input');
           const noteVal = noteInp ? String(noteInp.value || '').trim() : '';
           const nextRec = Object.assign({}, rec, { note: noteVal });
@@ -20394,6 +20411,10 @@
           const rec = getStaffDayRecord(emp.id, dateISO);
           if (!rec) {
             utils.showToast('Chưa có phiếu nào hôm nay để lưu.', 'info');
+            return;
+          }
+          if (rec.isClosed) {
+            utils.showToast('Sổ ngày hôm nay đã chốt, không thể cập nhật hay thay đổi thông tin.', 'warning');
             return;
           }
           await saveStaffDayRecordAndSync(emp, dateISO, rec, 'Đã lưu & đồng bộ lên Chủ salon!');
