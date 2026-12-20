@@ -5021,7 +5021,7 @@
         '<span class="salon-cal-line emp-cal-line is-adv' +
         (hasAdvance ? '' : ' is-empty') +
         '">' +
-        (hasAdvance ? utils.formatPLN(dayAdvanceVal, false) + ' ★' : '.') +
+        (hasAdvance ? utils.formatPLN(dayAdvanceVal, false) + ' $' : '.') +
         '</span>';
 
       let linesHTML = '';
@@ -16006,6 +16006,7 @@
 
             portalPayrollContentHTML);
       portalEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+      portalEl.querySelectorAll('.staff-int-money-4').forEach(attachStaffInt4Behavior);
       const custSel = portalEl.querySelector('#emp-log-customer-type');
       const custErr = portalEl.querySelector('#emp-log-customer-err');
       if (custSel && custErr) {
@@ -16039,6 +16040,24 @@
         '  <p class="small text-muted mb-0">Chi tiết lỗi: ' + utils.escapeHTML(errMsg) + '</p>' +
         '</div>';
     }
+  }
+
+  function attachStaffInt4Behavior(inp) {
+    if (!inp || inp._staffInt4Bound) return;
+    inp._staffInt4Bound = true;
+    const sanitize = function () {
+      const cleaned = String(inp.value || '').replace(/\D/g, '').slice(0, 4);
+      if (inp.value !== cleaned) inp.value = cleaned;
+    };
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === '.' || e.key === ',' || e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') {
+        e.preventDefault();
+      }
+    });
+    inp.addEventListener('input', sanitize);
+    inp.addEventListener('paste', function () { setTimeout(sanitize, 0); });
+    inp.addEventListener('blur', sanitize);
+    sanitize();
   }
 
   function getNowHHMM() {
@@ -16525,7 +16544,7 @@
           '  <div class="form-group mb-2">' +
           '    <label class="form-label" for="emp-log-amount">Số tiền (PLN) *</label>' +
           '    <div class="staff-log-inline-row">' +
-          '      <input id="emp-log-amount" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
+          '      <input id="emp-log-amount" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0" />' +
           '      <div class="staff-log-pay-toggle">' +
           '        <button type="button" class="btn btn-sm staff-log-pay-btn ' + (payMethod === 'cash' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-pay-method" data-pay-method="cash">' + (payMethod === 'cash' ? '✓ TM' : 'TM') + '</button>' +
           '        <button type="button" class="btn btn-sm staff-log-pay-btn ' + (payMethod === 'card' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-pay-method" data-pay-method="card">' + (payMethod === 'card' ? '✓ Thẻ' : 'Thẻ') + '</button>' +
@@ -16547,7 +16566,7 @@
           '  <div class="form-group mb-2">' +
           '    <label class="form-label" for="emp-log-tip">Tiền tip (PLN)</label>' +
           '    <div class="staff-log-inline-row">' +
-          '      <input id="emp-log-tip" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
+          '      <input id="emp-log-tip" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0" />' +
           '      <div class="staff-log-pay-toggle">' +
           '        <button type="button" class="btn btn-sm staff-log-pay-btn ' + (tipPayMethod === 'cash' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-tip-pay-method" data-tip-pay-method="cash">' + (tipPayMethod === 'cash' ? '✓ TM' : 'TM') + '</button>' +
           '        <button type="button" class="btn btn-sm staff-log-pay-btn ' + (tipPayMethod === 'card' ? 'btn-primary' : 'btn-outline') + '" data-action="emp-log-set-tip-pay-method" data-tip-pay-method="card">' + (tipPayMethod === 'card' ? '✓ Thẻ' : 'Thẻ') + '</button>' +
@@ -16593,7 +16612,7 @@
       '  <div class="summary-line mb-2"><span>Đã ứng ngày ' + utils.formatDateVN(dateISO) + (rec.advanceTime ? ' (' + utils.escapeHTML(rec.advanceTime) + ')' : '') + '</span><strong class="money text-warning">' + utils.formatPLN(totals.advanceAmount, true) + '</strong></div>' +
       (canSaveToday
         ? '<div class="staff-log-advance-row">' +
-          '  <input id="emp-log-advance-input" class="input" type="text" inputmode="numeric" maxlength="4" placeholder="Nhập số tiền ứng (tối đa 4 số)" value="' + (totals.advanceAmount > 0 ? String(totals.advanceAmount) : '') + '" />' +
+          '  <input id="emp-log-advance-input" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Nhập số tiền ứng (tối đa 4 số)" value="' + (totals.advanceAmount > 0 ? String(Math.trunc(totals.advanceAmount)).slice(0, 4) : '') + '" />' +
           '  <button type="button" class="btn btn-primary btn-sm" data-action="emp-log-confirm-advance"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>✓ Xác nhận</button>' +
           '</div>'
         : '') +
@@ -20249,11 +20268,18 @@
           const tipInp = document.getElementById('emp-log-tip');
           const custNoteInp = document.getElementById('emp-log-customer-note');
           const service = svcInp ? svcInp.value.trim() : '';
-          const amt = amtInp ? utils.parsePLN(amtInp.value, false) : NaN;
+          const amtRaw = amtInp ? String(amtInp.value || '').trim() : '';
+          const tipRaw = tipInp ? String(tipInp.value || '').trim() : '';
+          if (/[.,]/.test(amtRaw) || /[.,]/.test(tipRaw)) {
+            utils.showToast('Chỉ được nhập số nguyên tối đa 4 chữ số (không nhập dấu chấm hoặc phẩy).', 'warning');
+            return;
+          }
+          const amtDigits = amtRaw.replace(/\D/g, '').slice(0, 4);
+          const tipDigits = tipRaw.replace(/\D/g, '').slice(0, 4);
+          const amt = amtDigits === '' ? NaN : parseInt(amtDigits, 10);
           const customerType = custSel ? String(custSel.value || '').trim() : '';
           const customerNote = custNoteInp ? String(custNoteInp.value || '').trim() : String(uiState.empPortalLogCustomerNoteDraft || '').trim();
-          const tipRaw = tipInp ? String(tipInp.value || '').trim() : '';
-          const tipVal = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+          const tipVal = tipDigits === '' ? 0 : parseInt(tipDigits, 10);
           if (!service) {
             utils.showToast('Vui lòng nhập tên dịch vụ.', 'warning');
             if (svcInp) svcInp.focus();
@@ -20353,7 +20379,7 @@
               '<div class="grid grid-2 mb-2" style="gap:8px">' +
               '  <div class="form-group mb-0">' +
               '    <label class="form-label" for="edit-log-amount">Tiền dịch vụ (PLN) *</label>' +
-              '    <input id="edit-log-amount" class="input input-money" type="text" inputmode="numeric" value="' + utils.escapeHTML(utils.formatPLN(item.amount || 0, false)) + '" />' +
+              '    <input id="edit-log-amount" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="' + utils.escapeHTML(String(Math.max(0, Math.trunc(Number(item.amount) || 0))).slice(0, 4)) + '" />' +
               '  </div>' +
               '  <div class="form-group mb-0">' +
               '    <label class="form-label" for="edit-log-pm">Thanh toán DV</label>' +
@@ -20375,7 +20401,7 @@
               '<div class="grid grid-2 mb-2" style="gap:8px">' +
               '  <div class="form-group mb-0">' +
               '    <label class="form-label" for="edit-log-tip">Tiền Tip (PLN)</label>' +
-              '    <input id="edit-log-tip" class="input input-money" type="text" inputmode="numeric" value="' + utils.escapeHTML(utils.formatPLN(item.tip || 0, false)) + '" />' +
+              '    <input id="edit-log-tip" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="' + utils.escapeHTML(String(Math.max(0, Math.trunc(Number(item.tip) || 0))).slice(0, 4)) + '" />' +
               '  </div>' +
               '  <div class="form-group mb-0">' +
               '    <label class="form-label" for="edit-log-tip-pm">Thanh toán Tip</label>' +
@@ -20405,11 +20431,21 @@
                   const custNoteEl = bodyEl.querySelector('#edit-log-customer-note');
                   const errEl = bodyEl.querySelector('#edit-log-err');
                   const nextService = svcEl ? svcEl.value.trim() : '';
-                  const nextAmt = amtEl ? utils.parsePLN(amtEl.value, false) : NaN;
+                  const amtRaw = amtEl ? String(amtEl.value || '').trim() : '';
+                  const tipRaw = tipEl ? String(tipEl.value || '').trim() : '';
+                  if (/[.,]/.test(amtRaw) || /[.,]/.test(tipRaw)) {
+                    if (errEl) {
+                      errEl.textContent = 'Chỉ được nhập số nguyên tối đa 4 chữ số (không nhập dấu chấm hoặc phẩy).';
+                      errEl.classList.remove('hidden');
+                    }
+                    return;
+                  }
+                  const amtDigits = amtRaw.replace(/\D/g, '').slice(0, 4);
+                  const tipDigits = tipRaw.replace(/\D/g, '').slice(0, 4);
+                  const nextAmt = amtDigits === '' ? NaN : parseInt(amtDigits, 10);
                   const nextCust = custEl ? String(custEl.value || '').trim() : '';
                   const nextCustNote = custNoteEl ? String(custNoteEl.value || '').trim() : '';
-                  const tipRaw = tipEl ? String(tipEl.value || '').trim() : '';
-                  const nextTip = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
+                  const nextTip = tipDigits === '' ? 0 : parseInt(tipDigits, 10);
                   const nextPm = pmEl && pmEl.value === 'card' ? 'card' : 'cash';
                   const nextTipPm = tipPmEl && tipPmEl.value === 'card' ? 'card' : 'cash';
                   if (!nextService || isNaN(nextAmt) || nextAmt <= 0 || !nextCust || isNaN(nextTip) || nextTip < 0) {
@@ -20459,6 +20495,8 @@
               }
             ]
           });
+          attachStaffInt4Behavior(document.getElementById('edit-log-amount'));
+          attachStaffInt4Behavior(document.getElementById('edit-log-tip'));
           return;
         }
         if (action === 'emp-log-confirm-advance') {
@@ -20634,7 +20672,7 @@
             bodyHTML:
               '<p class="small mb-2">Vui lòng kiểm tra lại toàn bộ thông tin tiền ngày hôm nay trước khi chốt:</p>' +
               '<div class="payslip-summary-box mb-2">' +
-              '  <div class="summary-line"><span>Số phiếu dịch vụ</span><strong>' + ((rec.items && rec.items.length) || 0) + ' phiếu</strong></div>' +
+              '  <div class="summary-line"><span>Tổng số khách hàng</span><strong>' + ((rec.items && rec.items.length) || 0) + ' khách</strong></div>' +
               '  <div class="summary-line"><span>Tổng Tiền mặt (TM)</span><strong class="money">' + utils.formatPLN(totals.totalCash, true) + '</strong></div>' +
               '  <div class="summary-line"><span>Tổng Thẻ</span><strong class="money">' + utils.formatPLN(totals.totalCard, true) + '</strong></div>' +
               '  <div class="summary-line"><span>Tổng doanh thu (TM + Thẻ)</span><strong class="money staff-log-amt-current">' + utils.formatPLN(totals.totalRevenue, true) + '</strong></div>' +
@@ -20657,10 +20695,10 @@
                   });
                   const okClosed = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, '');
                   if (okClosed) {
-                    utils.showToast('Đã chốt sổ thành công! Khi về nhớ chấm công (OUT).', 'success', 7000);
+                    utils.showToast('Đã chốt sổ thành công! Khi về nhớ chấm công.', 'success', 7000);
                     openModal({
                       title: '✅ Đã chốt sổ thành công!',
-                      bodyHTML: '<p class="mb-0">Dữ liệu hôm nay đã được khóa và đồng bộ về Chủ salon.<br><strong>Khi về nhớ chấm công (OUT).</strong></p>',
+                      bodyHTML: '<p class="mb-0">Dữ liệu hôm nay đã được khóa và đồng bộ về Chủ salon.<br><strong>Khi về nhớ chấm công.</strong></p>',
                       buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
                     });
                   }
