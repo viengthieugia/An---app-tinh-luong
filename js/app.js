@@ -5829,7 +5829,7 @@
         '<span class="salon-cal-line emp-cal-line is-adv' +
         (hasAdvance ? '' : ' is-empty') +
         '">' +
-        (hasAdvance ? utils.formatPLN(dayAdvanceVal, false) + ' $' : '.') +
+        (hasAdvance ? '$ ' + utils.formatPLN(dayAdvanceVal, false) : '.') +
         '</span>';
 
       let linesHTML = '';
@@ -5838,7 +5838,7 @@
         const line2Off = hasTip
           ? '<span class="salon-cal-line emp-cal-line is-tip' +
             (isTipPaid ? ' is-paid' : '') +
-            '">' +
+            '">T ' +
             utils.formatPLN(dayTipVal, false) +
             '</span>'
           : '<span class="salon-cal-line emp-cal-line is-tip is-placeholder">0</span>';
@@ -5889,7 +5889,7 @@
           '<span class="salon-cal-line emp-cal-line is-tip' +
           (isTipPaid ? ' is-paid' : '') +
           '">' +
-          (hasTip ? utils.formatPLN(dayTipVal, false) : '0') +
+          (hasTip ? 'T ' + utils.formatPLN(dayTipVal, false) : '0') +
           '</span>';
         const revLine =
           '<span class="salon-cal-line emp-cal-line is-rev">' +
@@ -5950,6 +5950,31 @@
           : '';
 
       if (isMgrCal && !isToday) {
+        const hasUnpaidPastTip = iso < todayISO && hasTip && !isTipPaid;
+        if (hasUnpaidPastTip) {
+          const pastTipLine =
+            '<span class="salon-cal-line emp-cal-line is-tip">T ' +
+            utils.formatPLN(dayTipVal, false) +
+            '</span>';
+          const canSelectPastTip = Boolean(isTipPayMode);
+          cellsHTML +=
+            '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
+            (isSunday ? ' is-sunday' : '') +
+            (isTipSelected ? ' is-collect-selected' : '') +
+            (canSelectPastTip ? '' : ' is-mgr-locked-day') +
+            '"' +
+            (canSelectPastTip
+              ? ' data-action="select-emp-calendar-day" data-date="' + iso + '" data-emp-id="' + utils.escapeHTML(emp.id) + '"'
+              : ' disabled aria-disabled="true"') +
+            ' title="' +
+            utils.escapeHTML(utils.formatDateVN(iso) + ' — Tip chưa trả: ' + utils.formatPLN(dayTipVal, true)) +
+            '">' +
+            '<span class="salon-cal-day-bg" aria-hidden="true">' + day + '</span>' +
+            (isTipSelected ? '<div class="emp-cal-top"><span class="salon-collect-check">✓</span></div>' : '') +
+            '<div class="salon-cal-lines">' + pastTipLine + '</div>' +
+            '</button>';
+          return;
+        }
         const lockNote = iso < todayISO ? 'Ngày đã qua (đã ẩn)' : 'Ngày tương lai (khóa)';
         cellsHTML +=
           '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell is-mgr-locked-day' +
@@ -25382,8 +25407,8 @@
           if (Date.now() - calLastSwipeTs < 350) return;
           if (Date.now() - lastLongPressTs < 500) return;
           const clickedDate = actEl.getAttribute('data-date');
-          if (isStaffManagerMode() && clickedDate !== utils.todayISO()) return;
           const empId = actEl.getAttribute('data-emp-id');
+          if (isStaffManagerMode() && clickedDate !== utils.todayISO() && !(empId && uiState.empTipPayModeEmpId === empId)) return;
           if (empId && uiState.empTipPayModeEmpId === empId) {
             handleToggleTipPayDate(empId, clickedDate);
             return;

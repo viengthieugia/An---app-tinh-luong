@@ -229,4 +229,23 @@ $$;
 REVOKE ALL ON FUNCTION public.save_manager_tip_payments(JSONB) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.save_manager_tip_payments(JSONB) TO authenticated;
 
+ALTER TABLE public.daily_records REPLICA IDENTITY FULL;
+ALTER TABLE public.user_settings REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.daily_records;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+  WHEN undefined_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.user_settings;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+  WHEN undefined_object THEN NULL;
+END $$;
+
 NOTIFY pgrst, 'reload schema';

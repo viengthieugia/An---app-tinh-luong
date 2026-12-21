@@ -1480,6 +1480,37 @@
           }
         }
       )
+      .on('broadcast', { event: 'manager_daily_updated' }, function (msg) {
+        const pl = msg && msg.payload ? msg.payload : null;
+        if (!pl || !pl.workDate || !pl.data) return;
+        const st = getStateFn ? getStateFn() : storage.loadState();
+        authState.applyingRemote = true;
+        try {
+          applyDayPayloadToState(st, pl.workDate, pl.data);
+          authState.lastSyncedDatesJson[pl.workDate] = JSON.stringify(pl.data);
+          storage.saveStateRaw(st);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(st);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      })
+      .on('broadcast', { event: 'manager_tip_updated' }, function (msg) {
+        const pl = msg && msg.payload ? msg.payload : null;
+        if (!pl || !pl.empTipPayments) return;
+        const st = getStateFn ? getStateFn() : storage.loadState();
+        authState.applyingRemote = true;
+        try {
+          st.empTipPayments = pl.empTipPayments;
+          storage.saveStateRaw(st);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(st);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      })
       .subscribe();
 
       lockPollTimer = setInterval(function () {
@@ -1563,6 +1594,37 @@
           }
         }
       )
+      .on('broadcast', { event: 'manager_daily_updated' }, function (msg) {
+        const pl = msg && msg.payload ? msg.payload : null;
+        if (!pl || !pl.workDate || !pl.data) return;
+        const st = getStateFn ? getStateFn() : storage.loadState();
+        authState.applyingRemote = true;
+        try {
+          applyDayPayloadToState(st, pl.workDate, pl.data);
+          authState.lastSyncedDatesJson[pl.workDate] = JSON.stringify(pl.data);
+          storage.saveStateRaw(st);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(st);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      })
+      .on('broadcast', { event: 'manager_tip_updated' }, function (msg) {
+        const pl = msg && msg.payload ? msg.payload : null;
+        if (!pl || !pl.empTipPayments) return;
+        const st = getStateFn ? getStateFn() : storage.loadState();
+        authState.applyingRemote = true;
+        try {
+          st.empTipPayments = pl.empTipPayments;
+          storage.saveStateRaw(st);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(st);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      })
       .subscribe();
   }
 
@@ -1697,7 +1759,38 @@
             scheduleStaffSettingsReload();
           }
         )
-        .subscribe();
+        .on('broadcast', { event: 'manager_daily_updated' }, function (msg) {
+        const pl = msg && msg.payload ? msg.payload : null;
+        if (!pl || !pl.workDate || !pl.data) return;
+        const st = getStateFn ? getStateFn() : storage.loadState();
+        authState.applyingRemote = true;
+        try {
+          applyDayPayloadToState(st, pl.workDate, pl.data);
+          authState.lastSyncedDatesJson[pl.workDate] = JSON.stringify(pl.data);
+          storage.saveStateRaw(st);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(st);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      })
+      .on('broadcast', { event: 'manager_tip_updated' }, function (msg) {
+        const pl = msg && msg.payload ? msg.payload : null;
+        if (!pl || !pl.empTipPayments) return;
+        const st = getStateFn ? getStateFn() : storage.loadState();
+        authState.applyingRemote = true;
+        try {
+          st.empTipPayments = pl.empTipPayments;
+          storage.saveStateRaw(st);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(st);
+          }
+        } finally {
+          authState.applyingRemote = false;
+        }
+      })
+      .subscribe();
 
       authState.staffPollTimer = setInterval(function () {
         if (authState.mode !== 'staff') return;
@@ -4769,6 +4862,26 @@
         return { ok: false, error: res.data.error };
       }
       authState.lastSyncedManagerTipsJson = JSON.stringify(empTipPayments || {});
+      try {
+        const ownerId = String((authState.staffAccess && authState.staffAccess.salon_owner_id) || '').trim();
+        const salonId = String((authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+        if (ownerId) {
+          const bc = client.channel('salon-sync-' + ownerId + '-' + salonId);
+          bc.subscribe(function (status) {
+            if (status === 'SUBSCRIBED') {
+              bc.send({
+                type: 'broadcast',
+                event: 'manager_tip_updated',
+                payload: { empTipPayments: empTipPayments || {}, ts: Date.now() }
+              }).finally(function () {
+                setTimeout(function () {
+                  try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+                }, 400);
+              });
+            }
+          });
+        }
+      } catch (e) { /* ignore */ }
       return { ok: true };
     } catch (err) {
       const exMsg = (err && err.message) || 'Lỗi lưu Trả tip.';
@@ -4794,6 +4907,26 @@
       });
       if (rpcRes && !rpcRes.error && rpcRes.data && rpcRes.data.ok === true) {
         authState.lastSyncedDatesJson[targetDate] = JSON.stringify(dayPayload || {});
+        try {
+          const ownerId = String((authState.staffAccess && authState.staffAccess.salon_owner_id) || '').trim();
+          const salonId = String((authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+          if (ownerId) {
+            const bc = client.channel('salon-sync-' + ownerId + '-' + salonId);
+            bc.subscribe(function (status) {
+              if (status === 'SUBSCRIBED') {
+                bc.send({
+                  type: 'broadcast',
+                  event: 'manager_daily_updated',
+                  payload: { workDate: targetDate, data: dayPayload || {}, ts: Date.now() }
+                }).finally(function () {
+                  setTimeout(function () {
+                    try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+                  }, 400);
+                });
+              }
+            });
+          }
+        } catch (e) { /* ignore */ }
         return { ok: true };
       }
       if (rpcRes && rpcRes.error && !/save_manager_today_daily|PGRST202|42883/i.test(rpcRes.error.message || rpcRes.error.code || '')) {
