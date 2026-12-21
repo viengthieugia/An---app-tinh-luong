@@ -3646,13 +3646,21 @@
 
     if (client && ownerId && targetEmpId) {
       try {
-        const res = await client
-          .from('attendance_logs')
-          .delete()
-          .eq('salon_owner_id', ownerId)
-          .eq('salon_id', salonId)
-          .eq('employee_id', targetEmpId)
-          .eq('work_date', targetDate);
+        let res = await client.rpc('cancel_today_attendance_logs', {
+          p_salon_owner_id: ownerId,
+          p_salon_id: salonId,
+          p_employee_id: targetEmpId,
+          p_work_date: targetDate
+        });
+        if (res && res.error && /cancel_today_attendance_logs|PGRST202|42883/i.test(res.error.message || res.error.code || '')) {
+          res = await client
+            .from('attendance_logs')
+            .delete()
+            .eq('salon_owner_id', ownerId)
+            .eq('salon_id', salonId)
+            .eq('employee_id', targetEmpId)
+            .eq('work_date', targetDate);
+        }
         if (res && res.error) {
           console.error('cancelTodayAttendanceLogs delete error:', res.error);
           return { ok: false, error: res.error.message || 'Không thể xóa chấm công trên Supabase.' };
