@@ -16716,7 +16716,12 @@
             '  <div style="width:100%;">' +
             '    <div style="font-size:1.05rem;font-weight:700;">' +
             (uiState.empLastScanNotice.ok ? '👍 ' : '👎 ') + utils.escapeHTML(uiState.empLastScanNotice.text) +
-            '      <span class="small fw-600">(' + (uiState.empLastScanNotice.type === 'out' ? 'Ra về' : 'Mở cửa') + ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') + ')</span>' +
+            '      <span class="small fw-600">(' +
+            (uiState.empLastScanNotice.type === 'out' ? 'Ra về' : 'Đi làm') +
+            ' · ' +
+            utils.escapeHTML(uiState.empLastScanNotice.timeText || '') +
+            (uiState.empLastScanNotice.diffLabel ? ' · ' + utils.escapeHTML(uiState.empLastScanNotice.diffLabel) : '') +
+            ')</span>' +
             '    </div>' +
             (uiState.empLastScanNotice.quoteText
               ? '<div class="small mt-1" style="font-weight:500;">💬 ' + utils.escapeHTML(uiState.empLastScanNotice.quoteText) + '</div>'
@@ -16758,7 +16763,7 @@
               return (
                 '<div class="admin-owner-row admin-owner-row-compact">' +
                 '  <div class="admin-owner-info-line">' +
-                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Mở cửa') + '</span>' +
+                '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Đi làm') + '</span>' +
                 '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(log.timeText || '') + ' · ' + utils.escapeHTML(ev.label) + '</span>' +
                 '  </div>' +
                 '  <span class="small fw-600" style="color:' + ev.color + ';">' + utils.escapeHTML(log.dateText || '') + '</span>' +
@@ -18648,6 +18653,15 @@
     return { open: openTime, close: closeTime, sourceOpen: sourceOpen, sourceClose: sourceClose };
   }
 
+  function formatAttendanceDiffText(diffMins) {
+    const m = Math.max(0, Math.abs(Math.trunc(Number(diffMins) || 0)));
+    const h = Math.floor(m / 60);
+    const rem = m % 60;
+    if (h > 0 && rem > 0) return h + ' giờ ' + rem + ' phút';
+    if (h > 0) return h + ' giờ';
+    return rem + ' phút';
+  }
+
   function evaluateAttendanceLog(log, settingsObj) {
     try {
       if (!log) return { ok: true, icon: '👍', color: '#2563eb', label: 'Đúng giờ', expectedTime: '' };
@@ -18657,21 +18671,33 @@
       if (log.type === 'out') {
         const expOutMin = timeToMinutes(expected.close);
         const isGoodOut = (tMin === null || expOutMin === null) ? true : (tMin >= expOutMin - 5);
+        let outLabel = 'Đủ giờ';
+        if (tMin !== null && expOutMin !== null && !isGoodOut) {
+          outLabel = 'Về sớm ' + formatAttendanceDiffText(expOutMin - tMin);
+        }
         return {
           ok: isGoodOut,
           icon: isGoodOut ? '👍' : '👎',
           color: isGoodOut ? '#2563eb' : '#dc2626',
-          label: isGoodOut ? 'Đủ giờ' : 'Về sớm (chuẩn ' + expected.close + ')',
+          label: outLabel,
           expectedTime: expected.close
         };
       }
       const expInMin = timeToMinutes(expected.open);
       const isGoodIn = (tMin === null || expInMin === null) ? true : (tMin <= expInMin + 5);
+      let inLabel = 'Đúng giờ';
+      if (tMin !== null && expInMin !== null) {
+        if (!isGoodIn) {
+          inLabel = 'Đi muộn ' + formatAttendanceDiffText(tMin - expInMin);
+        } else if (tMin < expInMin) {
+          inLabel = 'Đi sớm ' + formatAttendanceDiffText(expInMin - tMin);
+        }
+      }
       return {
         ok: isGoodIn,
         icon: isGoodIn ? '👍' : '👎',
         color: isGoodIn ? '#2563eb' : '#dc2626',
-        label: isGoodIn ? 'Đúng giờ' : 'Đi muộn (chuẩn ' + expected.open + ')',
+        label: inLabel,
         expectedTime: expected.open
       };
     } catch (e) {
@@ -21579,6 +21605,7 @@
                   return;
                 }
               }
+              uiState.attendanceHoursExpanded = false;
               renderAttendance();
               utils.showToast('✅ Đã lưu cài đặt giờ 24h lên Supabase!', 'success');
             } catch (e) {
@@ -22688,6 +22715,7 @@
                   ok: isScanOk,
                   text: scanStatusText,
                   timeText: savedLog.timeText || timeText,
+                  diffLabel: scanEval && scanEval.label ? scanEval.label : '',
                   type: nextType,
                   quoteText: savedLog.quoteText || quoteResult.quoteText || '',
                   dailyRecordText: ''
@@ -22696,9 +22724,32 @@
                 cleanupScanner();
                 closeModal();
                 renderEmployeePortal();
+                openModal({
+                  title: isScanOk ? '👍 Chấm công thành công' : '⏰ Thông báo chấm công',
+                  bodyHTML:
+                    '<div class="banner ' + (isScanOk ? 'banner-success' : 'banner-danger') + ' mb-0">' +
+                    '  <div style="width:100%;">' +
+                    '    <div style="font-size:1.05rem;font-weight:700;">' +
+                    (isScanOk ? '👍 ' : '👎 ') + utils.escapeHTML(scanStatusText) +
+                    '    </div>' +
+                    '    <div class="small fw-600 mt-1">' +
+                    (nextType === 'out' ? 'Ra về' : 'Đi làm') +
+                    ' · ' + utils.escapeHTML(uiState.empLastScanNotice.timeText || '') +
+                    (uiState.empLastScanNotice.diffLabel ? ' · ' + utils.escapeHTML(uiState.empLastScanNotice.diffLabel) : '') +
+                    '    </div>' +
+                    (uiState.empLastScanNotice.quoteText
+                      ? '<div class="small mt-2" style="font-weight:500;">💬 ' + utils.escapeHTML(uiState.empLastScanNotice.quoteText) + '</div>'
+                      : '') +
+                    '  </div>' +
+                    '</div>',
+                  buttons: [
+                    { label: 'Đóng', className: 'btn-primary' }
+                  ]
+                });
                 const toastMsg =
                   (isScanOk ? '👍 ' : '👎 ') +
                   scanStatusText +
+                  (uiState.empLastScanNotice.diffLabel ? ' (' + uiState.empLastScanNotice.diffLabel + ')' : '') +
                   (uiState.empLastScanNotice.quoteText ? ' — ' + uiState.empLastScanNotice.quoteText : '');
                 if (!isScanOk) {
                   utils.showToast(toastMsg, 'error', 7000);
