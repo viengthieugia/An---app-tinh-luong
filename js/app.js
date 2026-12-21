@@ -22728,16 +22728,6 @@
                     { label: 'Đóng', className: 'btn-primary' }
                   ]
                 });
-                const toastMsg =
-                  (isScanOk ? '👍 ' : '👎 ') +
-                  scanStatusText +
-                  (uiState.empLastScanNotice.diffLabel ? ' (' + uiState.empLastScanNotice.diffLabel + ')' : '') +
-                  (uiState.empLastScanNotice.quoteText ? ' — ' + uiState.empLastScanNotice.quoteText : '');
-                if (!isScanOk) {
-                  utils.showToast(toastMsg, 'error', 7000);
-                } else {
-                  utils.showToast(toastMsg, 'success', 7000);
-                }
               } catch (err) {
                 console.error('processDecodedQr error:', err);
                 const msg = (err && err.message) || 'Lỗi xử lý chấm công.';
