@@ -3970,7 +3970,6 @@
           if (!p) return false;
           const roleLower = String(p.role || '').trim().toLowerCase();
           if (roleLower === 'staff') return false;
-          if (p.is_approved !== true && p.is_locked === true) return false;
           const uMetaRole = String(
             (p.user_metadata && p.user_metadata.role) ||
               (p.raw_user_meta_data && p.raw_user_meta_data.role) ||

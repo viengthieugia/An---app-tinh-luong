@@ -17484,7 +17484,6 @@
     if (!p) return true;
     const roleLower = String(p.role || '').trim().toLowerCase();
     if (roleLower === 'staff') return true;
-    if (p.is_approved !== true && p.is_locked === true) return true;
     const uMetaRole = String(
       (p.user_metadata && p.user_metadata.role) ||
         (p.raw_user_meta_data && p.raw_user_meta_data.role) ||
@@ -17518,9 +17517,13 @@
     const trialOwners = [];
     const pendingOwners = [];
     const activeOwners = [];
+    const lockedOwners = [];
 
     allProfiles.forEach(function (p) {
       if (!p || isStaffAccountProfile(p, supaAuth, staffEmailSet)) return;
+      if (p.is_locked === true) {
+        lockedOwners.push(p);
+      }
       if (p.is_approved === true) {
         activeOwners.push(p);
         return;
@@ -17534,6 +17537,37 @@
       if (info && info.isTrial) trialOwners.push(p);
       else pendingOwners.push(p);
     });
+
+    const lockedHTML = lockedOwners.length
+      ? '<div class="admin-subcard mb-3">' +
+        '  <div class="admin-subcard-head">' +
+        '    <span class="fw-bold">🔒 Tài khoản đang bị tạm khóa (' + lockedOwners.length + ')</span>' +
+        '  </div>' +
+        '  <div class="admin-owner-list">' +
+        lockedOwners
+          .map(function (p) {
+            const pid = String(p.id || '');
+            const pemail = String(p.email || '—');
+            const statusText = p.is_approved === true ? 'Đang tạm khóa' : 'Chờ kích hoạt · Đã khóa';
+            return (
+              '<div class="admin-owner-row admin-owner-row-compact">' +
+              '  <div class="admin-owner-info-line">' +
+              '    <span class="fw-600 admin-owner-email">' + utils.escapeHTML(pemail) + '</span>' +
+              '    <span class="badge badge-danger">' + utils.escapeHTML(statusText) + '</span>' +
+              '  </div>' +
+              '  <div class="admin-owner-actions">' +
+              '    <button type="button" class="btn btn-xs btn-primary" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="0">Mở khóa</button>' +
+              (p.is_approved !== true
+                ? '    <button type="button" class="btn btn-xs btn-outline" data-action="admin-activate-owner" data-profile-id="' + utils.escapeHTML(pid) + '" data-profile-email="' + utils.escapeHTML(pemail) + '">Kích hoạt</button>'
+                : '') +
+              '  </div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '  </div>' +
+        '</div>'
+      : '';
 
     const trialHTML =
       '<div class="admin-subcard mb-3">' +
@@ -17676,6 +17710,7 @@
       '  <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
       '</div>' +
       trialHTML +
+      lockedHTML +
       pendingHTML +
       activeHTML
     );
@@ -18081,12 +18116,19 @@
         '</div>'
       : '<div class="card text-center"><p class="small text-muted mb-0">Chưa có salon nào. Bấm <strong>Cài đặt Salon</strong> bên dưới để tạo salon mới.</p></div>';
 
+    const lockedOwners = adminProfiles.filter(function (p) {
+      return p && p.is_locked === true;
+    });
+
     const accountOrder = getAdminAccountTilesOrder();
     const accountTilesMap = {
       owners: {
         action: 'admin-open-owners-modal',
         label: 'Quản lý chủ salon',
-        sub: adminProfiles.length + ' tài khoản'
+        sub:
+          adminProfiles.length +
+          ' tài khoản' +
+          (lockedOwners.length ? ' · 🔒 ' + lockedOwners.length + ' bị khóa' : '')
       },
       super_admins: {
         action: 'admin-open-super-admins-modal',
@@ -18094,6 +18136,27 @@
         sub: superAdmins.length + '/5 tài khoản'
       }
     };
+
+    const lockedOwnersListHTML = lockedOwners.length
+      ? '<div class="admin-locked-owners-list">' +
+        lockedOwners
+          .map(function (p) {
+            const pid = String((p && p.id) || '');
+            const pemail = String((p && p.email) || '—');
+            const statusText = p.is_approved === true ? 'Đang tạm khóa' : 'Chờ kích hoạt · Đã khóa';
+            return (
+              '<div class="admin-locked-owner-item">' +
+              '  <div class="admin-locked-owner-meta">' +
+              '    <span class="admin-locked-owner-email" title="' + utils.escapeHTML(pemail) + '">' + utils.escapeHTML(pemail) + '</span>' +
+              '    <span class="admin-locked-owner-status">🔒 ' + utils.escapeHTML(statusText) + '</span>' +
+              '  </div>' +
+              '  <button type="button" class="btn btn-xs btn-primary" data-action="admin-toggle-lock" data-profile-id="' + utils.escapeHTML(pid) + '" data-next-locked="0">Mở khóa</button>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '';
 
     const accountRowHTML = isSuperAdmin
       ? '<div class="admin-home-middle">' +
@@ -18107,6 +18170,15 @@
                 '<div class="admin-action-tile is-editing" data-drag-group="account" data-drag-key="' + utils.escapeHTML(key) + '">' +
                 '  <span class="admin-action-tile-label">' + utils.escapeHTML(item.label) + '</span>' +
                 '  <span class="admin-action-tile-sub">' + utils.escapeHTML(item.sub) + '</span>' +
+                '</div>'
+              );
+            }
+            if (key === 'owners' && lockedOwners.length) {
+              return (
+                '<div class="admin-action-tile admin-owners-tile-has-locked" data-action="' + utils.escapeHTML(item.action) + '" role="button" tabindex="0">' +
+                '  <span class="admin-action-tile-label">' + utils.escapeHTML(item.label) + '</span>' +
+                '  <span class="admin-action-tile-sub">' + utils.escapeHTML(item.sub) + '</span>' +
+                lockedOwnersListHTML +
                 '</div>'
               );
             }
@@ -18160,7 +18232,9 @@
       '  </div>' +
       '</div>';
 
-    const ownerTile = dashEl.querySelector('[data-action="admin-open-owners-modal"], [data-drag-key="owners"]');
+    const ownerTile =
+      dashEl.querySelector('[data-action="admin-open-super-admins-modal"], [data-drag-key="super_admins"]') ||
+      dashEl.querySelector('[data-action="admin-open-owners-modal"], [data-drag-key="owners"]');
     const salonGrid = dashEl.querySelector('.admin-salon-grid-3');
     if (ownerTile && salonGrid) {
       const ownerHeight = ownerTile.getBoundingClientRect().height;

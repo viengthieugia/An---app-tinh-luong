@@ -6908,6 +6908,56 @@ body.is-admin-dashboard .app-main {
   opacity: 0.78;
 }
 
+.admin-owners-tile-has-locked {
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.admin-locked-owners-list {
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.admin-locked-owner-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.admin-locked-owner-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.admin-locked-owner-email {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-locked-owner-status {
+  font-size: 10px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
 .admin-home-footer {
   text-align: center;
   font-size: 12px;
