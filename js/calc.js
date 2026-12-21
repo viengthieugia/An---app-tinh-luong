@@ -401,6 +401,15 @@
             if (paidTipDateSet.has(date)) paidTip += tip;
           }
         } else {
+          if (entry.offDeduct === true) {
+            offDeduct = true;
+            const amt = Math.max(0, Math.trunc(Number(entry.offDeductAmount) || 0));
+            if (amt > 0) {
+              offDeductAmount = amt;
+              totalOffDeduction += amt;
+            }
+            offDeductDaysCount++;
+          }
           const hasPositiveRev =
             entry.revenue !== null && entry.revenue !== undefined && Number(entry.revenue) > 0;
           if (hasCheckIn || hasPositiveRev || tip > 0 || hasAdvance) {
