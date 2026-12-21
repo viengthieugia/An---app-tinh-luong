@@ -214,9 +214,11 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = String(body?.action ?? 'provision').trim().toLowerCase();
-    const email = String(body?.email ?? '').trim().toLowerCase();
+    const loginCode = String(body?.loginCode ?? '').trim();
+    const rawEmail = String(body?.email ?? '').trim().toLowerCase();
+    const email = rawEmail || (/^\d{10}$/.test(loginCode) ? `${loginCode}@staff.local` : '');
     const targetUserId = String(body?.userId ?? '').trim();
-    const password = String(body?.password ?? '').trim();
+    const rawPassword = String(body?.password ?? '').trim();
     const employeeId = String(body?.employeeId ?? '').trim();
     const employeeName = String(body?.employeeName ?? '').trim();
     const salonId = String(body?.salonId ?? 'default').trim() || 'default';
@@ -226,11 +228,16 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: 'Hành động không hợp lệ' });
     }
     if (action !== 'delete_user' && action !== 'cleanup_orphaned_staff' && (!email || !email.includes('@'))) {
-      return reply(400, { error: 'Email nhân viên không hợp lệ' });
+      return reply(400, { error: 'Email hoặc mã đăng nhập 10 số nhân viên không hợp lệ' });
     }
-    if (action === 'provision' && !/^\d{6}$/.test(password)) {
-      return reply(400, { error: 'Mã kích hoạt phải gồm đúng 6 chữ số' });
+    if (action === 'provision') {
+      const has10Code = /^\d{10}$/.test(loginCode);
+      const has6Pass = /^\d{6}$/.test(rawPassword);
+      if (!has10Code && !has6Pass) {
+        return reply(400, { error: 'Mã đăng nhập phải gồm đúng 10 chữ số (hoặc 6 chữ số với tài khoản cũ)' });
+      }
     }
+    const password = rawPassword || `${crypto.randomUUID()}!Aa1`;
 
     // Verify caller is approved owner, active trial owner, or admin (and not locked)
     let ownerProfile: Record<string, unknown> | null = null;
@@ -423,27 +430,71 @@ Deno.serve(async (req: Request) => {
       return reply(409, { error: 'Email này đã được sử dụng cho tài khoản khác.' });
     }
 
-    const staffMeta = {
+    if (/^\d{10}$/.test(loginCode)) {
+      const { data: codeDupRows } = await adminClient
+        .from('staff_access')
+        .select('id, salon_owner_id, salon_id, employee_id, staff_id')
+        .eq('login_code', loginCode)
+        .eq('is_active', true)
+        .is('deleted_at', null);
+      if (Array.isArray(codeDupRows) && codeDupRows.some((r: Record<string, unknown>) => {
+        const rOwner = String(r?.salon_owner_id ?? '').trim();
+        const rSalon = String(r?.salon_id ?? 'default').trim() || 'default';
+        const rEmp = String(r?.employee_id ?? r?.staff_id ?? '').trim();
+        return !(rOwner === salonOwnerId && rSalon === salonId && rEmp === employeeId);
+      })) {
+        return reply(409, { error: 'Mã đăng nhập 10 số này đã được cấp cho nhân viên khác.' });
+      }
+    }
+
+    // If rotating 10-digit code for an existing employee whose auth user used an older @staff.local email,
+    // locate their current auth user via staff_access so we update their email in-place instead of creating duplicates.
+    let targetAuthUser = existingUser;
+    if (!targetAuthUser && employeeId) {
+      const { data: curSa } = await adminClient
+        .from('staff_access')
+        .select('email, staff_email')
+        .eq('salon_owner_id', salonOwnerId)
+        .eq('salon_id', salonId)
+        .eq('employee_id', employeeId)
+        .maybeSingle();
+      const prevEmail = String(curSa?.email ?? curSa?.staff_email ?? '').trim().toLowerCase();
+      if (prevEmail && prevEmail !== email) {
+        targetAuthUser = await findAuthUser(adminClient, '', prevEmail);
+      }
+    }
+
+    const staffMeta: Record<string, unknown> = {
       role: 'staff',
       employee_id: employeeId,
       employee_name: employeeName,
       salon_owner_id: salonOwnerId,
       salon_id: salonId
     };
+    if (/^\d{10}$/.test(loginCode)) {
+      staffMeta.login_code = loginCode;
+    }
     let staffUserId = '';
-    if (existingUser) {
-      const check = await checkCanManageStaff(adminClient, existingUser, salonOwnerId, false);
+    if (targetAuthUser) {
+      const check = await checkCanManageStaff(adminClient, targetAuthUser, salonOwnerId, false);
       if (!check.ok) {
         return reply(403, { error: check.error ?? 'Không có quyền cấp mã cho tài khoản này.' });
       }
+      const updatePayload: Record<string, unknown> = {
+        email_confirm: true,
+        user_metadata: staffMeta,
+        app_metadata: staffMeta
+      };
+      if (rawPassword) {
+        updatePayload.password = rawPassword;
+      }
+      const curAuthEmail = (targetAuthUser.email ?? '').trim().toLowerCase();
+      if (email && curAuthEmail.endsWith('@staff.local') && curAuthEmail !== email) {
+        updatePayload.email = email;
+      }
       const { data: updated, error: updErr } = await adminClient.auth.admin.updateUserById(
-        existingUser.id,
-        {
-          password,
-          email_confirm: true,
-          user_metadata: staffMeta,
-          app_metadata: staffMeta
-        }
+        targetAuthUser.id,
+        updatePayload
       );
       if (updErr) throw updErr;
       staffUserId = updated.user.id;
@@ -484,7 +535,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    return reply(200, { ok: true, userId: staffUserId, email, employeeId });
+    return reply(200, { ok: true, userId: staffUserId, email, employeeId, loginCode: loginCode || undefined });
   } catch (err) {
     return reply(500, { error: err instanceof Error ? err.message : String(err) });
   }
