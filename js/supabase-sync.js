@@ -228,6 +228,12 @@
     ownerManagerByEmpId: {},
     ownerAllStaffEmails: new Set(),
     ownerStaffList: [],
+    lastSavedAtByDate: {},
+    lastBroadcastTsByDate: {},
+    managerSaveSeq: 0,
+    managerSaveInFlight: false,
+    lastManagerSaveTs: 0,
+    managerReconcileTimer: null,
     attendanceLogs: [],
     realtimeChannel: null,
     profileChannel: null,
@@ -508,13 +514,27 @@
       });
     };
     const p = payload && typeof payload === 'object' ? payload : {};
-    st.dailyEntries = stripDate(st.dailyEntries).concat(Array.isArray(p.dailyEntries) ? p.dailyEntries : []);
-    st.staffDayEntries = stripDate(st.staffDayEntries).concat(Array.isArray(p.staffDayEntries) ? p.staffDayEntries : []);
-    st.bonuses = stripDate(st.bonuses).concat(Array.isArray(p.bonuses) ? p.bonuses : []);
-    st.penalties = stripDate(st.penalties).concat(Array.isArray(p.penalties) ? p.penalties : []);
-    st.advances = stripDate(st.advances).concat(Array.isArray(p.advances) ? p.advances : []);
-    st.zus = stripDate(st.zus).concat(Array.isArray(p.zus) ? p.zus : []);
-    st.ratings = stripDate(st.ratings).concat(Array.isArray(p.ratings) ? p.ratings : []);
+    if (Array.isArray(p.dailyEntries)) {
+      st.dailyEntries = stripDate(st.dailyEntries).concat(p.dailyEntries);
+    }
+    if (Array.isArray(p.staffDayEntries)) {
+      st.staffDayEntries = stripDate(st.staffDayEntries).concat(p.staffDayEntries);
+    }
+    if (Array.isArray(p.bonuses)) {
+      st.bonuses = stripDate(st.bonuses).concat(p.bonuses);
+    }
+    if (Array.isArray(p.penalties)) {
+      st.penalties = stripDate(st.penalties).concat(p.penalties);
+    }
+    if (Array.isArray(p.advances)) {
+      st.advances = stripDate(st.advances).concat(p.advances);
+    }
+    if (Array.isArray(p.zus)) {
+      st.zus = stripDate(st.zus).concat(p.zus);
+    }
+    if (Array.isArray(p.ratings)) {
+      st.ratings = stripDate(st.ratings).concat(p.ratings);
+    }
 
     st.salonClosedDays = (Array.isArray(st.salonClosedDays) ? st.salonClosedDays : []).filter(function (d) {
       return d !== workDate;
@@ -1150,8 +1170,15 @@
       const tipChanged = authState.lastSyncedManagerTipsJson !== tipStr;
       if (!todayChanged && !tipChanged) return;
       clearTimeout(authState.syncTimer);
+      clearTimeout(authState.managerReconcileTimer);
+      authState.managerSaveSeq = (authState.managerSaveSeq || 0) + 1;
+      const seq = authState.managerSaveSeq;
+      authState.lastSavedAtByDate[todayKey] = Date.now();
+      authState.lastManagerSaveTs = Date.now();
       authState.syncTimer = setTimeout(function () {
-        if (todayChanged) saveManagerTodayDaily(todayKey, todayPayload);
+        if (seq !== authState.managerSaveSeq) return;
+        const freshPayload = extractDayPayload(st, todayKey);
+        if (todayChanged) saveManagerTodayDaily(todayKey, freshPayload, seq);
         if (tipChanged) saveManagerTipPayments((st && st.empTipPayments) || {});
       }, 150);
       return;
@@ -1509,6 +1536,10 @@
       .on('broadcast', { event: 'manager_daily_updated' }, function (msg) {
         const pl = msg && msg.payload ? msg.payload : null;
         if (!pl || !pl.workDate || !pl.data) return;
+        const incomingTs = Number(pl.ts) || 0;
+        const prevTs = (authState.lastBroadcastTsByDate && authState.lastBroadcastTsByDate[pl.workDate]) || 0;
+        if (incomingTs && prevTs && incomingTs < prevTs) return;
+        if (incomingTs) authState.lastBroadcastTsByDate[pl.workDate] = incomingTs;
         const st = getStateFn ? getStateFn() : storage.loadState();
         authState.applyingRemote = true;
         try {
@@ -1563,6 +1594,9 @@
           const row = payload.new || payload.old;
           if (!row || !row.work_date) return;
           if ((row.salon_id || DEFAULT_SALON_ID) !== sid) return;
+          if (authState.pushInFlight || (authState.pendingDates && authState.pendingDates.has(row.work_date))) return;
+          const lastSaved = (authState.lastSavedAtByDate && authState.lastSavedAtByDate[row.work_date]) || 0;
+          if (Date.now() - lastSaved < 2500) return;
           const st = getStateFn ? getStateFn() : storage.loadState();
           const dPayload =
             payload.eventType === 'DELETE'
@@ -1570,6 +1604,10 @@
               : getRowJson(payload.new, ['data', 'record_data', 'payload']) || {};
           const incomingStr = JSON.stringify(dPayload);
           if (authState.lastSyncedDatesJson[row.work_date] === incomingStr) return;
+          const lastBcTs = (authState.lastBroadcastTsByDate && authState.lastBroadcastTsByDate[row.work_date]) || 0;
+          if (Date.now() - lastBcTs < 2500 && (!Array.isArray(dPayload.dailyEntries) || dPayload.dailyEntries.length === 0)) {
+            return;
+          }
 
           authState.applyingRemote = true;
           try {
@@ -1623,6 +1661,10 @@
       .on('broadcast', { event: 'manager_daily_updated' }, function (msg) {
         const pl = msg && msg.payload ? msg.payload : null;
         if (!pl || !pl.workDate || !pl.data) return;
+        const incomingTs = Number(pl.ts) || 0;
+        const prevTs = (authState.lastBroadcastTsByDate && authState.lastBroadcastTsByDate[pl.workDate]) || 0;
+        if (incomingTs && prevTs && incomingTs < prevTs) return;
+        if (incomingTs) authState.lastBroadcastTsByDate[pl.workDate] = incomingTs;
         const st = getStateFn ? getStateFn() : storage.loadState();
         authState.applyingRemote = true;
         try {
@@ -1788,6 +1830,11 @@
         .on('broadcast', { event: 'manager_daily_updated' }, function (msg) {
         const pl = msg && msg.payload ? msg.payload : null;
         if (!pl || !pl.workDate || !pl.data) return;
+        const incomingTs = Number(pl.ts) || 0;
+        const prevTs = (authState.lastBroadcastTsByDate && authState.lastBroadcastTsByDate[pl.workDate]) || 0;
+        if (incomingTs && prevTs && incomingTs < prevTs) return;
+        if (incomingTs && authState.lastManagerSaveTs && incomingTs <= authState.lastManagerSaveTs) return;
+        if (incomingTs) authState.lastBroadcastTsByDate[pl.workDate] = incomingTs;
         const st = getStateFn ? getStateFn() : storage.loadState();
         authState.applyingRemote = true;
         try {
@@ -2056,6 +2103,7 @@
     const client = getClient();
     if (!client || authState.mode !== 'staff') return false;
     const uid = authState.session && authState.session.user ? authState.session.user.id : '';
+    const startMgrSaveSeq = authState.managerSaveSeq || 0;
     try {
       const res = await client.functions.invoke(fnName, { body: {} });
       if (res.error) {
@@ -2205,6 +2253,14 @@
             }
           }
         } catch (mgrErr) { /* ignore fallback error */ }
+      }
+
+      if (isMgr && (authState.managerSaveInFlight || (Date.now() - (authState.lastManagerSaveTs || 0) < 4000) || (authState.managerSaveSeq || 0) !== startMgrSaveSeq)) {
+        const todayKeyGuard = utils.todayISO();
+        const localCur = storage.loadState();
+        if (localCur) {
+          applyDayPayloadToState(base, todayKeyGuard, extractDayPayload(localCur, todayKeyGuard));
+        }
       }
 
       authState.applyingRemote = true;
@@ -5037,7 +5093,7 @@
     }
   }
 
-  async function saveManagerTodayDaily(workDate, dayPayload) {
+  async function saveManagerTodayDaily(workDate, dayPayload, saveSeq) {
     const client = getClient();
     if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
       return { ok: false, error: 'Không có quyền Quản lý.' };
@@ -5046,12 +5102,19 @@
     if (targetDate !== utils.todayISO()) {
       return { ok: false, error: 'Quản lý chỉ được chỉnh sửa dữ liệu trong ngày hiện tại.' };
     }
+    const activeSeq = saveSeq !== undefined ? saveSeq : (authState.managerSaveSeq || 0);
+    authState.managerSaveInFlight = true;
+    authState.lastManagerSaveTs = Date.now();
+    authState.lastSavedAtByDate[targetDate] = Date.now();
     try {
       let rpcRes = await client.rpc('save_manager_today_daily', {
         p_work_date: targetDate,
         p_payload: dayPayload || {}
       });
       if (rpcRes && !rpcRes.error && rpcRes.data && rpcRes.data.ok === true) {
+        const savedTs = Date.now();
+        authState.lastSavedAtByDate[targetDate] = savedTs;
+        authState.lastManagerSaveTs = savedTs;
         authState.lastSyncedDatesJson[targetDate] = JSON.stringify(dayPayload || {});
         try {
           const ownerId = String((authState.staffAccess && authState.staffAccess.salon_owner_id) || '').trim();
@@ -5063,7 +5126,7 @@
                 bc.send({
                   type: 'broadcast',
                   event: 'manager_daily_updated',
-                  payload: { workDate: targetDate, data: dayPayload || {}, ts: Date.now() }
+                  payload: { workDate: targetDate, data: dayPayload || {}, ts: savedTs, seq: activeSeq }
                 }).finally(function () {
                   setTimeout(function () {
                     try { client.removeChannel(bc); } catch (e) { /* ignore */ }
@@ -5139,6 +5202,8 @@
       console.error('saveManagerTodayDaily exception:', err);
       utils.showToast('❌ Lỗi lưu dữ liệu: ' + exMsg, 'error', 6000);
       return { ok: false, error: exMsg };
+    } finally {
+      authState.managerSaveInFlight = false;
     }
   }
 
