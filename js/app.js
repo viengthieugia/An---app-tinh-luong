@@ -5301,18 +5301,12 @@
       '  </div>' +
       '</div>' +
 
-      // Employee Daily Cards (for Manager: render only selected employee's monthly calendar + today panel, no card list)
-      '<div class="emp-daily-grid">' +
+      // Employee Daily Cards (for Manager: concentric ring chart for today + Ghi chú ngày button)
       (isMgrDaily
-        ? (function () {
-            const selMgrEmp =
-              activeEmps.find(function (e) { return e && e.id === uiState.dailySelectedEmpId; }) ||
-              activeEmps[0] ||
-              null;
-            return selMgrEmp ? renderEmployeeDailyCard(selMgrEmp, d) : '';
-          })()
-        : activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('')) +
-      '</div>';
+        ? renderManagerTodayRingsAndNoteHTML(activeEmps, safeDailyEntries, d)
+        : '<div class="emp-daily-grid">' +
+          activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('') +
+          '</div>');
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
       utils.attachMoneyInputBehavior(inp);
@@ -8206,6 +8200,40 @@
     const isProfit = s.salonNetIncome >= 0;
     const monthLabel = s.month + '/' + s.year;
     if (isStaffManagerMode()) {
+      const ymPrefixMgr = s.monthKey || (s.year + '-' + (s.month < 10 ? '0' + s.month : String(s.month)));
+      const prefixMgr = ymPrefixMgr + '-';
+      const todayISOMgr = utils.todayISO();
+      const empCashByDateMgr = {};
+      (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).forEach(function (e) {
+        if (!e || typeof e.date !== 'string' || !e.date.startsWith(prefixMgr) || e.date > todayISOMgr) return;
+        if (e.isOffDay === true) return;
+        const c = Math.max(0, Math.trunc(Number(e.cash) || 0));
+        if (c > 0) {
+          empCashByDateMgr[e.date] = (empCashByDateMgr[e.date] || 0) + c;
+        }
+      });
+      const finMapMgr = state && state.salonDailyFinance && typeof state.salonDailyFinance === 'object' ? state.salonDailyFinance : {};
+      const dateSetMgr = {};
+      Object.keys(finMapMgr).forEach(function (iso) {
+        if (iso && iso.startsWith(prefixMgr) && iso <= todayISOMgr) dateSetMgr[iso] = true;
+      });
+      Object.keys(empCashByDateMgr).forEach(function (iso) {
+        dateSetMgr[iso] = true;
+      });
+      let totalCashToTodayMgr = 0;
+      Object.keys(dateSetMgr).forEach(function (iso) {
+        const dayFin = getSalonDayFinance(iso);
+        const dayCash = dayFin && dayFin.cash !== null ? dayFin.cash : (empCashByDateMgr[iso] || 0);
+        totalCashToTodayMgr += Math.max(0, Math.trunc(Number(dayCash) || 0));
+      });
+      const collectedCashMgr = Math.max(0, Math.trunc(Number(fin && fin.totalCashCollected) || 0));
+      const salonDailyExpMgr =
+        calc && typeof calc.getSalonDailyExpensesForMonth === 'function'
+          ? Math.max(0, Math.trunc(Number((calc.getSalonDailyExpensesForMonth(state, ymPrefixMgr) || {}).total) || 0))
+          : 0;
+      const advanceMgr = Math.max(0, Math.trunc(Number(s && s.totalAdvance) || 0));
+      const cashRemainingMgr = totalCashToTodayMgr - collectedCashMgr - salonDailyExpMgr - advanceMgr;
+
       const cashSubMgr =
         fin.cashCollectionCount > 0
           ? fin.cashCollectionCount +
@@ -8220,13 +8248,18 @@
         '<div class="page-header">' +
         '  <div>' +
         '    <h2 class="page-title">' + renderAppIcon('salon') + ' Salon</h2>' +
-        '    <p class="page-desc">Tổng hợp tiền mặt đã thu trong tháng ' + monthLabel + '</p>' +
+        '    <p class="page-desc">Tổng hợp tiền mặt trong tháng ' + monthLabel + '</p>' +
         '  </div>' +
         '</div>' +
         '<div class="kpi-card salon-cash-card kpi-value-green" data-salon-kpi-key="cashCollected">' +
         '  <div class="kpi-label">💵 Tổng tiền mặt đã thu (T' + monthLabel + ')</div>' +
         '  <div class="kpi-value">' + utils.formatPLN(fin.totalCashCollected) + '</div>' +
         '  <div class="kpi-sub">' + utils.escapeHTML(cashSubMgr) + '</div>' +
+        '</div>' +
+        '<div class="kpi-card mt-3 ' + (cashRemainingMgr < 0 ? 'kpi-value-red' : 'kpi-value-green') + '" data-salon-kpi-key="cashRemaining">' +
+        '  <div class="kpi-label">💰 Tiền mặt còn lại (T' + monthLabel + ')</div>' +
+        '  <div class="kpi-value">' + utils.formatSignedPLN(cashRemainingMgr, true) + '</div>' +
+        '  <div class="kpi-sub">TM đến hôm nay (' + utils.formatPLN(totalCashToTodayMgr, false) + ') − Đã thu (' + utils.formatPLN(collectedCashMgr, false) + ') − Chi tiêu (' + utils.formatPLN(salonDailyExpMgr, false) + ') − Ứng (' + utils.formatPLN(advanceMgr, false) + ')</div>' +
         '</div>';
       return;
     }
@@ -11153,6 +11186,153 @@
     renderAll();
   }
 
+  function renderManagerTodayRingsAndNoteHTML(activeEmps, safeDailyEntries, dateISO) {
+    const palette = ['#2563eb', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#84cc16'];
+    const emps = Array.isArray(activeEmps) ? activeEmps : [];
+    const entries = Array.isArray(safeDailyEntries) ? safeDailyEntries : [];
+    const dISO = String(dateISO || utils.todayISO());
+
+    const rows = emps.map(function (emp, idx) {
+      const entry = entries.find(function (e) {
+        return e && e.employeeId === emp.id && e.date === dISO;
+      });
+      const rev = entry && !entry.isOffDay ? Math.max(0, Math.trunc(Number(entry.revenue) || 0)) : 0;
+      return {
+        id: emp.id,
+        name: emp.name || 'Nhân viên',
+        rev: rev,
+        color: palette[idx % palette.length]
+      };
+    });
+
+    const totalDayRev = rows.reduce(function (s, r) { return s + r.rev; }, 0);
+    const size = 220;
+    const cx = 110;
+    const cy = 110;
+    const outerR = 96;
+    const innerMinR = 40;
+    const count = Math.max(1, rows.length);
+    const step = Math.min(16, (outerR - innerMinR) / count);
+    const strokeW = Math.max(5, Math.min(12, step - 3));
+
+    const ringsSVG = rows.length
+      ? rows.map(function (r, idx) {
+          const radius = outerR - idx * step;
+          const circ = 2 * Math.PI * radius;
+          const ratio = totalDayRev > 0 && r.rev > 0 ? Math.max(0.04, Math.min(1, r.rev / totalDayRev)) : 0;
+          const dashOffset = circ * (1 - ratio);
+          return (
+            '<circle cx="' + cx + '" cy="' + cy + '" r="' + radius.toFixed(2) + '" fill="none" stroke="#e2e8f0" stroke-opacity="0.75" stroke-width="' + strokeW.toFixed(2) + '"></circle>' +
+            (ratio > 0
+              ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + radius.toFixed(2) + '" fill="none" stroke="' + r.color + '" stroke-width="' + strokeW.toFixed(2) + '" stroke-linecap="round" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dashOffset.toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"></circle>'
+              : '')
+          );
+        }).join('')
+      : '<circle cx="' + cx + '" cy="' + cy + '" r="72" fill="none" stroke="#e2e8f0" stroke-width="10"></circle>';
+
+    const legendHTML = rows.length
+      ? rows.map(function (r) {
+          const pct = totalDayRev > 0 ? Math.round((r.rev / totalDayRev) * 100) : 0;
+          return (
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;font-size:13px;">' +
+            '  <div style="display:flex;align-items:center;gap:6px;min-width:0;">' +
+            '    <span style="width:10px;height:10px;border-radius:999px;background:' + r.color + ';flex-shrink:0;display:inline-block;"></span>' +
+            '    <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + utils.escapeHTML(r.name) + '</span>' +
+            '  </div>' +
+            '  <div class="money" style="white-space:nowrap;font-weight:700;">' +
+            utils.formatPLN(r.rev, false) +
+            (totalDayRev > 0 ? ' <span class="small text-muted" style="font-weight:500;">(' + pct + '%)</span>' : '') +
+            '  </div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="small text-muted">Chưa có nhân viên nào</div>';
+
+    const curNote =
+      state && state.salonDayNotes && typeof state.salonDayNotes[dISO] === 'string'
+        ? state.salonDayNotes[dISO].trim()
+        : '';
+
+    return (
+      '<div class="card mb-3">' +
+      '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">' +
+      '    <div class="fw-bold">🎯 Thu nhập ngày ' + utils.formatDateVN(dISO) + '</div>' +
+      '    <span class="small text-muted">' + (totalDayRev > 0 ? 'Tỷ trọng theo NV' : 'Chưa có doanh thu') + '</span>' +
+      '  </div>' +
+      '  <div style="display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;">' +
+      '    <div style="position:relative;width:200px;height:200px;flex-shrink:0;">' +
+      '      <svg viewBox="0 0 ' + size + ' ' + size + '" width="200" height="200" style="display:block;width:100%;height:100%;">' +
+      ringsSVG +
+      '        <text x="' + cx + '" y="' + (cy - 6) + '" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">Tổng ngày</text>' +
+      '        <text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" fill="#0f172a" font-size="17" font-weight="800">' + utils.escapeHTML(utils.formatPLN(totalDayRev, false)) + '</text>' +
+      '      </svg>' +
+      '    </div>' +
+      '    <div style="flex:1;min-width:180px;max-width:320px;">' +
+      legendHTML +
+      '    </div>' +
+      '  </div>' +
+      '</div>' +
+      '<div class="card mb-3" style="padding:10px 12px;">' +
+      '  <button type="button" class="btn btn-outline btn-sm" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;" data-action="open-mgr-today-note">' +
+      '    <span>📝 <strong>Ghi chú ngày</strong> (' + utils.formatDateVN(dISO) + ')</span>' +
+      '    <span class="small text-primary">' + (curNote ? 'Chỉnh sửa' : '+ Thêm ghi chú') + '</span>' +
+      '  </button>' +
+      (curNote
+        ? '<div class="small text-muted mt-2" style="white-space:pre-wrap;line-height:1.45;padding:6px 8px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">' +
+          utils.escapeHTML(curNote) +
+          '</div>'
+        : '') +
+      '</div>'
+    );
+  }
+
+  function openManagerTodayNoteModal() {
+    const todayISO = utils.todayISO();
+    const currentNote =
+      state && state.salonDayNotes && typeof state.salonDayNotes[todayISO] === 'string'
+        ? state.salonDayNotes[todayISO]
+        : '';
+    openModal({
+      title: '📝 Ghi chú ngày ' + utils.formatDateVN(todayISO),
+      bodyHTML:
+        '<div class="form-group mb-0">' +
+        '  <label class="form-label" for="mgr-today-note-input">Nội dung ghi chú hôm nay</label>' +
+        '  <textarea id="mgr-today-note-input" class="input" rows="4" placeholder="Nhập ghi chú cho ngày hôm nay...">' + utils.escapeHTML(currentNote) + '</textarea>' +
+        '</div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const ta = bodyEl.querySelector('#mgr-today-note-input');
+            const nextNote = ta ? ta.value.trim() : '';
+            storage.commitMutation(state, {
+              action: 'CONFIG',
+              entityType: 'salonDayNote',
+              entityId: todayISO,
+              employeeId: '',
+              employeeName: 'Salon',
+              date: todayISO,
+              oldValue: currentNote,
+              newValue: nextNote,
+              reason: 'Quản lý cập nhật ghi chú ngày ' + utils.formatDateVN(todayISO),
+              description: 'Quản lý cập nhật ghi chú ngày ' + utils.formatDateVN(todayISO),
+              mutate: function (st) {
+                st.salonDayNotes = st.salonDayNotes && typeof st.salonDayNotes === 'object' ? st.salonDayNotes : {};
+                if (nextNote) st.salonDayNotes[todayISO] = nextNote;
+                else delete st.salonDayNotes[todayISO];
+              }
+            });
+            close();
+            renderDaily();
+            utils.showToast('Đã lưu ghi chú ngày ' + utils.formatDateVN(todayISO) + '!', 'success');
+          }
+        }
+      ]
+    });
+  }
+
   function openDailyDaySummaryModal(dateISO) {
     if (isStaffManagerMode()) return;
     const dISO = String(dateISO || '').trim();
@@ -11345,6 +11525,10 @@
 
   function openSalonDailyExpensesModal(dateISO) {
     const isMgrExp = isStaffManagerMode();
+    if (isMgrExp && dateISO && utils.parseISODate(dateISO) && dateISO !== utils.todayISO()) {
+      utils.showToast('Quản lý chỉ được xem và sửa chi tiêu của ngày hôm nay.', 'warning');
+      return;
+    }
     const targetDate = isMgrExp
       ? utils.todayISO()
       : (dateISO && utils.parseISODate(dateISO) ? dateISO : utils.todayISO());
@@ -25976,6 +26160,10 @@
             actEl.getAttribute('data-cc-id'),
             false
           );
+          return;
+        }
+        if (action === 'open-mgr-today-note') {
+          openManagerTodayNoteModal();
           return;
         }
         if (action === 'open-salon-daily-expenses') {

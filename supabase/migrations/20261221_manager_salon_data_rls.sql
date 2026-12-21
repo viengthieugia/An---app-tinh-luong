@@ -157,7 +157,8 @@ BEGIN
     'isSalonClosed', COALESCE(p_payload -> 'isSalonClosed', v_existing -> 'isSalonClosed', 'false'::jsonb),
     'salonClosedOverrides', COALESCE(p_payload -> 'salonClosedOverrides', v_existing -> 'salonClosedOverrides', 'null'::jsonb),
     'salonDailyFinance', COALESCE(p_payload -> 'salonDailyFinance', v_existing -> 'salonDailyFinance', 'null'::jsonb),
-    'salonDailyExpenses', COALESCE(p_payload -> 'salonDailyExpenses', v_existing -> 'salonDailyExpenses', 'null'::jsonb)
+    'salonDailyExpenses', COALESCE(p_payload -> 'salonDailyExpenses', v_existing -> 'salonDailyExpenses', 'null'::jsonb),
+    'salonDayNote', COALESCE(p_payload -> 'salonDayNote', v_existing -> 'salonDayNote', 'null'::jsonb)
   );
 
   INSERT INTO public.daily_records (user_id, salon_id, work_date, data, updated_at)
