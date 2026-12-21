@@ -1597,6 +1597,39 @@
       : 'email=eq.' + normalizeEmail(staffRow.email);
     const staffOwnerId = String(staffRow.salon_owner_id || '').trim();
     const staffSalonId = String(staffRow.salon_id || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+    const staffEmpId = String(staffRow.employee_id || staffRow.staff_id || '').trim();
+
+    const applyRealtimeStaffManagerState = function (nextMgr) {
+      const prevMgr = Boolean(
+        authState.staffAccess &&
+        (authState.staffAccess.is_manager === true || String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
+      );
+      if (authState.staffAccess) {
+        authState.staffAccess.is_manager = Boolean(nextMgr);
+        authState.staffAccess.role = nextMgr ? 'manager' : 'staff';
+      }
+      const uid = authState.session && authState.session.user ? authState.session.user.id : '';
+      if (uid && authState.staffAccess) {
+        const sa = authState.staffAccess;
+        writeRoleCache(uid, {
+          role: 'staff',
+          staffDataLoaded: readRoleCacheFlag(uid),
+          staffAccess: {
+            email: sa.email || '',
+            salon_owner_id: sa.salon_owner_id || '',
+            salon_id: sa.salon_id || DEFAULT_SALON_ID,
+            employee_id: sa.employee_id || '',
+            employee_name: sa.employee_name || sa.staff_name || '',
+            is_manager: Boolean(nextMgr),
+            code_version: Number(sa.code_version) || 1
+          }
+        });
+      }
+      if (nextMgr !== prevMgr) {
+        if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+        loadStaffStateFromServer();
+      }
+    };
 
     let channel = client
       .channel('staff-access-' + (staffRow.id || normalizeEmail(staffRow.email)))
@@ -1614,19 +1647,7 @@
           const nextMgr = Boolean(
             updated.is_manager === true || String(updated.role || '').trim().toLowerCase() === 'manager'
           );
-          const prevMgr = Boolean(
-            authState.staffAccess &&
-            (authState.staffAccess.is_manager === true || String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
-          );
-          if (nextMgr !== prevMgr) {
-            if (authState.staffAccess) {
-              authState.staffAccess.is_manager = nextMgr;
-              authState.staffAccess.role = nextMgr ? 'manager' : 'staff';
-            }
-            loadStaffStateFromServer().then(function () {
-              if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
-            });
-          }
+          applyRealtimeStaffManagerState(nextMgr);
         }
       );
 
@@ -1656,6 +1677,12 @@
         .channel('salon-settings-' + staffOwnerId + '-' + staffSalonId)
         .on('broadcast', { event: 'settings_updated' }, function () {
           scheduleStaffSettingsReload();
+        })
+        .on('broadcast', { event: 'staff_role_updated' }, function (msg) {
+          const pl = msg && msg.payload ? msg.payload : null;
+          if (!pl) return;
+          if (pl.employeeId && staffEmpId && String(pl.employeeId) !== staffEmpId) return;
+          applyRealtimeStaffManagerState(Boolean(pl.isManager === true));
         })
         .on(
           'postgres_changes',
@@ -1949,9 +1976,26 @@
         authState.staffAccess.employee_name = latestEmpName;
         authState.staffAccess.staff_name = latestEmpName;
       }
-      if (authState.staffAccess && data.access) {
-        authState.staffAccess.is_manager = Boolean(data.access.is_manager === true);
-        authState.staffAccess.role = authState.staffAccess.is_manager ? 'manager' : 'staff';
+      if (authState.staffAccess) {
+        if (data.access && 'is_manager' in data.access) {
+          authState.staffAccess.is_manager = Boolean(data.access.is_manager === true);
+          authState.staffAccess.role = authState.staffAccess.is_manager ? 'manager' : 'staff';
+        } else {
+          try {
+            const mgrRes = await client
+              .from('staff_access')
+              .select('is_manager, role')
+              .eq('email', normalizeEmail(authState.staffAccess.email))
+              .maybeSingle();
+            if (mgrRes && !mgrRes.error && mgrRes.data) {
+              const dbMgr = Boolean(
+                mgrRes.data.is_manager === true || String(mgrRes.data.role || '').trim().toLowerCase() === 'manager'
+              );
+              authState.staffAccess.is_manager = dbMgr;
+              authState.staffAccess.role = dbMgr ? 'manager' : 'staff';
+            }
+          } catch (e) { /* ignore */ }
+        }
       }
       const isMgr = Boolean(
         (data.access && data.access.is_manager === true) ||
@@ -2008,15 +2052,37 @@
     const client = getClient();
     if (!client) return;
     try {
-      const res = await client
+      let res = await client
         .from('staff_access')
-        .select('code_version')
+        .select('code_version, is_manager, role')
         .eq('email', normalizeEmail(authState.staffAccess.email))
         .maybeSingle();
+      if (res && res.error && /is_manager|role/i.test(res.error.message || '')) {
+        res = await client
+          .from('staff_access')
+          .select('code_version')
+          .eq('email', normalizeEmail(authState.staffAccess.email))
+          .maybeSingle();
+      }
       if (res && res.data) {
         const serverVer = Number(res.data.code_version) || 0;
         if (serverVer > authState.initialCodeVersion) {
           await handleStaffCodeVersionChanged();
+          return;
+        }
+        if ('is_manager' in res.data || 'role' in res.data) {
+          const nextMgr = Boolean(
+            res.data.is_manager === true || String(res.data.role || '').trim().toLowerCase() === 'manager'
+          );
+          const prevMgr = Boolean(
+            authState.staffAccess &&
+            (authState.staffAccess.is_manager === true || String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
+          );
+          if (nextMgr !== prevMgr) {
+            authState.staffAccess.is_manager = nextMgr;
+            authState.staffAccess.role = nextMgr ? 'manager' : 'staff';
+            if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+          }
         }
       }
     } catch (e) {
@@ -4571,7 +4637,7 @@
     }
     const nextMgr = Boolean(isManager);
     try {
-      const res = await client
+      let res = await client
         .from('staff_access')
         .update({
           is_manager: nextMgr,
@@ -4580,13 +4646,42 @@
         })
         .eq('salon_owner_id', ownerId)
         .eq('salon_id', salonId)
-        .eq('employee_id', targetEmpId);
+        .eq('employee_id', targetEmpId)
+        .select('id, is_manager, role');
+      if (res && !res.error && (!Array.isArray(res.data) || res.data.length === 0) && salonId === DEFAULT_SALON_ID) {
+        res = await client
+          .from('staff_access')
+          .update({
+            is_manager: nextMgr,
+            role: nextMgr ? 'manager' : 'staff',
+            updated_at: new Date().toISOString()
+          })
+          .eq('salon_owner_id', ownerId)
+          .eq('employee_id', targetEmpId)
+          .select('id, is_manager, role');
+      }
       if (res && res.error) {
         return { ok: false, error: res.error.message || 'Không thể cập nhật quyền Quản lý.' };
       }
       authState.ownerManagerByEmpId = authState.ownerManagerByEmpId || {};
       authState.ownerManagerByEmpId[targetEmpId] = nextMgr;
       await loadOwnerStaffAccounts();
+      try {
+        const bc = client.channel('salon-settings-' + ownerId + '-' + salonId);
+        bc.subscribe(function (status) {
+          if (status === 'SUBSCRIBED') {
+            bc.send({
+              type: 'broadcast',
+              event: 'staff_role_updated',
+              payload: { employeeId: targetEmpId, isManager: nextMgr, ts: Date.now() }
+            }).finally(function () {
+              setTimeout(function () {
+                try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+              }, 400);
+            });
+          }
+        });
+      } catch (e) { /* ignore */ }
       return { ok: true, isManager: nextMgr };
     } catch (err) {
       return { ok: false, error: (err && err.message) || 'Lỗi cập nhật quyền Quản lý.' };
