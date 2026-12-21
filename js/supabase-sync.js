@@ -242,6 +242,7 @@
     pendingSettings: false,
     onStateReplaced: null,
     onAuthChanged: null,
+    onAttendanceChanged: null,
     cloudLoadFailed: false,
     offlineFallback: false
   };
@@ -1442,7 +1443,18 @@
             enforceAccountLocked();
           }
         })
-        .subscribe();
+        .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'attendance_logs', filter: 'salon_owner_id=eq.' + ownerUserId },
+        function (payload) {
+          const row = (payload && (payload.new || payload.old)) || null;
+          if (row && row.salon_id && row.salon_id !== sid) return;
+          if (typeof authState.onAttendanceChanged === 'function') {
+            authState.onAttendanceChanged(payload);
+          }
+        }
+      )
+      .subscribe();
 
       lockPollTimer = setInterval(function () {
         if (authState.inspectingOwner) return;
@@ -1514,6 +1526,17 @@
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'attendance_logs', filter: 'salon_owner_id=eq.' + ownerUserId },
+        function (payload) {
+          const row = (payload && (payload.new || payload.old)) || null;
+          if (row && row.salon_id && row.salon_id !== sid) return;
+          if (typeof authState.onAttendanceChanged === 'function') {
+            authState.onAttendanceChanged(payload);
+          }
+        }
+      )
       .subscribe();
   }
 
@@ -1555,6 +1578,17 @@
           const serverVer = Number(updated.code_version) || 0;
           if (serverVer > authState.initialCodeVersion) {
             handleStaffCodeVersionChanged();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'attendance_logs', filter: 'salon_owner_id=eq.' + ownerUserId },
+        function (payload) {
+          const row = (payload && (payload.new || payload.old)) || null;
+          if (row && row.salon_id && row.salon_id !== sid) return;
+          if (typeof authState.onAttendanceChanged === 'function') {
+            authState.onAttendanceChanged(payload);
           }
         }
       )
@@ -4456,6 +4490,7 @@
     const opts = options || {};
     authState.onStateReplaced = opts.onStateReplaced || null;
     authState.onAuthChanged = opts.onAuthChanged || null;
+    authState.onAttendanceChanged = opts.onAttendanceChanged || null;
     const getStateFn = opts.getState || null;
 
     const client = getClient();

@@ -16721,9 +16721,6 @@
             (uiState.empLastScanNotice.quoteText
               ? '<div class="small mt-1" style="font-weight:500;">💬 ' + utils.escapeHTML(uiState.empLastScanNotice.quoteText) + '</div>'
               : '') +
-            (uiState.empLastScanNotice.dailyRecordText
-              ? '<div class="small mt-1" style="font-weight:700;color:#b45309;">🏆 ' + utils.escapeHTML(uiState.empLastScanNotice.dailyRecordText) + '</div>'
-              : '') +
             '  </div>' +
             '</div>'
           : '') +
@@ -22671,8 +22668,8 @@
                   quoteCategory: quoteResult.quoteCategory,
                   quoteKey: quoteResult.quoteKey,
                   quoteText: quoteResult.quoteText,
-                  dailyRecordType: quoteResult.dailyRecordType,
-                  dailyRecordText: quoteResult.dailyRecordText,
+                  dailyRecordType: '',
+                  dailyRecordText: '',
                   createdAt: now.toISOString()
                 };
                 state.attendanceLogs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
@@ -22680,23 +22677,30 @@
                 storage.saveStateRaw(state);
                 uiState.empAttLoadedKey = '';
 
+                const isScanOk = Boolean(scanEval && scanEval.ok);
+                const scanStatusText = isScanOk
+                  ? 'Chuẩn không cần chỉnh'
+                  : nextType === 'out'
+                    ? 'Hôm nay có việc gì mà về sớm thế?'
+                    : 'Hôm nay bạn đi làm muộn rồi đấy';
+
                 uiState.empLastScanNotice = {
-                  ok: Boolean(scanEval && scanEval.ok),
-                  text: (scanEval && !scanEval.ok) ? 'AAA' : 'BBB',
+                  ok: isScanOk,
+                  text: scanStatusText,
                   timeText: savedLog.timeText || timeText,
                   type: nextType,
                   quoteText: savedLog.quoteText || quoteResult.quoteText || '',
-                  dailyRecordText: savedLog.dailyRecordText || quoteResult.dailyRecordText || ''
+                  dailyRecordText: ''
                 };
 
                 cleanupScanner();
                 closeModal();
                 renderEmployeePortal();
                 const toastMsg =
-                  ((scanEval && !scanEval.ok) ? '👎 AAA' : '👍 BBB') +
-                  (uiState.empLastScanNotice.quoteText ? ' — ' + uiState.empLastScanNotice.quoteText : '') +
-                  (uiState.empLastScanNotice.dailyRecordText ? ' 🏆 ' + uiState.empLastScanNotice.dailyRecordText : '');
-                if (scanEval && !scanEval.ok) {
+                  (isScanOk ? '👍 ' : '👎 ') +
+                  scanStatusText +
+                  (uiState.empLastScanNotice.quoteText ? ' — ' + uiState.empLastScanNotice.quoteText : '');
+                if (!isScanOk) {
                   utils.showToast(toastMsg, 'error', 7000);
                 } else {
                   utils.showToast(toastMsg, 'success', 7000);
@@ -26395,7 +26399,13 @@
           uiState.geminiKeyEditing = false;
           renderAll();
         },
-        onAuthChanged: handleSupabaseAuthChanged
+        onAuthChanged: handleSupabaseAuthChanged,
+        onAttendanceChanged: function () {
+          uiState.ownerAttLoadedKey = '';
+          if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode) {
+            renderAttendance();
+          }
+        }
       });
     }
   });
