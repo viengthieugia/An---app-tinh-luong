@@ -225,6 +225,8 @@
     adminStaffEmployeePairs: new Set(),
     adminLoading: false,
     ownerStaffByEmpId: {},
+    ownerManagerByEmpId: {},
+    ownerAllStaffEmails: new Set(),
     ownerStaffList: [],
     attendanceLogs: [],
     realtimeChannel: null,
@@ -1112,7 +1114,19 @@
   }
 
   function scheduleSyncFromLocalSave(st) {
-    if (authState.applyingRemote || authState.mode !== 'owner' || authState.cloudLoadFailed || isReadOnlyInspect()) return;
+    if (authState.applyingRemote || authState.cloudLoadFailed || isReadOnlyInspect()) return;
+    if (authState.mode === 'staff' && authState.staffAccess && authState.staffAccess.is_manager === true) {
+      const todayKey = utils.todayISO();
+      const todayPayload = extractDayPayload(st, todayKey);
+      const todayStr = JSON.stringify(todayPayload);
+      if (authState.lastSyncedDatesJson[todayKey] === todayStr) return;
+      clearTimeout(authState.syncTimer);
+      authState.syncTimer = setTimeout(function () {
+        saveManagerTodayDaily(todayKey, todayPayload);
+      }, 150);
+      return;
+    }
+    if (authState.mode !== 'owner') return;
     const userId = getEffectiveOwnerId();
     const salonId = getEffectiveSalonId();
     if (!userId || !salonId) return;
@@ -1595,6 +1609,23 @@
           const serverVer = Number(updated.code_version) || 0;
           if (serverVer > authState.initialCodeVersion) {
             handleStaffCodeVersionChanged();
+            return;
+          }
+          const nextMgr = Boolean(
+            updated.is_manager === true || String(updated.role || '').trim().toLowerCase() === 'manager'
+          );
+          const prevMgr = Boolean(
+            authState.staffAccess &&
+            (authState.staffAccess.is_manager === true || String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
+          );
+          if (nextMgr !== prevMgr) {
+            if (authState.staffAccess) {
+              authState.staffAccess.is_manager = nextMgr;
+              authState.staffAccess.role = nextMgr ? 'manager' : 'staff';
+            }
+            loadStaffStateFromServer().then(function () {
+              if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+            });
           }
         }
       );
@@ -1918,6 +1949,14 @@
         authState.staffAccess.employee_name = latestEmpName;
         authState.staffAccess.staff_name = latestEmpName;
       }
+      if (authState.staffAccess && data.access) {
+        authState.staffAccess.is_manager = Boolean(data.access.is_manager === true);
+        authState.staffAccess.role = authState.staffAccess.is_manager ? 'manager' : 'staff';
+      }
+      const isMgr = Boolean(
+        (data.access && data.access.is_manager === true) ||
+        (authState.staffAccess && authState.staffAccess.is_manager === true)
+      );
       base.dailyEntries = [];
       base.bonuses = [];
       base.penalties = [];
@@ -1927,7 +1966,9 @@
       base.salonClosedDays = [];
       base.salonClosedOverrides = {};
       base.salonDailyFinance = {};
-      base.salonCashCollections = {};
+      base.salonCashCollections = isMgr && data.settings && data.settings.salonCashCollections && typeof data.settings.salonCashCollections === 'object'
+        ? data.settings.salonCashCollections
+        : {};
       (Array.isArray(data.days) ? data.days : []).forEach(function (d) {
         if (d && d.work_date && d.payload) applyDayPayloadToState(base, d.work_date, d.payload);
       });
@@ -1950,6 +1991,7 @@
             salon_id: sa.salon_id || DEFAULT_SALON_ID,
             employee_id: sa.employee_id || '',
             employee_name: sa.employee_name || sa.staff_name || '',
+            is_manager: Boolean(sa.is_manager === true),
             code_version: Number(sa.code_version) || 1
           }
         });
@@ -2048,6 +2090,11 @@
       if (staffRow) {
         const staffSalonId = staffRow.salon_id || DEFAULT_SALON_ID;
 
+        const isMgrRow = Boolean(
+          staffRow.is_manager === true || String(staffRow.role || '').trim().toLowerCase() === 'manager'
+        );
+        staffRow.is_manager = isMgrRow;
+        staffRow.role = isMgrRow ? 'manager' : 'staff';
         authState.mode = 'staff';
         authState.activeSalonId = staffSalonId;
         authState.staffAccess = staffRow;
@@ -2067,6 +2114,7 @@
             salon_owner_id: staffRow.salon_owner_id || '',
             salon_id: staffSalonId,
             employee_id: staffRow.employee_id || '',
+            is_manager: isMgrRow,
             code_version: Number(staffRow.code_version) || 1
           }
         });
@@ -3829,26 +3877,44 @@
     const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
     if (!client || !ownerId || authState.mode !== 'owner') {
       authState.ownerStaffByEmpId = {};
+      authState.ownerManagerByEmpId = {};
+      authState.ownerAllStaffEmails = new Set();
       authState.ownerStaffList = [];
       return [];
     }
     try {
-      const res = await client
+      let res = await client
         .from('staff_access')
-        .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, updated_at')
+        .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, is_manager, role, updated_at')
         .eq('salon_owner_id', ownerId)
         .order('updated_at', { ascending: false });
+      if (res && res.error && /is_manager|role/i.test(res.error.message || '')) {
+        res = await client
+          .from('staff_access')
+          .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, updated_at')
+          .eq('salon_owner_id', ownerId)
+          .order('updated_at', { ascending: false });
+      }
       const map = {};
+      const mgrMap = {};
+      const allEmailSet = new Set();
       const list = [];
       if (res && !res.error && Array.isArray(res.data)) {
         res.data.forEach(function (row) {
           if (!row) return;
           const em = normalizeEmail(row.email || row.staff_email);
           if (!em) return;
+          allEmailSet.add(em);
           const rowSid = row.salon_id || DEFAULT_SALON_ID;
           if (rowSid !== salonId) return;
           const empId = row.employee_id || row.staff_id || '';
-          if (empId) map[empId] = em;
+          const isMgr = Boolean(
+            row.is_manager === true || String(row.role || '').trim().toLowerCase() === 'manager'
+          );
+          if (empId) {
+            map[empId] = em;
+            mgrMap[empId] = isMgr;
+          }
           list.push({
             id: row.id,
             employee_id: empId,
@@ -3856,11 +3922,15 @@
             staff_email: normalizeEmail(row.staff_email || row.email),
             salon_id: rowSid,
             salon_owner_id: row.salon_owner_id || ownerId,
+            is_manager: isMgr,
+            role: isMgr ? 'manager' : 'staff',
             updated_at: row.updated_at || ''
           });
         });
       }
       authState.ownerStaffByEmpId = map;
+      authState.ownerManagerByEmpId = mgrMap;
+      authState.ownerAllStaffEmails = allEmailSet;
       authState.ownerStaffList = list;
       return list;
     } catch (err) {
@@ -4438,6 +4508,118 @@
     }
   }
 
+  async function checkStaffEmailDuplicate(rawEmail, currentEmpId) {
+    const email = normalizeEmail(rawEmail);
+    const empId = String(currentEmpId || '').trim();
+    if (!email || email.indexOf('@') === -1) {
+      return { available: false, error: 'Email nhân viên không hợp lệ.' };
+    }
+    const ownerEmail = normalizeEmail(
+      (authState.session && authState.session.user && authState.session.user.email) ||
+      (authState.profile && authState.profile.email) || ''
+    );
+    if (email === PRIMARY_ADMIN_EMAIL || (ownerEmail && email === ownerEmail)) {
+      return { available: false, error: 'Email này đã được sử dụng cho tài khoản khác.' };
+    }
+    // Check other employees in current salon (ownerStaffList)
+    const conflictLocal = (authState.ownerStaffList || []).some(function (row) {
+      return row && normalizeEmail(row.email || row.staff_email) === email && String(row.employee_id || '') !== empId;
+    });
+    if (conflictLocal) {
+      return { available: false, error: 'Email này đã được sử dụng cho tài khoản khác.' };
+    }
+    // Check all salons of this owner (if email belongs to another salon of same owner, it's in ownerAllStaffEmails and NOT in current empId)
+    const currentEmpEmail = normalizeEmail((authState.ownerStaffByEmpId && authState.ownerStaffByEmpId[empId]) || '');
+    if (authState.ownerAllStaffEmails && authState.ownerAllStaffEmails.has(email) && email !== currentEmpEmail) {
+      return { available: false, error: 'Email này đã được sử dụng cho tài khoản khác.' };
+    }
+    // Check adminProfiles / adminStaffAccounts if loaded
+    if (Array.isArray(authState.adminProfiles) && authState.adminProfiles.some(function (p) {
+      return p && normalizeEmail(p.email) === email;
+    })) {
+      return { available: false, error: 'Email này đã được sử dụng cho tài khoản khác.' };
+    }
+    const client = getClient();
+    const ownerId = getEffectiveOwnerId();
+    const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+    if (client && ownerId) {
+      try {
+        const rpcRes = await client.rpc('check_email_available_for_staff', {
+          p_email: email,
+          p_salon_owner_id: ownerId,
+          p_salon_id: salonId,
+          p_employee_id: empId
+        });
+        if (rpcRes && !rpcRes.error && rpcRes.data && rpcRes.data.available === false) {
+          return { available: false, error: rpcRes.data.reason || 'Email này đã được sử dụng cho tài khoản khác.' };
+        }
+      } catch (e) { /* ignore if RPC not yet deployed */ }
+    }
+    return { available: true, error: '' };
+  }
+
+  async function setStaffManagerRole(empId, isManager) {
+    const client = getClient();
+    const ownerId = getEffectiveOwnerId();
+    const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+    const targetEmpId = String(empId || '').trim();
+    if (!client || !ownerId || authState.mode !== 'owner') {
+      return { ok: false, error: 'Chỉ Chủ salon đang đăng nhập mới có thể phân quyền Quản lý.' };
+    }
+    if (!targetEmpId) {
+      return { ok: false, error: 'Thiếu ID nhân viên.' };
+    }
+    const nextMgr = Boolean(isManager);
+    try {
+      const res = await client
+        .from('staff_access')
+        .update({
+          is_manager: nextMgr,
+          role: nextMgr ? 'manager' : 'staff',
+          updated_at: new Date().toISOString()
+        })
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('employee_id', targetEmpId);
+      if (res && res.error) {
+        return { ok: false, error: res.error.message || 'Không thể cập nhật quyền Quản lý.' };
+      }
+      authState.ownerManagerByEmpId = authState.ownerManagerByEmpId || {};
+      authState.ownerManagerByEmpId[targetEmpId] = nextMgr;
+      await loadOwnerStaffAccounts();
+      return { ok: true, isManager: nextMgr };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi cập nhật quyền Quản lý.' };
+    }
+  }
+
+  async function saveManagerTodayDaily(workDate, dayPayload) {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
+      return { ok: false, error: 'Không có quyền Quản lý.' };
+    }
+    try {
+      const res = await client.functions.invoke('staff-payroll-data', {
+        body: {
+          action: 'manager_save_today_daily',
+          workDate: String(workDate || utils.todayISO()),
+          payload: dayPayload || {}
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError('staff-payroll-data', res.error);
+        return { ok: false, error: msg };
+      }
+      if (!res.data || res.data.ok !== true) {
+        return { ok: false, error: (res.data && res.data.error) || 'Lỗi lưu dữ liệu ngày.' };
+      }
+      authState.lastSyncedDatesJson[String(workDate)] = JSON.stringify(dayPayload || {});
+      return { ok: true, payload: res.data.payload };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi lưu dữ liệu ngày.' };
+    }
+  }
+
   async function provisionStaffAccess(emp, newCode) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -4699,6 +4881,9 @@
     getSuperAdminProfiles: getSuperAdminProfiles,
     deleteAdminUser: deleteAdminUser,
     provisionStaffAccess: provisionStaffAccess,
+    checkStaffEmailDuplicate: checkStaffEmailDuplicate,
+    setStaffManagerRole: setStaffManagerRole,
+    saveManagerTodayDaily: saveManagerTodayDaily,
     syncStaffAccessEmployeeNames: syncStaffAccessEmployeeNames,
     deleteStaffAccount: deleteStaffAccount,
     getCachedSalonName: getCachedSalonName,

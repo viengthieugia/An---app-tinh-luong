@@ -6958,6 +6958,45 @@ body.is-admin-dashboard .app-main {
   color: #b91c1c;
 }
 
+.nav-btn-manager-portal {
+  display: none !important;
+}
+
+body.is-staff-manager .nav-btn-manager-portal {
+  display: inline-flex !important;
+}
+
+body.is-staff-manager .mobile-nav .nav-btn-manager-portal {
+  display: flex !important;
+}
+
+body.is-staff-manager .nav-btn[data-tab="overview"],
+body.is-staff-manager .nav-btn[data-tab="payroll"],
+body.is-staff-manager .nav-btn[data-tab="settings"],
+body.is-staff-manager #btn-global-undo,
+body.is-staff-manager #btn-edit-app-name {
+  display: none !important;
+}
+
+.emp-manager-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  white-space: nowrap;
+}
+
+.emp-settings-card-item.is-manager-card .emp-settings-card-main {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
 .admin-home-footer {
   text-align: center;
   font-size: 12px;

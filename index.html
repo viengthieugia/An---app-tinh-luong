@@ -76,11 +76,14 @@
               } catch (e) {}
             })();
           </script>
-          <p class="brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên</p>
+          <p class="brand-sub" id="header-brand-sub">Quản lý doanh thu · Tip 100% · Số nguyên</p>
         </div>
       </div>
 
       <nav class="desktop-nav" aria-label="Điều hướng chính">
+        <button class="nav-btn nav-btn-manager-portal" data-tab="employee-portal">
+          <span class="nav-icon">👤</span><span>Cá nhân</span>
+        </button>
         <button class="nav-btn" data-tab="overview">
           <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
         </button>
@@ -135,6 +138,9 @@
 
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav no-print" aria-label="Điều hướng di động">
+    <button class="nav-btn nav-btn-manager-portal" data-tab="employee-portal">
+      <span class="nav-icon">👤</span><span>Cá nhân</span>
+    </button>
     <button class="nav-btn" data-tab="overview">
       <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
     </button>

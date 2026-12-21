@@ -59,14 +59,16 @@ function rowJson(row: Json | null, keys: string[]): Json | null {
 const mine = (empId: string) => (x: unknown) =>
   Boolean(x) && typeof x === 'object' && String((x as Json).employeeId ?? '') === empId;
 
-function filterSettingsPayload(p: Json, empId: string): Json {
-  const employees = Array.isArray(p.employees) ? p.employees.filter(mine(empId)) : [];
+function filterSettingsPayload(p: Json, empId: string, isManager = false): Json {
+  const employees = Array.isArray(p.employees)
+    ? (isManager ? p.employees : p.employees.filter(mine(empId)))
+    : [];
 
   const tips: Json = {};
   const srcTips = (p.empTipPayments && typeof p.empTipPayments === 'object' ? p.empTipPayments : {}) as Json;
   for (const ym of Object.keys(srcTips)) {
     const arr = srcTips[ym];
-    if (Array.isArray(arr)) tips[ym] = arr.filter(mine(empId));
+    if (Array.isArray(arr)) tips[ym] = isManager ? arr : arr.filter(mine(empId));
   }
 
   const rawSettings = (p.settings && typeof p.settings === 'object' ? { ...(p.settings as Json) } : {}) as Json;
@@ -79,19 +81,50 @@ function filterSettingsPayload(p: Json, empId: string): Json {
     employees,
     empTipPayments: tips,
     salonExpenses: {}, // salon finance: never sent to staff
-    salonCashCollections: {}, // salon finance: never sent to staff
+    salonCashCollections: isManager && p.salonCashCollections && typeof p.salonCashCollections === 'object'
+      ? (p.salonCashCollections as Json)
+      : {},
     closedPeriods: Array.isArray(p.closedPeriods) ? p.closedPeriods.filter(mine(empId)) : [],
     cleanResetVersion: p.cleanResetVersion ?? ''
   };
 }
 
 // employee.id in employees[] is `id`, not `employeeId`
-function filterEmployees(p: Json, empId: string): Json {
-  const out = filterSettingsPayload({ ...p, employees: [] }, empId);
+function filterEmployees(p: Json, empId: string, isManager = false): Json {
+  const out = filterSettingsPayload({ ...p, employees: [] }, empId, isManager);
   out.employees = Array.isArray(p.employees)
-    ? p.employees.filter((e) => e && typeof e === 'object' && String((e as Json).id ?? '') === empId)
+    ? (isManager
+        ? p.employees
+        : p.employees.filter((e) => e && typeof e === 'object' && String((e as Json).id ?? '') === empId))
     : [];
   return out;
+}
+
+function getTodayWarsawISO(): string {
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function filterManagerTodayPayload(p: Json): Json {
+  const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+  return {
+    dailyEntries: arr(p.dailyEntries),
+    staffDayEntries: arr(p.staffDayEntries),
+    bonuses: arr(p.bonuses),
+    penalties: arr(p.penalties),
+    advances: arr(p.advances),
+    zus: arr(p.zus),
+    ratings: arr(p.ratings),
+    isSalonClosed: Boolean(p.isSalonClosed),
+    salonClosedOverrides: Array.isArray(p.salonClosedOverrides) ? p.salonClosedOverrides : null,
+    salonDailyFinance: null,
+    salonCashCollections: p.salonCashCollections && typeof p.salonCashCollections === 'object'
+      ? (p.salonCashCollections as Json)
+      : null
+  };
 }
 
 function filterDayPayload(p: Json, empId: string): Json {
@@ -179,6 +212,10 @@ Deno.serve(async (req: Request) => {
     const ownerId = String(access.salon_owner_id ?? access.owner_id ?? '').trim();
     const empId = String(access.employee_id ?? access.staff_id ?? '').trim();
     const salonId = String(access.salon_id ?? 'default').trim() || 'default';
+    const isManager = Boolean(
+      access.is_manager === true || String(access.role ?? '').trim().toLowerCase() === 'manager'
+    );
+    const todayWarsaw = getTodayWarsawISO();
     if (!ownerId || !empId) {
       console.warn('[staff-payroll-data] 403 staff_access_missing_owner_or_employee', {
         userId,
@@ -199,6 +236,53 @@ Deno.serve(async (req: Request) => {
       reqBody = {};
     }
     const reqAction = String(reqBody?.action ?? '').trim().toLowerCase();
+
+    if (reqAction === 'manager_save_today_daily') {
+      if (!isManager) {
+        return reply(403, { error: 'Bạn không có quyền Quản lý.' });
+      }
+      const workDate = String(reqBody?.workDate ?? '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || workDate !== todayWarsaw) {
+        return reply(403, { error: 'Quản lý chỉ được chỉnh sửa dữ liệu trong ngày hiện tại.' });
+      }
+      const incoming = (reqBody?.payload && typeof reqBody.payload === 'object' ? reqBody.payload : {}) as Json;
+      const dayRes = await adminClient
+        .from('daily_records')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('work_date', workDate)
+        .maybeSingle();
+      if (dayRes.error) throw dayRes.error;
+      const existingRow = (dayRes.data ?? null) as Json | null;
+      const existingPayload = rowJson(existingRow, ['data', 'record_data', 'payload']) ?? {};
+      const nextPayload: Json = {
+        ...existingPayload,
+        dailyEntries: Array.isArray(incoming.dailyEntries) ? incoming.dailyEntries : (existingPayload.dailyEntries ?? []),
+        staffDayEntries: Array.isArray(incoming.staffDayEntries) ? incoming.staffDayEntries : (existingPayload.staffDayEntries ?? []),
+        bonuses: Array.isArray(incoming.bonuses) ? incoming.bonuses : (existingPayload.bonuses ?? []),
+        penalties: Array.isArray(incoming.penalties) ? incoming.penalties : (existingPayload.penalties ?? []),
+        advances: Array.isArray(incoming.advances) ? incoming.advances : (existingPayload.advances ?? []),
+        zus: Array.isArray(incoming.zus) ? incoming.zus : (existingPayload.zus ?? []),
+        ratings: Array.isArray(incoming.ratings) ? incoming.ratings : (existingPayload.ratings ?? []),
+        isSalonClosed: typeof incoming.isSalonClosed === 'boolean' ? incoming.isSalonClosed : Boolean(existingPayload.isSalonClosed),
+        salonClosedOverrides: incoming.salonClosedOverrides !== undefined ? incoming.salonClosedOverrides : (existingPayload.salonClosedOverrides ?? null)
+      };
+      const upsertRes = await adminClient
+        .from('daily_records')
+        .upsert(
+          {
+            user_id: ownerId,
+            salon_id: salonId,
+            work_date: workDate,
+            data: nextPayload,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id,salon_id,work_date' }
+        );
+      if (upsertRes.error) throw upsertRes.error;
+      return reply(200, { ok: true, workDate, payload: filterManagerTodayPayload(nextPayload) });
+    }
 
     if (reqAction === 'request_unlock_staff_day') {
       const workDate = String(reqBody?.workDate ?? '').trim();
@@ -458,7 +542,7 @@ Deno.serve(async (req: Request) => {
 
     const settingsRow = (settingsRes.data && settingsRes.data[0]) || null;
     const sRaw = rowJson(settingsRow as Json | null, ['data', 'settings_data', 'settings', 'payload']);
-    const settings = sRaw ? filterEmployees(sRaw, empId) : null;
+    const settings = sRaw ? filterEmployees(sRaw, empId, isManager) : null;
 
     // Resolve authoritative salon name from owner's settings or __admin_salons__ metadata
     const rawSettingsObj = (settings && typeof settings.settings === 'object' && settings.settings !== null
@@ -502,7 +586,12 @@ Deno.serve(async (req: Request) => {
       const workDate = String(row.work_date ?? '');
       if (!workDate) continue;
       const raw = rowJson(row, ['data', 'record_data', 'payload']);
-      if (raw) days.push({ work_date: workDate, payload: filterDayPayload(raw, empId) });
+      if (raw) {
+        days.push({
+          work_date: workDate,
+          payload: isManager && workDate === todayWarsaw ? filterManagerTodayPayload(raw) : filterDayPayload(raw, empId)
+        });
+      }
     }
 
     return reply(200, {
@@ -517,6 +606,7 @@ Deno.serve(async (req: Request) => {
         salon_id: salonId,
         employee_id: empId,
         employee_name: resolvedEmployeeName,
+        is_manager: isManager,
         code_version: Number(access.code_version) || 1
       }
     });

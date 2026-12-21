@@ -398,6 +398,31 @@ Deno.serve(async (req: Request) => {
     }
 
     // action === 'provision'
+    const { data: ownerProfConflict } = await adminClient
+      .from('profiles')
+      .select('id, role, is_approved')
+      .ilike('email', email)
+      .limit(5);
+    if (Array.isArray(ownerProfConflict) && ownerProfConflict.some((p: Record<string, unknown>) => {
+      const r = String(p?.role ?? '').trim().toLowerCase();
+      return p?.is_approved === true || r === 'admin' || r === 'super_admin' || String(p?.id ?? '') === salonOwnerId;
+    })) {
+      return reply(409, { error: 'Email này đã được sử dụng cho tài khoản khác.' });
+    }
+
+    const { data: staffDupRows } = await adminClient
+      .from('staff_access')
+      .select('id, salon_owner_id, salon_id, employee_id, staff_id, email, staff_email')
+      .or(`email.ilike.${email},staff_email.ilike.${email}`);
+    if (Array.isArray(staffDupRows) && staffDupRows.some((r: Record<string, unknown>) => {
+      const rOwner = String(r?.salon_owner_id ?? '').trim();
+      const rSalon = String(r?.salon_id ?? 'default').trim() || 'default';
+      const rEmp = String(r?.employee_id ?? r?.staff_id ?? '').trim();
+      return !(rOwner === salonOwnerId && rSalon === salonId && rEmp === employeeId);
+    })) {
+      return reply(409, { error: 'Email này đã được sử dụng cho tài khoản khác.' });
+    }
+
     const staffMeta = {
       role: 'staff',
       employee_id: employeeId,
