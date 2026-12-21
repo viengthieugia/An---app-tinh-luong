@@ -1704,6 +1704,8 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
   font-size: 18px;
   line-height: 1;
 }
@@ -6968,6 +6970,10 @@ body.is-staff-manager .nav-btn-manager-portal {
 
 body.is-staff-manager .mobile-nav .nav-btn-manager-portal {
   display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 body.is-staff-manager .nav-btn[data-tab="overview"],

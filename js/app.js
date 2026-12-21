@@ -5384,6 +5384,34 @@
         '</div>' +
         (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '');
 
+    const isMgrCard = isStaffManagerMode();
+    if (isMgrCard) {
+      const isSelectedMgrEmp = uiState.dailySelectedEmpId === emp.id;
+      return (
+        '<div class="emp-daily-card ' +
+        (isOff ? 'is-off ' : '') +
+        (lockedPeriod ? 'is-locked-period' : '') +
+        '" data-emp-card="' +
+        utils.escapeHTML(emp.id) +
+        '">' +
+        '  <div class="emp-card-head">' +
+        '    <div class="emp-card-head-left">' +
+        '      <h3 class="emp-name">' +
+        utils.escapeHTML(emp.name) +
+        (emp.isHidden ? ' <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">Nghỉ việc</span>' : '') +
+        '</h3>' +
+        '    </div>' +
+        '    <div class="emp-card-head-right">' +
+        (isSelectedMgrEmp ? headRightHTML : (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '')) +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="emp-card-body ' + (isSelectedMgrEmp ? '' : 'collapsed') + '">' +
+        renderOwnerStaffDayLogBoxHTML(emp, dateISO) +
+        '  </div>' +
+        '</div>'
+      );
+    }
+
     return (
       '<div class="emp-daily-card ' +
       (isOff ? 'is-off ' : '') +
@@ -16367,6 +16395,11 @@
         uiState.activeTab = mgrTarget;
         if (mgrTarget === 'daily') uiState.dailyDate = utils.todayISO();
       }
+      try {
+        const supaA = App.supabaseSync ? App.supabaseSync.authState : null;
+        const sid = (supaA && supaA.activeSalonId) || 'default';
+        localStorage.setItem('so_luong_mgr_tab_' + sid, mgrTarget);
+      } catch (e) { /* ignore */ }
       document.querySelectorAll('.nav-btn').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-tab') === mgrTarget);
       });
@@ -26428,7 +26461,16 @@
       );
       if (isMgr) {
         const mgrAllowed = ['employee-portal', 'daily', 'salon', 'employees', 'attendance'];
-        if (isFreshLogin || mgrAllowed.indexOf(uiState.activeTab) === -1) {
+        let savedMgrTab = '';
+        try {
+          const sid = authState.activeSalonId || 'default';
+          savedMgrTab = localStorage.getItem('so_luong_mgr_tab_' + sid) || '';
+        } catch (e) { /* ignore */ }
+        if (isFreshLogin) {
+          const targetTab = mgrAllowed.indexOf(savedMgrTab) !== -1 ? savedMgrTab : 'employee-portal';
+          uiState.activeTab = targetTab;
+          uiState.employeePortalMode = targetTab === 'employee-portal';
+        } else if (mgrAllowed.indexOf(uiState.activeTab) === -1) {
           uiState.employeePortalMode = true;
           uiState.activeTab = 'employee-portal';
         }

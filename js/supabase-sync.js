@@ -4750,25 +4750,55 @@
     if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
       return { ok: false, error: 'Không có quyền Quản lý.' };
     }
+    const targetDate = String(workDate || utils.todayISO());
     try {
+      let rpcRes = await client.rpc('save_manager_today_daily', {
+        p_work_date: targetDate,
+        p_payload: dayPayload || {}
+      });
+      if (rpcRes && !rpcRes.error && rpcRes.data && rpcRes.data.ok === true) {
+        authState.lastSyncedDatesJson[targetDate] = JSON.stringify(dayPayload || {});
+        return { ok: true };
+      }
+      if (rpcRes && rpcRes.error && !/save_manager_today_daily|PGRST202|42883/i.test(rpcRes.error.message || rpcRes.error.code || '')) {
+        const rpcErrMsg = rpcRes.error.message || 'Lỗi RLS/DB khi lưu dữ liệu Quản lý.';
+        console.error('saveManagerTodayDaily RPC error:', rpcRes.error);
+        utils.showToast('❌ Không lưu được dữ liệu: ' + rpcErrMsg, 'error', 6000);
+        return { ok: false, error: rpcErrMsg };
+      }
+      if (rpcRes && rpcRes.data && rpcRes.data.ok === false) {
+        const dataErrMsg = rpcRes.data.error || 'Không có quyền lưu dữ liệu.';
+        console.error('saveManagerTodayDaily denied:', dataErrMsg);
+        utils.showToast('❌ ' + dataErrMsg, 'error', 6000);
+        return { ok: false, error: dataErrMsg };
+      }
+
       const res = await client.functions.invoke('staff-payroll-data', {
         body: {
           action: 'manager_save_today_daily',
-          workDate: String(workDate || utils.todayISO()),
+          workDate: targetDate,
           payload: dayPayload || {}
         }
       });
       if (res.error) {
         const msg = await formatEdgeFunctionError('staff-payroll-data', res.error);
+        console.error('saveManagerTodayDaily Edge Function error:', msg);
+        utils.showToast('❌ Lỗi lưu dữ liệu: ' + msg, 'error', 6000);
         return { ok: false, error: msg };
       }
       if (!res.data || res.data.ok !== true) {
-        return { ok: false, error: (res.data && res.data.error) || 'Lỗi lưu dữ liệu ngày.' };
+        const errMsg = (res.data && res.data.error) || 'Lỗi lưu dữ liệu ngày.';
+        console.error('saveManagerTodayDaily invalid response:', errMsg);
+        utils.showToast('❌ Lỗi lưu dữ liệu: ' + errMsg, 'error', 6000);
+        return { ok: false, error: errMsg };
       }
-      authState.lastSyncedDatesJson[String(workDate)] = JSON.stringify(dayPayload || {});
+      authState.lastSyncedDatesJson[targetDate] = JSON.stringify(dayPayload || {});
       return { ok: true, payload: res.data.payload };
     } catch (err) {
-      return { ok: false, error: (err && err.message) || 'Lỗi lưu dữ liệu ngày.' };
+      const exMsg = (err && err.message) || 'Lỗi lưu dữ liệu ngày.';
+      console.error('saveManagerTodayDaily exception:', err);
+      utils.showToast('❌ Lỗi lưu dữ liệu: ' + exMsg, 'error', 6000);
+      return { ok: false, error: exMsg };
     }
   }
 
