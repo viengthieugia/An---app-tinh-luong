@@ -7003,6 +7003,13 @@ body.is-staff-manager #btn-edit-app-name {
   background: #fffbeb;
 }
 
+.emp-cal-cell.is-mgr-locked-day {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+  background: var(--bg-soft, #f8fafc);
+}
+
 .admin-home-footer {
   text-align: center;
   font-size: 12px;

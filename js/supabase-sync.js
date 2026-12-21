@@ -4751,6 +4751,9 @@
       return { ok: false, error: 'Không có quyền Quản lý.' };
     }
     const targetDate = String(workDate || utils.todayISO());
+    if (targetDate !== utils.todayISO()) {
+      return { ok: false, error: 'Quản lý chỉ được chỉnh sửa dữ liệu trong ngày hiện tại.' };
+    }
     try {
       let rpcRes = await client.rpc('save_manager_today_daily', {
         p_work_date: targetDate,

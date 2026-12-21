@@ -5197,9 +5197,17 @@
       '  </div>' +
       '</div>' +
 
-      // Employee Daily Cards (default compact: selected employee expanded, others collapsed)
+      // Employee Daily Cards (for Manager: render only selected employee's monthly calendar + today panel, no card list)
       '<div class="emp-daily-grid">' +
-      activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('') +
+      (isMgrDaily
+        ? (function () {
+            const selMgrEmp =
+              activeEmps.find(function (e) { return e && e.id === uiState.dailySelectedEmpId; }) ||
+              activeEmps[0] ||
+              null;
+            return selMgrEmp ? renderEmployeeDailyCard(selMgrEmp, d) : '';
+          })()
+        : activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('')) +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
@@ -5386,7 +5394,6 @@
 
     const isMgrCard = isStaffManagerMode();
     if (isMgrCard) {
-      const isSelectedMgrEmp = uiState.dailySelectedEmpId === emp.id;
       return (
         '<div class="emp-daily-card ' +
         (isOff ? 'is-off ' : '') +
@@ -5394,18 +5401,8 @@
         '" data-emp-card="' +
         utils.escapeHTML(emp.id) +
         '">' +
-        '  <div class="emp-card-head">' +
-        '    <div class="emp-card-head-left">' +
-        '      <h3 class="emp-name">' +
-        utils.escapeHTML(emp.name) +
-        (emp.isHidden ? ' <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">Nghỉ việc</span>' : '') +
-        '</h3>' +
-        '    </div>' +
-        '    <div class="emp-card-head-right">' +
-        (isSelectedMgrEmp ? headRightHTML : (lockedPeriod ? statusBadgeHTML(lockedPeriod.status) : '')) +
-        '    </div>' +
-        '  </div>' +
-        '  <div class="emp-card-body ' + (isSelectedMgrEmp ? '' : 'collapsed') + '">' +
+        '  <div class="emp-card-body">' +
+        renderEmployeeMonthlyCalendar(emp, dateISO) +
         renderOwnerStaffDayLogBoxHTML(emp, dateISO) +
         '  </div>' +
         '</div>'
@@ -5550,11 +5547,12 @@
   }
 
   function renderEmployeeMonthlyCalendar(emp, selectedDateISO) {
+    const isMgrCal = isStaffManagerMode();
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
     const month = dt.getMonth(); // 0-based
     const ymPrefix = year + '-' + (month + 1 < 10 ? '0' + (month + 1) : String(month + 1));
-    const isPeriodView = Boolean(
+    const isPeriodView = !isMgrCal && Boolean(
       uiState.empCalViewMode &&
         uiState.empCalViewMode[emp.id] === 'period' &&
         emp.periodStart &&
@@ -5861,6 +5859,21 @@
             '</div>'
           : '';
 
+      if (isMgrCal && !isToday) {
+        const lockNote = iso < todayISO ? 'Ngày đã qua (đã ẩn)' : 'Ngày tương lai (khóa)';
+        cellsHTML +=
+          '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell is-mgr-locked-day' +
+          (isSunday ? ' is-sunday' : '') +
+          '" disabled aria-disabled="true" title="' +
+          utils.escapeHTML(utils.formatDateVN(iso) + ' — ' + lockNote) +
+          '">' +
+          '<span class="salon-cal-day-bg" aria-hidden="true">' +
+          day +
+          '</span>' +
+          '</button>';
+        return;
+      }
+
       cellsHTML +=
         '<button type="button" class="emp-cal-cell salon-cal-cell emp-cal-day-cell' +
         (isSunday ? ' is-sunday' : '') +
@@ -6001,7 +6014,11 @@
       '">' +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
-      (isPeriodView
+      (isMgrCal
+        ? '<span class="small fw-bold">' +
+          renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name || '') +
+          '</span>'
+        : isPeriodView
         ? '<span class="small fw-bold">' +
           renderAppIcon('calendar') +
           ' Kỳ lương ' +
@@ -6016,13 +6033,15 @@
           ' <span class="text-muted">' + (empPickerOpen ? '▲' : '▼') + '</span>' +
           '</button>') +
       '    </div>' +
-      '    <button type="button" class="btn btn-xs ' +
-      (isPeriodView ? 'btn-primary' : 'btn-outline') +
-      '" data-action="toggle-emp-cal-view-mode" data-emp-id="' +
-      utils.escapeHTML(emp.id) +
-      '">' +
-      (isPeriodView ? '📅 Về lịch tháng' : '📆 Xem theo kỳ lương') +
-      '</button>' +
+      (!isMgrCal
+        ? '    <button type="button" class="btn btn-xs ' +
+          (isPeriodView ? 'btn-primary' : 'btn-outline') +
+          '" data-action="toggle-emp-cal-view-mode" data-emp-id="' +
+          utils.escapeHTML(emp.id) +
+          '">' +
+          (isPeriodView ? '📅 Về lịch tháng' : '📆 Xem theo kỳ lương') +
+          '</button>'
+        : '') +
       '  </div>' +
       (isPeriodView ? '' : empPickerHTML) +
       '  <div class="salon-cal-top-bar">' +
@@ -25241,6 +25260,7 @@
           if (Date.now() - calLastSwipeTs < 350) return;
           if (Date.now() - lastLongPressTs < 500) return;
           const clickedDate = actEl.getAttribute('data-date');
+          if (isStaffManagerMode() && clickedDate !== utils.todayISO()) return;
           const empId = actEl.getAttribute('data-emp-id');
           if (empId && uiState.empTipPayModeEmpId === empId) {
             handleToggleTipPayDate(empId, clickedDate);
