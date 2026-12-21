@@ -19010,10 +19010,15 @@
           '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Mở cửa') + '</span>' +
           '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(ev.label) + '</span>' +
           '  </div>' +
-          '  <span class="small fw-600" style="color:' + ev.color + ';">' +
+          '  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
+          '    <span class="small fw-600" style="color:' + ev.color + ';">' +
           (showDate && log.dateText ? utils.escapeHTML(log.dateText) + ' · ' : '') +
           utils.escapeHTML(log.timeText || '') +
-          '</span>' +
+          '    </span>' +
+          (!showDate && !isAttReadOnly
+            ? '    <button type="button" class="btn btn-xs btn-outline" style="color:#b91c1c;border-color:#fca5a5;" data-action="owner-cancel-today-attendance" data-emp-id="' + utils.escapeHTML(log.employeeId || '') + '" data-emp-name="' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '" data-date-iso="' + utils.escapeHTML(log.dateISO || todayISO) + '">Hủy chấm công</button>'
+            : '') +
+          '  </div>' +
           '</div>'
         );
       };
@@ -21494,6 +21499,44 @@
           if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           uiState.ownerAttLoadedKey = '';
           renderAttendance();
+          return;
+        }
+        if (action === 'owner-cancel-today-attendance') {
+          if (getSuperAdminInspectFlags().isLockedReadOnly) return;
+          const empId = actEl.getAttribute('data-emp-id') || '';
+          const empName = actEl.getAttribute('data-emp-name') || 'Nhân viên';
+          const dateISO = actEl.getAttribute('data-date-iso') || utils.todayISO();
+          askConfirm({
+            title: '🗑️ Hủy chấm công hôm nay',
+            message: 'Xóa lượt chấm công hôm nay của "' + empName + '"?',
+            confirmLabel: 'Hủy chấm công',
+            confirmClass: 'btn-danger'
+          }).then(async function (ans) {
+            if (!ans || !ans.confirmed) return;
+            actEl.disabled = true;
+            try {
+              if (App.supabaseSync && typeof App.supabaseSync.cancelTodayAttendanceLogs === 'function') {
+                const res = await App.supabaseSync.cancelTodayAttendanceLogs(empId, dateISO);
+                if (res && !res.ok) {
+                  utils.showToast(res.error || 'Không thể hủy chấm công trên Supabase.', 'error');
+                  return;
+                }
+              }
+              if (Array.isArray(state.attendanceLogs)) {
+                state.attendanceLogs = state.attendanceLogs.filter(function (x) {
+                  if (!x) return false;
+                  const sameDate = String(x.dateISO || '') === dateISO;
+                  const sameEmp = !empId || String(x.employeeId || '') === empId;
+                  return !(sameDate && sameEmp);
+                });
+                storage.saveStateRaw(state);
+              }
+              utils.showToast('Đã hủy chấm công hôm nay của ' + empName + '.', 'success');
+              renderAttendance();
+            } finally {
+              actEl.disabled = false;
+            }
+          });
           return;
         }
         if (action === 'attendance-toggle-hours-panel') {
@@ -26186,6 +26229,7 @@
         'attendance-refresh-qr': true,
         'attendance-toggle-qr-pause': true,
         'attendance-refresh-logs': true,
+        'owner-cancel-today-attendance': true,
         'attendance-save-hours': true,
         'attendance-add-date-override': true,
         'attendance-remove-date-override': true,
