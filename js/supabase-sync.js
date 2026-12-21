@@ -1305,6 +1305,14 @@
       try { client.removeChannel(authState.staffChannel); } catch (e) { /* ignore */ }
       authState.staffChannel = null;
     }
+    if (authState.staffSettingsChannel) {
+      try { client.removeChannel(authState.staffSettingsChannel); } catch (e) { /* ignore */ }
+      authState.staffSettingsChannel = null;
+    }
+    if (authState.staffPollTimer) {
+      clearInterval(authState.staffPollTimer);
+      authState.staffPollTimer = null;
+    }
   }
 
   async function forceSignOutWithMessage(message) {
@@ -1563,11 +1571,20 @@
     if (authState.staffChannel) {
       try { client.removeChannel(authState.staffChannel); } catch (e) { /* ignore */ }
     }
+    if (authState.staffSettingsChannel) {
+      try { client.removeChannel(authState.staffSettingsChannel); } catch (e) { /* ignore */ }
+    }
+    if (authState.staffPollTimer) {
+      clearInterval(authState.staffPollTimer);
+      authState.staffPollTimer = null;
+    }
     const filterExpr = staffRow.id
       ? 'id=eq.' + staffRow.id
       : 'email=eq.' + normalizeEmail(staffRow.email);
+    const staffOwnerId = String(staffRow.salon_owner_id || '').trim();
+    const staffSalonId = String(staffRow.salon_id || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
 
-    authState.staffChannel = client
+    let channel = client
       .channel('staff-access-' + (staffRow.id || normalizeEmail(staffRow.email)))
       .on(
         'postgres_changes',
@@ -1580,19 +1597,54 @@
             handleStaffCodeVersionChanged();
           }
         }
-      )
-      .on(
+      );
+
+    if (staffOwnerId) {
+      channel = channel.on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'attendance_logs', filter: 'salon_owner_id=eq.' + ownerUserId },
+        { event: '*', schema: 'public', table: 'attendance_logs', filter: 'salon_owner_id=eq.' + staffOwnerId },
         function (payload) {
           const row = (payload && (payload.new || payload.old)) || null;
-          if (row && row.salon_id && row.salon_id !== sid) return;
+          if (row && row.salon_id && row.salon_id !== staffSalonId) return;
           if (typeof authState.onAttendanceChanged === 'function') {
             authState.onAttendanceChanged(payload);
           }
         }
-      )
-      .subscribe();
+      );
+
+      let staffSettingsTimer = null;
+      const scheduleStaffSettingsReload = function () {
+        if (authState.mode !== 'staff') return;
+        clearTimeout(staffSettingsTimer);
+        staffSettingsTimer = setTimeout(function () {
+          loadStaffStateFromServer();
+        }, 250);
+      };
+
+      authState.staffSettingsChannel = client
+        .channel('salon-settings-' + staffOwnerId + '-' + staffSalonId)
+        .on('broadcast', { event: 'settings_updated' }, function () {
+          scheduleStaffSettingsReload();
+        })
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'user_settings', filter: 'user_id=eq.' + staffOwnerId },
+          function (payload) {
+            const row = (payload && (payload.new || payload.old)) || null;
+            if (row && (row.salon_id || DEFAULT_SALON_ID) !== staffSalonId) return;
+            scheduleStaffSettingsReload();
+          }
+        )
+        .subscribe();
+
+      authState.staffPollTimer = setInterval(function () {
+        if (authState.mode !== 'staff') return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        loadStaffStateFromServer();
+      }, 60000);
+    }
+
+    authState.staffChannel = channel.subscribe();
   }
 
   // ---- Verified-role cache (used ONLY when the server cannot be reached to re-verify the role) ----
@@ -3443,6 +3495,22 @@
       if (st && Array.isArray(st.employees)) {
         syncStaffAccessEmployeeNames(st.employees);
       }
+      try {
+        const bc = client.channel('salon-settings-' + userId + '-' + salonId);
+        bc.subscribe(function (status) {
+          if (status === 'SUBSCRIBED') {
+            bc.send({
+              type: 'broadcast',
+              event: 'settings_updated',
+              payload: { salonId: salonId, ts: Date.now() }
+            }).finally(function () {
+              setTimeout(function () {
+                try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+              }, 400);
+            });
+          }
+        });
+      } catch (e) { /* ignore */ }
       return { ok: true };
     } catch (err) {
       console.error('saveUserSettingsNow error:', err);

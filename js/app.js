@@ -19265,6 +19265,7 @@
             '    <div class="form-group mb-0" style="min-width:0;">' +
             '      <label class="form-label" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Giờ đóng cửa mặc định</label>' +
             '      <div>' + renderTime24SelectHTML('att-default-close', defCloseVal, false, attDisAttr) + '</div>' +
+            '      <div id="att-default-hours-err" class="small text-danger hidden" style="margin-top:4px;font-size:11.5px;">Giờ đóng cửa phải sau giờ mở cửa (chỉ hỗ trợ ca trong ngày).</div>' +
             '    </div>' +
             '  </div>' +
             '  <div class="mb-3">' +
@@ -19280,14 +19281,17 @@
             weekdayDefs.map(function (wd) {
               const curWd = wdHoursMap[wd.key] || {};
               return (
-                '<div class="admin-owner-row admin-owner-row-compact" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;">' +
-                '  <span class="fw-600" style="min-width:58px;font-size:12.5px;flex-shrink:0;">' + wd.label + '</span>' +
-                '  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1;min-width:0;">' +
-                '    <div style="display:flex;justify-content:center;min-width:0;">' +
+                '<div class="admin-owner-row admin-owner-row-compact" style="display:flex;flex-direction:column;align-items:stretch;gap:4px;">' +
+                '  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;">' +
+                '    <span class="fw-600" style="min-width:58px;font-size:12.5px;flex-shrink:0;">' + wd.label + '</span>' +
+                '    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1;min-width:0;">' +
+                '      <div style="display:flex;justify-content:center;min-width:0;">' +
                 renderTime24SelectHTML('att-wd-open-' + wd.key, curWd.open || '', true, attDisAttr) + '</div>' +
-                '    <div style="display:flex;justify-content:center;min-width:0;">' +
+                '      <div style="display:flex;justify-content:center;min-width:0;">' +
                 renderTime24SelectHTML('att-wd-close-' + wd.key, curWd.close || '', true, attDisAttr) + '</div>' +
+                '    </div>' +
                 '  </div>' +
+                '  <div id="att-wd-err-' + wd.key + '" class="small text-danger hidden" style="font-size:11.5px;">Giờ đóng cửa phải sau giờ mở cửa.</div>' +
                 '</div>'
               );
             }).join('') +
@@ -19309,7 +19313,7 @@
             '      </div>' +
             '      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
             '        <div><label class="form-label small">Giờ mở cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-open', '', true, attDisAttr) + '</div></div>' +
-            '        <div><label class="form-label small">Giờ đóng cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-close', '', true, attDisAttr) + '</div></div>' +
+            '        <div><label class="form-label small">Giờ đóng cửa (24h)</label><div>' + renderTime24SelectHTML('att-ovr-close', '', true, attDisAttr) + '</div><div id="att-ovr-hours-err" class="small text-danger hidden" style="margin-top:4px;font-size:11.5px;">Giờ đóng cửa phải sau giờ mở cửa (chỉ hỗ trợ ca trong ngày).</div></div>' +
             '      </div>' +
             '    </div>' +
             (dateOvrKeys.length
@@ -21553,6 +21557,11 @@
           if (getSuperAdminInspectFlags().isLockedReadOnly) return;
           (async function () {
             try {
+              const vCheck = validateAttendanceHoursUI();
+              if (!vCheck.validDefaultAndWeekdays) {
+                utils.showToast(vCheck.firstErrorMsg || 'Giờ đóng cửa phải sau giờ mở cửa.', 'error');
+                return;
+              }
               const readTime24FromSelects = function (baseId) {
                 const hEl = document.getElementById(baseId + '-h');
                 const mEl = document.getElementById(baseId + '-m');
@@ -21621,6 +21630,11 @@
               }
               if (!oVal && !cVal && !nVal) {
                 utils.showToast('Nhập ghi chú hoặc chọn ít nhất Giờ mở cửa / Giờ đóng cửa cho ngày này.', 'warning');
+                return;
+              }
+              const vCheck = validateAttendanceHoursUI();
+              if (!vCheck.validOverride) {
+                utils.showToast('Giờ đóng cửa phải sau giờ mở cửa (chỉ hỗ trợ ca trong ngày).', 'error');
                 return;
               }
               state.settings = state.settings || {};
@@ -25836,7 +25850,72 @@
       }
     });
 
+    function validateAttendanceHoursUI() {
+      const readSelTime = function (baseId) {
+        const hEl = document.getElementById(baseId + '-h');
+        const mEl = document.getElementById(baseId + '-m');
+        if (!hEl) return '';
+        const hVal = String(hEl.value || '').trim();
+        const mVal = String((mEl && mEl.value) || '').trim();
+        if (!hVal) return '';
+        return normalizeTimeHHMM(hVal + ':' + (mVal || '00'));
+      };
+      const defOpen = readSelTime('att-default-open') || '09:00';
+      const defClose = readSelTime('att-default-close') || '19:00';
+      const defOpenMin = timeToMinutes(defOpen);
+      const defCloseMin = timeToMinutes(defClose);
+      const defInvalid = defOpenMin !== null && defCloseMin !== null && defCloseMin <= defOpenMin;
+      const defErrEl = document.getElementById('att-default-hours-err');
+      if (defErrEl) defErrEl.classList.toggle('hidden', !defInvalid);
+
+      let validDefaultAndWeekdays = !defInvalid;
+      let firstErrorMsg = defInvalid ? 'Giờ đóng cửa mặc định phải sau giờ mở cửa (chỉ hỗ trợ ca trong ngày).' : '';
+
+      const wdKeys = ['1', '2', '3', '4', '5', '6', '0'];
+      wdKeys.forEach(function (k) {
+        const oVal = readSelTime('att-wd-open-' + k);
+        const cVal = readSelTime('att-wd-close-' + k);
+        let wdInvalid = false;
+        if (oVal || cVal) {
+          const effO = timeToMinutes(oVal || defOpen);
+          const effC = timeToMinutes(cVal || defClose);
+          if (effO !== null && effC !== null && effC <= effO) {
+            wdInvalid = true;
+          }
+        }
+        const wdErrEl = document.getElementById('att-wd-err-' + k);
+        if (wdErrEl) wdErrEl.classList.toggle('hidden', !wdInvalid);
+        if (wdInvalid) {
+          validDefaultAndWeekdays = false;
+          if (!firstErrorMsg) firstErrorMsg = 'Giờ đóng cửa phải sau giờ mở cửa (chỉ hỗ trợ ca trong ngày).';
+        }
+      });
+
+      const ovrOpen = readSelTime('att-ovr-open');
+      const ovrClose = readSelTime('att-ovr-close');
+      let ovrInvalid = false;
+      if (ovrOpen || ovrClose) {
+        const effOvrO = timeToMinutes(ovrOpen || defOpen);
+        const effOvrC = timeToMinutes(ovrClose || defClose);
+        if (effOvrO !== null && effOvrC !== null && effOvrC <= effOvrO) {
+          ovrInvalid = true;
+        }
+      }
+      const ovrErrEl = document.getElementById('att-ovr-hours-err');
+      if (ovrErrEl) ovrErrEl.classList.toggle('hidden', !ovrInvalid);
+
+      return {
+        validDefaultAndWeekdays: validDefaultAndWeekdays,
+        validOverride: !ovrInvalid,
+        firstErrorMsg: firstErrorMsg
+      };
+    }
+
     document.addEventListener('change', function (e) {
+      const t = e.target;
+      if (t && t.id && /^att-(default|wd|ovr)-/.test(t.id)) {
+        validateAttendanceHoursUI();
+      }
       if (isEmailInputElement(e.target)) {
         validateEmailInputElement(e.target);
       }
@@ -26357,12 +26436,18 @@
         if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
           App.supabaseSync.checkOwnerLockStatus();
         }
+        if (App.supabaseSync && typeof App.supabaseSync.verifyStaffCodeVersionOnResume === 'function') {
+          App.supabaseSync.verifyStaffCodeVersionOnResume();
+        }
         updateTrialCountdownBadge();
       }
     });
     window.addEventListener('focus', function () {
       if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
         App.supabaseSync.checkOwnerLockStatus();
+      }
+      if (App.supabaseSync && typeof App.supabaseSync.verifyStaffCodeVersionOnResume === 'function') {
+        App.supabaseSync.verifyStaffCodeVersionOnResume();
       }
       updateTrialCountdownBadge();
     });
