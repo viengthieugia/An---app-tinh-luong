@@ -208,6 +208,12 @@ Deno.serve(async (req: Request) => {
         reason: 'staff_access_not_found'
       });
     }
+    if (access.is_active === false || access.deleted_at) {
+      return reply(403, {
+        error: 'Mã đăng nhập nhân viên đã bị vô hiệu hóa.',
+        reason: 'staff_access_inactive'
+      });
+    }
 
     const ownerId = String(access.salon_owner_id ?? access.owner_id ?? '').trim();
     const empId = String(access.employee_id ?? access.staff_id ?? '').trim();

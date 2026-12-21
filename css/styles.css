@@ -6359,13 +6359,16 @@ body.is-auth-gated .mobile-nav {
 }
 
 .emp-access-code-half {
-  width: 96px;
-  max-width: 50%;
+  width: 152px;
+  min-width: 140px;
+  max-width: 60%;
   flex: 0 0 auto;
   text-align: center;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
+  padding-left: 8px;
+  padding-right: 8px;
 }
 
 .emp-access-actions-3row {

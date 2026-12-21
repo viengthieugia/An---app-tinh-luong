@@ -2561,18 +2561,27 @@
       })
       .join('');
 
-    const autoCode = emp.accessCode && /^\d{6}$/.test(String(emp.accessCode))
-      ? String(emp.accessCode)
-      : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
-    if (!emp.accessCode) {
-      emp.accessCode = autoCode;
-    }
+    const supaCodeMap =
+      App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffCodeByEmpId
+        ? App.supabaseSync.authState.ownerStaffCodeByEmpId
+        : {};
+    const existing10Code = [supaCodeMap[emp.id], emp.loginCode, emp.accessCode].find(function (c) {
+      return /^\d{10}$/.test(String(c || '').trim());
+    });
+    const autoCode = existing10Code
+      ? String(existing10Code).trim()
+      : (App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
+          ? App.supabaseSync.generate10DigitCode()
+          : String(Math.floor(1000000000 + Math.random() * 9000000000)));
+    if (!emp.loginCode) emp.loginCode = autoCode;
+    if (!emp.accessCode) emp.accessCode = autoCode;
     const supaStaffMap =
       App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
         ? App.supabaseSync.authState.ownerStaffByEmpId
         : {};
     const empAccessEmail = String(emp.email || supaStaffMap[emp.id] || '').trim();
-    const hasAccessEmail = Boolean(empAccessEmail && empAccessEmail.indexOf('@') !== -1);
+    const isInternalStaffEmail = /@staff\.local$/i.test(empAccessEmail);
+    const hasAccessEmail = Boolean((empAccessEmail && empAccessEmail.indexOf('@') !== -1) || /^\d{10}$/.test(autoCode));
     const unlockReqEntries = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : [])
       .filter(function (r) { return r && r.employeeId === emp.id && isStaffDayUnlockRequested(r); })
       .sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
@@ -2660,21 +2669,17 @@
       '    </button>' +
       (uiState.empInfoAccessOpen
         ? '    <div class="mt-2">' +
-          '      <div class="small text-muted mb-2">Nhân viên dùng Email + Mã đăng nhập 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
+          '      <div class="small text-muted mb-2">Nhân viên chỉ cần nhập Mã đăng nhập 10 chữ số để xem bảng lương cá nhân (Chỉ xem).</div>' +
           '      <div class="emp-access-grid">' +
           '        <div class="form-group mb-0">' +
-          '          <label class="form-label" for="emp-access-email-input">Email nhân viên</label>' +
-          '          <input id="emp-access-email-input" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
-          '        </div>' +
-          '        <div class="form-group mb-0">' +
-          '          <label class="form-label" for="emp-access-code-input">Mã đăng nhập (6 chữ số)</label>' +
+          '          <label class="form-label" for="emp-access-code-input">Mã đăng nhập (10 chữ số)</label>' +
           '          <div class="emp-code-inline-row">' +
-          '            <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
-          '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
+          '            <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="10" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+          '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi / Cấp lại mã 10 số</button>' +
           '          </div>' +
           '        </div>' +
           '        <div class="btn-group emp-access-actions emp-access-actions-3row">' +
-          '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy</button>' +
+          '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy mã</button>' +
           '          <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Lưu và cấp mã</button>' +
           '          <button type="button" id="btn-delete-emp-access" class="btn btn-sm emp-access-btn-wide ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
           '        </div>' +
@@ -2894,6 +2899,10 @@
       ? emps.find(function (e) { return e && e.id === selectedCfgId; }) || null
       : null;
 
+    const supaCodeMapList =
+      App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffCodeByEmpId
+        ? App.supabaseSync.authState.ownerStaffCodeByEmpId
+        : {};
     const gridHTML = emps.length
       ? '<div id="emp-settings-grid" class="emp-settings-grid-3' + (isReorderMode ? ' is-reorder-mode' : '') + '">' +
         emps
@@ -2932,11 +2941,17 @@
           ? App.supabaseSync.authState.ownerStaffByEmpId
           : {};
       const empAccessEmail = String(selEmp.email || supaStaffMap[selEmp.id] || '').trim();
-      const hasCfgAccessEmail = Boolean(empAccessEmail && empAccessEmail.indexOf('@') !== -1);
-      const autoCode =
-        selEmp.accessCode && /^\d{6}$/.test(String(selEmp.accessCode))
-          ? String(selEmp.accessCode)
-          : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
+      const isInternalStaffEmail = /@staff\.local$/i.test(empAccessEmail);
+      const existing10Cfg = [supaCodeMapList[selEmp.id], selEmp.loginCode, selEmp.accessCode].find(function (c) {
+        return /^\d{10}$/.test(String(c || '').trim());
+      });
+      const autoCode = existing10Cfg
+        ? String(existing10Cfg).trim()
+        : (App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
+            ? App.supabaseSync.generate10DigitCode()
+            : String(Math.floor(1000000000 + Math.random() * 9000000000)));
+      const hasCfgAccessEmail = Boolean((empAccessEmail && empAccessEmail.indexOf('@') !== -1) || /^\d{10}$/.test(autoCode));
+      if (!selEmp.loginCode) selEmp.loginCode = autoCode;
       if (!selEmp.accessCode) selEmp.accessCode = autoCode;
       const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
       const zusLabel =
@@ -3089,24 +3104,20 @@
         '  </div>' +
         '  <div class="payslip-summary-box mt-2">' +
         '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-access">' +
-        '      <span class="fw-bold">🔑 Email &amp; Mã đăng nhập</span>' +
+        '      <span class="fw-bold">🔑 Mã đăng nhập (10 số)</span>' +
         '      <span class="small text-muted">' + (accessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
         '    </button>' +
         (accessOpen
           ? '    <div class="emp-access-grid mt-2">' +
             '      <div class="form-group mb-0">' +
-            '        <label class="form-label" for="emp-cfg-email">Email</label>' +
-            '        <input id="emp-cfg-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
-            '      </div>' +
-            '      <div class="form-group mb-0">' +
-            '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (6 chữ số)</label>' +
+            '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (10 chữ số)</label>' +
             '        <div class="emp-code-inline-row">' +
-            '          <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
-            '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi mã mới</button>' +
+            '          <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="10" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+            '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi / Cấp lại mã 10 số</button>' +
             '        </div>' +
             '      </div>' +
             '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
-            '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Sao chép</button>' +
+            '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Copy mã</button>' +
             '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
             '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
             '      </div>' +
@@ -16261,8 +16272,9 @@
 
   function openEmployeeAccessShareModal(opts) {
     const o = opts || {};
-    const email = String(o.email || '').trim();
-    const code = String(o.code || '').trim();
+    const rawEmail = String(o.email || '').trim();
+    const showLegacyEmail = Boolean(rawEmail && !/@staff\.local$/i.test(rawEmail));
+    const code = String(o.loginCode || o.code || '').trim();
     const empName = String(o.empName || '').trim();
     const salonName = String((state && state.settings && state.settings.appName) || 'Salon của tôi').trim();
     const salonLogo = typeof getSalonLogo === 'function' ? getSalonLogo() : '';
@@ -16273,7 +16285,7 @@
     openModal({
       title: '🔑 Thông tin đăng nhập nhân viên',
       bodyHTML:
-        '<p class="mb-3" style="font-weight:600">Hãy cung cấp email và mã đăng nhập cho nhân viên</p>' +
+        '<p class="mb-3" style="font-weight:600">Hãy gửi Mã đăng nhập (10 số) này cho nhân viên</p>' +
         '<div class="payslip-summary-box">' +
         '  <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">' +
         logoHTML +
@@ -16282,10 +16294,8 @@
         (empName ? '      <div class="small text-muted">' + utils.escapeHTML(empName) + '</div>' : '') +
         '    </div>' +
         '  </div>' +
-        '  <div class="small text-muted">Email</div>' +
-        '  <div class="fw-bold mb-2" style="word-break:break-all">' + utils.escapeHTML(email) + '</div>' +
-        '  <div class="small text-muted">Mã đăng nhập</div>' +
-        '  <div class="fw-bold" style="font-size:18px;letter-spacing:2px">' + utils.escapeHTML(code) + '</div>' +
+        '  <div class="small text-muted">Mã đăng nhập (10 chữ số)</div>' +
+        '  <div class="fw-bold mb-2" style="font-size:20px;letter-spacing:2px;font-family:monospace">' + utils.escapeHTML(code) + '</div>' +
         '</div>',
       buttons: [
         {
@@ -16295,18 +16305,18 @@
             downloadEmployeeAccessCardImage({
               salonName: salonName,
               salonLogo: salonLogo,
-              email: email,
+              email: showLegacyEmail ? rawEmail : '',
               code: code,
               empName: empName
             });
           }
         },
         {
-          label: 'Sao chép',
+          label: 'Copy mã',
           className: 'btn-outline',
           onClick: function () {
-            utils.copyText(email + '\n' + code).then(function (ok) {
-              if (ok) utils.showToast('Đã sao chép Email và Mã đăng nhập!', 'success');
+            utils.copyText(code).then(function (ok) {
+              if (ok) utils.showToast('Đã copy mã đăng nhập 10 số!', 'success');
             });
           }
         },
@@ -16445,9 +16455,12 @@
 
     const startDayNum = parseInt((periodStart || '').slice(8, 10), 10);
     const cycleDay = Number.isFinite(startDayNum) ? Math.max(1, Math.min(28, startDayNum)) : emp.cycleDay || 1;
-    const finalCode = /^\d{6}$/.test(codeVal)
+    const finalCode = /^\d{10}$/.test(codeVal)
       ? codeVal
-      : (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)));
+      : (App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
+          ? App.supabaseSync.generate10DigitCode()
+          : String(Math.floor(1000000000 + Math.random() * 9000000000)));
+    const effectiveEmail = emailVal || (/^\d{10}$/.test(finalCode) ? (finalCode + '@staff.local') : '');
 
     storage.commitMutation(state, {
       action: 'CONFIG',
@@ -16470,7 +16483,8 @@
         workStartTime: workStartTime,
         workEndTime: workEndTime,
         cycleDay: cycleDay,
-        email: emailVal,
+        email: effectiveEmail,
+        loginCode: finalCode,
         accessCode: finalCode
       }),
       reason: 'Cập nhật chi tiết hồ sơ nhân viên',
@@ -16490,7 +16504,8 @@
         target.workStartTime = workStartTime;
         target.workEndTime = workEndTime;
         target.cycleDay = cycleDay;
-        target.email = emailVal;
+        target.email = effectiveEmail;
+        target.loginCode = finalCode;
         target.accessCode = finalCode;
 
         // 2-way sync Ô 2 ("Nhân viên") -> state.zus for the active payroll period (only if period is NOT locked)
@@ -16522,13 +16537,17 @@
 
     clearEmpCfgDraft();
 
-    if (emailVal && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+    if ((effectiveEmail || /^\d{10}$/.test(finalCode)) && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
       if (triggerBtn) triggerBtn.disabled = true;
-      const res = await App.supabaseSync.provisionStaffAccess(getEmployee(emp.id) || emp, finalCode);
+      const res = await App.supabaseSync.provisionStaffAccess(getEmployee(emp.id) || emp, { loginCode: finalCode });
       if (triggerBtn) triggerBtn.disabled = false;
       const updatedEmp = getEmployee(emp.id);
       if (res && res.ok) {
-        if (updatedEmp) updatedEmp.codeVersion = res.codeVersion;
+        if (updatedEmp) {
+          updatedEmp.codeVersion = res.codeVersion;
+          if (res.email) updatedEmp.email = res.email;
+          if (res.loginCode) updatedEmp.loginCode = res.loginCode;
+        }
         storage.saveStateRaw(state);
         utils.showToast('Đã lưu thông tin & đồng bộ mã đăng nhập cho ' + name + '!', 'success');
       } else {
@@ -16619,12 +16638,24 @@
   function handleAddEmployeeModal() {
     const defPeriod = utils.getDefaultMonthPeriod(1);
     const nextNum = state.employees.length + 1;
+    const initial10Code = App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
+      ? App.supabaseSync.generate10DigitCode()
+      : String(Math.floor(1000000000 + Math.random() * 9000000000));
     openModal({
       title: '➕ Thêm nhân viên mới',
       bodyHTML:
         '<div class="form-group">' +
         '  <label class="form-label">Tên nhân viên *</label>' +
         '  <input id="new-emp-name" class="input" type="text" value="Nhân viên ' + nextNum + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="new-emp-login-code">Mã đăng nhập (10 số)</label>' +
+        '  <div class="emp-code-inline-row" style="gap:6px;">' +
+        '    <input id="new-emp-login-code" class="input" type="text" inputmode="numeric" maxlength="10" readonly value="' + utils.escapeHTML(initial10Code) + '" style="font-family:monospace;letter-spacing:1.5px;font-weight:700;" />' +
+        '    <button type="button" id="btn-regen-new-emp-code" class="btn btn-outline btn-sm" style="white-space:nowrap;">🔄 Tạo mã mới</button>' +
+        '    <button type="button" id="btn-copy-new-emp-code" class="btn btn-outline btn-sm" style="white-space:nowrap;">📋 Copy mã</button>' +
+        '  </div>' +
+        '  <div class="small text-muted mt-1">Nhân viên chỉ cần nhập mã 10 số này để đăng nhập (không cần email/mật khẩu).</div>' +
         '</div>' +
         '<div class="form-group">' +
         '  <label class="form-label">Lương cứng tối thiểu *</label>' +
@@ -16651,6 +16682,10 @@
             const sal = utils.parsePLN(bodyEl.querySelector('#new-emp-salary').value, false);
             const pStart = bodyEl.querySelector('#new-emp-start').value;
             const pEnd = bodyEl.querySelector('#new-emp-end').value;
+            const codeInp = bodyEl.querySelector('#new-emp-login-code');
+            const loginCode = codeInp && /^\d{10}$/.test(codeInp.value.trim())
+              ? codeInp.value.trim()
+              : initial10Code;
             const err = bodyEl.querySelector('#new-emp-err');
 
             if (!name) {
@@ -16676,6 +16711,9 @@
               periodStart: pStart,
               periodEnd: pEnd,
               cycleDay: parseInt(pStart.slice(8, 10), 10) || 1,
+              loginCode: loginCode,
+              accessCode: loginCode,
+              email: loginCode + '@staff.local',
               isHidden: false
             };
 
@@ -16695,14 +16733,54 @@
               }
             });
 
+            if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+              App.supabaseSync.provisionStaffAccess(newEmp, { loginCode: loginCode }).then(function (res) {
+                if (res && res.ok) {
+                  const target = getEmployee(newEmp.id);
+                  if (target) {
+                    target.codeVersion = res.codeVersion;
+                    storage.saveStateRaw(state);
+                  }
+                  renderEmployees();
+                } else if (res && res.error) {
+                  utils.showToast('Đã thêm nhân viên, nhưng chưa đồng bộ mã 10 số: ' + res.error, 'warning', 5000);
+                }
+              });
+            }
+
             close();
-            utils.showToast('Đã thêm ' + newEmp.name + '!', 'success');
+            utils.showToast('Đã thêm ' + newEmp.name + ' (Mã: ' + loginCode + ')!', 'success');
             renderAll();
           }
         }
       ],
       onMount: function (bodyEl) {
         bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const codeEl = bodyEl.querySelector('#new-emp-login-code');
+        const regenBtn = bodyEl.querySelector('#btn-regen-new-emp-code');
+        const copyBtn = bodyEl.querySelector('#btn-copy-new-emp-code');
+        const refreshCodeFromServer = async function () {
+          if (!codeEl) return;
+          if (App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function') {
+            const c = await App.supabaseSync.generateUniqueStaffCode10();
+            if (/^\d{10}$/.test(c)) codeEl.value = c;
+          } else {
+            codeEl.value = String(Math.floor(1000000000 + Math.random() * 9000000000));
+          }
+        };
+        refreshCodeFromServer();
+        if (regenBtn) {
+          regenBtn.addEventListener('click', function () {
+            refreshCodeFromServer();
+          });
+        }
+        if (copyBtn && codeEl) {
+          copyBtn.addEventListener('click', function () {
+            utils.copyText(codeEl.value.trim()).then(function (ok) {
+              if (ok) utils.showToast('Đã copy mã đăng nhập 10 số!', 'success');
+            });
+          });
+        }
         const startEl = bodyEl.querySelector('#new-emp-start');
         const endEl = bodyEl.querySelector('#new-emp-end');
         if (startEl && endEl) {
@@ -21724,84 +21802,49 @@
           captureEmpCfgDraft(emp.id);
           uiState.employeesConfigSelectedId = emp.id;
           uiState.activeTab = 'employees';
-          const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
-          const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
-          if (emailInp && validateEmailInputElement(emailInp)) {
-            emailInp.focus();
-            return;
+          let newCode = codeInp ? codeInp.value.trim() : '';
+          if (!/^\d{10}$/.test(newCode)) {
+            newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
+              ? await App.supabaseSync.generateUniqueStaffCode10()
+              : String(Math.floor(1000000000 + Math.random() * 9000000000));
           }
-          if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-            if (emailInp) {
-              setEmailAsciiError(emailInp, true);
-              const errEl = emailInp.parentElement && emailInp.parentElement.querySelector(':scope > .email-ascii-error');
-              if (errEl) errEl.textContent = 'Vui lòng nhập Email nhân viên hợp lệ.';
-              emailInp.focus();
-            } else {
-              utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
-            }
-            return;
-          }
-          const newCode =
-            !codeInp || !/^\d{6}$/.test(codeInp.value.trim())
-              ? (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)))
-              : codeInp.value.trim();
-          emp.email = emailVal;
+          emp.loginCode = newCode;
           emp.accessCode = newCode;
+          if (!emp.email || /@staff\.local$/i.test(emp.email)) {
+            emp.email = newCode + '@staff.local';
+          }
           if (codeInp) codeInp.value = newCode;
 
           if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
             actEl.disabled = true;
-            if (typeof App.supabaseSync.checkStaffEmailDuplicate === 'function') {
-              const dupRes = await App.supabaseSync.checkStaffEmailDuplicate(emailVal, emp.id);
-              if (dupRes && dupRes.available === false) {
-                actEl.disabled = false;
-                if (emailInp) {
-                  setEmailAsciiError(emailInp, true);
-                  const errEl = emailInp.parentElement && emailInp.parentElement.querySelector(':scope > .email-ascii-error');
-                  if (errEl) errEl.textContent = dupRes.error || 'Email này đã được sử dụng cho tài khoản khác.';
-                  emailInp.focus();
-                } else {
-                  utils.showToast(dupRes.error || 'Email này đã được sử dụng cho tài khoản khác.', 'error');
-                }
-                return;
-              }
-            }
-            App.supabaseSync.provisionStaffAccess(emp, newCode).then(function (res) {
+            App.supabaseSync.provisionStaffAccess(emp, { loginCode: newCode }).then(function (res) {
               actEl.disabled = false;
               uiState.employeesConfigSelectedId = emp.id;
               uiState.activeTab = 'employees';
               if (res && res.ok) {
                 emp.codeVersion = res.codeVersion;
+                if (res.email) emp.email = res.email;
+                if (res.loginCode) emp.loginCode = res.loginCode;
                 uiState.empCfgAccessOpen = false;
                 storage.saveStateRaw(state);
-                utils.showToast('Đã lưu Email & cấp mã (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
+                utils.showToast('Đã cấp mã 10 số (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
                 renderEmployees();
-                openEmployeeAccessShareModal({ email: emailVal, code: newCode, empName: emp.name || '' });
+                openEmployeeAccessShareModal({ loginCode: newCode, code: newCode, empName: emp.name || '' });
               } else {
                 const errMsg = String((res && res.error) || '');
-                const isEmailApiErr = /HTTP 500|Unable to validate email address|invalid format/i.test(errMsg);
-                if (!isEmailApiErr) {
-                  storage.saveStateRaw(state);
-                  utils.showToast(errMsg || 'Đã lưu local, nhưng chưa đồng bộ được tài khoản.', 'warning');
-                }
+                storage.saveStateRaw(state);
+                utils.showToast(errMsg || 'Đã lưu local, nhưng chưa đồng bộ được tài khoản.', 'warning');
                 renderEmployees();
-                if (isEmailApiErr) {
-                  const cfgEmailEl = document.getElementById('emp-cfg-email');
-                  if (cfgEmailEl) {
-                    setEmailAsciiError(cfgEmailEl, true);
-                    cfgEmailEl.focus();
-                  }
-                }
               }
             });
           } else {
             emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
             uiState.empCfgAccessOpen = false;
             storage.saveStateRaw(state);
-            utils.showToast('Đã lưu Email & Mã đăng nhập (' + newCode + ')!', 'success');
+            utils.showToast('Đã lưu Mã đăng nhập 10 số (' + newCode + ')!', 'success');
             renderEmployees();
-            openEmployeeAccessShareModal({ email: emailVal, code: newCode, empName: emp.name || '' });
+            openEmployeeAccessShareModal({ loginCode: newCode, code: newCode, empName: emp.name || '' });
           }
           return;
         }
@@ -21869,15 +21912,64 @@
           await handleSaveEmployeeSettingsDetail(actEl.getAttribute('data-emp-id'), actEl);
           return;
         }
+        if (action === 'copy-emp-list-code') {
+          const codeText = String(actEl.getAttribute('data-login-code') || '').trim();
+          if (!codeText) {
+            utils.showToast('Nhân viên chưa có mã 10 số.', 'warning');
+            return;
+          }
+          utils.copyText(codeText).then(function (ok) {
+            if (ok) utils.showToast('Đã copy mã đăng nhập: ' + codeText, 'success');
+          });
+          return;
+        }
+        if (action === 'rotate-emp-list-code') {
+          const empId = actEl.getAttribute('data-emp-id');
+          const emp = getEmployee(empId);
+          if (!emp) return;
+          askConfirm({
+            title: '🔄 Đổi / Cấp lại mã 10 số',
+            message: 'Cấp mã đăng nhập 10 số mới cho ' + (emp.name || 'nhân viên') + '? Mã cũ sẽ bị vô hiệu hóa ngay lập tức.',
+            confirmLabel: 'Cấp mã mới',
+            confirmClass: 'btn-primary'
+          }).then(async function (ans) {
+            if (!ans || !ans.confirmed) return;
+            actEl.disabled = true;
+            const newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
+              ? await App.supabaseSync.generateUniqueStaffCode10()
+              : String(Math.floor(1000000000 + Math.random() * 9000000000));
+            emp.loginCode = newCode;
+            emp.accessCode = newCode;
+            if (!emp.email) emp.email = newCode + '@staff.local';
+            if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+              const res = await App.supabaseSync.provisionStaffAccess(emp, { loginCode: newCode });
+              actEl.disabled = false;
+              if (res && res.ok) {
+                emp.codeVersion = res.codeVersion;
+                if (res.email) emp.email = res.email;
+                storage.saveStateRaw(state);
+                utils.showToast('Đã cấp lại mã 10 số mới (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
+                renderEmployees();
+                openEmployeeAccessShareModal({ email: emp.email, loginCode: newCode, code: newCode, empName: emp.name || '' });
+              } else {
+                utils.showToast((res && res.error) || 'Không thể cấp lại mã 10 số.', 'error');
+              }
+            } else {
+              actEl.disabled = false;
+              emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
+              storage.saveStateRaw(state);
+              utils.showToast('Đã cấp lại mã 10 số mới (' + newCode + ')!', 'success');
+              renderEmployees();
+            }
+          });
+          return;
+        }
         if (action === 'copy-emp-cfg-access') {
           captureEmpCfgDraft(actEl.getAttribute('data-emp-id'));
-          const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
-          const emailText = emailInp ? emailInp.value.trim() : '';
           const codeText = codeInp ? codeInp.value.trim() : '';
-          const txt = emailText + '\n' + codeText;
-          utils.copyText(txt).then(function (ok) {
-            if (ok) utils.showToast('Đã sao chép Email và Mã đăng nhập!', 'success');
+          utils.copyText(codeText).then(function (ok) {
+            if (ok) utils.showToast('Đã copy mã đăng nhập 10 số!', 'success');
           });
           return;
         }
@@ -21949,13 +22041,16 @@
           if (currentEmail) {
             emp.email = currentEmail;
           }
-          const newCode = App.supabaseSync
-            ? App.supabaseSync.generate6DigitCode()
-            : String(Math.floor(100000 + Math.random() * 900000));
+          actEl.disabled = true;
+          const newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
+            ? await App.supabaseSync.generateUniqueStaffCode10()
+            : String(Math.floor(1000000000 + Math.random() * 9000000000));
+          actEl.disabled = false;
+          emp.loginCode = newCode;
           emp.accessCode = newCode;
           if (codeInp) codeInp.value = newCode;
           storage.saveStateRaw(state);
-          utils.showToast('Đã tạo mã mới (' + newCode + '). Bấm "Lưu" hoặc "Lưu và cấp mã" để áp dụng!', 'info');
+          utils.showToast('Đã tạo mã 10 số mới (' + newCode + '). Bấm "Lưu và cấp mã" để vô hiệu hóa mã cũ!', 'info');
           return;
         }
         if (action === 'delete-emp-cfg-access') {
@@ -24109,33 +24204,34 @@
         }
         if (action === 'supabase-login-staff') {
           if (!App.supabaseSync) return;
-          const emailInp = document.getElementById('auth-staff-email');
-          const codeInp = document.getElementById('auth-staff-code');
+          const loginInp = document.getElementById('auth-staff-login-input');
           const rememberChk = document.getElementById('auth-staff-remember');
           const errEl = document.getElementById('auth-staff-error');
-          const email = emailInp ? emailInp.value.trim() : '';
-          const code = codeInp ? codeInp.value.trim() : '';
-          if (!email || !/^\d{6}$/.test(code)) {
+          const loginVal = loginInp ? loginInp.value.trim() : '';
+
+          if (!/^\d{10}$/.test(loginVal)) {
             if (errEl) {
-              errEl.textContent = 'Vui lòng nhập Email hợp lệ và Mã đăng nhập gồm đúng 6 chữ số.';
+              errEl.textContent = 'Vui lòng nhập đúng Mã đăng nhập gồm 10 chữ số.';
               errEl.classList.remove('hidden');
             }
             return;
           }
+
+          if (errEl) errEl.classList.add('hidden');
           actEl.disabled = true;
-          App.supabaseSync.signInStaffWithCode(email, code).then(function (res) {
+          App.supabaseSync.signInStaffWithCode(loginVal).then(function (res) {
             actEl.disabled = false;
             if (res && res.error) {
               if (errEl) {
-                errEl.textContent = res.error.message || 'Email hoặc Mã đăng nhập không đúng.';
+                errEl.textContent = res.error.message || 'Mã đăng nhập 10 số không đúng hoặc đã bị vô hiệu hóa.';
                 errEl.classList.remove('hidden');
               }
               return;
             }
             saveLoginCreds(
               STAFF_CREDS_STORAGE_KEY,
-              email,
-              code,
+              loginVal,
+              '',
               rememberChk ? rememberChk.checked : true
             );
           });
@@ -25295,13 +25391,10 @@
           return;
         }
         if (action === 'copy-emp-access') {
-          const emailInp = document.getElementById('emp-access-email-input');
           const codeInp = document.getElementById('emp-access-code-input');
-          const txt =
-            'Email: ' + (emailInp ? emailInp.value.trim() : '') +
-            ' | Mã đăng nhập: ' + (codeInp ? codeInp.value.trim() : '');
+          const txt = codeInp ? codeInp.value.trim() : '';
           utils.copyText(txt).then(function (ok) {
-            if (ok) utils.showToast('Đã sao chép Email và Mã đăng nhập!', 'success');
+            if (ok) utils.showToast('Đã copy mã đăng nhập 10 số!', 'success');
           });
           return;
         }
@@ -25315,89 +25408,57 @@
           if (currentEmail) {
             emp.email = currentEmail;
           }
-          const newCode = App.supabaseSync
-            ? App.supabaseSync.generate6DigitCode()
-            : String(Math.floor(100000 + Math.random() * 900000));
+          actEl.disabled = true;
+          const newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
+            ? await App.supabaseSync.generateUniqueStaffCode10()
+            : String(Math.floor(1000000000 + Math.random() * 9000000000));
+          actEl.disabled = false;
+          emp.loginCode = newCode;
           emp.accessCode = newCode;
           if (codeInp) codeInp.value = newCode;
           storage.saveStateRaw(state);
-          utils.showToast('Đã tạo mã mới (' + newCode + '). Bấm "Lưu & Cấp mã" để đồng bộ!', 'info');
+          utils.showToast('Đã tạo mã 10 số mới (' + newCode + '). Bấm "Lưu và cấp mã" để vô hiệu hóa mã cũ!', 'info');
           return;
         }
         if (action === 'save-emp-access') {
           const empId = actEl.getAttribute('data-emp-id');
           const emp = (state.employees || []).find(function (e) { return e.id === empId; });
           if (!emp) return;
-          const emailInp = document.getElementById('emp-access-email-input');
           const codeInp = document.getElementById('emp-access-code-input');
-          const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
-          if (emailInp && validateEmailInputElement(emailInp)) {
-            emailInp.focus();
-            return;
+          let newCode = codeInp ? codeInp.value.trim() : '';
+          if (!/^\d{10}$/.test(newCode)) {
+            newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
+              ? await App.supabaseSync.generateUniqueStaffCode10()
+              : String(Math.floor(1000000000 + Math.random() * 9000000000));
           }
-          if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-            if (emailInp) {
-              setEmailAsciiError(emailInp, true);
-              const errEl = emailInp.parentElement && emailInp.parentElement.querySelector(':scope > .email-ascii-error');
-              if (errEl) errEl.textContent = 'Vui lòng nhập Email nhân viên hợp lệ.';
-              emailInp.focus();
-            } else {
-              utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
-            }
-            return;
-          }
-          const newCode =
-            !codeInp || !/^\d{6}$/.test(codeInp.value.trim())
-              ? (App.supabaseSync ? App.supabaseSync.generate6DigitCode() : String(Math.floor(100000 + Math.random() * 900000)))
-              : codeInp.value.trim();
-
-          emp.email = emailVal;
+          emp.loginCode = newCode;
           emp.accessCode = newCode;
+          if (!emp.email || /@staff\.local$/i.test(emp.email)) {
+            emp.email = newCode + '@staff.local';
+          }
           if (codeInp) codeInp.value = newCode;
 
           if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
             actEl.disabled = true;
-            if (typeof App.supabaseSync.checkStaffEmailDuplicate === 'function') {
-              const dupRes = await App.supabaseSync.checkStaffEmailDuplicate(emailVal, emp.id);
-              if (dupRes && dupRes.available === false) {
-                actEl.disabled = false;
-                if (emailInp) {
-                  setEmailAsciiError(emailInp, true);
-                  const errEl = emailInp.parentElement && emailInp.parentElement.querySelector(':scope > .email-ascii-error');
-                  if (errEl) errEl.textContent = dupRes.error || 'Email này đã được sử dụng cho tài khoản khác.';
-                  emailInp.focus();
-                } else {
-                  utils.showToast(dupRes.error || 'Email này đã được sử dụng cho tài khoản khác.', 'error');
-                }
-                return;
-              }
-            }
-            App.supabaseSync.provisionStaffAccess(emp, newCode).then(function (res) {
+            App.supabaseSync.provisionStaffAccess(emp, { loginCode: newCode }).then(function (res) {
               actEl.disabled = false;
               if (res && res.ok) {
                 emp.codeVersion = res.codeVersion;
+                if (res.email) emp.email = res.email;
+                if (res.loginCode) emp.loginCode = res.loginCode;
                 storage.saveStateRaw(state);
-                utils.showToast('Đã cấp/cập nhật mã 6 số (' + newCode + ') cho ' + emp.name + '!', 'success');
+                utils.showToast('Đã cấp/cập nhật mã 10 số (' + newCode + ') cho ' + emp.name + '!', 'success');
                 renderEmployees();
               } else {
                 const errMsg = String((res && res.error) || '');
-                const isEmailApiErr = /HTTP 500|Unable to validate email address|invalid format/i.test(errMsg);
-                if (!isEmailApiErr) {
-                  storage.saveStateRaw(state);
-                  utils.showToast(errMsg || 'Đã lưu local, nhưng chưa đồng bộ được Edge Function.', 'warning');
-                } else {
-                  const accEmailEl = document.getElementById('emp-access-email-input');
-                  if (accEmailEl) {
-                    setEmailAsciiError(accEmailEl, true);
-                    accEmailEl.focus();
-                  }
-                }
+                storage.saveStateRaw(state);
+                utils.showToast(errMsg || 'Đã lưu local, nhưng chưa đồng bộ được Edge Function.', 'warning');
               }
             });
           } else {
             emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
             storage.saveStateRaw(state);
-            utils.showToast('Đã lưu Email & Mã 6 số (' + newCode + ')!', 'success');
+            utils.showToast('Đã lưu Mã 10 số (' + newCode + ')!', 'success');
           }
           return;
         }
@@ -27363,26 +27424,25 @@
       '    <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail).</p>' +
       '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
       '  </div>' +
-      '  <form id="auth-staff-form" class="auth-section-box" novalidate>' +
-      '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label" for="auth-staff-email">Email nhân viên</label>' +
-      '      <input id="auth-staff-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.email : '') + '" placeholder="nhanvien@example.com" autocomplete="email" />' +
-      '    </div>' +
-      '    <div class="form-group">' +
-      '      <label class="form-label" for="auth-staff-code">Mã đăng nhập (6 chữ số)</label>' +
-      '      <div class="auth-pw-wrap">' +
-      '        <input id="auth-staff-code" type="password" inputmode="numeric" maxlength="6" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.secret : '') + '" placeholder="••••••" autocomplete="one-time-code" />' +
-      '        <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-staff-code" aria-label="Hiện hoặc ẩn mã đăng nhập">Hiện</button>' +
-      '      </div>' +
-      '    </div>' +
-      '    <label class="auth-remember-row">' +
-      '      <input id="auth-staff-remember" type="checkbox"' + (!savedStaff || savedStaff.remember ? ' checked' : '') + ' />' +
-      '      <span>Lưu thông tin đăng nhập cho lần sau</span>' +
-      '    </label>' +
-      '    <p id="auth-staff-error" class="small text-danger hidden mb-2"></p>' +
-      '    <button type="submit" class="btn btn-outline" style="width:100%" data-action="supabase-login-staff">Xem bảng lương</button>' +
-      '  </form>' +
+      (function () {
+        const rawSaved = savedStaff ? String(savedStaff.email || '').trim() : '';
+        const savedCode10 = /^\d{10}$/.test(rawSaved) ? rawSaved : '';
+        return (
+          '  <form id="auth-staff-form" class="auth-section-box" novalidate>' +
+          '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
+          '    <div class="form-group">' +
+          '      <label id="auth-staff-login-label" class="form-label" for="auth-staff-login-input">Mã đăng nhập (10 số)</label>' +
+          '      <input id="auth-staff-login-input" type="text" inputmode="numeric" maxlength="10" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" value="' + utils.escapeHTML(savedCode10) + '" placeholder="Nhập 10 chữ số (VD: 0123456789)" autocomplete="one-time-code" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10);" />' +
+          '    </div>' +
+          '    <label class="auth-remember-row">' +
+          '      <input id="auth-staff-remember" type="checkbox"' + (!savedStaff || savedStaff.remember ? ' checked' : '') + ' />' +
+          '      <span>Lưu thông tin đăng nhập cho lần sau</span>' +
+          '    </label>' +
+          '    <p id="auth-staff-error" class="small text-danger hidden mb-2"></p>' +
+          '    <button type="submit" class="btn btn-outline" style="width:100%" data-action="supabase-login-staff">Xem bảng lương</button>' +
+          '  </form>'
+        );
+      })() +
       '</div>';
   }
 

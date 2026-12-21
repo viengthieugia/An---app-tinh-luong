@@ -225,6 +225,7 @@
     adminStaffEmployeePairs: new Set(),
     adminLoading: false,
     ownerStaffByEmpId: {},
+    ownerStaffCodeByEmpId: {},
     ownerManagerByEmpId: {},
     ownerAllStaffEmails: new Set(),
     ownerStaffList: [],
@@ -402,6 +403,28 @@
 
   function generate6DigitCode() {
     return String(Math.floor(100000 + Math.random() * 900000));
+  }
+
+  function generate10DigitCode() {
+    let out = '';
+    for (let i = 0; i < 10; i++) {
+      out += String(Math.floor(Math.random() * 10));
+    }
+    return out;
+  }
+
+  async function generateUniqueStaffCode10() {
+    const client = getClient();
+    if (client) {
+      try {
+        const res = await client.rpc('generate_unique_staff_code_10');
+        const code = String((res && res.data) || '').trim();
+        if (!res.error && /^\d{10}$/.test(code)) {
+          return code;
+        }
+      } catch (_e) { /* fallback to local */ }
+    }
+    return generate10DigitCode();
   }
 
   function normalizeWorkDateKey(dateInput) {
@@ -2937,12 +2960,45 @@
     });
   }
 
-  async function signInStaffWithCode(email, code6Digits) {
+  async function signInStaffWithCode(emailOrLoginCode, code6Digits) {
     const client = getClient();
     if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
     authState.forcedLogoutMessage = '';
+    const rawIdentifier = String(emailOrLoginCode || '').trim();
+
+    // New 10-digit single-code login flow
+    if (/^\d{10}$/.test(rawIdentifier) && rawIdentifier.indexOf('@') === -1) {
+      try {
+        const fnRes = await client.functions.invoke('staff-code-login', {
+          body: { loginCode: rawIdentifier }
+        });
+        if (fnRes && fnRes.error) {
+          const msg = await formatEdgeFunctionError('staff-code-login', fnRes.error);
+          return { error: { message: msg || 'Mã đăng nhập 10 số không đúng hoặc đã bị vô hiệu hóa.' } };
+        }
+        const data = fnRes && fnRes.data ? fnRes.data : {};
+        if (data.error) {
+          return { error: { message: data.error } };
+        }
+        if (!data.session || !data.session.access_token || !data.session.refresh_token) {
+          return { error: { message: 'Không nhận được phiên đăng nhập hợp lệ từ máy chủ.' } };
+        }
+        const sessRes = await client.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token
+        });
+        if (sessRes && sessRes.error) {
+          return { error: sessRes.error };
+        }
+        return { data: sessRes ? sessRes.data : data, error: null };
+      } catch (err) {
+        return { error: { message: (err && err.message) || 'Lỗi đăng nhập bằng mã 10 số.' } };
+      }
+    }
+
+    // Legacy email + 6-digit password flow
     return client.auth.signInWithPassword({
-      email: normalizeEmail(email),
+      email: normalizeEmail(rawIdentifier),
       password: String(code6Digits || '').trim()
     });
   }
@@ -4335,6 +4391,7 @@
     const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
     if (!client || !ownerId || authState.mode !== 'owner') {
       authState.ownerStaffByEmpId = {};
+      authState.ownerStaffCodeByEmpId = {};
       authState.ownerManagerByEmpId = {};
       authState.ownerAllStaffEmails = new Set();
       authState.ownerStaffList = [];
@@ -4343,10 +4400,10 @@
     try {
       let res = await client
         .from('staff_access')
-        .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, is_manager, role, updated_at')
+        .select('id, employee_id, staff_id, email, staff_email, login_code, is_active, deleted_at, salon_id, salon_owner_id, is_manager, role, updated_at')
         .eq('salon_owner_id', ownerId)
         .order('updated_at', { ascending: false });
-      if (res && res.error && /is_manager|role/i.test(res.error.message || '')) {
+      if (res && res.error && /login_code|is_active|deleted_at|is_manager|role/i.test(res.error.message || '')) {
         res = await client
           .from('staff_access')
           .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, updated_at')
@@ -4354,15 +4411,18 @@
           .order('updated_at', { ascending: false });
       }
       const map = {};
+      const codeMap = {};
       const mgrMap = {};
       const allEmailSet = new Set();
       const list = [];
       if (res && !res.error && Array.isArray(res.data)) {
         res.data.forEach(function (row) {
           if (!row) return;
+          if (row.is_active === false || row.deleted_at) return;
           const em = normalizeEmail(row.email || row.staff_email);
-          if (!em) return;
-          allEmailSet.add(em);
+          const lCode = /^\d{10}$/.test(String(row.login_code || '').trim()) ? String(row.login_code).trim() : '';
+          if (!em && !lCode) return;
+          if (em) allEmailSet.add(em);
           const rowSid = row.salon_id || DEFAULT_SALON_ID;
           if (rowSid !== salonId) return;
           const empId = row.employee_id || row.staff_id || '';
@@ -4370,7 +4430,8 @@
             row.is_manager === true || String(row.role || '').trim().toLowerCase() === 'manager'
           );
           if (empId) {
-            map[empId] = em;
+            if (em) map[empId] = em;
+            if (lCode) codeMap[empId] = lCode;
             mgrMap[empId] = isMgr;
           }
           list.push({
@@ -4378,6 +4439,7 @@
             employee_id: empId,
             email: em,
             staff_email: normalizeEmail(row.staff_email || row.email),
+            login_code: lCode,
             salon_id: rowSid,
             salon_owner_id: row.salon_owner_id || ownerId,
             is_manager: isMgr,
@@ -4387,6 +4449,7 @@
         });
       }
       authState.ownerStaffByEmpId = map;
+      authState.ownerStaffCodeByEmpId = codeMap;
       authState.ownerManagerByEmpId = mgrMap;
       authState.ownerAllStaffEmails = allEmailSet;
       authState.ownerStaffList = list;
@@ -5387,32 +5450,48 @@
     }
   }
 
-  async function provisionStaffAccess(emp, newCode) {
+  async function provisionStaffAccess(emp, newCodeOrOpts) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
     if (!client || !ownerId || authState.mode !== 'owner') {
       return { ok: false, error: 'Chỉ Chủ tiệm đang đăng nhập mới có thể cấp mã nhân viên.' };
     }
-    const email = normalizeEmail(emp.email);
+    const opts = typeof newCodeOrOpts === 'object' && newCodeOrOpts !== null
+      ? newCodeOrOpts
+      : { code: newCodeOrOpts };
+    const rawLoginCode = String(opts.loginCode || opts.code || '').trim();
+    const is10Digit = /^\d{10}$/.test(rawLoginCode);
+    const is6Digit = /^\d{6}$/.test(rawLoginCode);
+    if (!is10Digit && !is6Digit) {
+      return { ok: false, error: 'Mã đăng nhập phải gồm đúng 10 chữ số.' };
+    }
+
+    const rawEmpEmail = normalizeEmail(emp.email);
+    const isInternalEmail = !rawEmpEmail || /@staff\.local$/i.test(rawEmpEmail);
+    const email = is10Digit
+      ? (isInternalEmail ? (rawLoginCode + '@staff.local') : rawEmpEmail)
+      : rawEmpEmail;
+
     if (!email || email.indexOf('@') === -1) {
       return { ok: false, error: 'Email nhân viên không hợp lệ.' };
-    }
-    const code = String(newCode || '').trim();
-    if (!/^\d{6}$/.test(code)) {
-      return { ok: false, error: 'Mã đăng nhập phải gồm đúng 6 chữ số.' };
     }
 
     const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
     try {
+      const fnBody = {
+        email: email,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        salonOwnerId: ownerId,
+        salonId: salonId
+      };
+      if (is10Digit) {
+        fnBody.loginCode = rawLoginCode;
+      } else {
+        fnBody.password = rawLoginCode;
+      }
       const fnRes = await client.functions.invoke('manage-staff-auth', {
-        body: {
-          email: email,
-          password: code,
-          employeeId: emp.id,
-          employeeName: emp.name,
-          salonOwnerId: ownerId,
-          salonId: salonId
-        }
+        body: fnBody
       });
       if (fnRes.error) {
         const detailedMsg = await formatEdgeFunctionError('manage-staff-auth', fnRes.error);
@@ -5440,6 +5519,11 @@
         code_version: nextVersion,
         updated_at: new Date().toISOString()
       };
+      if (is10Digit) {
+        upsertPayload.login_code = rawLoginCode;
+        upsertPayload.is_active = true;
+        upsertPayload.deleted_at = null;
+      }
       if (existingRes && existingRes.data && emp.name) {
         if ('employee_name' in existingRes.data) upsertPayload.employee_name = String(emp.name).trim();
         if ('staff_name' in existingRes.data) upsertPayload.staff_name = String(emp.name).trim();
@@ -5455,8 +5539,18 @@
 
       authState.ownerStaffByEmpId = authState.ownerStaffByEmpId || {};
       authState.ownerStaffByEmpId[emp.id] = email;
+      if (is10Digit) {
+        authState.ownerStaffCodeByEmpId = authState.ownerStaffCodeByEmpId || {};
+        authState.ownerStaffCodeByEmpId[emp.id] = rawLoginCode;
+      }
       await loadOwnerStaffAccounts();
-      return { ok: true, codeVersion: nextVersion, email: email, code: code };
+      return {
+        ok: true,
+        codeVersion: nextVersion,
+        email: email,
+        code: rawLoginCode,
+        loginCode: is10Digit ? rawLoginCode : ''
+      };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
@@ -5667,6 +5761,8 @@
     loadSalonDailyAttendanceQuotes: loadSalonDailyAttendanceQuotes,
     recordDailyAuditLog: recordDailyAuditLog,
     loadDailyAuditLogsForDate: loadDailyAuditLogsForDate,
-    generate6DigitCode: generate6DigitCode
+    generate6DigitCode: generate6DigitCode,
+    generate10DigitCode: generate10DigitCode,
+    generateUniqueStaffCode10: generateUniqueStaffCode10
   };
 })(typeof window !== 'undefined' ? window : globalThis);
