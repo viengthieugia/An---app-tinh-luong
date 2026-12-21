@@ -5829,7 +5829,7 @@
         '<span class="salon-cal-line emp-cal-line is-adv' +
         (hasAdvance ? '' : ' is-empty') +
         '">' +
-        (hasAdvance ? '$ ' + utils.formatPLN(dayAdvanceVal, false) : '.') +
+        (hasAdvance ? 'U ' + utils.formatPLN(dayAdvanceVal, false) : '.') +
         '</span>';
 
       let linesHTML = '';
@@ -5838,7 +5838,7 @@
         const line2Off = hasTip
           ? '<span class="salon-cal-line emp-cal-line is-tip' +
             (isTipPaid ? ' is-paid' : '') +
-            '">U ' +
+            '">T ' +
             utils.formatPLN(dayTipVal, false) +
             '</span>'
           : '<span class="salon-cal-line emp-cal-line is-tip is-placeholder">0</span>';
@@ -5889,7 +5889,7 @@
           '<span class="salon-cal-line emp-cal-line is-tip' +
           (isTipPaid ? ' is-paid' : '') +
           '">' +
-          (hasTip ? 'U ' + utils.formatPLN(dayTipVal, false) : '0') +
+          (hasTip ? 'T ' + utils.formatPLN(dayTipVal, false) : '0') +
           '</span>';
         const revLine =
           '<span class="salon-cal-line emp-cal-line is-rev">' +
@@ -5953,7 +5953,7 @@
         const hasUnpaidPastTip = iso < todayISO && hasTip && !isTipPaid;
         if (hasUnpaidPastTip) {
           const pastTipLine =
-            '<span class="salon-cal-line emp-cal-line is-tip">U ' +
+            '<span class="salon-cal-line emp-cal-line is-tip">T ' +
             utils.formatPLN(dayTipVal, false) +
             '</span>';
           const canSelectPastTip = Boolean(isTipPayMode);
