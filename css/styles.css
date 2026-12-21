@@ -526,6 +526,21 @@ body {
   flex-shrink: 0;
 }
 
+.emp-off-deduct-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #fee2e2;
+  border: 1px solid #ef4444;
+  color: #b91c1c;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .emp-cal-cell.is-overtime {
   background: #f5f3ff;
   border-color: #c4b5fd;
@@ -1435,20 +1450,28 @@ body {
 }
 
 .salon-status-btns {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  flex: 1 1 100%;
+  width: 100%;
   min-width: 0;
 }
 
-.btn-salon-status-toggle {
-  flex: 1 1 50%;
+.salon-status-btns .btn {
+  width: 100%;
   min-width: 0;
-  padding: 6px 8px;
-  font-size: 12px;
+  padding: 6px 4px;
+  font-size: 11px;
+  line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
+  justify-content: center;
+}
+
+.btn-salon-status-toggle {
+  min-width: 0;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border-strong);
@@ -1457,12 +1480,13 @@ body {
 .emp-cal-action-row {
   margin-top: 8px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .emp-cal-action-btn {
-  flex: 1 1 0;
+  flex: 1 1 calc(33.333% - 6px);
   min-width: 0;
   padding: 6px 4px;
   font-size: 11px;
@@ -1470,6 +1494,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
+  justify-content: center;
 }
 
 .btn-note-has-content {
@@ -1503,12 +1528,7 @@ body {
 }
 
 .btn-salon-manual-entry {
-  flex: 1 1 50%;
   min-width: 0;
-  padding: 6px 8px;
-  font-size: 12px;
-  white-space: nowrap;
-  text-align: center;
 }
 
 .btn-salon-open {
@@ -7106,13 +7126,19 @@ body.is-cal-inspect-overlay .salon-cal-card .salon-cal-legend {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-alt);
   margin-bottom: 10px;
   cursor: pointer;
+}
+
+.manual-expense-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .manual-date-label {

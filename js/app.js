@@ -2132,7 +2132,25 @@
     const reviewExpense = Math.trunc(Number(salonMonthSum && salonMonthSum.totalEmployeeReviewNet) || 0);
     const totalExpenseVal = revSalExpense + bonusExpense + opExpVal + reviewExpense;
 
+    const todaySummary = getOverviewTodayFinanceSummary();
+
     const kpiCardsMap = {
+      todayRevenue: kpiCard(
+        'Doanh thu ngày hiện tại',
+        utils.formatPLN(todaySummary.todayRevenue),
+        'Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · TM + Thẻ',
+        'highlight kpi-value-black',
+        'todayRevenue'
+      ),
+      totalCashRemaining: kpiCard(
+        'Tổng tiền mặt còn lại',
+        todaySummary.totalCashRemaining < 0
+          ? utils.formatSignedPLN(todaySummary.totalCashRemaining)
+          : utils.formatPLN(todaySummary.totalCashRemaining),
+        'TM chưa thu + TM hiện có ngày',
+        todaySummary.totalCashRemaining < 0 ? 'loss-card kpi-value-red' : 'owner-card kpi-value-green',
+        'totalCashRemaining'
+      ),
       revenue: kpiCard(
         'Tổng doanh thu',
         utils.formatPLN(totals.revenue),
@@ -3403,6 +3421,8 @@
 
   const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
   const DEFAULT_OVERVIEW_KPI_ORDER = [
+    'todayRevenue',
+    'totalCashRemaining',
     'revenue',
     'bonus',
     'tip',
@@ -3789,7 +3809,110 @@
     }
   }
 
+  function getOverviewTodayFinanceSummary() {
+    const todayISO = utils.todayISO();
+    const parts = todayISO.split('-');
+    const tYear = parseInt(parts[0], 10) || new Date().getFullYear();
+    const tMonth = parseInt(parts[1], 10) || (new Date().getMonth() + 1);
+
+    const entriesToday = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).filter(function (e) {
+      return e && e.date === todayISO && e.isOffDay !== true;
+    });
+    let entryCash = 0;
+    let entryCard = 0;
+    let entryRev = 0;
+    entriesToday.forEach(function (e) {
+      const hasSplit = e.cash !== undefined || e.card !== undefined;
+      const cVal = hasSplit ? Math.max(0, Math.trunc(Number(e.cash) || 0)) : 0;
+      const kVal = hasSplit ? Math.max(0, Math.trunc(Number(e.card) || 0)) : 0;
+      const rVal = hasSplit ? (cVal + kVal) : Math.max(0, Math.trunc(Number(e.revenue) || 0));
+      entryCash += cVal;
+      entryCard += kVal;
+      entryRev += rVal;
+    });
+
+    const finToday = getSalonDayFinance(todayISO);
+    const todayCash = finToday && finToday.cash !== null
+      ? Math.max(0, Math.trunc(Number(finToday.cash) || 0))
+      : entryCash;
+    const todayCard = finToday && finToday.card !== null
+      ? Math.max(0, Math.trunc(Number(finToday.card) || 0))
+      : entryCard;
+    const todayRevenue = (todayCash + todayCard) > 0 ? (todayCash + todayCard) : entryRev;
+
+    const todayExpList = (
+      state &&
+      state.salonDailyExpenses &&
+      Array.isArray(state.salonDailyExpenses[todayISO])
+    )
+      ? state.salonDailyExpenses[todayISO]
+      : [];
+    const todayExpenses = todayExpList.reduce(function (sum, x) {
+      return sum + Math.max(0, Math.trunc(Number(x && x.amount) || 0));
+    }, 0);
+    const todayAvailableCash = todayCash - todayExpenses;
+
+    let finStats = { uncollectedSalonCash: 0 };
+    try {
+      if (typeof calc.calculateSalonMonthlyFinanceStats === 'function') {
+        finStats = calc.calculateSalonMonthlyFinanceStats(tYear, tMonth, state) || finStats;
+      }
+    } catch (err) { /* safe fallback */ }
+    const todayUncollectedInStats =
+      finToday && finToday.cash !== null && !finToday.cashCollected
+        ? Math.max(0, Math.trunc(Number(finToday.cash) || 0))
+        : 0;
+    const uncollectedCash = Math.max(
+      0,
+      Math.trunc(Number(finStats && finStats.uncollectedSalonCash) || 0) - todayUncollectedInStats
+    );
+    const totalCashRemaining = uncollectedCash + todayAvailableCash;
+
+    return {
+      todayISO: todayISO,
+      todayCash: todayCash,
+      todayCard: todayCard,
+      todayRevenue: todayRevenue,
+      todayExpenses: todayExpenses,
+      todayAvailableCash: todayAvailableCash,
+      uncollectedCash: uncollectedCash,
+      totalCashRemaining: totalCashRemaining
+    };
+  }
+
   function openOverviewKPIDetailModal(kpiKey) {
+    if (kpiKey === 'todayRevenue') {
+      const td = getOverviewTodayFinanceSummary();
+      openModal({
+        title: '📊 Doanh thu ngày ' + utils.formatDateVN(td.todayISO),
+        bodyHTML:
+          '<div class="payslip-summary-box">' +
+          '  <div class="summary-line"><span>Tiền mặt trong ngày</span><strong class="money">' + utils.formatPLN(td.todayCash, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tiền thẻ trong ngày</span><strong class="money text-danger">' + utils.formatPLN(td.todayCard, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tiền chi tiêu trong ngày</span><strong class="money text-danger">' + (td.todayExpenses > 0 ? '-' + utils.formatPLN(td.todayExpenses, true) : '0') + '</strong></div>' +
+          '  <div class="summary-line"><span>Tiền mặt hiện có trong ngày <span class="small text-muted">(TM − Chi tiêu)</span></span><strong class="money ' + (td.todayAvailableCash < 0 ? 'text-danger' : 'text-success') + '">' + utils.formatSignedPLN(td.todayAvailableCash, true) + '</strong></div>' +
+          '  <div class="summary-line total"><span>Tổng doanh thu ngày <span class="small text-muted">(TM + Thẻ)</span></span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(td.todayRevenue, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'totalCashRemaining') {
+      const td = getOverviewTodayFinanceSummary();
+      openModal({
+        title: '💵 Chi tiết Tổng tiền mặt còn lại',
+        bodyHTML:
+          '<div class="payslip-summary-box">' +
+          '  <div class="summary-line"><span>Tiền mặt chưa thu <span class="small text-muted">(trên lịch)</span></span><strong class="money text-warning">' + utils.formatPLN(td.uncollectedCash, true) + '</strong></div>' +
+          '  <div class="summary-line"><span>Tiền mặt hiện có trong ngày <span class="small text-muted">(' + utils.formatDateVN(td.todayISO).slice(0, 5) + ')</span></span><strong class="money ' + (td.todayAvailableCash < 0 ? 'text-danger' : 'text-success') + '">' + utils.formatSignedPLN(td.todayAvailableCash, true) + '</strong></div>' +
+          '  <div class="summary-line total"><span>Tổng tiền mặt còn lại</span><strong class="money ' + (td.totalCashRemaining < 0 ? 'text-danger' : 'text-success') + '" style="font-size:15px">' + utils.formatSignedPLN(td.totalCashRemaining, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
     const activeEmps = getActiveEmployees();
     const summaries = activeEmps.map(function (emp) {
       return calc.getActivePeriodSummary(emp, state);
@@ -5206,7 +5329,7 @@
       (!isMgrDaily
         ? '    <button type="button" class="btn btn-sm ' +
           (uiState.historyInspectMode ? 'btn-primary' : 'btn-outline') +
-          '" data-action="toggle-daily-history-mode">📜 Xem lịch sử</button>'
+          '" data-action="toggle-daily-history-mode">📜 Lịch sử chốt sổ</button>'
         : '') +
       '  </div>' +
       '</div>' +
@@ -6017,12 +6140,16 @@
       const empOvertimeBadgeHTML = isOvertime
         ? '<span class="emp-overtime-tag" title="Ngày làm thêm">LT</span>'
         : '';
+      const empOffDeductBadgeHTML = isOffDeduct
+        ? '<span class="emp-off-deduct-tag" title="Nghỉ trừ lương (-' + utils.formatPLN(offDeductAmt, true) + ')">💸</span>'
+        : '';
 
       const empTopHTML =
-        empHolidayBadgeHTML || empOvertimeBadgeHTML || noteDotHTML || starHTML || isTipSelected
+        empHolidayBadgeHTML || empOvertimeBadgeHTML || empOffDeductBadgeHTML || noteDotHTML || starHTML || isTipSelected
           ? '<div class="emp-cal-top">' +
             empHolidayBadgeHTML +
             empOvertimeBadgeHTML +
+            empOffDeductBadgeHTML +
             noteDotHTML +
             starHTML +
             (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
@@ -11245,6 +11372,9 @@
     let totalRev = 0;
     let totalTip = 0;
     const empRows = [];
+    const offEmps = [];
+    const offDeductEmps = [];
+    const overtimeEmps = [];
 
     entries.forEach(function (e) {
       const empObj = empById[e.employeeId];
@@ -11252,7 +11382,18 @@
       const isOff = e.isOffDay === true;
       const tipVal = Math.max(0, Math.trunc(Number(e.tip) || 0));
       totalTip += tipVal;
-      if (isOff) return;
+      if (isOff) {
+        const deductAmt = e.offDeduct === true ? Math.max(0, Math.trunc(Number(e.offDeductAmount) || 0)) : 0;
+        if (deductAmt > 0) {
+          offDeductEmps.push({ name: empName, amount: deductAmt });
+        } else {
+          offEmps.push(empName);
+        }
+        return;
+      }
+      if (e.isOvertimeDay === true) {
+        overtimeEmps.push(empName);
+      }
       const hasSplit = e.cash !== undefined || e.card !== undefined;
       const cVal = hasSplit ? Math.max(0, Math.trunc(Number(e.cash) || 0)) : 0;
       const kVal = hasSplit ? Math.max(0, Math.trunc(Number(e.card) || 0)) : 0;
@@ -11297,6 +11438,19 @@
           '  </table>' +
           '</div>'
         : '<div class="small text-muted">Chưa có dữ liệu nhân viên</div>') +
+      '  <div class="payslip-summary-box mt-2" style="padding:8px 10px;">' +
+      '    <div class="summary-line small" style="padding:2px 0;"><span>🏖️ Nhân viên nghỉ</span><strong class="text-warning">' +
+      (offEmps.length ? utils.escapeHTML(offEmps.join(', ')) : '<span class="text-muted fw-normal">Không có</span>') +
+      '</strong></div>' +
+      '    <div class="summary-line small" style="padding:2px 0;"><span>💸 Nhân viên nghỉ trừ lương</span><strong class="text-danger">' +
+      (offDeductEmps.length
+        ? offDeductEmps.map(function (x) { return utils.escapeHTML(x.name) + ' (-' + utils.formatPLN(x.amount, false) + ')'; }).join(', ')
+        : '<span class="text-muted fw-normal">Không có</span>') +
+      '</strong></div>' +
+      '    <div class="summary-line small mb-0" style="padding:2px 0;"><span>⚡ Nhân viên có ngày làm thêm</span><strong style="color:#6d28d9;">' +
+      (overtimeEmps.length ? utils.escapeHTML(overtimeEmps.join(', ')) : '<span class="text-muted fw-normal">Không có</span>') +
+      '</strong></div>' +
+      '  </div>' +
       '</div>';
 
     const salonSectionHTML =
@@ -11890,6 +12044,7 @@
             '  <input id="manual-entry-date" type="date" class="input manual-date-input" value="' +
             utils.escapeHTML(initialDate) +
             '" />') +
+        '  <button type="button" id="manual-open-expense-btn" class="btn btn-xs btn-outline manual-expense-btn">💸 Chi tiêu</button>' +
         '</div>' +
         '<div id="manual-overwrite-warn" class="manual-overwrite-warn hidden"></div>' +
         '<div class="manual-entry-table-wrap">' +
@@ -11922,9 +12077,19 @@
       onMount: function (bodyEl) {
         const dateRow = bodyEl.querySelector('#manual-date-row');
         const dateInp = bodyEl.querySelector('#manual-entry-date');
+        const expBtn = bodyEl.querySelector('#manual-open-expense-btn');
         const tbody = bodyEl.querySelector('#manual-entry-tbody');
+        if (expBtn) {
+          expBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const targetExpDate = dateInp && dateInp.value ? dateInp.value : initialDate;
+            openSalonDailyExpensesModal(targetExpDate);
+          });
+        }
         if (dateRow && dateInp) {
           dateRow.addEventListener('click', function (e) {
+            if (e.target.closest('#manual-open-expense-btn')) return;
             if (e.target !== dateInp) {
               if (typeof dateInp.showPicker === 'function') {
                 try { dateInp.showPicker(); } catch (err) { dateInp.focus(); }
