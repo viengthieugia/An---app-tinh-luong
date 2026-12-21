@@ -8241,6 +8241,19 @@
           : 0;
       const advanceMgr = Math.max(0, Math.trunc(Number(s && s.totalAdvance) || 0));
       const cashRemainingMgr = totalCashToTodayMgr - collectedCashMgr - salonDailyExpMgr - advanceMgr;
+      const todayExpListMgr =
+        state &&
+        state.salonDailyExpenses &&
+        Array.isArray(state.salonDailyExpenses[todayISOMgr])
+          ? state.salonDailyExpenses[todayISOMgr].filter(function (x) {
+              return x && (Math.trunc(Number(x.amount) || 0) > 0 || String(x.reason || '').trim() !== '');
+            })
+          : [];
+      const todayExpTotalMgr = todayExpListMgr.reduce(function (sum, x) {
+        return sum + Math.max(0, Math.trunc(Number(x.amount) || 0));
+      }, 0);
+      const todayEmpCashMgr = Math.max(0, Math.trunc(Number(empCashByDateMgr[todayISOMgr]) || 0));
+      const todayNetCashMgr = todayEmpCashMgr - todayExpTotalMgr;
 
       const cashSubMgr =
         fin.cashCollectionCount > 0
@@ -8268,6 +8281,16 @@
         '  <div class="kpi-label">💰 Tiền mặt còn lại (T' + monthLabel + ')</div>' +
         '  <div class="kpi-value">' + utils.formatSignedPLN(cashRemainingMgr, true) + '</div>' +
         '  <div class="kpi-sub">TM đến hôm nay (' + utils.formatPLN(totalCashToTodayMgr, false) + ') − Đã thu (' + utils.formatPLN(collectedCashMgr, false) + ') − Chi tiêu (' + utils.formatPLN(salonDailyExpMgr, false) + ') − Ứng (' + utils.formatPLN(advanceMgr, false) + ')</div>' +
+        '</div>' +
+        '<div class="kpi-card mt-3 kpi-value-red" style="cursor:pointer;" data-action="open-mgr-today-expenses-view" data-salon-kpi-key="todayExpenses">' +
+        '  <div class="kpi-label">💸 Chi phí trong ngày (' + utils.formatDateVN(todayISOMgr) + ')</div>' +
+        '  <div class="kpi-value">' + (todayExpTotalMgr > 0 ? utils.formatPLN(todayExpTotalMgr) : '0') + '</div>' +
+        '  <div class="kpi-sub">' + (todayExpListMgr.length ? todayExpListMgr.length + ' khoản chi · Bấm để xem chi tiết' : 'Chưa có khoản chi nào hôm nay') + '</div>' +
+        '</div>' +
+        '<div class="kpi-card mt-3 ' + (todayNetCashMgr < 0 ? 'kpi-value-red' : 'kpi-value-green') + '" data-salon-kpi-key="todayNetCash">' +
+        '  <div class="kpi-label">🧾 Tiền mặt trong ngày (' + utils.formatDateVN(todayISOMgr) + ')</div>' +
+        '  <div class="kpi-value">' + utils.formatSignedPLN(todayNetCashMgr, true) + '</div>' +
+        '  <div class="kpi-sub">TM hôm nay (' + utils.formatPLN(todayEmpCashMgr, false) + ') − Chi phí trong ngày (' + utils.formatPLN(todayExpTotalMgr, false) + ')</div>' +
         '</div>';
       return;
     }
@@ -26022,6 +26045,39 @@
             actEl.getAttribute('data-cc-id'),
             false
           );
+          return;
+        }
+        if (action === 'open-mgr-today-expenses-view') {
+          const todayKey = utils.todayISO();
+          const items =
+            state &&
+            state.salonDailyExpenses &&
+            Array.isArray(state.salonDailyExpenses[todayKey])
+              ? state.salonDailyExpenses[todayKey].filter(function (x) {
+                  return x && (Math.trunc(Number(x.amount) || 0) > 0 || String(x.reason || '').trim() !== '');
+                })
+              : [];
+          const totalToday = items.reduce(function (sum, x) {
+            return sum + Math.max(0, Math.trunc(Number(x.amount) || 0));
+          }, 0);
+          openModal({
+            title: '💸 Chi phí trong ngày (' + utils.formatDateVN(todayKey) + ')',
+            bodyHTML: items.length
+              ? '<div class="payslip-summary-box mb-0">' +
+                items.map(function (x) {
+                  const reasonText = String(x.reason || '').trim() || 'Không ghi lý do';
+                  return (
+                    '<div class="summary-line">' +
+                    '  <span>' + utils.escapeHTML(reasonText) + '</span>' +
+                    '  <strong class="money text-danger">' + utils.formatPLN(Math.max(0, Math.trunc(Number(x.amount) || 0)), true) + '</strong>' +
+                    '</div>'
+                  );
+                }).join('') +
+                '<div class="summary-line total"><span>Tổng chi phí hôm nay</span><strong class="money text-danger">' + utils.formatPLN(totalToday, true) + '</strong></div>' +
+                '</div>'
+              : '<div class="small text-muted">Chưa có khoản chi nào trong ngày hôm nay.</div>',
+            buttons: [{ label: 'Đóng', className: 'btn-outline' }]
+          });
           return;
         }
         if (action === 'open-salon-daily-expenses') {
