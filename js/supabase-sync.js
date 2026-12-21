@@ -230,6 +230,7 @@
     ownerStaffList: [],
     lastSavedAtByDate: {},
     lastBroadcastTsByDate: {},
+    pendingAffectedEmpIdsByDate: {},
     managerSaveSeq: 0,
     managerSaveInFlight: false,
     lastManagerSaveTs: 0,
@@ -730,7 +731,49 @@
 
   const inFlightDailyUpserts = new Map();
 
-  async function upsertDailyRecord(client, userId, workDate, payload, salonId) {
+  function markPendingAffectedEmployee(workDate, employeeId) {
+    const d = normalizeWorkDateKey(workDate);
+    const empId = String(employeeId || '').trim();
+    if (!d || !empId) return;
+    authState.pendingAffectedEmpIdsByDate = authState.pendingAffectedEmpIdsByDate || {};
+    if (!authState.pendingAffectedEmpIdsByDate[d]) {
+      authState.pendingAffectedEmpIdsByDate[d] = new Set();
+    }
+    authState.pendingAffectedEmpIdsByDate[d].add(empId);
+  }
+
+  function consumePendingAffectedEmployees(workDate) {
+    const d = normalizeWorkDateKey(workDate);
+    const map = authState.pendingAffectedEmpIdsByDate || {};
+    const set = d ? map[d] : null;
+    const list = set ? Array.from(set) : [];
+    if (d && map[d]) delete map[d];
+    return list;
+  }
+
+  function mergeDayPayloadByEmployees(existingPayload, incomingPayload, affectedEmpIds) {
+    const existing = existingPayload && typeof existingPayload === 'object' ? existingPayload : {};
+    const incoming = incomingPayload && typeof incomingPayload === 'object' ? incomingPayload : {};
+    const empIds = Array.isArray(affectedEmpIds) ? affectedEmpIds.map(String).filter(Boolean) : [];
+    if (!empIds.length) return incoming;
+    const empSet = new Set(empIds);
+    const merged = Object.assign({}, existing, incoming);
+    const arrKeys = ['dailyEntries', 'staffDayEntries', 'bonuses', 'penalties', 'advances', 'zus', 'ratings'];
+    arrKeys.forEach(function (k) {
+      const exArr = Array.isArray(existing[k]) ? existing[k] : [];
+      const inArr = Array.isArray(incoming[k]) ? incoming[k] : [];
+      const kept = exArr.filter(function (item) {
+        return item && !empSet.has(String(item.employeeId || ''));
+      });
+      const added = inArr.filter(function (item) {
+        return item && empSet.has(String(item.employeeId || ''));
+      });
+      merged[k] = kept.concat(added);
+    });
+    return merged;
+  }
+
+  async function upsertDailyRecord(client, userId, workDate, payload, salonId, affectedEmpIds) {
     if (isReadOnlyInspect()) {
       return { data: null, error: { message: 'Đang ở chế độ Chỉ xem.' } };
     }
@@ -756,8 +799,27 @@
 
     const runUpsert = (async function () {
       const nowIso = new Date().toISOString();
+      let payloadToSave = payload;
+      const empIdsList = Array.isArray(affectedEmpIds) ? affectedEmpIds.filter(Boolean) : [];
+      if (empIdsList.length > 0 && !isDayPayloadEmpty(payload)) {
+        try {
+          const curRes = await client
+            .from('daily_records')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('salon_id', sid)
+            .eq('work_date', workDateKey)
+            .maybeSingle();
+          if (curRes && !curRes.error && curRes.data) {
+            const existingRowJson = getRowJson(curRes.data, ['data', 'record_data', 'payload']);
+            if (existingRowJson && typeof existingRowJson === 'object') {
+              payloadToSave = mergeDayPayloadByEmployees(existingRowJson, payload, empIdsList);
+            }
+          }
+        } catch (mergeErr) { /* fallback to payload */ }
+      }
 
-      if (isDayPayloadEmpty(payload)) {
+      if (isDayPayloadEmpty(payloadToSave)) {
         const delRes = await client
           .from('daily_records')
           .delete()
@@ -777,7 +839,7 @@
           work_date: workDateKey,
           updated_at: nowIso
         };
-        row[colName] = payload;
+        row[colName] = payloadToSave;
 
         const res = await client
           .from('daily_records')
@@ -802,7 +864,7 @@
 
             if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
               const updFields = { salon_id: sid, updated_at: nowIso };
-              updFields[colName] = payload;
+              updFields[colName] = payloadToSave;
               return client
                 .from('daily_records')
                 .update(updFields)
@@ -1257,9 +1319,12 @@
       for (let i = 0; i < datesToSync.length; i++) {
         const d = datesToSync[i];
         const payload = extractDayPayload(targetState, d);
-        const res = await upsertDailyRecord(client, userId, d, payload, salonId);
+        const affectedEmpIds = consumePendingAffectedEmployees(d);
+        authState.lastSavedAtByDate[d] = Date.now();
+        const res = await upsertDailyRecord(client, userId, d, payload, salonId, affectedEmpIds);
         if (!res.error) {
           authState.pendingDates.delete(d);
+          authState.lastSavedAtByDate[d] = Date.now();
           if (res.deleted) {
             delete authState.lastSyncedDatesJson[d];
           } else {
@@ -5009,6 +5074,11 @@
         summary_json: {
           entityType: logEntry.entityType || '',
           employeeName: logEntry.employeeName || '',
+          affected_employees: logEntry.employeeId
+            ? [{ id: String(logEntry.employeeId), name: String(logEntry.employeeName || '') }]
+            : [],
+          before: logEntry.oldValue !== undefined ? logEntry.oldValue : null,
+          after: logEntry.newValue !== undefined ? logEntry.newValue : null,
           oldValue: logEntry.oldValue !== undefined ? logEntry.oldValue : null,
           newValue: logEntry.newValue !== undefined ? logEntry.newValue : null
         }
@@ -5103,19 +5173,48 @@
       return { ok: false, error: 'Quản lý chỉ được chỉnh sửa dữ liệu trong ngày hiện tại.' };
     }
     const activeSeq = saveSeq !== undefined ? saveSeq : (authState.managerSaveSeq || 0);
+    const affectedEmpIds = consumePendingAffectedEmployees(targetDate);
     authState.managerSaveInFlight = true;
     authState.lastManagerSaveTs = Date.now();
     authState.lastSavedAtByDate[targetDate] = Date.now();
     try {
       let rpcRes = await client.rpc('save_manager_today_daily', {
         p_work_date: targetDate,
-        p_payload: dayPayload || {}
+        p_payload: dayPayload || {},
+        p_affected_employee_ids: affectedEmpIds.length ? affectedEmpIds : null
       });
+      if (rpcRes && rpcRes.error && /save_manager_today_daily|PGRST202/i.test(rpcRes.error.message || rpcRes.error.code || '')) {
+        rpcRes = await client.rpc('save_manager_today_daily', {
+          p_work_date: targetDate,
+          p_payload: dayPayload || {}
+        });
+      }
       if (rpcRes && !rpcRes.error && rpcRes.data && rpcRes.data.ok === true) {
         const savedTs = Date.now();
+        const authoritativeData =
+          rpcRes.data.data && typeof rpcRes.data.data === 'object'
+            ? rpcRes.data.data
+            : (dayPayload || {});
         authState.lastSavedAtByDate[targetDate] = savedTs;
         authState.lastManagerSaveTs = savedTs;
-        authState.lastSyncedDatesJson[targetDate] = JSON.stringify(dayPayload || {});
+        authState.lastSyncedDatesJson[targetDate] = JSON.stringify(authoritativeData);
+        if (rpcRes.data.data && typeof rpcRes.data.data === 'object') {
+          try {
+            const curSt = storage.loadState();
+            if (curSt) {
+              authState.applyingRemote = true;
+              try {
+                applyDayPayloadToState(curSt, targetDate, authoritativeData);
+                storage.saveStateRaw(curSt);
+                if (typeof authState.onStateReplaced === 'function') {
+                  authState.onStateReplaced(curSt);
+                }
+              } finally {
+                authState.applyingRemote = false;
+              }
+            }
+          } catch (applyErr) { /* ignore */ }
+        }
         try {
           const ownerId = String((authState.staffAccess && authState.staffAccess.salon_owner_id) || '').trim();
           const salonId = String((authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
@@ -5126,7 +5225,7 @@
                 bc.send({
                   type: 'broadcast',
                   event: 'manager_daily_updated',
-                  payload: { workDate: targetDate, data: dayPayload || {}, ts: savedTs, seq: activeSeq }
+                  payload: { workDate: targetDate, data: authoritativeData, ts: savedTs, seq: activeSeq }
                 }).finally(function () {
                   setTimeout(function () {
                     try { client.removeChannel(bc); } catch (e) { /* ignore */ }
@@ -5471,6 +5570,7 @@
     checkStaffEmailDuplicate: checkStaffEmailDuplicate,
     setStaffManagerRole: setStaffManagerRole,
     saveManagerTodayDaily: saveManagerTodayDaily,
+    markPendingAffectedEmployee: markPendingAffectedEmployee,
     syncStaffAccessEmployeeNames: syncStaffAccessEmployeeNames,
     deleteStaffAccount: deleteStaffAccount,
     getCachedSalonName: getCachedSalonName,

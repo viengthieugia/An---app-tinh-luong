@@ -655,6 +655,16 @@
     state.meta = state.meta || {};
     state.meta.changesSinceBackup = (state.meta.changesSinceBackup || 0) + 1;
 
+    if (
+      App.supabaseSync &&
+      typeof App.supabaseSync.markPendingAffectedEmployee === 'function' &&
+      options &&
+      options.date &&
+      options.employeeId
+    ) {
+      App.supabaseSync.markPendingAffectedEmployee(options.date, options.employeeId);
+    }
+
     const saved = saveStateRaw(state);
     if (!saved.ok) {
       Object.assign(state, beforeSnapshot);

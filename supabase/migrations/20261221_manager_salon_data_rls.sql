@@ -98,9 +98,13 @@ $$;
 REVOKE ALL ON FUNCTION public.get_manager_salon_snapshot(DATE) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_manager_salon_snapshot(DATE) TO authenticated;
 
+DROP FUNCTION IF EXISTS public.save_manager_today_daily(DATE, JSONB);
+DROP FUNCTION IF EXISTS public.save_manager_today_daily(DATE, JSONB, JSONB);
+
 CREATE OR REPLACE FUNCTION public.save_manager_today_daily(
   p_work_date DATE,
-  p_payload JSONB
+  p_payload JSONB,
+  p_affected_employee_ids JSONB DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -114,6 +118,10 @@ DECLARE
   v_is_mgr BOOLEAN := FALSE;
   v_existing JSONB := '{}'::jsonb;
   v_next JSONB;
+  v_affected_ids TEXT[];
+  v_arr_key TEXT;
+  v_arr_keys TEXT[] := ARRAY['dailyEntries', 'staffDayEntries', 'bonuses', 'penalties', 'advances', 'zus', 'ratings'];
+  v_merged_arr JSONB;
 BEGIN
   IF auth.uid() IS NULL OR v_email = '' THEN
     RAISE EXCEPTION 'Unauthorized' USING ERRCODE = '42501';
@@ -161,6 +169,30 @@ BEGIN
     'salonDayNote', COALESCE(p_payload -> 'salonDayNote', v_existing -> 'salonDayNote', 'null'::jsonb)
   );
 
+  IF p_affected_employee_ids IS NOT NULL AND jsonb_typeof(p_affected_employee_ids) = 'array' AND jsonb_array_length(p_affected_employee_ids) > 0 THEN
+    SELECT ARRAY_AGG(DISTINCT val)
+    INTO v_affected_ids
+    FROM jsonb_array_elements_text(p_affected_employee_ids) AS val
+    WHERE NULLIF(TRIM(val), '') IS NOT NULL;
+
+    IF v_affected_ids IS NOT NULL AND array_length(v_affected_ids, 1) > 0 THEN
+      FOREACH v_arr_key IN ARRAY v_arr_keys LOOP
+        SELECT COALESCE(jsonb_agg(item), '[]'::jsonb)
+        INTO v_merged_arr
+        FROM (
+          SELECT elem AS item
+          FROM jsonb_array_elements(COALESCE(v_existing -> v_arr_key, '[]'::jsonb)) AS elem
+          WHERE COALESCE(elem ->> 'employeeId', '') <> ALL(v_affected_ids)
+          UNION ALL
+          SELECT elem AS item
+          FROM jsonb_array_elements(COALESCE(p_payload -> v_arr_key, '[]'::jsonb)) AS elem
+          WHERE COALESCE(elem ->> 'employeeId', '') = ANY(v_affected_ids)
+        ) AS combined;
+        v_next := jsonb_set(v_next, ARRAY[v_arr_key], COALESCE(v_merged_arr, '[]'::jsonb), TRUE);
+      END LOOP;
+    END IF;
+  END IF;
+
   INSERT INTO public.daily_records (user_id, salon_id, work_date, data, updated_at)
   VALUES (v_owner_id, v_salon_id, p_work_date, v_next, NOW())
   ON CONFLICT (user_id, salon_id, work_date)
@@ -168,12 +200,12 @@ BEGIN
     data = EXCLUDED.data,
     updated_at = NOW();
 
-  RETURN jsonb_build_object('ok', TRUE, 'work_date', p_work_date);
+  RETURN jsonb_build_object('ok', TRUE, 'work_date', p_work_date, 'data', v_next);
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.save_manager_today_daily(DATE, JSONB) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.save_manager_today_daily(DATE, JSONB) TO authenticated;
+REVOKE ALL ON FUNCTION public.save_manager_today_daily(DATE, JSONB, JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.save_manager_today_daily(DATE, JSONB, JSONB) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.save_manager_tip_payments(
   p_emp_tip_payments JSONB
