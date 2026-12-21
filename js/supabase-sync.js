@@ -2017,6 +2017,63 @@
         if (d && d.work_date && d.payload) applyDayPayloadToState(base, d.work_date, d.payload);
       });
 
+      if (isMgr) {
+        try {
+          const todayKey = utils.todayISO();
+          const snapRes = await client.rpc('get_manager_salon_snapshot', { p_today: todayKey });
+          if (snapRes && !snapRes.error && snapRes.data && snapRes.data.ok === true) {
+            const snap = snapRes.data;
+            if (snap.settings && typeof snap.settings === 'object') {
+              const safeSnapSettings = Object.assign({}, snap.settings);
+              delete safeSnapSettings.salonExpenses;
+              delete safeSnapSettings.closedPeriods;
+              if (safeSnapSettings.settings && typeof safeSnapSettings.settings === 'object') {
+                safeSnapSettings.settings = Object.assign({}, safeSnapSettings.settings);
+                delete safeSnapSettings.settings.kiosk_pin;
+                delete safeSnapSettings.settings.kiosk_pin_reset;
+                delete safeSnapSettings.settings.kiosk_recovery_code;
+              }
+              applySettingsPayloadToState(base, safeSnapSettings);
+              if (safeSnapSettings.salonCashCollections && typeof safeSnapSettings.salonCashCollections === 'object') {
+                base.salonCashCollections = safeSnapSettings.salonCashCollections;
+              }
+            }
+            if (Array.isArray(snap.month_entries) && snap.month_entries.length) {
+              const seenIds = {};
+              const merged = [];
+              snap.month_entries.concat(base.dailyEntries || []).forEach(function (item) {
+                if (!item || typeof item !== 'object') return;
+                const k = item.id || ((item.employeeId || '') + '|' + (item.date || ''));
+                if (seenIds[k]) return;
+                seenIds[k] = true;
+                merged.push(item);
+              });
+              base.dailyEntries = merged;
+            }
+            if (snap.today_data && typeof snap.today_data === 'object') {
+              applyDayPayloadToState(base, todayKey, snap.today_data);
+            }
+          } else {
+            const usRes = await client
+              .from('user_settings')
+              .select('*')
+              .eq('user_id', (authState.staffAccess && authState.staffAccess.salon_owner_id) || '')
+              .eq('salon_id', staffSalonId)
+              .order('updated_at', { ascending: false })
+              .limit(1);
+            if (usRes && !usRes.error && Array.isArray(usRes.data) && usRes.data[0]) {
+              const rawUs = getRowJson(usRes.data[0], ['data', 'settings_data', 'settings', 'payload']);
+              if (rawUs && Array.isArray(rawUs.employees) && rawUs.employees.length) {
+                base.employees = rawUs.employees;
+              }
+              if (rawUs && rawUs.salonCashCollections && typeof rawUs.salonCashCollections === 'object') {
+                base.salonCashCollections = rawUs.salonCashCollections;
+              }
+            }
+          }
+        } catch (mgrErr) { /* ignore fallback error */ }
+      }
+
       authState.applyingRemote = true;
       try {
         storage.saveStateRaw(base);

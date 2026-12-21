@@ -5108,22 +5108,26 @@
       '  </div>' +
       '</div>' +
 
-      // AI Scan Banner Box (API Key setting only lives in Settings tab)
+      // AI Scan Banner Box (hidden for Manager - manual entry only)
       '<div class="ai-scan-box mb-3">' +
       '  <div class="btn-group ai-scan-actions">' +
-      '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
-      '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
-      '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
-      '    </label>' +
-      '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
-      '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
-      '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
-      '    </label>' +
+      (!isMgrDaily
+        ? '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
+          '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
+          '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
+          '    </label>' +
+          '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
+          '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
+          '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
+          '    </label>'
+        : '') +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>' +
+      (!isMgrDaily
+        ? '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>'
+        : '') +
       '  </div>' +
       '</div>' +
-      (uiState.pasteJsonOpen
+      (!isMgrDaily && uiState.pasteJsonOpen
         ? '<div id="daily-paste-json-panel" class="card mb-3 paste-json-panel">' +
           '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
           '    <div class="fw-bold small">📋 Nhập / Dán JSON dự phòng (tự động bỏ <code>```json</code> và <code>```</code>)</div>' +
