@@ -2163,7 +2163,59 @@
 
   // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
   // employee's own records. There is intentionally NO fallback to direct table reads.
+  function hydrateManagerDailyState(targetState, employeesList, todayKey, todayRecord, monthEntries) {
+    if (!targetState || typeof targetState !== 'object') return;
+    const dKey = normalizeWorkDateKey(todayKey) || utils.todayISO();
+    if (Array.isArray(employeesList) && employeesList.length) {
+      targetState.employees = employeesList;
+    }
+    if (Array.isArray(monthEntries) && monthEntries.length) {
+      const seenIds = {};
+      const merged = [];
+      monthEntries.concat(targetState.dailyEntries || []).forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        const normEmpId = item.employeeId !== undefined && item.employeeId !== null ? String(item.employeeId) : '';
+        const normalizedItem = normEmpId ? Object.assign({}, item, { employeeId: normEmpId }) : item;
+        const k = normalizedItem.id || (normEmpId + '|' + (normalizedItem.date || ''));
+        if (seenIds[k]) return;
+        seenIds[k] = true;
+        merged.push(normalizedItem);
+      });
+      targetState.dailyEntries = merged;
+    }
+    if (todayRecord && typeof todayRecord === 'object') {
+      const normalizedRecord = Object.assign({}, todayRecord);
+      if (Array.isArray(normalizedRecord.dailyEntries)) {
+        normalizedRecord.dailyEntries = normalizedRecord.dailyEntries.map(function (item) {
+          if (!item || typeof item !== 'object') return item;
+          return item.employeeId !== undefined && item.employeeId !== null
+            ? Object.assign({}, item, { employeeId: String(item.employeeId) })
+            : item;
+        });
+      }
+      applyDayPayloadToState(targetState, dKey, normalizedRecord);
+      try {
+        const empIds = new Set(
+          (Array.isArray(targetState.employees) ? targetState.employees : [])
+            .map(function (e) { return e && e.id !== undefined && e.id !== null ? String(e.id) : ''; })
+            .filter(Boolean)
+        );
+        const unmatched = (Array.isArray(normalizedRecord.dailyEntries) ? normalizedRecord.dailyEntries : [])
+          .filter(function (item) { return item && item.employeeId && !empIds.has(String(item.employeeId)); })
+          .map(function (item) { return item.employeeId; });
+        if (unmatched.length) {
+          console.warn('[hydrateManagerDailyState] Unmatched employeeIds:', unmatched, 'recordKeys:', Object.keys(todayRecord), 'employees:', Array.from(empIds));
+        }
+      } catch (logErr) { /* ignore */ }
+    }
+    authState.lastSyncedDatesJson[dKey] = JSON.stringify(extractDayPayload(targetState, dKey));
+  }
+
   async function loadStaffStateFromServer() {
+    if (authState.staffLoadInFlight) {
+      return authState.staffLoadInFlight;
+    }
+    const runPromise = (async function () {
     const fnName = 'staff-payroll-data';
     const client = getClient();
     if (!client || authState.mode !== 'staff') return false;
@@ -2266,7 +2318,12 @@
       if (isMgr) {
         try {
           const todayKey = utils.todayISO();
+          const ownerIdMgr = (authState.staffAccess && authState.staffAccess.salon_owner_id) || '';
           const snapRes = await client.rpc('get_manager_salon_snapshot', { p_today: todayKey });
+          let mgrEmployees = null;
+          let mgrTodayData = null;
+          let mgrMonthEntries = null;
+
           if (snapRes && !snapRes.error && snapRes.data && snapRes.data.ok === true) {
             const snap = snapRes.data;
             if (snap.settings && typeof snap.settings === 'object') {
@@ -2283,40 +2340,59 @@
               if (safeSnapSettings.salonCashCollections && typeof safeSnapSettings.salonCashCollections === 'object') {
                 base.salonCashCollections = safeSnapSettings.salonCashCollections;
               }
+              if (Array.isArray(safeSnapSettings.employees) && safeSnapSettings.employees.length) {
+                mgrEmployees = safeSnapSettings.employees;
+              }
             }
-            if (Array.isArray(snap.month_entries) && snap.month_entries.length) {
-              const seenIds = {};
-              const merged = [];
-              snap.month_entries.concat(base.dailyEntries || []).forEach(function (item) {
-                if (!item || typeof item !== 'object') return;
-                const k = item.id || ((item.employeeId || '') + '|' + (item.date || ''));
-                if (seenIds[k]) return;
-                seenIds[k] = true;
-                merged.push(item);
-              });
-              base.dailyEntries = merged;
-            }
-            if (snap.today_data && typeof snap.today_data === 'object') {
-              applyDayPayloadToState(base, todayKey, snap.today_data);
-            }
+            mgrMonthEntries = Array.isArray(snap.month_entries) ? snap.month_entries : null;
+            mgrTodayData = snap.today_data && typeof snap.today_data === 'object' ? snap.today_data : null;
           } else {
-            const usRes = await client
-              .from('user_settings')
-              .select('*')
-              .eq('user_id', (authState.staffAccess && authState.staffAccess.salon_owner_id) || '')
-              .eq('salon_id', staffSalonId)
-              .order('updated_at', { ascending: false })
-              .limit(1);
+            const [usRes, drRes] = await Promise.all([
+              client
+                .from('user_settings')
+                .select('*')
+                .eq('user_id', ownerIdMgr)
+                .eq('salon_id', staffSalonId)
+                .order('updated_at', { ascending: false })
+                .limit(1),
+              client
+                .from('daily_records')
+                .select('*')
+                .eq('user_id', ownerIdMgr)
+                .eq('salon_id', staffSalonId)
+                .eq('work_date', todayKey)
+                .maybeSingle()
+            ]);
             if (usRes && !usRes.error && Array.isArray(usRes.data) && usRes.data[0]) {
               const rawUs = getRowJson(usRes.data[0], ['data', 'settings_data', 'settings', 'payload']);
               if (rawUs && Array.isArray(rawUs.employees) && rawUs.employees.length) {
-                base.employees = rawUs.employees;
+                mgrEmployees = rawUs.employees;
               }
               if (rawUs && rawUs.salonCashCollections && typeof rawUs.salonCashCollections === 'object') {
                 base.salonCashCollections = rawUs.salonCashCollections;
               }
             }
+            if (drRes && !drRes.error && drRes.data) {
+              mgrTodayData = getRowJson(drRes.data, ['data', 'record_data', 'payload']);
+            }
           }
+
+          if (!mgrTodayData && ownerIdMgr) {
+            try {
+              const directTodayRes = await client
+                .from('daily_records')
+                .select('*')
+                .eq('user_id', ownerIdMgr)
+                .eq('salon_id', staffSalonId)
+                .eq('work_date', todayKey)
+                .maybeSingle();
+              if (directTodayRes && !directTodayRes.error && directTodayRes.data) {
+                mgrTodayData = getRowJson(directTodayRes.data, ['data', 'record_data', 'payload']);
+              }
+            } catch (e) { /* ignore */ }
+          }
+
+          hydrateManagerDailyState(base, mgrEmployees || base.employees, todayKey, mgrTodayData, mgrMonthEntries);
         } catch (mgrErr) { /* ignore fallback error */ }
       }
 
@@ -2355,7 +2431,12 @@
     } catch (err) {
       console.error('loadStaffStateFromServer error:', err);
       return false;
+    } finally {
+      authState.staffLoadInFlight = null;
     }
+    })();
+    authState.staffLoadInFlight = runPromise;
+    return runPromise;
   }
 
   async function verifyStaffCodeVersionOnResume() {
@@ -5204,7 +5285,7 @@
             if (curSt) {
               authState.applyingRemote = true;
               try {
-                applyDayPayloadToState(curSt, targetDate, authoritativeData);
+                hydrateManagerDailyState(curSt, curSt.employees, targetDate, authoritativeData, null);
                 storage.saveStateRaw(curSt);
                 if (typeof authState.onStateReplaced === 'function') {
                   authState.onStateReplaced(curSt);
