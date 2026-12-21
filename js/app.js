@@ -5838,7 +5838,7 @@
         const line2Off = hasTip
           ? '<span class="salon-cal-line emp-cal-line is-tip' +
             (isTipPaid ? ' is-paid' : '') +
-            '">T ' +
+            '">U ' +
             utils.formatPLN(dayTipVal, false) +
             '</span>'
           : '<span class="salon-cal-line emp-cal-line is-tip is-placeholder">0</span>';
@@ -5889,7 +5889,7 @@
           '<span class="salon-cal-line emp-cal-line is-tip' +
           (isTipPaid ? ' is-paid' : '') +
           '">' +
-          (hasTip ? 'T ' + utils.formatPLN(dayTipVal, false) : '0') +
+          (hasTip ? 'U ' + utils.formatPLN(dayTipVal, false) : '0') +
           '</span>';
         const revLine =
           '<span class="salon-cal-line emp-cal-line is-rev">' +
@@ -5953,7 +5953,7 @@
         const hasUnpaidPastTip = iso < todayISO && hasTip && !isTipPaid;
         if (hasUnpaidPastTip) {
           const pastTipLine =
-            '<span class="salon-cal-line emp-cal-line is-tip">T ' +
+            '<span class="salon-cal-line emp-cal-line is-tip">U ' +
             utils.formatPLN(dayTipVal, false) +
             '</span>';
           const canSelectPastTip = Boolean(isTipPayMode);
@@ -26930,6 +26930,15 @@
             newState.employees.some(function (e) { return e && e.id === prevCfgId; })
           );
           state = newState;
+          if (typeof syncSalonFinanceFromDailyEntries === 'function' && !isStaffManagerMode()) {
+            const todayIsoSync = utils.todayISO();
+            const hasTodaySplit = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).some(function (e) {
+              return e && e.date === todayIsoSync && !e.isOffDay && (e.cash !== undefined || e.card !== undefined);
+            });
+            if (hasTodaySplit) {
+              syncSalonFinanceFromDailyEntries(state, todayIsoSync);
+            }
+          }
           uiState.selectedEmpId = '';
           uiState.employeesConfigSelectedId = keepCfgOpen ? prevCfgId : '';
           uiState.employeesInfoSelectedId = '';
