@@ -1522,7 +1522,7 @@
     cleanupRealtime();
     clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
     authState.forcedLogoutMessage =
-      'Mã kích hoạt đã được thay đổi, vui lòng liên hệ quản lý để nhận mã mới';
+      'Mã đăng nhập đã được thay đổi, vui lòng liên hệ quản lý để nhận mã mới';
     authState.mode = 'anonymous';
     authState.session = null;
     authState.staffAccess = null;
@@ -4340,7 +4340,7 @@
     }
     const code = String(newCode || '').trim();
     if (!/^\d{6}$/.test(code)) {
-      return { ok: false, error: 'Mã kích hoạt phải gồm đúng 6 chữ số.' };
+      return { ok: false, error: 'Mã đăng nhập phải gồm đúng 6 chữ số.' };
     }
 
     const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;

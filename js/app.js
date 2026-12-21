@@ -125,6 +125,7 @@
     empReorderDraftIds: [],
     empCfgRatingsOpen: false,
     empCfgSalaryHistoryOpen: false,
+    empCfgAccessOpen: false,
     resignedEmpsExpanded: false,
     empInfoExpandedPastKey: '',
     auditLogExpanded: false,
@@ -2627,14 +2628,14 @@
       '    </button>' +
       (uiState.empInfoAccessOpen
         ? '    <div class="mt-2">' +
-          '      <div class="small text-muted mb-2">Nhân viên dùng Email + Mã kích hoạt 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
+          '      <div class="small text-muted mb-2">Nhân viên dùng Email + Mã đăng nhập 6 chữ số để đăng nhập xem bảng lương cá nhân (Chỉ xem).</div>' +
           '      <div class="emp-access-grid">' +
           '        <div class="form-group mb-0">' +
           '          <label class="form-label" for="emp-access-email-input">Email nhân viên</label>' +
-          '          <input id="emp-access-email-input" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
+          '          <input id="emp-access-email-input" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
           '        </div>' +
           '        <div class="form-group mb-0">' +
-          '          <label class="form-label" for="emp-access-code-input">Mã kích hoạt (6 chữ số)</label>' +
+          '          <label class="form-label" for="emp-access-code-input">Mã đăng nhập (6 chữ số)</label>' +
           '          <div class="emp-code-inline-row">' +
           '            <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
           '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi mã mới</button>' +
@@ -2928,6 +2929,7 @@
           : 2;
       const ratingsOpen = Boolean(uiState.empCfgRatingsOpen);
       const salaryHistOpen = Boolean(uiState.empCfgSalaryHistoryOpen);
+      const accessOpen = Boolean(uiState.empCfgAccessOpen);
 
       const draft =
         uiState.empCfgDraft && selEmp && uiState.empCfgDraft.empId === selEmp.id
@@ -3051,25 +3053,30 @@
         '    </button>' +
         '  </div>' +
         '  <div class="payslip-summary-box mt-2">' +
-        '    <div class="fw-bold mb-1">Email &amp; Mã kích hoạt</div>' +
-        '    <div class="emp-access-grid">' +
-        '      <div class="form-group mb-0">' +
-        '        <label class="form-label" for="emp-cfg-email">Email</label>' +
-        '        <input id="emp-cfg-email" type="email" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
-        '      </div>' +
-        '      <div class="form-group mb-0">' +
-        '        <label class="form-label" for="emp-cfg-access-code">Mã kích hoạt (6 chữ số)</label>' +
-        '        <div class="emp-code-inline-row">' +
-        '          <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
-        '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi mã mới</button>' +
-        '        </div>' +
-        '      </div>' +
-        '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
-        '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Copy</button>' +
-        '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
-        '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
-        '      </div>' +
-        '    </div>' +
+        '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-access">' +
+        '      <span class="fw-bold">🔑 Email &amp; Mã đăng nhập</span>' +
+        '      <span class="small text-muted">' + (accessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
+        '    </button>' +
+        (accessOpen
+          ? '    <div class="emp-access-grid mt-2">' +
+            '      <div class="form-group mb-0">' +
+            '        <label class="form-label" for="emp-cfg-email">Email</label>' +
+            '        <input id="emp-cfg-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" placeholder="nhanvien@example.com" value="' + utils.escapeHTML(empAccessEmail) + '" />' +
+            '      </div>' +
+            '      <div class="form-group mb-0">' +
+            '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (6 chữ số)</label>' +
+            '        <div class="emp-code-inline-row">' +
+            '          <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="6" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
+            '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi mã mới</button>' +
+            '        </div>' +
+            '      </div>' +
+            '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
+            '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Sao chép</button>' +
+            '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
+            '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
+            '      </div>' +
+            '    </div>'
+          : '') +
         '  </div>' +
         '  <div class="emp-settings-detail-footer">' +
         '    <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-settings-detail">▲ Thu gọn</button>' +
@@ -3093,7 +3100,7 @@
       '      <div class="small text-muted">' +
       (isReorderMode
         ? 'Nhấn giữ 1 giây vào ô nhân viên rồi kéo để đổi vị trí, sau đó bấm <strong>Lưu vị trí</strong>.'
-        : 'Bấm vào từng nhân viên để xem và chỉnh sửa chi tiết hồ sơ, lương cứng, kỳ tính lương và mã kích hoạt.') +
+        : 'Bấm vào từng nhân viên để xem và chỉnh sửa chi tiết hồ sơ, lương cứng, kỳ tính lương và mã đăng nhập.') +
       '</div>' +
       '    </div>' +
       '    <div class="btn-group">' +
@@ -15208,6 +15215,183 @@
     });
   }
 
+  function downloadEmployeeAccessCardImage(opts) {
+    const o = opts || {};
+    const salonName = String(o.salonName || 'Salon của tôi').trim();
+    const salonLogo = String(o.salonLogo || '').trim();
+    const email = String(o.email || '').trim();
+    const code = String(o.code || '').trim();
+    const empName = String(o.empName || '').trim();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 400;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      utils.showToast('Trình duyệt không hỗ trợ tạo ảnh.', 'error');
+      return;
+    }
+
+    const drawAndDownload = function (logoImg) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, canvas.width, 112);
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
+
+      // Logo or fallback badge
+      if (logoImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(68, 56, 32, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(logoImg, 36, 24, 64, 64);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.arc(68, 56, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('$', 68, 57);
+      }
+
+      // Salon name & subtitle
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(salonName.slice(0, 32), 118, 52);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 16px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(
+        empName ? 'Thông tin đăng nhập · ' + empName.slice(0, 28) : 'Thông tin đăng nhập nhân viên',
+        118,
+        80
+      );
+
+      // Divider
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(36, 112);
+      ctx.lineTo(canvas.width - 36, 112);
+      ctx.stroke();
+
+      // Email box
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(36, 140, canvas.width - 72, 92);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeRect(36, 140, canvas.width - 72, 92);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 15px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Email đăng nhập', 56, 168);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(email, 56, 206);
+
+      // Code box
+      ctx.fillStyle = '#eff6ff';
+      ctx.fillRect(36, 252, canvas.width - 72, 102);
+      ctx.strokeStyle = '#bfdbfe';
+      ctx.strokeRect(36, 252, canvas.width - 72, 102);
+
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = '600 15px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Mã đăng nhập (6 chữ số)', 56, 282);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, monospace';
+      ctx.fillText(code, 56, 328);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'thong-tin-dang-nhap.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      utils.showToast('Đã tải ảnh thông tin đăng nhập (.png)!', 'success');
+    };
+
+    if (salonLogo && salonLogo.indexOf('data:image/') === 0) {
+      const img = new Image();
+      img.onload = function () { drawAndDownload(img); };
+      img.onerror = function () { drawAndDownload(null); };
+      img.src = salonLogo;
+    } else {
+      drawAndDownload(null);
+    }
+  }
+
+  function openEmployeeAccessShareModal(opts) {
+    const o = opts || {};
+    const email = String(o.email || '').trim();
+    const code = String(o.code || '').trim();
+    const empName = String(o.empName || '').trim();
+    const salonName = String((state && state.settings && state.settings.appName) || 'Salon của tôi').trim();
+    const salonLogo = typeof getSalonLogo === 'function' ? getSalonLogo() : '';
+    const logoHTML = salonLogo
+      ? '<img src="' + utils.escapeHTML(salonLogo) + '" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid var(--border)" />'
+      : '<div style="width:40px;height:40px;border-radius:50%;background:var(--primary,#2563eb);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">$</div>';
+
+    openModal({
+      title: '🔑 Thông tin đăng nhập nhân viên',
+      bodyHTML:
+        '<p class="mb-3" style="font-weight:600">Hãy cung cấp email và mã đăng nhập cho nhân viên</p>' +
+        '<div class="payslip-summary-box">' +
+        '  <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">' +
+        logoHTML +
+        '    <div>' +
+        '      <div class="fw-bold">' + utils.escapeHTML(salonName) + '</div>' +
+        (empName ? '      <div class="small text-muted">' + utils.escapeHTML(empName) + '</div>' : '') +
+        '    </div>' +
+        '  </div>' +
+        '  <div class="small text-muted">Email</div>' +
+        '  <div class="fw-bold mb-2" style="word-break:break-all">' + utils.escapeHTML(email) + '</div>' +
+        '  <div class="small text-muted">Mã đăng nhập</div>' +
+        '  <div class="fw-bold" style="font-size:18px;letter-spacing:2px">' + utils.escapeHTML(code) + '</div>' +
+        '</div>',
+      buttons: [
+        {
+          label: 'Lưu ảnh',
+          className: 'btn-outline',
+          onClick: function () {
+            downloadEmployeeAccessCardImage({
+              salonName: salonName,
+              salonLogo: salonLogo,
+              email: email,
+              code: code,
+              empName: empName
+            });
+          }
+        },
+        {
+          label: 'Sao chép',
+          className: 'btn-outline',
+          onClick: function () {
+            utils.copyText(email + '\n' + code).then(function (ok) {
+              if (ok) utils.showToast('Đã sao chép Email và Mã đăng nhập!', 'success');
+            });
+          }
+        },
+        {
+          label: 'Đóng',
+          className: 'btn-primary'
+        }
+      ]
+    });
+  }
+
   function captureEmpCfgDraft(empId) {
     const targetId = empId || uiState.employeesConfigSelectedId || '';
     if (!targetId) return null;
@@ -15420,7 +15604,7 @@
       if (res && res.ok) {
         if (updatedEmp) updatedEmp.codeVersion = res.codeVersion;
         storage.saveStateRaw(state);
-        utils.showToast('Đã lưu thông tin & đồng bộ mã kích hoạt cho ' + name + '!', 'success');
+        utils.showToast('Đã lưu thông tin & đồng bộ mã đăng nhập cho ' + name + '!', 'success');
       } else {
         utils.showToast((res && res.error) || 'Đã lưu thông tin nhân viên (chưa đồng bộ được tài khoản).', 'warning');
       }
@@ -15430,6 +15614,11 @@
       }
       utils.showToast('Đã lưu thông tin nhân viên ' + name + '!', 'success');
     }
+    uiState.employeesConfigSelectedId = '';
+    uiState.empCfgRatingsOpen = false;
+    uiState.empCfgSalaryHistoryOpen = false;
+    uiState.empCfgAccessOpen = false;
+    uiState.activeTab = 'employees';
     renderAll();
   }
 
@@ -20299,7 +20488,7 @@
                 '<div class="grid grid-2" style="gap:10px">' +
                 '  <div class="form-group mb-0">' +
                 '    <label class="form-label" for="salon-cfg-email">Email</label>' +
-                '    <input id="salon-cfg-email" class="input" type="email" value="' + utils.escapeHTML(curEmail) + '" placeholder="salon@example.com"' + roAttrs + ' />' +
+                '    <input id="salon-cfg-email" class="input" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + utils.escapeHTML(curEmail) + '" placeholder="salon@example.com"' + roAttrs + ' />' +
                 '  </div>' +
                 '  <div class="form-group mb-0">' +
                 '    <label class="form-label" for="salon-cfg-phone">Số điện thoại</label>' +
@@ -20450,6 +20639,7 @@
             uiState.employeesConfigSelectedId = isClosing ? '' : empId;
             uiState.empCfgRatingsOpen = false;
             uiState.empCfgSalaryHistoryOpen = false;
+            uiState.empCfgAccessOpen = false;
             renderEmployees();
           }
           return;
@@ -20459,6 +20649,7 @@
           uiState.employeesConfigSelectedId = '';
           uiState.empCfgRatingsOpen = false;
           uiState.empCfgSalaryHistoryOpen = false;
+          uiState.empCfgAccessOpen = false;
           renderEmployees();
           return;
         }
@@ -20469,6 +20660,12 @@
         }
         if (action === 'toggle-emp-cfg-salary-history') {
           uiState.empCfgSalaryHistoryOpen = !uiState.empCfgSalaryHistoryOpen;
+          renderEmployees();
+          return;
+        }
+        if (action === 'toggle-emp-cfg-access') {
+          captureEmpCfgDraft(uiState.employeesConfigSelectedId);
+          uiState.empCfgAccessOpen = !uiState.empCfgAccessOpen;
           renderEmployees();
           return;
         }
@@ -20542,9 +20739,19 @@
           const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
           const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
-          if (!emailVal || emailVal.indexOf('@') === -1) {
-            utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
-            if (emailInp) emailInp.focus();
+          if (emailInp && validateEmailInputElement(emailInp)) {
+            emailInp.focus();
+            return;
+          }
+          if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+            if (emailInp) {
+              setEmailAsciiError(emailInp, true);
+              const errEl = emailInp.parentElement && emailInp.parentElement.querySelector(':scope > .email-ascii-error');
+              if (errEl) errEl.textContent = 'Vui lòng nhập Email nhân viên hợp lệ.';
+              emailInp.focus();
+            } else {
+              utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
+            }
             return;
           }
           const newCode =
@@ -20563,20 +20770,35 @@
               uiState.activeTab = 'employees';
               if (res && res.ok) {
                 emp.codeVersion = res.codeVersion;
+                uiState.empCfgAccessOpen = false;
                 storage.saveStateRaw(state);
                 utils.showToast('Đã lưu Email & cấp mã (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
                 renderEmployees();
+                openEmployeeAccessShareModal({ email: emailVal, code: newCode, empName: emp.name || '' });
               } else {
-                storage.saveStateRaw(state);
-                utils.showToast((res && res.error) || 'Đã lưu local, nhưng chưa đồng bộ được tài khoản.', 'warning');
+                const errMsg = String((res && res.error) || '');
+                const isEmailApiErr = /HTTP 500|Unable to validate email address|invalid format/i.test(errMsg);
+                if (!isEmailApiErr) {
+                  storage.saveStateRaw(state);
+                  utils.showToast(errMsg || 'Đã lưu local, nhưng chưa đồng bộ được tài khoản.', 'warning');
+                }
                 renderEmployees();
+                if (isEmailApiErr) {
+                  const cfgEmailEl = document.getElementById('emp-cfg-email');
+                  if (cfgEmailEl) {
+                    setEmailAsciiError(cfgEmailEl, true);
+                    cfgEmailEl.focus();
+                  }
+                }
               }
             });
           } else {
             emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
+            uiState.empCfgAccessOpen = false;
             storage.saveStateRaw(state);
-            utils.showToast('Đã lưu Email & Mã kích hoạt (' + newCode + ')!', 'success');
+            utils.showToast('Đã lưu Email & Mã đăng nhập (' + newCode + ')!', 'success');
             renderEmployees();
+            openEmployeeAccessShareModal({ email: emailVal, code: newCode, empName: emp.name || '' });
           }
           return;
         }
@@ -20648,11 +20870,11 @@
           captureEmpCfgDraft(actEl.getAttribute('data-emp-id'));
           const emailInp = document.getElementById('emp-cfg-email');
           const codeInp = document.getElementById('emp-cfg-access-code');
-          const txt =
-            'Email: ' + (emailInp ? emailInp.value.trim() : '') +
-            ' | Mã kích hoạt: ' + (codeInp ? codeInp.value.trim() : '');
+          const emailText = emailInp ? emailInp.value.trim() : '';
+          const codeText = codeInp ? codeInp.value.trim() : '';
+          const txt = emailText + '\n' + codeText;
           utils.copyText(txt).then(function (ok) {
-            if (ok) utils.showToast('Đã sao chép Email và Mã kích hoạt!', 'success');
+            if (ok) utils.showToast('Đã sao chép Email và Mã đăng nhập!', 'success');
           });
           return;
         }
@@ -22765,7 +22987,7 @@
           const code = codeInp ? codeInp.value.trim() : '';
           if (!email || !/^\d{6}$/.test(code)) {
             if (errEl) {
-              errEl.textContent = 'Vui lòng nhập Email hợp lệ và Mã kích hoạt gồm đúng 6 chữ số.';
+              errEl.textContent = 'Vui lòng nhập Email hợp lệ và Mã đăng nhập gồm đúng 6 chữ số.';
               errEl.classList.remove('hidden');
             }
             return;
@@ -22775,7 +22997,7 @@
             actEl.disabled = false;
             if (res && res.error) {
               if (errEl) {
-                errEl.textContent = res.error.message || 'Email hoặc Mã kích hoạt không đúng.';
+                errEl.textContent = res.error.message || 'Email hoặc Mã đăng nhập không đúng.';
                 errEl.classList.remove('hidden');
               }
               return;
@@ -23947,9 +24169,9 @@
           const codeInp = document.getElementById('emp-access-code-input');
           const txt =
             'Email: ' + (emailInp ? emailInp.value.trim() : '') +
-            ' | Mã kích hoạt: ' + (codeInp ? codeInp.value.trim() : '');
+            ' | Mã đăng nhập: ' + (codeInp ? codeInp.value.trim() : '');
           utils.copyText(txt).then(function (ok) {
-            if (ok) utils.showToast('Đã sao chép Email và Mã kích hoạt!', 'success');
+            if (ok) utils.showToast('Đã sao chép Email và Mã đăng nhập!', 'success');
           });
           return;
         }
@@ -23979,8 +24201,19 @@
           const emailInp = document.getElementById('emp-access-email-input');
           const codeInp = document.getElementById('emp-access-code-input');
           const emailVal = emailInp ? emailInp.value.trim().toLowerCase() : '';
-          if (!emailVal || emailVal.indexOf('@') === -1) {
-            utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
+          if (emailInp && validateEmailInputElement(emailInp)) {
+            emailInp.focus();
+            return;
+          }
+          if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+            if (emailInp) {
+              setEmailAsciiError(emailInp, true);
+              const errEl = emailInp.parentElement && emailInp.parentElement.querySelector(':scope > .email-ascii-error');
+              if (errEl) errEl.textContent = 'Vui lòng nhập Email nhân viên hợp lệ.';
+              emailInp.focus();
+            } else {
+              utils.showToast('Vui lòng nhập Email nhân viên hợp lệ.', 'error');
+            }
             return;
           }
           const newCode =
@@ -24002,8 +24235,18 @@
                 utils.showToast('Đã cấp/cập nhật mã 6 số (' + newCode + ') cho ' + emp.name + '!', 'success');
                 renderEmployees();
               } else {
-                storage.saveStateRaw(state);
-                utils.showToast((res && res.error) || 'Đã lưu local, nhưng chưa đồng bộ được Edge Function.', 'warning');
+                const errMsg = String((res && res.error) || '');
+                const isEmailApiErr = /HTTP 500|Unable to validate email address|invalid format/i.test(errMsg);
+                if (!isEmailApiErr) {
+                  storage.saveStateRaw(state);
+                  utils.showToast(errMsg || 'Đã lưu local, nhưng chưa đồng bộ được Edge Function.', 'warning');
+                } else {
+                  const accEmailEl = document.getElementById('emp-access-email-input');
+                  if (accEmailEl) {
+                    setEmailAsciiError(accEmailEl, true);
+                    accEmailEl.focus();
+                  }
+                }
               }
             });
           } else {
@@ -24080,7 +24323,7 @@
                 });
             } else {
               finishClearLocal();
-              utils.showToast('Đã xóa Email & Mã kích hoạt của ' + emp.name + '!', 'success');
+              utils.showToast('Đã xóa Email & Mã đăng nhập của ' + emp.name + '!', 'success');
             }
           });
           return;
@@ -25438,6 +25681,135 @@
       }
     });
 
+    const EMAIL_ASCII_ERROR_MSG = 'Không nhập ngôn ngữ có dấu trong ô này.';
+
+    function isEmailInputElement(el) {
+      if (!el || el.tagName !== 'INPUT' || el.disabled || el.readOnly) return false;
+      const t = String(el.type || '').toLowerCase();
+      if (t === 'email') return true;
+      if (String(el.getAttribute('inputmode') || '').toLowerCase() === 'email') return true;
+      return /email/i.test(String(el.name || '')) || /email/i.test(String(el.id || '')) || el.hasAttribute('data-email-input');
+    }
+
+    function ensureEmailInputAttributes(el) {
+      if (!isEmailInputElement(el)) return;
+      if (String(el.type || '').toLowerCase() !== 'email') el.setAttribute('type', 'email');
+      el.setAttribute('inputmode', 'email');
+      el.setAttribute('autocapitalize', 'none');
+      el.setAttribute('autocorrect', 'off');
+      el.setAttribute('spellcheck', 'false');
+    }
+
+    function setEmailAsciiError(el, show) {
+      if (!el || !el.parentElement) return;
+      let errEl = el.parentElement.querySelector(':scope > .email-ascii-error');
+      if (!show) {
+        if (errEl) errEl.classList.add('hidden');
+        return;
+      }
+      if (!errEl) {
+        errEl = document.createElement('p');
+        errEl.className = 'small text-danger email-ascii-error';
+        errEl.setAttribute('role', 'alert');
+        errEl.style.margin = '4px 0 0';
+        el.insertAdjacentElement('afterend', errEl);
+      }
+      errEl.textContent = EMAIL_ASCII_ERROR_MSG;
+      errEl.classList.remove('hidden');
+    }
+
+    function validateEmailInputElement(el) {
+      if (!isEmailInputElement(el)) return false;
+      ensureEmailInputAttributes(el);
+      const invalid = utils.hasInvalidEmailChars(el.value);
+      setEmailAsciiError(el, invalid);
+      return invalid;
+    }
+
+    function findFirstInvalidEmailInContainer(container) {
+      if (!container || !container.querySelectorAll) return null;
+      let invalidEl = null;
+      container.querySelectorAll('input').forEach(function (inp) {
+        if (validateEmailInputElement(inp) && !invalidEl) {
+          invalidEl = inp;
+        }
+      });
+      return invalidEl;
+    }
+
+    document.querySelectorAll('input').forEach(ensureEmailInputAttributes);
+
+    document.addEventListener('focusin', function (e) {
+      if (isEmailInputElement(e.target)) {
+        ensureEmailInputAttributes(e.target);
+      }
+    });
+
+    document.addEventListener('compositionend', function (e) {
+      if (isEmailInputElement(e.target)) {
+        validateEmailInputElement(e.target);
+      }
+    });
+
+    document.addEventListener('input', function (e) {
+      if (isEmailInputElement(e.target)) {
+        validateEmailInputElement(e.target);
+      }
+    });
+
+    document.addEventListener('paste', function (e) {
+      const t = e.target;
+      if (isEmailInputElement(t)) {
+        setTimeout(function () {
+          validateEmailInputElement(t);
+        }, 0);
+      }
+    });
+
+    document.addEventListener('change', function (e) {
+      if (isEmailInputElement(e.target)) {
+        validateEmailInputElement(e.target);
+      }
+    });
+
+    document.addEventListener('focusout', function (e) {
+      if (isEmailInputElement(e.target)) {
+        validateEmailInputElement(e.target);
+      }
+    });
+
+    document.addEventListener('submit', function (e) {
+      const invalidEl = findFirstInvalidEmailInContainer(e.target);
+      if (invalidEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        invalidEl.focus();
+      }
+    }, true);
+
+    document.addEventListener('click', function (e) {
+      const btn = e.target && e.target.closest ? e.target.closest('button, [data-action]') : null;
+      if (!btn) return;
+      const act = String(btn.getAttribute('data-action') || '');
+      let scope = null;
+      if (act === 'save-emp-access' || act === 'save-emp-cfg-access' || act === 'save-emp-settings-detail') {
+        scope = btn.closest('.payslip-summary-box, .emp-info-card, .card') || document;
+      } else if (act === 'supabase-login-staff' || String(btn.type || '').toLowerCase() === 'submit') {
+        scope = btn.closest('form') || document;
+      } else if (btn.closest('#modal-root') && btn.classList.contains('btn-primary')) {
+        scope = btn.closest('#modal-root');
+      }
+      if (!scope) return;
+      const invalidEl = findFirstInvalidEmailInContainer(scope);
+      if (invalidEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        invalidEl.focus();
+      }
+    }, true);
+
     document.addEventListener('input', function (e) {
       const t = e.target;
       if (t.hasAttribute('data-salon-exp-name')) {
@@ -25655,13 +26027,13 @@
       '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
       '    <div class="form-group">' +
       '      <label class="form-label" for="auth-staff-email">Email nhân viên</label>' +
-      '      <input id="auth-staff-email" type="email" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.email : '') + '" placeholder="nhanvien@example.com" autocomplete="email" />' +
+      '      <input id="auth-staff-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.email : '') + '" placeholder="nhanvien@example.com" autocomplete="email" />' +
       '    </div>' +
       '    <div class="form-group">' +
-      '      <label class="form-label" for="auth-staff-code">Mã kích hoạt (6 chữ số)</label>' +
+      '      <label class="form-label" for="auth-staff-code">Mã đăng nhập (6 chữ số)</label>' +
       '      <div class="auth-pw-wrap">' +
       '        <input id="auth-staff-code" type="password" inputmode="numeric" maxlength="6" class="input" value="' + utils.escapeHTML(savedStaff ? savedStaff.secret : '') + '" placeholder="••••••" autocomplete="one-time-code" />' +
-      '        <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-staff-code" aria-label="Hiện hoặc ẩn mã kích hoạt">Hiện</button>' +
+      '        <button type="button" class="auth-pw-toggle" data-action="toggle-pw-visibility" data-target="auth-staff-code" aria-label="Hiện hoặc ẩn mã đăng nhập">Hiện</button>' +
       '      </div>' +
       '    </div>' +
       '    <label class="auth-remember-row">' +
@@ -25948,12 +26320,22 @@
       App.supabaseSync.init({
         getState: function () { return state; },
         onStateReplaced: function (newState) {
+          const prevCfgId = uiState.employeesConfigSelectedId;
+          const keepCfgOpen = Boolean(
+            prevCfgId &&
+            uiState.activeTab === 'employees' &&
+            Array.isArray(newState && newState.employees) &&
+            newState.employees.some(function (e) { return e && e.id === prevCfgId; })
+          );
           state = newState;
           uiState.selectedEmpId = '';
-          uiState.employeesConfigSelectedId = '';
+          uiState.employeesConfigSelectedId = keepCfgOpen ? prevCfgId : '';
           uiState.employeesInfoSelectedId = '';
-          uiState.empCfgRatingsOpen = false;
-          uiState.empCfgSalaryHistoryOpen = false;
+          if (!keepCfgOpen) {
+            uiState.empCfgRatingsOpen = false;
+            uiState.empCfgSalaryHistoryOpen = false;
+            uiState.empCfgAccessOpen = false;
+          }
           uiState.empInfoPastPeriodOpen = false;
           uiState.empInfoRevLogsOpen = false;
           uiState.salonMonthlyHistoryOpen = false;

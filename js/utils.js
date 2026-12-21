@@ -290,9 +290,19 @@
     return (map && map[dateISO]) || '';
   }
 
+  function sanitizeEmailInput(raw) {
+    return String(raw || '').replace(/[^a-zA-Z0-9@._+-]/g, '');
+  }
+
+  function hasInvalidEmailChars(raw) {
+    return /[^a-zA-Z0-9@._+-]/.test(String(raw || ''));
+  }
+
   App.utils = {
     genId: genId,
     escapeHTML: escapeHTML,
+    sanitizeEmailInput: sanitizeEmailInput,
+    hasInvalidEmailChars: hasInvalidEmailChars,
     parsePLN: parsePLN,
     formatPLN: formatPLN,
     formatSignedPLN: formatSignedPLN,
