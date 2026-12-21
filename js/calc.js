@@ -1087,7 +1087,8 @@
       const manualExpensesTotal = expenses.reduce(function (s, item) {
         return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
       }, 0);
-      const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport;
+      const dailyExpSummary = getSalonDailyExpensesForMonth(state, ym);
+      const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport + dailyExpSummary.total;
       const fin = calculateSalonMonthlyFinanceStats(year, month, state);
       const totalAllBonus = totalBonus + totalReviewNet;
       const totalEmployeeCost = totalSalary + totalAllBonus;
@@ -1455,7 +1456,8 @@
     const manualExpensesTotal = expenses.reduce(function (s, item) {
       return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
     }, 0);
-    const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport;
+    const dailyExpSummary = getSalonDailyExpensesForMonth(state, ym);
+    const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport + dailyExpSummary.total;
 
     const salonNetIncome =
       totalSalonRevenue -
@@ -1479,6 +1481,7 @@
       totalEmployeeBonus: totalEmployeeBonus,
       totalEmployeeCost: totalEmployeeCost,
       expenses: expenses,
+      totalSalonDailyExpenses: dailyExpSummary.total,
       totalZusSalonSupport: totalZusSalonSupport,
       totalOperatingExpenses: totalOperatingExpenses,
       salonNetIncome: salonNetIncome
@@ -1739,6 +1742,31 @@
     };
   }
 
+  function getSalonDailyExpensesForMonth(state, ym) {
+    const map = state && state.salonDailyExpenses && typeof state.salonDailyExpenses === 'object'
+      ? state.salonDailyExpenses
+      : {};
+    const prefix = String(ym || '').trim();
+    let total = 0;
+    const days = [];
+    Object.keys(map)
+      .filter(function (d) { return prefix && d.indexOf(prefix) === 0; })
+      .sort()
+      .forEach(function (d) {
+        const arr = Array.isArray(map[d]) ? map[d] : [];
+        const items = arr.filter(function (x) {
+          return x && (Math.trunc(Number(x.amount) || 0) > 0 || String(x.reason || '').trim() !== '');
+        });
+        if (!items.length) return;
+        const dayTotal = items.reduce(function (sum, x) {
+          return sum + Math.max(0, Math.trunc(Number(x.amount) || 0));
+        }, 0);
+        total += dayTotal;
+        days.push({ date: d, total: dayTotal, items: items });
+      });
+    return { total: total, days: days };
+  }
+
   App.calc = {
     applySplitRounding: applySplitRounding,
     roundingModeLabel: roundingModeLabel,
@@ -1769,6 +1797,7 @@
     calculateMonthlyAggregates: calculateMonthlyAggregates,
     getDefaultSalonExpenses: getDefaultSalonExpenses,
     getSalonExpensesForMonth: getSalonExpensesForMonth,
+    getSalonDailyExpensesForMonth: getSalonDailyExpensesForMonth,
     calculateSalonMonthlySummary: calculateSalonMonthlySummary,
     calculateSalonMonthlyFinanceStats: calculateSalonMonthlyFinanceStats,
     calculateSalonYearlyMonthlyStats: calculateSalonYearlyMonthlyStats,

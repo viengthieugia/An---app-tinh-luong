@@ -661,6 +661,14 @@
       return false;
     }
 
+    if (
+      App.supabaseSync &&
+      typeof App.supabaseSync.recordDailyAuditLog === 'function' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(logEntry.date || ''))
+    ) {
+      App.supabaseSync.recordDailyAuditLog(logEntry);
+    }
+
     if (!options.skipUndo) {
       const stack = loadUndoStack();
       stack.unshift({

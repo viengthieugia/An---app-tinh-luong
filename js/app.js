@@ -126,6 +126,8 @@
     empCfgRatingsOpen: false,
     empCfgSalaryHistoryOpen: false,
     empCfgAccessOpen: false,
+    historyInspectMode: false,
+    dayInspectMode: false,
     resignedEmpsExpanded: false,
     empInfoExpandedPastKey: '',
     auditLogExpanded: false,
@@ -4556,6 +4558,14 @@
       '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
       utils.escapeHTML(safeDate) +
       '">✏️ Nhập thủ công</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline" data-action="open-salon-daily-expenses" data-date="' +
+      utils.escapeHTML(safeDate) +
+      '">💸 Chi tiêu</button>' +
+      (!isStaffManagerMode()
+        ? '    <button type="button" class="btn btn-xs ' +
+          (uiState.dayInspectMode ? 'btn-primary' : 'btn-outline') +
+          '" data-action="toggle-daily-day-inspect">👁️ Xem ngày</button>'
+        : '') +
       '  </div>' +
       '</div>'
     );
@@ -4920,11 +4930,31 @@
         linesHTML = '<div class="salon-cal-lines">' + line1 + line2 + line3 + '</div>';
       }
 
+      const hasSalonExpDay = Boolean(
+        state &&
+        state.salonDailyExpenses &&
+        Array.isArray(state.salonDailyExpenses[iso]) &&
+        state.salonDailyExpenses[iso].some(function (x) { return x && Math.trunc(Number(x.amount) || 0) > 0; })
+      );
+      const hasAdvDay = Boolean(
+        state &&
+        Array.isArray(state.advances) &&
+        state.advances.some(function (a) { return a && a.date === iso && Math.trunc(Number(a.amount) || 0) > 0; })
+      );
+      const expDotHTML = hasSalonExpDay
+        ? '<span class="salon-cal-dot is-expense" title="Có chi tiêu tại salon"></span>'
+        : '';
+      const advDotHTML = hasAdvDay
+        ? '<span class="salon-cal-dot is-advance" title="Có tiền ứng"></span>'
+        : '';
+
       const salonTopHTML =
-        holidayBadgeHTML || salonStarHTML || isCollectSelected
+        holidayBadgeHTML || salonStarHTML || isCollectSelected || expDotHTML || advDotHTML
           ? '<div class="emp-cal-top">' +
             holidayBadgeHTML +
             salonStarHTML +
+            expDotHTML +
+            advDotHTML +
             (isCollectSelected ? '<span class="salon-collect-check">✓</span>' : '') +
             '</div>'
           : '';
@@ -4997,8 +5027,34 @@
         '</div>'
       : '';
 
+    const monthlyDailyExp =
+      calc && typeof calc.getSalonDailyExpensesForMonth === 'function'
+        ? (calc.getSalonDailyExpensesForMonth(state, ymPrefix).total || 0)
+        : 0;
+    const monthlyCashRemaining = monthlySalonCash - monthlySalonCashCollected - monthlyDailyExp;
+    const remColorStyle =
+      monthlyCashRemaining < 0 ? 'color:#dc2626;' : monthlyCashRemaining > 0 ? 'color:#15803d;' : '';
+    const remDisplayText =
+      monthlyCashRemaining < 0
+        ? '-' + utils.formatPLN(Math.abs(monthlyCashRemaining), false)
+        : utils.formatPLN(monthlyCashRemaining, false);
+
+    const isCalOverlayMode = !isStaffManagerMode() && (uiState.historyInspectMode || uiState.dayInspectMode);
+    const calInspectBarHTML = isCalOverlayMode
+      ? '<div class="cal-inspect-topbar">' +
+        '  <div class="cal-inspect-title">' +
+        (uiState.historyInspectMode
+          ? '📜 <strong>Chế độ xem lịch sử:</strong> Bấm vào bất kỳ ngày nào trên lịch để xem ai cập nhật sổ ngày đó.'
+          : '👁️ <strong>Chế độ xem ngày:</strong> Bấm vào bất kỳ ngày nào trên lịch để xem tổng hợp chi tiết ngày đó.') +
+        '  </div>' +
+        '  <button type="button" class="btn btn-xs btn-outline" data-action="' +
+        (uiState.historyInspectMode ? 'exit-daily-history-inspect' : 'exit-daily-day-inspect') +
+        '">Thoát</button>' +
+        '</div>'
+      : '';
     return (
       '<div class="salon-cal-card cal-swipeable" data-cal-type="salon">' +
+      calInspectBarHTML +
       '  <div class="emp-cal-head">' +
       '    <div class="cal-head-left">' +
       '      <button type="button" class="daily-cal-month-trigger fw-bold" data-action="toggle-daily-salon-month-picker">' +
@@ -5013,6 +5069,8 @@
       utils.formatPLN(monthlySalonCash, false) +
       '</span> / <span class="salon-cash-collected">' +
       utils.formatPLN(monthlySalonCashCollected, false) +
+      '</span> / <span style="font-weight:800;' + remColorStyle + '">' +
+      remDisplayText +
       '</span></span>' +
       '      <span class="badge salon-badge-card money">Thẻ: ' + utils.formatPLN(monthlySalonCard, false) + '</span>' +
       '    </div>' +
@@ -5043,6 +5101,10 @@
       '    <span class="salon-legend-card"><strong>D2:</strong> thẻ</span>' +
       '    <span>·</span>' +
       '    <span class="salon-legend-rev"><strong>D3:</strong> Tổng thu nhập trong ngày</span>' +
+      '    <span>·</span>' +
+      '    <span><span class="salon-cal-dot is-expense" style="vertical-align:middle;margin-right:3px;"></span>Chi tiêu</span>' +
+      '    <span>·</span>' +
+      '    <span><span class="salon-cal-dot is-advance" style="vertical-align:middle;margin-right:3px;"></span>Tiền ứng</span>' +
       '  </div>' +
       renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
@@ -5101,6 +5163,11 @@
       uiState.dailySelectedEmpId = activeEmps.length ? activeEmps[0].id : '';
     }
 
+    document.body.classList.toggle(
+      'is-cal-inspect-overlay',
+      Boolean(!isMgrDaily && !uiState.employeePortalMode && uiState.activeTab === 'daily' && (uiState.historyInspectMode || uiState.dayInspectMode))
+    );
+
     const currentSalonName = typeof getAppName === 'function' ? String(getAppName() || '').trim() : '';
     const dailyPageTitle = isMgrDaily
       ? 'Nhập dữ liệu ngày'
@@ -5131,8 +5198,13 @@
           '    </label>'
         : '') +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
+      (isMgrDaily
+        ? '    <button type="button" class="btn btn-outline btn-sm" data-action="open-salon-daily-expenses" data-date="' + utils.escapeHTML(d) + '">💸 Chi tiêu</button>'
+        : '') +
       (!isMgrDaily
-        ? '    <button type="button" class="btn btn-outline btn-sm" data-action="toggle-paste-json-box">' + renderAppIcon('json') + ' Nhập / Dán JSON</button>'
+        ? '    <button type="button" class="btn btn-sm ' +
+          (uiState.historyInspectMode ? 'btn-primary' : 'btn-outline') +
+          '" data-action="toggle-daily-history-mode">📜 Xem lịch sử</button>'
         : '') +
       '  </div>' +
       '</div>' +
@@ -5169,6 +5241,12 @@
           '</div>'
         : '') +
 
+      (!isMgrDaily && uiState.historyInspectMode
+        ? '<div class="banner banner-info mb-3" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '  <span>📜 <strong>Chế độ xem lịch sử:</strong> Bấm vào bất kỳ ngày nào trên lịch để xem ai đã cập nhật sổ ngày đó.</span>' +
+          '  <button type="button" class="btn btn-xs btn-outline" data-action="exit-daily-history-mode">Thoát</button>' +
+          '</div>'
+        : '') +
       // 7-Column Salon Monthly Calendar (hidden for Manager - today only)
       (isMgrDaily ? '' : renderSalonMonthlyCalendar(d)) +
 
@@ -8546,10 +8624,21 @@
           const id = it && typeof it.id === 'string' ? it.id : '';
           return n.indexOf('lokal') !== -1 || n.indexOf('tiền thuê') !== -1 || id.indexOf('exp_rent_') === 0;
         });
+        const dailySalonExpTotal = Math.max(0, Math.trunc(Number(s.totalSalonDailyExpenses) || 0));
+        const dailySalonExpRowHTML =
+          '<button type="button" class="salon-expense-row is-auto-zus-row" style="width:100%;text-align:left;cursor:pointer;" data-action="open-salon-monthly-expenses-history" data-month="' + utils.escapeHTML(s.monthKey) + '">' +
+          '  <div class="salon-expense-auto-label">' +
+          '    <span class="fw-600">💸 Chi tiêu tại salon</span>' +
+          '    <span class="small text-muted">Bấm để xem lịch sử chi tiêu từng ngày trong tháng ' + monthLabel + '</span>' +
+          '  </div>' +
+          '  <div class="salon-expense-amount-wrap">' +
+          '    <input class="input input-money" type="text" value="' + utils.formatPLN(dailySalonExpTotal) + '" disabled readonly tabindex="-1" style="pointer-events:none;" />' +
+          '  </div>' +
+          '</button>';
         if (rentIdx !== -1) {
-          expenseRowHTMLs.splice(rentIdx, 0, autoZusRowHTML);
+          expenseRowHTMLs.splice(rentIdx, 0, autoZusRowHTML, dailySalonExpRowHTML);
         } else {
-          expenseRowHTMLs.unshift(autoZusRowHTML);
+          expenseRowHTMLs.unshift(autoZusRowHTML, dailySalonExpRowHTML);
         }
         return (
           '<div class="card mb-3">' +
@@ -11062,6 +11151,496 @@
       );
     }
     renderAll();
+  }
+
+  function openDailyDaySummaryModal(dateISO) {
+    if (isStaffManagerMode()) return;
+    const dISO = String(dateISO || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dISO)) return;
+
+    const allEmps = Array.isArray(state && state.employees) ? state.employees : [];
+    const empById = {};
+    allEmps.forEach(function (e) { if (e && e.id) empById[e.id] = e; });
+
+    const entries = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).filter(function (e) {
+      return e && e.date === dISO;
+    });
+    const advances = (Array.isArray(state && state.advances) ? state.advances : []).filter(function (a) {
+      return a && a.date === dISO && Math.trunc(Number(a.amount) || 0) > 0;
+    });
+    const dayExpList = (
+      state &&
+      state.salonDailyExpenses &&
+      Array.isArray(state.salonDailyExpenses[dISO])
+    )
+      ? state.salonDailyExpenses[dISO].filter(function (x) { return x && Math.trunc(Number(x.amount) || 0) > 0; })
+      : [];
+
+    let totalCash = 0;
+    let totalCard = 0;
+    let totalRev = 0;
+    let totalTip = 0;
+    const empRows = [];
+
+    entries.forEach(function (e) {
+      const empObj = empById[e.employeeId];
+      const empName = (empObj && empObj.name) || 'Nhân viên';
+      const isOff = e.isOffDay === true;
+      const tipVal = Math.max(0, Math.trunc(Number(e.tip) || 0));
+      totalTip += tipVal;
+      if (isOff) return;
+      const hasSplit = e.cash !== undefined || e.card !== undefined;
+      const cVal = hasSplit ? Math.max(0, Math.trunc(Number(e.cash) || 0)) : 0;
+      const kVal = hasSplit ? Math.max(0, Math.trunc(Number(e.card) || 0)) : 0;
+      const rVal = hasSplit ? (cVal + kVal) : Math.max(0, Math.trunc(Number(e.revenue) || 0));
+      totalCash += cVal;
+      totalCard += kVal;
+      totalRev += rVal;
+      if (cVal > 0 || kVal > 0 || rVal > 0 || tipVal > 0) {
+        empRows.push({ name: empName, cash: cVal, card: kVal, total: rVal });
+      }
+    });
+
+    const fin = getSalonDayFinance(dISO);
+    const salonCashDay = fin && fin.cash !== null ? Math.max(0, Math.trunc(Number(fin.cash) || 0)) : totalCash;
+    const salonExpTotal = dayExpList.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0);
+    const advTotal = advances.reduce(function (s, a) { return s + Math.max(0, Math.trunc(Number(a.amount) || 0)); }, 0);
+    const remainingCash = salonCashDay - advTotal - salonExpTotal;
+    const currentNote =
+      state && state.salonDayNotes && typeof state.salonDayNotes[dISO] === 'string'
+        ? state.salonDayNotes[dISO]
+        : '';
+
+    const empSectionHTML =
+      '<div class="mb-3">' +
+      '  <div class="fw-bold mb-1">1. Nhân viên</div>' +
+      (empRows.length
+        ? '<div class="table-wrap">' +
+          '  <table class="data-table">' +
+          '    <thead><tr><th>Nhân viên</th><th class="text-right">TM</th><th class="text-right">Thẻ</th><th class="text-right">Tổng thu nhập ngày</th></tr></thead>' +
+          '    <tbody>' +
+          empRows.map(function (r) {
+            return (
+              '<tr>' +
+              '  <td class="fw-600">' + utils.escapeHTML(r.name) + '</td>' +
+              '  <td class="text-right money">' + utils.formatPLN(r.cash, false) + '</td>' +
+              '  <td class="text-right money text-danger">' + utils.formatPLN(r.card, false) + '</td>' +
+              '  <td class="text-right money fw-bold text-primary">' + utils.formatPLN(r.total, false) + '</td>' +
+              '</tr>'
+            );
+          }).join('') +
+          '    </tbody>' +
+          '  </table>' +
+          '</div>'
+        : '<div class="small text-muted">Chưa có dữ liệu nhân viên</div>') +
+      '</div>';
+
+    const salonSectionHTML =
+      '<div class="payslip-summary-box mb-3">' +
+      '  <div class="fw-bold mb-1">2. Salon (tổng hợp của nhân viên trong ngày)</div>' +
+      '  <div class="summary-line"><span>Tổng TM NV đã làm được</span><strong class="money">' + utils.formatPLN(totalCash, true) + '</strong></div>' +
+      '  <div class="summary-line"><span>Tổng tiền thẻ NV làm được</span><strong class="money text-danger">' + utils.formatPLN(totalCard, true) + '</strong></div>' +
+      '  <div class="summary-line total"><span>Tổng thu nhập của NV <span class="small text-muted">(Tổng TM + Tổng Thẻ)</span></span><strong class="money text-primary">' + utils.formatPLN(totalRev, true) + '</strong></div>' +
+      '</div>';
+
+    const expItemsHTML = dayExpList.length
+      ? '<div class="mt-1" style="border-top:1px dashed var(--border-color,#e2e8f0);padding-top:6px;">' +
+        dayExpList.map(function (x) {
+          const reasonText = String(x.reason || '').trim() || 'Không ghi lý do';
+          return (
+            '<div class="summary-line small" style="padding:2px 0;">' +
+            '  <span class="text-muted">• ' + utils.escapeHTML(reasonText) + '</span>' +
+            '  <strong class="money text-danger">' + utils.formatPLN(Math.max(0, Math.trunc(Number(x.amount) || 0)), false) + '</strong>' +
+            '</div>'
+          );
+        }).join('') +
+        '</div>'
+      : '';
+
+    const expenseSectionHTML =
+      '<div class="payslip-summary-box mb-3">' +
+      '  <div class="summary-line mb-0"><span class="fw-bold">3. Chi tiêu trong ngày tại salon</span><strong class="money text-danger">' + (dayExpList.length ? utils.formatPLN(salonExpTotal, true) : '0') + '</strong></div>' +
+      expItemsHTML +
+      '</div>';
+
+    const advItemsHTML = advances.length
+      ? '<div class="mt-1" style="border-top:1px dashed var(--border-color,#e2e8f0);padding-top:6px;">' +
+        advances.map(function (a) {
+          const empObj = empById[a.employeeId];
+          const empName = (empObj && empObj.name) || 'Nhân viên';
+          const advNote = String(a.note || '').trim();
+          const label = advNote ? (empName + ' (' + advNote + ')') : empName;
+          return (
+            '<div class="summary-line small" style="padding:2px 0;">' +
+            '  <span class="text-muted">• ' + utils.escapeHTML(label) + '</span>' +
+            '  <strong class="money">' + utils.formatPLN(Math.max(0, Math.trunc(Number(a.amount) || 0)), false) + '</strong>' +
+            '</div>'
+          );
+        }).join('') +
+        '</div>'
+      : '';
+
+    const advanceSectionHTML =
+      '<div class="payslip-summary-box mb-3">' +
+      '  <div class="summary-line mb-0"><span class="fw-bold">4. Ứng trong ngày</span><strong class="money">' + (advances.length ? utils.formatPLN(advTotal, true) : '0') + '</strong></div>' +
+      advItemsHTML +
+      '</div>';
+
+    const remainingCashSectionHTML =
+      '<div class="payslip-summary-box mb-3">' +
+      '  <div class="summary-line total mb-0">' +
+      '    <span><strong>5. Số TM còn lại</strong> <span class="small text-muted">(Tổng TM trong ngày: ' + utils.formatPLN(salonCashDay, false) + ' - Ứng - Chi tiêu)</span></span>' +
+      '    <strong class="money ' + (remainingCash < 0 ? 'text-danger' : 'text-success') + '">' + utils.formatSignedPLN(remainingCash, true) + '</strong>' +
+      '  </div>' +
+      '</div>';
+
+    const noteSectionHTML =
+      '<div class="form-group mb-0">' +
+      '  <label class="form-label fw-bold" for="day-inspect-note-input">6. Ghi chú ngày ' + utils.formatDateVN(dISO) + '</label>' +
+      '  <textarea id="day-inspect-note-input" class="input" rows="3" placeholder="Nhập ghi chú cho ngày này...">' + utils.escapeHTML(currentNote) + '</textarea>' +
+      '</div>';
+
+    openModal({
+      title: '👁️ Tổng hợp ngày ' + utils.formatDateVN(dISO),
+      large: true,
+      bodyHTML:
+        empSectionHTML +
+        salonSectionHTML +
+        expenseSectionHTML +
+        advanceSectionHTML +
+        remainingCashSectionHTML +
+        noteSectionHTML,
+      buttons: [
+        { label: 'Đóng', className: 'btn-outline' },
+        {
+          label: '💾 Lưu ghi chú',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const ta = bodyEl.querySelector('#day-inspect-note-input');
+            const nextNote = ta ? ta.value.trim() : '';
+            storage.commitMutation(state, {
+              action: 'CONFIG',
+              entityType: 'salonDayNote',
+              entityId: dISO,
+              employeeId: '',
+              employeeName: 'Salon',
+              date: dISO,
+              oldValue: currentNote,
+              newValue: nextNote,
+              reason: 'Cập nhật ghi chú ngày ' + utils.formatDateVN(dISO),
+              description: 'Cập nhật ghi chú ngày ' + utils.formatDateVN(dISO),
+              mutate: function (st) {
+                st.salonDayNotes = st.salonDayNotes && typeof st.salonDayNotes === 'object' ? st.salonDayNotes : {};
+                if (nextNote) st.salonDayNotes[dISO] = nextNote;
+                else delete st.salonDayNotes[dISO];
+              }
+            });
+            close();
+            utils.showToast('Đã lưu ghi chú ngày ' + utils.formatDateVN(dISO) + '!', 'success');
+          }
+        }
+      ]
+    });
+  }
+
+  function openSalonDailyExpensesModal(dateISO) {
+    const isMgrExp = isStaffManagerMode();
+    const targetDate = isMgrExp
+      ? utils.todayISO()
+      : (dateISO && utils.parseISODate(dateISO) ? dateISO : utils.todayISO());
+    const existingList = (
+      state &&
+      state.salonDailyExpenses &&
+      Array.isArray(state.salonDailyExpenses[targetDate])
+    )
+      ? state.salonDailyExpenses[targetDate]
+          .filter(function (x) { return x && (Math.trunc(Number(x.amount) || 0) > 0 || String(x.reason || '').trim() !== ''); })
+          .map(function (x) {
+            return {
+              id: x.id || utils.genId('sexp'),
+              amount: Math.max(0, Math.trunc(Number(x.amount) || 0)),
+              reason: String(x.reason || '').trim()
+            };
+          })
+      : [];
+
+    const workingRows = existingList.length
+      ? existingList.map(function (x) { return Object.assign({}, x); })
+      : [
+          { id: utils.genId('sexp'), amount: 0, reason: '' },
+          { id: utils.genId('sexp'), amount: 0, reason: '' }
+        ];
+
+    const buildRowHTML = function (item) {
+      const amtStr = item.amount > 0 ? String(item.amount).slice(0, 6) : '';
+      return (
+        '<div class="salon-expense-row" data-daily-exp-row="' + utils.escapeHTML(item.id) + '" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
+        '  <input type="text" inputmode="numeric" maxlength="6" class="input daily-exp-amt" style="width:120px;flex-shrink:0;" placeholder="Số tiền" value="' + utils.escapeHTML(amtStr) + '" />' +
+        '  <input type="text" class="input daily-exp-reason" style="flex:1;min-width:0;" placeholder="Lý do chi tiêu..." value="' + utils.escapeHTML(item.reason || '') + '" />' +
+        '  <button type="button" class="btn btn-xs btn-danger daily-exp-del" title="Xóa dòng">✕</button>' +
+        '</div>'
+      );
+    };
+
+    const formatItemsSummary = function (list) {
+      if (!list || !list.length) return '0';
+      const tot = list.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0);
+      const reasons = list.map(function (x) {
+        const a = Math.max(0, Math.trunc(Number(x.amount) || 0));
+        const r = String(x.reason || '').trim();
+        return r ? (utils.formatPLN(a, false) + ' (' + r + ')') : utils.formatPLN(a, false);
+      }).join(', ');
+      return utils.formatPLN(tot, false) + (reasons ? ' [' + reasons + ']' : '');
+    };
+
+    openModal({
+      title: '💸 Chi tiêu ngày ' + utils.formatDateVN(targetDate),
+      large: true,
+      bodyHTML:
+        '<div id="daily-exp-rows">' +
+        workingRows.map(buildRowHTML).join('') +
+        '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">' +
+        '  <button type="button" class="btn btn-outline btn-sm" id="btn-add-daily-exp-row">+ Thêm chi tiêu mới</button>' +
+        '  <div class="fw-bold">Tổng số tiền chi: <span id="daily-exp-total-val" class="money text-danger">0</span></div>' +
+        '</div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: 'Xác nhận',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const nextItems = [];
+            bodyEl.querySelectorAll('[data-daily-exp-row]').forEach(function (rowEl) {
+              const amtInp = rowEl.querySelector('.daily-exp-amt');
+              const reasonInp = rowEl.querySelector('.daily-exp-reason');
+              const digits = String((amtInp && amtInp.value) || '').replace(/\D/g, '').slice(0, 6);
+              const amt = digits ? Math.trunc(Number(digits) || 0) : 0;
+              const reason = String((reasonInp && reasonInp.value) || '').trim();
+              if (amt > 0 || reason !== '') {
+                nextItems.push({
+                  id: rowEl.getAttribute('data-daily-exp-row') || utils.genId('sexp'),
+                  amount: amt,
+                  reason: reason
+                });
+              }
+            });
+
+            const oldSummary = formatItemsSummary(existingList);
+            const newSummary = formatItemsSummary(nextItems);
+            const actType = existingList.length ? 'update_salon_expense' : 'salon_expense';
+            const desc = existingList.length
+              ? 'Sửa chi tiêu: ' + oldSummary + ' → ' + newSummary
+              : 'Nhập chi tiêu: ' + newSummary;
+
+            storage.commitMutation(state, {
+              action: actType,
+              entityType: 'salonDailyExpense',
+              entityId: targetDate,
+              employeeId: '',
+              employeeName: 'Salon',
+              date: targetDate,
+              oldValue: existingList,
+              newValue: nextItems,
+              reason: desc,
+              description: desc,
+              mutate: function (st) {
+                st.salonDailyExpenses = st.salonDailyExpenses && typeof st.salonDailyExpenses === 'object' ? st.salonDailyExpenses : {};
+                if (nextItems.length) {
+                  st.salonDailyExpenses[targetDate] = nextItems;
+                } else {
+                  delete st.salonDailyExpenses[targetDate];
+                }
+              }
+            });
+
+            close();
+            renderAll();
+            utils.showToast('Đã lưu chi tiêu ngày ' + utils.formatDateVN(targetDate) + '!', 'success');
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        const rowsContainer = bodyEl.querySelector('#daily-exp-rows');
+        const totalEl = bodyEl.querySelector('#daily-exp-total-val');
+        const addBtn = bodyEl.querySelector('#btn-add-daily-exp-row');
+
+        const recalc = function () {
+          let sum = 0;
+          rowsContainer.querySelectorAll('.daily-exp-amt').forEach(function (inp) {
+            const d = String(inp.value || '').replace(/\D/g, '').slice(0, 6);
+            if (inp.value !== d) inp.value = d;
+            sum += d ? Math.trunc(Number(d) || 0) : 0;
+          });
+          if (totalEl) totalEl.textContent = utils.formatPLN(sum, true);
+        };
+
+        const bindRow = function (rowEl) {
+          const amtInp = rowEl.querySelector('.daily-exp-amt');
+          const delBtn = rowEl.querySelector('.daily-exp-del');
+          if (amtInp) {
+            amtInp.addEventListener('input', recalc);
+            amtInp.addEventListener('paste', function () { setTimeout(recalc, 0); });
+          }
+          if (delBtn) {
+            delBtn.addEventListener('click', function () {
+              rowEl.remove();
+              recalc();
+            });
+          }
+        };
+
+        rowsContainer.querySelectorAll('[data-daily-exp-row]').forEach(bindRow);
+        recalc();
+
+        if (addBtn) {
+          addBtn.addEventListener('click', function () {
+            const wrap = document.createElement('div');
+            wrap.innerHTML = buildRowHTML({ id: utils.genId('sexp'), amount: 0, reason: '' });
+            const newRow = wrap.firstElementChild;
+            if (newRow) {
+              rowsContainer.appendChild(newRow);
+              bindRow(newRow);
+              const inp = newRow.querySelector('.daily-exp-amt');
+              if (inp) inp.focus();
+            }
+          });
+        }
+      }
+    });
+  }
+
+  function openSalonMonthlyExpensesHistoryModal(ym) {
+    const cleanYm = /^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym) : utils.todayISO().slice(0, 7);
+    const data = calc.getSalonDailyExpensesForMonth(state, cleanYm);
+    const bodyHTML = data.days.length
+      ? '<div class="admin-owner-list" style="max-height:60vh;overflow-y:auto;">' +
+        data.days
+          .map(function (dayObj) {
+            return (
+              '<div class="payslip-summary-box mb-2">' +
+              '  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+              '    <strong>📅 ' + utils.formatDateVN(dayObj.date) + '</strong>' +
+              '    <strong class="money text-danger">Tổng ngày: ' + utils.formatPLN(dayObj.total, true) + '</strong>' +
+              '  </div>' +
+              dayObj.items
+                .map(function (it) {
+                  return (
+                    '<div class="summary-line" style="font-size:13px;">' +
+                    '  <span>' + utils.escapeHTML(it.reason || 'Chi tiêu') + '</span>' +
+                    '  <strong class="money">' + utils.formatPLN(it.amount, true) + '</strong>' +
+                    '</div>'
+                  );
+                })
+                .join('') +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>' +
+        '<div class="summary-line total mt-2"><span>Tổng chi tiêu tháng ' + utils.escapeHTML(cleanYm.slice(5, 7) + '/' + cleanYm.slice(0, 4)) + '</span><strong class="money text-danger">' + utils.formatPLN(data.total, true) + '</strong></div>'
+      : '<div class="empty-state" style="padding:18px 10px;">Chưa có khoản chi tiêu tại salon nào trong tháng này.</div>';
+
+    openModal({
+      title: '💸 Lịch sử chi tiêu tại salon (' + cleanYm.slice(5, 7) + '/' + cleanYm.slice(0, 4) + ')',
+      large: true,
+      bodyHTML: bodyHTML,
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+    });
+  }
+
+  async function openDailyHistoryModal(dateISO) {
+    if (isStaffManagerMode()) return;
+    const dISO = String(dateISO || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dISO)) return;
+
+    const roleLabel = function (role) {
+      const r = String(role || '').trim().toLowerCase();
+      if (r === 'super_admin' || r === 'admin') return 'Super Admin';
+      if (r === 'manager') return 'Quản lý';
+      if (r === 'staff') return 'Nhân viên';
+      return 'Chủ salon';
+    };
+    const formatTimeHHMM = function (isoTs) {
+      const dt = isoTs ? new Date(isoTs) : null;
+      if (!dt || isNaN(dt.getTime())) return '--:--';
+      return String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
+    };
+
+    openModal({
+      title: '📜 Lịch sử cập nhật sổ — ' + utils.formatDateVN(dISO),
+      large: true,
+      bodyHTML: '<div class="small text-muted">⏳ Đang tải lịch sử từ Supabase...</div>',
+      buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+    });
+
+    let rows = [];
+    if (App.supabaseSync && typeof App.supabaseSync.loadDailyAuditLogsForDate === 'function') {
+      const res = await App.supabaseSync.loadDailyAuditLogsForDate(dISO);
+      if (res && res.ok && Array.isArray(res.logs)) {
+        rows = res.logs;
+      }
+    }
+
+    // Filter out regular staff self-close; keep STAFF_UNLOCK_REQUEST and all Owner/Super Admin/Manager actions
+    const visibleRows = rows.filter(function (row) {
+      if (!row) return false;
+      const r = String(row.actor_role || '').trim().toLowerCase();
+      const act = String(row.action_type || '').trim().toUpperCase();
+      if (r === 'staff' && act !== 'STAFF_UNLOCK_REQUEST' && act !== 'STAFF_UNDO') return false;
+      if (act === 'STAFF_CLOSE') return false;
+      return true;
+    });
+
+    // Fallback to local state.auditLogs if Supabase table has no rows yet (e.g. older offline edits)
+    let fallbackRows = [];
+    if (!visibleRows.length && Array.isArray(state && state.auditLogs)) {
+      fallbackRows = state.auditLogs
+        .filter(function (l) {
+          return l && String(l.date || '') === dISO;
+        })
+        .map(function (l) {
+          return {
+            created_at: l.timestamp,
+            actor_role: 'owner',
+            actor_name: '',
+            actor_email: '',
+            action_type: l.action || 'EDIT',
+            summary_text: l.description || l.reason || (String(l.action || '') + ' ' + String(l.employeeName || '')).trim()
+          };
+        });
+    }
+
+    const finalRows = visibleRows.length ? visibleRows : fallbackRows;
+    const bodyEl = document.getElementById('modal-body');
+    if (!bodyEl) return;
+
+    if (!finalRows.length) {
+      bodyEl.innerHTML = '<div class="empty-state" style="padding:16px 10px;">Chưa có lịch sử cập nhật nào trong ngày ' + utils.formatDateVN(dISO) + '.</div>';
+      return;
+    }
+
+    bodyEl.innerHTML =
+      '<div class="admin-owner-list" style="max-height:60vh;overflow-y:auto;">' +
+      finalRows
+        .map(function (row) {
+          const timeStr = formatTimeHHMM(row.created_at);
+          const roleStr = roleLabel(row.actor_role);
+          const who = String(row.actor_name || row.actor_email || '').trim();
+          const actorStr = who ? roleStr + ' (' + who + ')' : roleStr;
+          const summaryStr = String(row.summary_text || row.action_type || 'Cập nhật dữ liệu').trim();
+          return (
+            '<div class="admin-owner-row admin-owner-row-compact" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">' +
+            '  <div class="small" style="line-height:1.45;">' +
+            '    <strong>' + utils.escapeHTML(timeStr) + '</strong> · ' +
+            '    <span class="fw-600 text-primary">' + utils.escapeHTML(actorStr) + '</span> · ' +
+            '    <span>' + utils.escapeHTML(summaryStr) + '</span>' +
+            '  </div>' +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>';
   }
 
   function openManualDailyEntryModal(targetDateISO) {
@@ -18739,8 +19318,16 @@
   function renderActiveTab() {
     syncThemeColorMeta();
     const isMgrActive = isStaffManagerMode();
+    if (uiState.activeTab !== 'daily' || uiState.employeePortalMode || isMgrActive) {
+      uiState.historyInspectMode = false;
+      uiState.dayInspectMode = false;
+    }
     document.body.classList.toggle('is-staff-manager', isMgrActive);
     document.body.classList.toggle('is-employee-portal', Boolean(uiState.employeePortalMode && !isMgrActive));
+    document.body.classList.toggle(
+      'is-cal-inspect-overlay',
+      Boolean(!isMgrActive && !uiState.employeePortalMode && uiState.activeTab === 'daily' && (uiState.historyInspectMode || uiState.dayInspectMode))
+    );
     if (uiState.employeePortalMode) {
       stopAttendanceQrTimer();
       document.body.classList.remove('is-kiosk-mode');
@@ -25391,10 +25978,87 @@
           );
           return;
         }
+        if (action === 'open-salon-daily-expenses') {
+          openSalonDailyExpensesModal(actEl.getAttribute('data-date') || uiState.dailyDate);
+          return;
+        }
+        if (action === 'open-salon-monthly-expenses-history') {
+          openSalonMonthlyExpensesHistoryModal(actEl.getAttribute('data-month'));
+          return;
+        }
+        if (action === 'toggle-daily-day-inspect') {
+          if (isStaffManagerMode()) return;
+          uiState.dayInspectMode = !uiState.dayInspectMode;
+          if (uiState.dayInspectMode) uiState.historyInspectMode = false;
+          renderDaily();
+          return;
+        }
+        if (action === 'exit-daily-day-inspect') {
+          e.preventDefault();
+          e.stopPropagation();
+          uiState.dayInspectMode = false;
+          uiState.historyInspectMode = false;
+          const modalOverlayEl = document.getElementById('modal-overlay');
+          if (modalOverlayEl && !modalOverlayEl.classList.contains('hidden')) {
+            closeModal();
+          }
+          document.body.classList.remove('is-cal-inspect-overlay');
+          renderDaily();
+          return;
+        }
+        if (action === 'toggle-daily-history-mode') {
+          if (isStaffManagerMode()) return;
+          if (uiState.historyInspectMode) {
+            uiState.historyInspectMode = false;
+            document.body.classList.remove('is-cal-inspect-overlay');
+            renderDaily();
+            return;
+          }
+          openModal({
+            title: '📜 Xem lịch sử cập nhật sổ',
+            bodyHTML:
+              '<p style="margin:0;line-height:1.5;">Đây là lịch sử các ngày chốt sổ, ấn vào ngày nào đó trên lịch để xem thông tin ai cập nhật sổ ngày đó.</p>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: 'Xác nhận',
+                className: 'btn-primary',
+                onClick: function (close) {
+                  close();
+                  uiState.historyInspectMode = true;
+                  uiState.dayInspectMode = false;
+                  renderDaily();
+                }
+              }
+            ]
+          });
+          return;
+        }
+        if (action === 'exit-daily-history-inspect' || action === 'exit-daily-history-mode') {
+          e.preventDefault();
+          e.stopPropagation();
+          uiState.historyInspectMode = false;
+          uiState.dayInspectMode = false;
+          const modalOverlayEl = document.getElementById('modal-overlay');
+          if (modalOverlayEl && !modalOverlayEl.classList.contains('hidden')) {
+            closeModal();
+          }
+          document.body.classList.remove('is-cal-inspect-overlay');
+          renderDaily();
+          return;
+        }
         if (action === 'select-salon-calendar-day') {
           if (Date.now() - calLastSwipeTs < 350) return;
           if (Date.now() - lastLongPressTs < 500) return;
           const clickedDate = actEl.getAttribute('data-date');
+          if (uiState.dayInspectMode && !isStaffManagerMode()) {
+            openDailyDaySummaryModal(clickedDate);
+            return;
+          }
+          if (uiState.historyInspectMode && !isStaffManagerMode()) {
+            openDailyHistoryModal(clickedDate);
+            return;
+          }
           if (uiState.salonCashCollectMode) {
             handleToggleCashCollectDate(clickedDate);
           } else {
@@ -25407,6 +26071,14 @@
           if (Date.now() - calLastSwipeTs < 350) return;
           if (Date.now() - lastLongPressTs < 500) return;
           const clickedDate = actEl.getAttribute('data-date');
+          if (uiState.dayInspectMode && !isStaffManagerMode()) {
+            openDailyDaySummaryModal(clickedDate);
+            return;
+          }
+          if (uiState.historyInspectMode && !isStaffManagerMode()) {
+            openDailyHistoryModal(clickedDate);
+            return;
+          }
           const empId = actEl.getAttribute('data-emp-id');
           if (isStaffManagerMode() && clickedDate !== utils.todayISO() && !(empId && uiState.empTipPayModeEmpId === empId)) return;
           if (empId && uiState.empTipPayModeEmpId === empId) {
@@ -26876,6 +27548,20 @@
         }
       }, true);
     })();
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      if (!uiState.historyInspectMode && !uiState.dayInspectMode) return;
+      const modalOverlayEl = document.getElementById('modal-overlay');
+      if (modalOverlayEl && !modalOverlayEl.classList.contains('hidden')) return;
+      uiState.historyInspectMode = false;
+      uiState.dayInspectMode = false;
+      if (uiState.activeTab === 'daily') {
+        renderDaily();
+      } else {
+        document.body.classList.remove('is-cal-inspect-overlay');
+      }
+    });
 
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') {

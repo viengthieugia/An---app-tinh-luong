@@ -488,6 +488,14 @@
       salonCashCollections:
         st.salonCashCollections && st.salonCashCollections[workDate]
           ? st.salonCashCollections[workDate]
+          : null,
+      salonDailyExpenses:
+        st.salonDailyExpenses && Array.isArray(st.salonDailyExpenses[workDate]) && st.salonDailyExpenses[workDate].length
+          ? st.salonDailyExpenses[workDate]
+          : null,
+      salonDayNote:
+        st.salonDayNotes && typeof st.salonDayNotes[workDate] === 'string' && st.salonDayNotes[workDate].trim() !== ''
+          ? st.salonDayNotes[workDate]
           : null
     };
   }
@@ -556,6 +564,20 @@
       st.salonCashCollections[workDate] = p.salonCashCollections;
     } else {
       delete st.salonCashCollections[workDate];
+    }
+
+    st.salonDailyExpenses = st.salonDailyExpenses || {};
+    if (Array.isArray(p.salonDailyExpenses) && p.salonDailyExpenses.length) {
+      st.salonDailyExpenses[workDate] = p.salonDailyExpenses;
+    } else {
+      delete st.salonDailyExpenses[workDate];
+    }
+
+    st.salonDayNotes = st.salonDayNotes || {};
+    if (typeof p.salonDayNote === 'string' && p.salonDayNote.trim() !== '') {
+      st.salonDayNotes[workDate] = p.salonDayNote;
+    } else {
+      delete st.salonDayNotes[workDate];
     }
   }
 
@@ -655,6 +677,8 @@
     if (payload.isSalonClosed) return false;
     if (payload.salonDailyFinance && typeof payload.salonDailyFinance === 'object') return false;
     if (payload.salonCashCollections && typeof payload.salonCashCollections === 'object') return false;
+    if (Array.isArray(payload.salonDailyExpenses) && payload.salonDailyExpenses.length > 0) return false;
+    if (typeof payload.salonDayNote === 'string' && payload.salonDayNote.trim() !== '') return false;
     return true;
   }
 
@@ -937,6 +961,8 @@
     base.holidayOffOverrides = {};
     base.attendanceOffOverrides = {};
     base.salonDailyFinance = {};
+    base.salonDailyExpenses = {};
+    base.salonDayNotes = {};
     if (!base.salonCashCollections || typeof base.salonCashCollections !== 'object') {
       base.salonCashCollections = {};
     }
@@ -2008,6 +2034,14 @@
             'Edge Function staff-payroll-data trên Supabase chưa được deploy bản mới (chưa lưu unlockRequested). Vui lòng deploy lại staff-payroll-data trên Supabase Dashboard.'
         };
       }
+      recordDailyAuditLog({
+        date: dISO,
+        action: 'STAFF_UNLOCK_REQUEST',
+        entityType: 'staffUnlockRequest',
+        employeeId: (authState.staffAccess && authState.staffAccess.employee_id) || '',
+        employeeName: (authState.staffAccess && (authState.staffAccess.employee_name || authState.staffAccess.staff_name)) || '',
+        description: 'Yêu cầu hoàn tác chốt sổ / sửa lại sổ ngày ' + utils.formatDateVN(dISO)
+      });
       return { ok: true, payload: data.payload };
     } catch (err) {
       const msg = await formatEdgeFunctionError(fnName, err);
@@ -2107,6 +2141,8 @@
       base.salonClosedDays = [];
       base.salonClosedOverrides = {};
       base.salonDailyFinance = {};
+    base.salonDailyExpenses = {};
+    base.salonDayNotes = {};
       base.salonCashCollections = isMgr && data.settings && data.settings.salonCashCollections && typeof data.settings.salonCashCollections === 'object'
         ? data.settings.salonCashCollections
         : {};
@@ -4842,6 +4878,116 @@
     }
   }
 
+  function buildAuditSummaryText(logEntry) {
+    if (!logEntry) return '';
+    const desc = String(logEntry.description || logEntry.reason || '').trim();
+    const oldV = logEntry.oldValue;
+    const newV = logEntry.newValue;
+    if (
+      oldV &&
+      newV &&
+      typeof oldV === 'object' &&
+      typeof newV === 'object' &&
+      oldV.revenue !== undefined &&
+      newV.revenue !== undefined &&
+      oldV.revenue !== newV.revenue
+    ) {
+      const empNm = logEntry.employeeName ? logEntry.employeeName + ': ' : '';
+      const oldRev = Math.trunc(Number(oldV.revenue) || 0);
+      const newRev = Math.trunc(Number(newV.revenue) || 0);
+      const cashPart = newV.cash !== undefined ? Math.trunc(Number(newV.cash) || 0) : null;
+      const cardPart = newV.card !== undefined ? Math.trunc(Number(newV.card) || 0) : null;
+      const splitTxt =
+        cashPart !== null && cardPart !== null
+          ? ' (TM ' + utils.formatPLN(cashPart, false) + ', Thẻ ' + utils.formatPLN(cardPart, false) + ')'
+          : '';
+      return 'Sửa DT ' + empNm + utils.formatPLN(oldRev, false) + ' -> ' + utils.formatPLN(newRev, false) + splitTxt;
+    }
+    return desc || (String(logEntry.action || 'EDIT') + ' ' + String(logEntry.employeeName || '')).trim();
+  }
+
+  async function recordDailyAuditLog(logEntry) {
+    try {
+      const client = getClient();
+      if (!client || !logEntry || !/^\d{4}-\d{2}-\d{2}$/.test(String(logEntry.date || ''))) return;
+      if (isReadOnlyInspect()) return;
+
+      const isStaffMode = authState.mode === 'staff' && authState.staffAccess;
+      const ownerId = isStaffMode
+        ? String(authState.staffAccess.salon_owner_id || '').trim()
+        : getEffectiveOwnerId();
+      const salonId = isStaffMode
+        ? String(authState.staffAccess.salon_id || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID
+        : (getEffectiveSalonId() || DEFAULT_SALON_ID);
+      if (!ownerId) return;
+
+      const isMgr = Boolean(
+        isStaffMode &&
+        (authState.staffAccess.is_manager === true || String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
+      );
+      const actorRole = authState.isAdmin
+        ? 'super_admin'
+        : isStaffMode
+          ? (isMgr ? 'manager' : 'staff')
+          : 'owner';
+      const actorEmail = normalizeEmail(
+        (authState.session && authState.session.user && authState.session.user.email) ||
+        (isStaffMode && authState.staffAccess.email) || ''
+      );
+      const actorName = isStaffMode
+        ? String(authState.staffAccess.employee_name || authState.staffAccess.staff_name || logEntry.employeeName || '').trim()
+        : String((authState.profile && authState.profile.full_name) || '').trim();
+
+      const actionType = String(logEntry.action || logEntry.entityType || 'EDIT').trim();
+      const summaryText = buildAuditSummaryText(logEntry);
+
+      await client.from('daily_audit_logs').insert({
+        owner_user_id: ownerId,
+        salon_id: salonId,
+        work_date: String(logEntry.date),
+        actor_role: actorRole,
+        actor_email: actorEmail,
+        actor_name: actorName,
+        action_type: actionType,
+        summary_text: summaryText,
+        summary_json: {
+          entityType: logEntry.entityType || '',
+          employeeName: logEntry.employeeName || '',
+          oldValue: logEntry.oldValue !== undefined ? logEntry.oldValue : null,
+          newValue: logEntry.newValue !== undefined ? logEntry.newValue : null
+        }
+      });
+    } catch (e) {
+      // ignore if daily_audit_logs migration hasn't been run yet
+    }
+  }
+
+  async function loadDailyAuditLogsForDate(workDate) {
+    const client = getClient();
+    const ownerId = getEffectiveOwnerId();
+    const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
+    const dISO = String(workDate || '').trim();
+    if (!client || !ownerId || !/^\d{4}-\d{2}-\d{2}$/.test(dISO)) {
+      return { ok: false, logs: [] };
+    }
+    try {
+      const res = await client
+        .from('daily_audit_logs')
+        .select('*')
+        .eq('owner_user_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('work_date', dISO)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (res && res.error) {
+        return { ok: false, error: res.error.message || 'Lỗi tải lịch sử.', logs: [] };
+      }
+      return { ok: true, logs: Array.isArray(res && res.data) ? res.data : [] };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi tải lịch sử.', logs: [] };
+    }
+  }
+
   async function saveManagerTipPayments(empTipPayments) {
     const client = getClient();
     if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
@@ -5273,6 +5419,8 @@
     loadAttendanceLogs: loadAttendanceLogs,
     cancelTodayAttendanceLogs: cancelTodayAttendanceLogs,
     loadSalonDailyAttendanceQuotes: loadSalonDailyAttendanceQuotes,
+    recordDailyAuditLog: recordDailyAuditLog,
+    loadDailyAuditLogsForDate: loadDailyAuditLogsForDate,
     generate6DigitCode: generate6DigitCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);

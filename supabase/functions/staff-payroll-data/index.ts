@@ -267,7 +267,8 @@ Deno.serve(async (req: Request) => {
         ratings: Array.isArray(incoming.ratings) ? incoming.ratings : (existingPayload.ratings ?? []),
         isSalonClosed: typeof incoming.isSalonClosed === 'boolean' ? incoming.isSalonClosed : Boolean(existingPayload.isSalonClosed),
         salonClosedOverrides: incoming.salonClosedOverrides !== undefined ? incoming.salonClosedOverrides : (existingPayload.salonClosedOverrides ?? null),
-        salonDailyFinance: incoming.salonDailyFinance !== undefined ? incoming.salonDailyFinance : (existingPayload.salonDailyFinance ?? null)
+        salonDailyFinance: incoming.salonDailyFinance !== undefined ? incoming.salonDailyFinance : (existingPayload.salonDailyFinance ?? null),
+        salonDailyExpenses: Array.isArray(incoming.salonDailyExpenses) ? incoming.salonDailyExpenses : (existingPayload.salonDailyExpenses ?? null)
       };
       const upsertRes = await adminClient
         .from('daily_records')
