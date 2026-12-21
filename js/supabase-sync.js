@@ -1119,10 +1119,14 @@
       const todayKey = utils.todayISO();
       const todayPayload = extractDayPayload(st, todayKey);
       const todayStr = JSON.stringify(todayPayload);
-      if (authState.lastSyncedDatesJson[todayKey] === todayStr) return;
+      const tipStr = JSON.stringify((st && st.empTipPayments) || {});
+      const todayChanged = authState.lastSyncedDatesJson[todayKey] !== todayStr;
+      const tipChanged = authState.lastSyncedManagerTipsJson !== tipStr;
+      if (!todayChanged && !tipChanged) return;
       clearTimeout(authState.syncTimer);
       authState.syncTimer = setTimeout(function () {
-        saveManagerTodayDaily(todayKey, todayPayload);
+        if (todayChanged) saveManagerTodayDaily(todayKey, todayPayload);
+        if (tipChanged) saveManagerTipPayments((st && st.empTipPayments) || {});
       }, 150);
       return;
     }
@@ -4742,6 +4746,35 @@
       return { ok: true, isManager: nextMgr };
     } catch (err) {
       return { ok: false, error: (err && err.message) || 'Lỗi cập nhật quyền Quản lý.' };
+    }
+  }
+
+  async function saveManagerTipPayments(empTipPayments) {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
+      return { ok: false, error: 'Không có quyền Quản lý.' };
+    }
+    try {
+      const res = await client.rpc('save_manager_tip_payments', {
+        p_emp_tip_payments: empTipPayments || {}
+      });
+      if (res && res.error) {
+        const msg = res.error.message || 'Lỗi lưu Trả tip.';
+        console.error('saveManagerTipPayments error:', res.error);
+        utils.showToast('❌ Lỗi lưu Trả tip: ' + msg, 'error', 6000);
+        return { ok: false, error: msg };
+      }
+      if (res && res.data && res.data.ok === false) {
+        utils.showToast('❌ ' + (res.data.error || 'Không có quyền lưu Trả tip.'), 'error', 6000);
+        return { ok: false, error: res.data.error };
+      }
+      authState.lastSyncedManagerTipsJson = JSON.stringify(empTipPayments || {});
+      return { ok: true };
+    } catch (err) {
+      const exMsg = (err && err.message) || 'Lỗi lưu Trả tip.';
+      console.error('saveManagerTipPayments exception:', err);
+      utils.showToast('❌ Lỗi lưu Trả tip: ' + exMsg, 'error', 6000);
+      return { ok: false, error: exMsg };
     }
   }
 

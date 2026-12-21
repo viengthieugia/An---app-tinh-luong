@@ -1774,7 +1774,7 @@
       '    <button type="button" class="cal-nav-btn" data-action="overview-emp-chart-next" title="Tháng tiếp theo">▶</button>' +
       '    <button type="button" class="btn btn-xs btn-outline" data-action="overview-emp-chart-today">Tháng này</button>' +
       '  </div>' +
-      '  <span class="small text-light">↔ Vuốt trái/phải đổi tháng</span>' +
+      (!isMgrChart ? '  <span class="small text-light">↔ Vuốt trái/phải đổi tháng</span>' : '') +
       '</div>' +
       '<div class="chart-container">' +
       '  <canvas id="chart-emp-rev"></canvas>' +
@@ -3325,7 +3325,10 @@
       '  </div>' +
       '</div>';
 
-    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      utils.attachMoneyInputBehavior(inp);
+      if (isMgrDaily) attachMax5DigitsBehavior(inp);
+    });
     const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
     const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
     const zusTotalInp = document.getElementById('emp-cfg-zus-total');
@@ -5099,7 +5102,9 @@
     }
 
     const currentSalonName = typeof getAppName === 'function' ? String(getAppName() || '').trim() : '';
-    const dailyPageTitle = currentSalonName ? 'Nhập dữ liệu ' + currentSalonName : 'Nhập dữ liệu';
+    const dailyPageTitle = isMgrDaily
+      ? 'Nhập dữ liệu ngày'
+      : (currentSalonName ? 'Nhập dữ liệu ' + currentSalonName : 'Nhập dữ liệu');
 
     rootEl.innerHTML =
       '<div class="page-header">' +
@@ -5107,6 +5112,10 @@
       '    <h2 class="page-title">' + utils.escapeHTML(dailyPageTitle) + '</h2>' +
       '  </div>' +
       '</div>' +
+
+      (isMgrDaily
+        ? '<div class="banner banner-info mb-3"><span>📅 <strong>Chế độ Quản lý:</strong> Chỉ xem và chỉnh sửa dữ liệu của ngày hôm nay (' + utils.formatDateVN(d) + ').</span></div>'
+        : '') +
 
       // AI Scan Banner Box (hidden for Manager - manual entry only)
       '<div class="ai-scan-box mb-3">' +
@@ -5161,9 +5170,7 @@
         : '') +
 
       // 7-Column Salon Monthly Calendar (hidden for Manager - today only)
-      (isMgrDaily
-        ? '<div class="banner banner-info mb-3"><span>📅 <strong>Chế độ Quản lý:</strong> Chỉ xem và chỉnh sửa dữ liệu của ngày hôm nay (' + utils.formatDateVN(d) + ').</span></div>'
-        : renderSalonMonthlyCalendar(d)) +
+      (isMgrDaily ? '' : renderSalonMonthlyCalendar(d)) +
 
       // 3-Column Grid for ALL Active Employees
       '<div class="quick-emp-bar">' +
@@ -5174,6 +5181,25 @@
             return e && e.employeeId === emp.id && e.date === d;
           });
           const doneMark = entry ? (entry.isOffDay ? '🏖️' : '✓') : '';
+          const chipRevVal = entry && !entry.isOffDay ? Math.max(0, Math.trunc(Number(entry.revenue) || 0)) : 0;
+          if (isMgrDaily) {
+            return (
+              '<button type="button" class="quick-tab-btn ' +
+              (uiState.dailySelectedEmpId === emp.id ? 'active' : '') +
+              '" style="flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;" data-action="quick-select-emp" data-emp-id="' +
+              utils.escapeHTML(emp.id) +
+              '" title="' +
+              utils.escapeHTML(emp.name) +
+              '">' +
+              '  <span class="quick-tab-name" style="font-weight:700;">' +
+              utils.escapeHTML(emp.name) +
+              '  </span>' +
+              '  <span class="small money" style="font-size:11px;opacity:0.85;">' +
+              utils.formatPLN(chipRevVal, false) +
+              '</span>' +
+              '</button>'
+            );
+          }
           return (
             '<button type="button" class="quick-tab-btn ' +
             (uiState.dailySelectedEmpId === emp.id ? 'active' : '') +
@@ -5210,7 +5236,10 @@
         : activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('')) +
       '</div>';
 
-    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      utils.attachMoneyInputBehavior(inp);
+      if (isMgrDaily) attachMax5DigitsBehavior(inp);
+    });
     const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
     const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
     const zusTotalInp = document.getElementById('emp-cfg-zus-total');
@@ -5394,6 +5423,26 @@
 
     const isMgrCard = isStaffManagerMode();
     if (isMgrCard) {
+      const isMgrCollapsed = Boolean(uiState.collapsedCards && uiState.collapsedCards[emp.id]);
+      if (isMgrCollapsed) {
+        return (
+          '<div class="emp-daily-card ' +
+          (isOff ? 'is-off ' : '') +
+          (lockedPeriod ? 'is-locked-period' : '') +
+          '" data-emp-card="' +
+          utils.escapeHTML(emp.id) +
+          '">' +
+          '  <div class="emp-card-head">' +
+          '    <div class="emp-card-head-left">' +
+          '      <h3 class="emp-name">' + utils.escapeHTML(emp.name) + '</h3>' +
+          '    </div>' +
+          '    <div class="emp-card-head-right">' +
+          '      <button type="button" class="btn btn-xs btn-outline emp-collapse-btn" data-action="expand-emp-card" data-emp-id="' + utils.escapeHTML(emp.id) + '">▼ Mở rộng</button>' +
+          '    </div>' +
+          '  </div>' +
+          '</div>'
+        );
+      }
       return (
         '<div class="emp-daily-card ' +
         (isOff ? 'is-off ' : '') +
@@ -6057,7 +6106,13 @@
       '    <div class="cal-head-left">' +
       (isMgrCal
         ? '<span class="small fw-bold">' +
-          renderAppIcon('calendar') + ' Tháng ' + (month + 1) + '/' + year + ' — ' + utils.escapeHTML(emp.name || '') +
+          renderAppIcon('calendar') + ' ' +
+          (function () {
+            const wdMap = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+            const wdLabel = dt ? wdMap[dt.getDay()] : '';
+            const ddmm = selectedDateISO ? (selectedDateISO.slice(8, 10) + '/' + selectedDateISO.slice(5, 7)) : '';
+            return utils.escapeHTML(wdLabel + ' - ' + ddmm + ' - ' + (emp.name || ''));
+          })() +
           '</span>'
         : isPeriodView
         ? '<span class="small fw-bold">' +
@@ -6086,7 +6141,7 @@
       '  </div>' +
       (isPeriodView ? '' : empPickerHTML) +
       '  <div class="salon-cal-top-bar">' +
-      '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' +
+      (!isMgrCal ? '    <span class="small text-light salon-swipe-hint">↔ Vuốt trái/phải đổi tháng</span>' : '<span></span>') +
       '    <div class="emp-tip-bar-right">' +
       '      <span class="emp-tip-summary-pill" title="Tiền Tip kỳ lương: Tổng / Đã trả">' +
       '<span class="emp-tip-total-amt">' +
@@ -8538,7 +8593,10 @@
       buildSalonMonthlyHistoryInnerHTML(allMonthlyData, s.monthKey) +
       '</div>');
 
-    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      utils.attachMoneyInputBehavior(inp);
+      if (isMgrDaily) attachMax5DigitsBehavior(inp);
+    });
     const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
     const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
     const zusTotalInp = document.getElementById('emp-cfg-zus-total');
@@ -8990,7 +9048,10 @@
       '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 ÷ 2: floor = 12, round = 13, ceil = 13.</p>' +
       '</div>';
 
-    rootEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+    rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      utils.attachMoneyInputBehavior(inp);
+      if (isMgrDaily) attachMax5DigitsBehavior(inp);
+    });
     const zusSalonInp = document.getElementById('emp-cfg-zus-salon');
     const zusEmpInp = document.getElementById('emp-cfg-zus-employee');
     const zusTotalInp = document.getElementById('emp-cfg-zus-total');
@@ -11118,7 +11179,11 @@
     }
 
     function bindRowInputs(bodyEl) {
-      bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+      const isMgrModalInp = isStaffManagerMode();
+      bodyEl.querySelectorAll('.input-money').forEach(function (inp) {
+        utils.attachMoneyInputBehavior(inp);
+        if (isMgrModalInp) attachMax5DigitsBehavior(inp);
+      });
       bodyEl.querySelectorAll('tr[data-manual-row]').forEach(function (tr) {
         const cashInp = tr.querySelector('.manual-inp-cash');
         const cardInp = tr.querySelector('.manual-inp-card');
@@ -16975,14 +17040,8 @@
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
-        '    <h2 class="page-title">' +
-        (portalTab === 'attendance'
-          ? '⏱️ Chấm công'
-          : portalTab === 'daily_log'
-          ? '📝 Ghi sổ trong ngày'
-          : '👤 Lương của tôi') +
-        '</h2>' +
-        '    <p class="page-desc">Tài khoản nhân viên · ' + utils.escapeHTML(resolvedEmpName) + '</p>' +
+        '    <h2 class="page-title">📝 Ghi sổ trong ngày</h2>' +
+        '    <p class="page-desc">' + (isStaffManagerMode() ? 'Tài khoản quản lý' : 'Tài khoản nhân viên') + ' · ' + utils.escapeHTML(resolvedEmpName) + '</p>' +
         '  </div>' +
         topActionBtnHTML +
         '</div>' +
@@ -17056,6 +17115,23 @@
         '  <p class="small text-muted mb-0">Chi tiết lỗi: ' + utils.escapeHTML(errMsg) + '</p>' +
         '</div>';
     }
+  }
+
+  function attachMax5DigitsBehavior(inp) {
+    if (!inp || inp._max5DigitsBound) return;
+    inp._max5DigitsBound = true;
+    inp.setAttribute('maxlength', '6');
+    const clamp5 = function () {
+      const raw = String(inp.value || '');
+      const digits = raw.replace(/\D/g, '');
+      if (digits.length > 5) {
+        const clamped = digits.slice(0, 5);
+        inp.value = utils.formatPLN(Number(clamped), false);
+      }
+    };
+    inp.addEventListener('input', clamp5);
+    inp.addEventListener('paste', function () { setTimeout(clamp5, 0); });
+    inp.addEventListener('blur', clamp5);
   }
 
   function attachStaffInt4Behavior(inp) {
@@ -25370,6 +25446,15 @@
         }
         if (action === 'save-daily-rev') {
           await handleSaveDailyRevenue(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'expand-emp-card') {
+          const empId = actEl.getAttribute('data-emp-id');
+          if (empId) {
+            uiState.collapsedCards = uiState.collapsedCards || {};
+            delete uiState.collapsedCards[empId];
+            renderDaily();
+          }
           return;
         }
         if (action === 'collapse-emp-card') {
