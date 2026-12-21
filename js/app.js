@@ -5404,6 +5404,47 @@
         '  <div class="emp-card-body">' +
         renderEmployeeMonthlyCalendar(emp, dateISO) +
         renderOwnerStaffDayLogBoxHTML(emp, dateISO) +
+        '    <div class="emp-entry-section">' +
+        '      <div class="daily-five-inputs">' +
+        '        <div class="form-group">' +
+        '          <label class="form-label">Tiền mặt</label>' +
+        '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        (cashVal > 0 ? utils.formatPLN(cashVal) : '') +
+        '" />' +
+        '        </div>' +
+        '        <div class="form-group">' +
+        '          <label class="form-label">Tiền thẻ</label>' +
+        '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        (cardVal > 0 ? utils.formatPLN(cardVal) : '') +
+        '" />' +
+        '        </div>' +
+        '        <div class="form-group">' +
+        '          <label class="form-label">Doanh thu</label>' +
+        '          <input class="input input-money daily-rev-total-input" data-rev-input="' + utils.escapeHTML(emp.id) + '"' +
+        (hasLegacyRevOnly ? ' data-legacy-rev="' + displayRevVal + '"' : '') +
+        ' type="text" readonly disabled tabindex="-1" placeholder="0" value="' +
+        (displayRevVal > 0 ? utils.formatPLN(displayRevVal) : '') +
+        '" />' +
+        '        </div>' +
+        '        <div class="form-group">' +
+        '          <label class="form-label">Tip</label>' +
+        '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        (hasTip ? utils.formatPLN(entry.tip) : '') +
+        '" />' +
+        '        </div>' +
+        '        <div class="form-group">' +
+        '          <label class="form-label">Ứng</label>' +
+        '          <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        (dayAdvanceTotal > 0 ? utils.formatPLN(dayAdvanceTotal) : '') +
+        '" />' +
+        '        </div>' +
+        '      </div>' +
+        '      <div class="emp-action-grid">' +
+        '        <button type="button" class="btn btn-primary btn-sm emp-save-rev-btn" data-action="save-daily-rev" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu doanh thu</button>' +
+        '        <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-card" data-emp-id="' + utils.escapeHTML(emp.id) + '">▲ Thu gọn</button>' +
+        '        <button type="button" class="btn btn-outline btn-sm emp-reset-day-btn" data-action="reset-daily-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↺ Nhập lại</button>' +
+        '      </div>' +
+        '    </div>' +
         '  </div>' +
         '</div>'
       );
@@ -10938,8 +10979,10 @@
   }
 
   function openManualDailyEntryModal(targetDateISO) {
-    const initialDate =
-      targetDateISO && utils.parseISODate(targetDateISO) ? targetDateISO : utils.todayISO();
+    const isMgrModal = isStaffManagerMode();
+    const initialDate = isMgrModal
+      ? utils.todayISO()
+      : (targetDateISO && utils.parseISODate(targetDateISO) ? targetDateISO : utils.todayISO());
 
     function getEmployeesForDate(dateISO) {
       const dt = utils.parseISODate(dateISO) || new Date();
@@ -11103,10 +11146,13 @@
       large: true,
       bodyHTML:
         '<div class="manual-date-row" id="manual-date-row">' +
-        '  <label class="manual-date-label" for="manual-entry-date">📅 Chọn ngày</label>' +
-        '  <input id="manual-entry-date" type="date" class="input manual-date-input" value="' +
-        utils.escapeHTML(initialDate) +
-        '" />' +
+        (isMgrModal
+          ? '  <span class="manual-date-label fw-bold">📅 Ngày hôm nay: ' + utils.formatDateVN(initialDate) + '</span>' +
+            '  <input id="manual-entry-date" type="hidden" value="' + utils.escapeHTML(initialDate) + '" />'
+          : '  <label class="manual-date-label" for="manual-entry-date">📅 Chọn ngày</label>' +
+            '  <input id="manual-entry-date" type="date" class="input manual-date-input" value="' +
+            utils.escapeHTML(initialDate) +
+            '" />') +
         '</div>' +
         '<div id="manual-overwrite-warn" class="manual-overwrite-warn hidden"></div>' +
         '<div class="manual-entry-table-wrap">' +

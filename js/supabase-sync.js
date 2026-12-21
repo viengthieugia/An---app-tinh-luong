@@ -4795,6 +4795,31 @@
         utils.showToast('❌ Lỗi lưu dữ liệu: ' + errMsg, 'error', 6000);
         return { ok: false, error: errMsg };
       }
+      // If Edge Function is older version (didn't return payload), try direct RLS upsert as fallback
+      if (!res.data.payload) {
+        const ownerId = String((authState.staffAccess && authState.staffAccess.salon_owner_id) || '').trim();
+        const salonId = String((authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+        if (ownerId) {
+          const directRes = await client
+            .from('daily_records')
+            .upsert(
+              {
+                user_id: ownerId,
+                salon_id: salonId,
+                work_date: targetDate,
+                data: dayPayload || {},
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: 'user_id,salon_id,work_date' }
+            );
+          if (directRes && directRes.error) {
+            const dErrMsg = directRes.error.message || 'Lỗi RLS khi lưu dữ liệu ngày.';
+            console.error('saveManagerTodayDaily direct upsert error:', directRes.error);
+            utils.showToast('❌ Lỗi lưu dữ liệu: ' + dErrMsg, 'error', 6000);
+            return { ok: false, error: dErrMsg };
+          }
+        }
+      }
       authState.lastSyncedDatesJson[targetDate] = JSON.stringify(dayPayload || {});
       return { ok: true, payload: res.data.payload };
     } catch (err) {
