@@ -16711,24 +16711,6 @@
         .filter(function (x) { return x && (!emp.id || !x.employeeId || x.employeeId === emp.id); })
         .slice(0, 20);
       const empAttendanceHTML =
-        (uiState.empLastScanNotice
-          ? '<div class="banner ' + (uiState.empLastScanNotice.ok ? 'banner-success' : 'banner-danger') + ' mb-3">' +
-            '  <div style="width:100%;">' +
-            '    <div style="font-size:1.05rem;font-weight:700;">' +
-            (uiState.empLastScanNotice.ok ? '👍 ' : '👎 ') + utils.escapeHTML(uiState.empLastScanNotice.text) +
-            '      <span class="small fw-600">(' +
-            (uiState.empLastScanNotice.type === 'out' ? 'Ra về' : 'Đi làm') +
-            ' · ' +
-            utils.escapeHTML(uiState.empLastScanNotice.timeText || '') +
-            (uiState.empLastScanNotice.diffLabel ? ' · ' + utils.escapeHTML(uiState.empLastScanNotice.diffLabel) : '') +
-            ')</span>' +
-            '    </div>' +
-            (uiState.empLastScanNotice.quoteText
-              ? '<div class="small mt-1" style="font-weight:500;">💬 ' + utils.escapeHTML(uiState.empLastScanNotice.quoteText) + '</div>'
-              : '') +
-            '  </div>' +
-            '</div>'
-          : '') +
         '<div class="card mb-3">' +
         '  <div class="card-header"><h3 class="card-title">📷 Chấm công QR</h3></div>' +
         (!isOnline
@@ -16742,7 +16724,7 @@
           }
           return '';
         })() +
-        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 60 giây) để ghi nhận giờ mở cửa/ra về.</p>' +
+        '  <p class="small text-muted mb-3">Hướng camera vào mã QR tại quầy lễ tân (mã tự đổi mỗi 60 giây) để ghi nhận giờ đi làm/ra về.</p>' +
         '  <button type="button" class="btn btn-primary" style="width:100%" data-action="emp-open-qr-scanner"' + (!isOnline ? ' disabled' : '') + '>📷 Mở camera quét QR</button>' +
         (ENABLE_CANCEL_CHECKIN_TEST && myAttLogs.some(function (l) { return l && l.dateISO === utils.todayISO(); })
           ? '  <button type="button" class="btn btn-outline btn-sm mt-2" style="width:100%" data-action="emp-cancel-today-checkin-test">🧪 Hủy chấm công hôm nay (Test)</button>'
@@ -19030,7 +19012,7 @@
           '<div class="admin-owner-row admin-owner-row-compact">' +
           '  <div class="admin-owner-info-line">' +
           '    <span class="fw-600">' + utils.escapeHTML(log.employeeName || 'Nhân viên') + '</span>' +
-          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Mở cửa') + '</span>' +
+          '    <span class="badge ' + (log.type === 'out' ? 'badge-warning' : 'badge-success') + '">' + (log.type === 'out' ? 'Ra về' : 'Đi làm') + '</span>' +
           '    <span class="fw-600" style="color:' + ev.color + ';">' + ev.icon + ' ' + utils.escapeHTML(ev.label) + '</span>' +
           '  </div>' +
           '  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
