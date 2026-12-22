@@ -1054,6 +1054,22 @@
         ? storage.createDefaultState()
         : storage.loadState();
     if (sPayload) applySettingsPayloadToState(base, sPayload);
+    try {
+      const rawMascotCache = localStorage.getItem('so_luong_staff_mascots_cache_v1');
+      const mascotCache = rawMascotCache ? JSON.parse(rawMascotCache) : null;
+      if (mascotCache && typeof mascotCache === 'object' && Array.isArray(base.employees)) {
+        base.employees.forEach(function (emp) {
+          if (!emp || !emp.id) return;
+          const serverMascot = String(emp.mascot || '').trim().toLowerCase();
+          if (serverMascot) {
+            mascotCache[emp.id] = serverMascot;
+          } else if (typeof mascotCache[emp.id] === 'string' && mascotCache[emp.id]) {
+            emp.mascot = mascotCache[emp.id];
+          }
+        });
+        localStorage.setItem('so_luong_staff_mascots_cache_v1', JSON.stringify(mascotCache));
+      }
+    } catch (e) { /* ignore */ }
 
     // Reset daily collections before applying authoritative cloud daily_records
     base.dailyEntries = [];
@@ -2100,6 +2116,40 @@
     return (status ? '[HTTP ' + status + '] ' : '') + rawMsg;
   }
 
+  async function saveStaffMascot(mascot) {
+    const fnName = 'staff-payroll-data';
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    try {
+      const res = await client.functions.invoke(fnName, {
+        body: {
+          action: 'save_staff_mascot',
+          mascot: String(mascot || '').trim().toLowerCase()
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không lưu được linh thú.' };
+      }
+      if (!('mascot' in data)) {
+        return {
+          ok: false,
+          error: 'Edge Function staff-payroll-data trên Supabase chưa được deploy bản mới (chưa lưu mascot vào DB).'
+        };
+      }
+      return { ok: true, mascot: data.mascot || '' };
+    } catch (err) {
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
+    }
+  }
+
   async function saveStaffDayEntry(dayRecord) {
     const fnName = 'staff-payroll-data';
     const client = getClient();
@@ -2294,6 +2344,21 @@
       ).trim();
       if (matchedServerEmp && !String(matchedServerEmp.name || '').trim() && latestEmpName) {
         matchedServerEmp.name = latestEmpName;
+      }
+      if (matchedServerEmp) {
+        try {
+          const rawMascotCache = localStorage.getItem('so_luong_staff_mascots_cache_v1');
+          const mascotCache = rawMascotCache ? JSON.parse(rawMascotCache) : null;
+          const serverMascot = String(matchedServerEmp.mascot || '').trim().toLowerCase();
+          if (serverMascot) {
+            if (mascotCache && typeof mascotCache === 'object') {
+              mascotCache[matchedServerEmp.id] = serverMascot;
+              localStorage.setItem('so_luong_staff_mascots_cache_v1', JSON.stringify(mascotCache));
+            }
+          } else if (mascotCache && typeof mascotCache === 'object' && typeof mascotCache[matchedServerEmp.id] === 'string') {
+            matchedServerEmp.mascot = mascotCache[matchedServerEmp.id];
+          }
+        } catch (e) { /* ignore */ }
       }
       if (authState.staffAccess && latestEmpName) {
         authState.staffAccess.employee_name = latestEmpName;
@@ -5732,6 +5797,7 @@
     enforceTrialExpired: enforceTrialExpired,
     checkOwnerLockStatus: checkOwnerLockStatus,
     saveStaffDayEntry: saveStaffDayEntry,
+    saveStaffMascot: saveStaffMascot,
     requestUnlockStaffDay: requestUnlockStaffDay,
     exitAdminSalon: exitAdminSalon,
     createAdminSalon: createAdminSalon,

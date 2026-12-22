@@ -7955,3 +7955,347 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* =========================================================
+   SALARY TARGET RACE TRACK (OVERVIEW)
+   ========================================================= */
+.salary-race-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+
+.salary-race-title {
+  margin: 0 0 14px 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--text);
+  text-transform: uppercase;
+}
+
+.salary-race-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.salary-race-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.salary-race-row:first-child {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.salary-race-emp-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.salary-race-track-col {
+  position: relative;
+  padding-top: 34px;
+  padding-bottom: 20px;
+}
+
+.salary-race-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.salary-race-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #0ea5e9 100%);
+  transition: width 0.35s ease;
+}
+
+.salary-race-row.is-near .salary-race-fill {
+  background: linear-gradient(90deg, #fbbf24 0%, #f59e0b 100%);
+}
+
+.salary-race-row.is-over .salary-race-fill {
+  background: linear-gradient(90deg, #34d399 0%, #10b981 100%);
+}
+
+.salary-race-start-lbl {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.salary-race-finish-pin {
+  position: absolute;
+  top: -22px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.salary-race-finish-line {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: #64748b;
+  transform: translateX(-50%);
+  border-radius: 2px;
+}
+
+.salary-race-runner {
+  position: absolute;
+  top: -17px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+}
+
+.salary-race-pill {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.salary-race-row.is-over .salary-race-pill {
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.salary-race-row.is-near .salary-race-pill {
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.salary-race-runner.align-left .salary-race-pill {
+  left: 0;
+  transform: translateX(-10%);
+}
+
+.salary-race-runner.align-right .salary-race-pill {
+  left: auto;
+  right: 0;
+  transform: translateX(10%);
+}
+
+.salary-race-rabbit-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+}
+
+.salary-race-rabbit-svg,
+.salary-race-mascot-img {
+  width: 26px;
+  height: 26px;
+  display: block;
+  object-fit: contain;
+  transform-origin: center bottom;
+  animation: rabbit-hop 0.55s ease-in-out infinite;
+  will-change: transform;
+}
+
+.emp-portal-mascot-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.emp-portal-mascot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-portal-mascot-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.emp-portal-mascot-preview img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.emp-portal-mascot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.emp-portal-mascot-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.emp-portal-mascot-btn:hover {
+  border-color: var(--primary);
+  background: #f8fafc;
+}
+
+.emp-portal-mascot-btn.is-selected {
+  border-color: var(--primary);
+  background: #eff6ff;
+  color: var(--primary);
+}
+
+.emp-portal-mascot-btn img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.emp-portal-mascot-btn svg {
+  width: 30px;
+  height: 30px;
+}
+
+.salary-race-dust {
+  position: absolute;
+  right: 22px;
+  top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.salary-race-dust span {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: #94a3b8;
+  opacity: 0;
+  animation: rabbit-wind 0.7s linear infinite;
+  will-change: transform, opacity;
+}
+
+.salary-race-dust span:nth-child(1) {
+  width: 10px;
+  animation-delay: 0s;
+}
+
+.salary-race-dust span:nth-child(2) {
+  width: 14px;
+  animation-delay: 0.22s;
+}
+
+.salary-race-dust span:nth-child(3) {
+  width: 8px;
+  animation-delay: 0.44s;
+}
+
+.salary-race-sub {
+  position: absolute;
+  right: 0;
+  top: 12px;
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.salary-race-row.is-over .salary-race-sub {
+  color: #059669;
+  font-weight: 600;
+}
+
+@keyframes rabbit-hop {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  45% {
+    transform: translateY(-3px) rotate(-4deg);
+  }
+  75% {
+    transform: translateY(0.5px) rotate(2deg);
+  }
+}
+
+@keyframes rabbit-wind {
+  0% {
+    transform: translateX(4px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .salary-race-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salary-race-rabbit-svg,
+  .salary-race-mascot-img,
+  .salary-race-dust span {
+    animation: none !important;
+  }
+}

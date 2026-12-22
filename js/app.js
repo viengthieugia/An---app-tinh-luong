@@ -2052,6 +2052,225 @@
   /* =========================================================
      TAB 1: TỔNG QUAN (DASHBOARD, CHARTS, COMPARISON, SEARCH)
      ========================================================= */
+  const ZODIAC_MASCOTS = [
+    { key: 'ty', label: 'Tý' },
+    { key: 'suu', label: 'Sửu' },
+    { key: 'dan', label: 'Dần' },
+    { key: 'mao', label: 'Mão' },
+    { key: 'thin', label: 'Thìn' },
+    { key: 'ti', label: 'Tỵ' },
+    { key: 'ngo', label: 'Ngọ' },
+    { key: 'mui', label: 'Mùi' },
+    { key: 'than', label: 'Thân' },
+    { key: 'dau', label: 'Dậu' },
+    { key: 'tuat', label: 'Tuất' },
+    { key: 'hoi', label: 'Hợi' }
+  ];
+
+  const ZODIAC_MASCOT_ALIASES = {
+    'tho': '',
+    'thỏ': '',
+    'rabbit': '',
+    'tý': 'ty',
+    'sửu': 'suu',
+    'dần': 'dan',
+    'mão': 'mao',
+    'thìn': 'thin',
+    'tỵ': 'ti',
+    'tị': 'ti',
+    'ngọ': 'ngo',
+    'mùi': 'mui',
+    'thân': 'than',
+    'dậu': 'dau',
+    'tuất': 'tuat',
+    'hợi': 'hoi'
+  };
+
+  function normalizeMascotKey(raw) {
+    const k = String(raw || '').trim().toLowerCase();
+    if (!k) return '';
+    if (Object.prototype.hasOwnProperty.call(ZODIAC_MASCOT_ALIASES, k)) {
+      return ZODIAC_MASCOT_ALIASES[k];
+    }
+    return ZODIAC_MASCOTS.some(function (m) { return m.key === k; }) ? k : '';
+  }
+
+  function getRaceRabbitSVG() {
+    return '<img class="salary-race-mascot-img" src="icons/zodiac/tho.png?v=20261222a" alt="Thỏ" loading="lazy" />';
+  }
+
+  function getZodiacMascotInfo(mascotKey) {
+    const k = normalizeMascotKey(mascotKey);
+    if (!k) return null;
+    return ZODIAC_MASCOTS.find(function (m) { return m.key === k; }) || null;
+  }
+
+  function renderRaceMascotIconHTML(mascotKey) {
+    const info = getZodiacMascotInfo(mascotKey);
+    if (info) {
+      return '<img class="salary-race-mascot-img" src="icons/zodiac/' + utils.escapeHTML(info.key) + '.png?v=20261222a" alt="" loading="lazy" />';
+    }
+    return '<img class="salary-race-mascot-img" src="icons/zodiac/tho.png?v=20261222a" alt="" loading="lazy" />';
+  }
+
+  function buildEmployeePortalMascotCardHTML(emp) {
+    if (!emp) return '';
+    const savedKey = String(emp.mascot || '').trim().toLowerCase();
+    const hasDraft = uiState.empPortalMascotDraft !== undefined && uiState.empPortalMascotDraft !== null;
+    const activeKey = hasDraft ? String(uiState.empPortalMascotDraft).trim().toLowerCase() : savedKey;
+    const isDirty = hasDraft && activeKey !== savedKey;
+    const activeInfo = getZodiacMascotInfo(activeKey);
+    const pickerOpen = Boolean(uiState.empPortalMascotPickerOpen);
+    const saving = Boolean(uiState.empPortalMascotSaving);
+    const currentIconHTML = activeInfo
+      ? '<img src="icons/zodiac/' + utils.escapeHTML(activeInfo.key) + '.png" alt="" />'
+      : getRaceRabbitSVG();
+    const currentLabel = activeInfo ? activeInfo.label : 'Mặc định (Thỏ)';
+
+    const gridHTML = pickerOpen
+      ? '<div class="emp-portal-mascot-grid">' +
+        '  <button type="button" class="emp-portal-mascot-btn' + (!activeInfo ? ' is-selected' : '') + '" data-action="select-portal-mascot" data-mascot=""' + (saving ? ' disabled' : '') + '>' +
+        getRaceRabbitSVG() +
+        '    <span>Thỏ</span>' +
+        '  </button>' +
+        ZODIAC_MASCOTS.map(function (m) {
+          const isSel = activeKey === m.key;
+          return (
+            '<button type="button" class="emp-portal-mascot-btn' + (isSel ? ' is-selected' : '') + '" data-action="select-portal-mascot" data-mascot="' + utils.escapeHTML(m.key) + '"' + (saving ? ' disabled' : '') + '>' +
+            '  <img src="icons/zodiac/' + utils.escapeHTML(m.key) + '.png" alt="' + utils.escapeHTML(m.label) + '" loading="lazy" />' +
+            '  <span>' + utils.escapeHTML(m.label) + '</span>' +
+            '</button>'
+          );
+        }).join('') +
+        '</div>' +
+        '<div class="d-flex align-center justify-between gap-2 mt-2">' +
+        '  <span class="small ' + (isDirty ? 'text-warning fw-600' : 'text-muted') + '">' +
+        (isDirty ? 'Chưa lưu · Bấm "Lưu linh thú" để chốt' : 'Đã lưu: ' + utils.escapeHTML(currentLabel)) +
+        '</span>' +
+        '  <button type="button" class="btn btn-xs ' + (isDirty ? 'btn-primary' : 'btn-outline') + '" data-action="save-portal-mascot"' + (saving ? ' disabled' : '') + '>' +
+        (saving ? '⏳ Đang lưu...' : '💾 Lưu linh thú') +
+        '</button>' +
+        '</div>'
+      : '';
+
+    return (
+      '<div class="emp-portal-mascot-card">' +
+      '  <div class="emp-portal-mascot-head">' +
+      '    <div class="emp-portal-mascot-preview">' +
+      currentIconHTML +
+      '      <span>Linh thú đường đua: <strong>' + utils.escapeHTML(currentLabel) + '</strong>' + (isDirty ? ' <span class="badge badge-warning" style="font-size:10px;margin-left:4px">Chưa lưu</span>' : '') + '</span>' +
+      '    </div>' +
+      '    <div class="btn-group">' +
+      (isDirty
+        ? '<button type="button" class="btn btn-xs btn-primary" data-action="save-portal-mascot"' + (saving ? ' disabled' : '') + '>' + (saving ? '⏳ Đang lưu...' : '💾 Lưu') + '</button>'
+        : '') +
+      '      <button type="button" class="btn btn-xs btn-outline" data-action="toggle-portal-mascot-picker">' +
+      (pickerOpen ? '▲ Đóng' : '🐾 Chọn linh thú') +
+      '</button>' +
+      '    </div>' +
+      '  </div>' +
+      gridHTML +
+      '</div>'
+    );
+  }
+
+  function buildOverviewSalaryRaceHTML(summaries) {
+    const list = (Array.isArray(summaries) ? summaries : []).filter(Boolean);
+    if (!list.length) return '';
+
+    const finishPosPct = 72;
+    const flagSVG =
+      '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+      '  <path d="M3 2v12" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>' +
+      '  <rect x="4" y="2.5" width="9" height="6" rx="1" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>' +
+      '  <rect x="4" y="2.5" width="3" height="3" fill="#0f172a"/>' +
+      '  <rect x="10" y="2.5" width="3" height="3" fill="#0f172a"/>' +
+      '  <rect x="7" y="5.5" width="3" height="3" fill="#0f172a"/>' +
+      '</svg>';
+
+    const rowsHTML = list
+      .map(function (s) {
+        const baseSal = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
+        const baseRevVal =
+          s.baseRev !== undefined && s.baseRev !== null
+            ? Math.max(0, Math.trunc(Number(s.baseRev) || 0))
+            : Math.max(0, Math.trunc(Number(s.totalRevenue) || 0));
+        const roundingMode = s.roundingMode || (state && state.settings && state.settings.roundingMode) || 'floor';
+        const halfRev =
+          calc && typeof calc.applySplitRounding === 'function'
+            ? calc.applySplitRounding(baseRevVal, roundingMode)
+            : Math.floor(baseRevVal / 2);
+
+        const isNoBase = baseSal <= 0;
+        const isOver = isNoBase ? halfRev > 0 : halfRev > baseSal;
+        const ratio = isNoBase ? (halfRev > 0 ? 1.25 : 0) : halfRev / baseSal;
+        const pct = isNoBase ? (halfRev > 0 ? 100 : 0) : Math.min(100, Math.max(0, Math.round(ratio * 100)));
+        const isNear = !isNoBase && !isOver && pct >= 80;
+
+        let rabbitPct = 0;
+        if (isNoBase) {
+          rabbitPct = halfRev > 0
+            ? Math.min(96, finishPosPct + Math.max(8, Math.min(1, halfRev / 10000) * (96 - finishPosPct)))
+            : 4;
+        } else if (ratio <= 1) {
+          rabbitPct = Math.max(2, Math.min(finishPosPct, ratio * finishPosPct));
+        } else {
+          const overRatio = Math.min(1, (ratio - 1) / 0.6);
+          rabbitPct = Math.min(96, finishPosPct + Math.max(4, overRatio * (96 - finishPosPct)));
+        }
+
+        const pillText = isNoBase
+          ? (halfRev > 0
+              ? utils.formatPLN(halfRev) + ' · Vượt đích: +' + utils.formatPLN(halfRev)
+              : '0 · Không có lương cứng')
+          : isOver
+          ? utils.formatPLN(halfRev) + ' · Vượt đích: +' + utils.formatPLN(halfRev - baseSal)
+          : utils.formatPLN(halfRev) + ' (' + pct + '%) · ' + (isNear ? 'Sắp về đích!' : 'Đang chạy');
+        const subText = isNoBase
+          ? (halfRev > 0 ? 'Đã vào vùng ăn chia 50/50' : 'Không có lương cứng (ăn chia 50/50)')
+          : isOver
+          ? 'Đã vào vùng ăn chia 50/50'
+          : 'Còn thiếu: ' + utils.formatPLN(Math.max(0, baseSal - halfRev));
+        const finishLabel = isNoBase ? 'Đích: 0' : 'Đích: ' + utils.formatPLN(baseSal);
+        const alignCls = rabbitPct < 16 ? ' align-left' : rabbitPct > 84 ? ' align-right' : '';
+        const rowCls = isOver ? ' is-over' : isNear ? ' is-near' : '';
+        const empObj = getEmployee(s.employeeId);
+        const mascotKey = normalizeMascotKey((empObj && (empObj.mascot || empObj.zodiac)) || s.mascot || '');
+
+        return (
+          '<div class="salary-race-row' + rowCls + '">' +
+          '  <div class="salary-race-emp-name" title="' + utils.escapeHTML(s.employeeName || '') + '">' + utils.escapeHTML(s.employeeName || 'Nhân viên') + '</div>' +
+          '  <div class="salary-race-track-col">' +
+          '    <div class="salary-race-track">' +
+          '      <div class="salary-race-fill" style="width:' + rabbitPct.toFixed(1) + '%"></div>' +
+          '      <div class="salary-race-finish-line" style="left:' + finishPosPct + '%"></div>' +
+          '      <div class="salary-race-finish-pin" style="left:' + finishPosPct + '%">' + flagSVG + '<span>' + utils.escapeHTML(finishLabel) + '</span></div>' +
+          '      <div class="salary-race-runner' + alignCls + '" style="left:' + rabbitPct.toFixed(1) + '%">' +
+          '        <span class="salary-race-pill">' + utils.escapeHTML(pillText) + '</span>' +
+          '        <span class="salary-race-rabbit-wrap">' +
+          '          <span class="salary-race-dust" aria-hidden="true"><span></span><span></span><span></span></span>' +
+          renderRaceMascotIconHTML(mascotKey) +
+          '        </span>' +
+          '      </div>' +
+          '    </div>' +
+          '    <span class="salary-race-start-lbl">0đ</span>' +
+          '    <span class="salary-race-sub">' + utils.escapeHTML(subText) + '</span>' +
+          '  </div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div id="overview-salary-race-card" class="salary-race-card mb-3">' +
+      '  <h3 class="salary-race-title">ĐƯỜNG ĐUA VỀ ĐÍCH LƯƠNG CỨNG</h3>' +
+      '  <div class="salary-race-list">' +
+      rowsHTML +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
   function renderOverview() {
     const rootEl = document.getElementById('view-overview');
     if (!rootEl) return;
@@ -2254,6 +2473,8 @@
       '<div id="overview-kpi-grid" class="grid kpi-grid mb-3' + (isOverviewKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
       orderedKPICardsHTML +
       '</div>' +
+
+      buildOverviewSalaryRaceHTML(summaries) +
 
       '<div id="overview-monthly-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-monthly-chart" data-page-size="' + (window.innerWidth < 480 ? 6 : 12) + '">' +
       buildOverviewMonthlyChartInnerHTML(allMonthlyData) +
@@ -18174,6 +18395,18 @@
           '    <div class="emp-portal-stat-sub">' + (portalStars.total > 0 ? 'Tổng cộng ' + portalStars.total + ' lượt đánh giá' : 'Chưa có đánh giá trong kỳ') + '</div>' +
           '  </div>' +
           '</div>' +
+          (function () {
+            const portalActiveSummary = calc.getActivePeriodSummary(emp, state);
+            const ownRaceHTML = buildOverviewSalaryRaceHTML([portalActiveSummary]);
+            const canPickOwnMascot = Boolean(
+              isStaffOnly ||
+                (supaAuth &&
+                  supaAuth.staffAccess &&
+                  String(supaAuth.staffAccess.employee_id || '') === String(emp.id || ''))
+            );
+            const mascotCardHTML = canPickOwnMascot ? buildEmployeePortalMascotCardHTML(emp) : '';
+            return ownRaceHTML + mascotCardHTML;
+          })() +
 
           '<div class="card">' +
           '  <div class="card-header"' + (dailyExpanded ? '' : ' style="margin-bottom:0"') + '>' +
@@ -24617,6 +24850,74 @@
             console.error('emp-open-qr-scanner error:', e);
             utils.showToast('Không thể mở camera quét QR.', 'error');
           }
+          return;
+        }
+        if (action === 'toggle-portal-mascot-picker') {
+          uiState.empPortalMascotPickerOpen = !uiState.empPortalMascotPickerOpen;
+          renderEmployeePortal();
+          return;
+        }
+        if (action === 'select-portal-mascot') {
+          const nextMascot = String(actEl.getAttribute('data-mascot') || '').trim().toLowerCase();
+          uiState.empPortalMascotDraft = nextMascot;
+          renderEmployeePortal();
+          return;
+        }
+        if (action === 'save-portal-mascot') {
+          const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+          const empId = uiState.employeePortalEmpId;
+          const targetEmp = getEmployee(empId);
+          const isOwnStaff = Boolean(
+            targetEmp &&
+              supaAuth &&
+              ((supaAuth.mode === 'staff') ||
+                (supaAuth.staffAccess && String(supaAuth.staffAccess.employee_id || '') === String(targetEmp.id || '')))
+          );
+          if (!targetEmp || !isOwnStaff) return;
+          const nextMascot =
+            uiState.empPortalMascotDraft !== undefined && uiState.empPortalMascotDraft !== null
+              ? String(uiState.empPortalMascotDraft).trim().toLowerCase()
+              : String(targetEmp.mascot || '').trim().toLowerCase();
+
+          targetEmp.mascot = nextMascot;
+          storage.saveStateRaw(state);
+          try {
+            const rawCache = localStorage.getItem('so_luong_staff_mascots_cache_v1');
+            const cacheMap = rawCache ? JSON.parse(rawCache) : {};
+            cacheMap[targetEmp.id] = nextMascot;
+            localStorage.setItem('so_luong_staff_mascots_cache_v1', JSON.stringify(cacheMap));
+          } catch (e) { /* ignore */ }
+
+          const chosenInfo = getZodiacMascotInfo(nextMascot);
+
+          if (supaAuth && supaAuth.mode === 'staff' && App.supabaseSync && typeof App.supabaseSync.saveStaffMascot === 'function') {
+            uiState.empPortalMascotSaving = true;
+            renderEmployeePortal();
+            const res = await App.supabaseSync.saveStaffMascot(nextMascot);
+            uiState.empPortalMascotSaving = false;
+            if (!res || !res.ok) {
+              utils.showToast(
+                'Đã lưu tạm trên máy (' +
+                  (chosenInfo ? chosenInfo.label : 'Thỏ') +
+                  '), chưa đồng bộ được lên Supabase: ' +
+                  ((res && res.error) || 'chưa deploy staff-payroll-data'),
+                'warning',
+                5000
+              );
+              renderEmployeePortal();
+              return;
+            }
+          } else if (supaAuth && supaAuth.mode === 'owner') {
+            storage.saveState(state);
+          }
+
+          delete uiState.empPortalMascotDraft;
+          uiState.empPortalMascotPickerOpen = false;
+          utils.showToast(
+            chosenInfo ? 'Đã lưu linh thú: ' + chosenInfo.label : 'Đã lưu linh thú mặc định (Thỏ).',
+            'success'
+          );
+          renderEmployeePortal();
           return;
         }
         if (action === 'toggle-emp-portal-daily') {
