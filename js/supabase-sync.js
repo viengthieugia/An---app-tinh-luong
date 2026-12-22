@@ -630,6 +630,7 @@
       settings: st.settings || {},
       employees: Array.isArray(st.employees) ? st.employees : [],
       empTipPayments: st.empTipPayments || {},
+      periodSupports: st.periodSupports || {},
       salonExpenses: st.salonExpenses || {},
       salonCashCollections: st.salonCashCollections || {},
       closedPeriods: Array.isArray(st.closedPeriods) ? st.closedPeriods : [],
@@ -668,6 +669,9 @@
     }
     if (payload.empTipPayments && typeof payload.empTipPayments === 'object') {
       st.empTipPayments = payload.empTipPayments;
+    }
+    if (payload.periodSupports && typeof payload.periodSupports === 'object' && !Array.isArray(payload.periodSupports)) {
+      st.periodSupports = payload.periodSupports;
     }
     if (payload.salonExpenses && typeof payload.salonExpenses === 'object') {
       st.salonExpenses = payload.salonExpenses;

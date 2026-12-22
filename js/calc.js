@@ -219,6 +219,36 @@
    * Custom/manual bonuses (totalBonus) are added to ThucLanh and deducted from Owner remaining / Salon profit.
    * Days marked isOffDay are excluded from totalRevenue (even if a reference revenue amount is preserved on the entry).
    */
+  function getSupportLabel(state) {
+    const raw =
+      state && state.settings && typeof state.settings.supportLabel === 'string'
+        ? state.settings.supportLabel.trim()
+        : '';
+    if (raw) return raw;
+    const legacy =
+      state && state.settings && typeof state.settings.zusLabel === 'string'
+        ? state.settings.zusLabel.trim()
+        : '';
+    if (legacy && legacy !== 'ZUS') return legacy;
+    return 'Hỗ trợ ăn nhậu';
+  }
+
+  function getPeriodSupportKey(employeeId, startDate, endDate) {
+    if (!employeeId || !startDate || !endDate) return '';
+    return String(employeeId) + '__' + String(startDate) + '__' + String(endDate);
+  }
+
+  function getPeriodSupportAmount(employeeId, startDate, endDate, state) {
+    const key = getPeriodSupportKey(employeeId, startDate, endDate);
+    if (!key) return 0;
+    const map =
+      state && state.periodSupports && typeof state.periodSupports === 'object' && !Array.isArray(state.periodSupports)
+        ? state.periodSupports
+        : null;
+    if (!map) return 0;
+    return Math.max(0, Math.trunc(Number(map[key]) || 0));
+  }
+
   function calculateEmployeePayroll(employee, startDate, endDate, state, overrideBaseSalary) {
     employee = employee && typeof employee === 'object' ? employee : {};
     state = state && typeof state === 'object' ? state : {};
@@ -232,9 +262,18 @@
       Number.isFinite(Number(employee.allowedSundaysOff))
         ? Math.max(0, Math.trunc(Number(employee.allowedSundaysOff)))
         : 2;
-    const zusSalon = Math.max(0, Math.trunc(Number(employee.zusSalon) || 0));
-    const zusEmployee = Math.max(0, Math.trunc(Number(employee.zusEmployee) || 0));
-    const zusLabel = getZusLabel(state);
+    const supportLabel = getSupportLabel(state);
+    let supportAmount = getPeriodSupportAmount(employee.id, startDate, endDate, state);
+    if (
+      supportAmount === 0 &&
+      employee.periodStart &&
+      employee.periodEnd &&
+      typeof endDate === 'string' &&
+      employee.periodEnd.slice(0, 7) === endDate.slice(0, 7) &&
+      (employee.periodStart !== startDate || employee.periodEnd !== endDate)
+    ) {
+      supportAmount = getPeriodSupportAmount(employee.id, employee.periodStart, employee.periodEnd, state);
+    }
     const splitThreshold = baseSalary * 2;
     const roundingMode =
       (state && state.settings && state.settings.roundingMode) || 'floor';
@@ -321,14 +360,6 @@
     const advances = (state.advances || [])
       .filter(function (a) {
         return a.employeeId === employee.id && utils.isDateInRange(a.date, startDate, endDate);
-      })
-      .sort(function (a, b) {
-        return a.date.localeCompare(b.date);
-      });
-
-    const zusEntries = (state.zus || [])
-      .filter(function (z) {
-        return z.employeeId === employee.id && utils.isDateInRange(z.date, startDate, endDate);
       })
       .sort(function (a, b) {
         return a.date.localeCompare(b.date);
@@ -518,9 +549,6 @@
     const totalAdvance = advances.reduce(function (s, x) {
       return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
-    const totalZus = zusEntries.reduce(function (s, x) {
-      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
-    }, 0);
 
     let badRatingCount = 0;
     let goodRatingCount = 0;
@@ -609,23 +637,23 @@
 
     // Tip belongs 100% to employee, never split, never included in owner revenue share.
     // Only unpaidTip is added to netPay; shop salary cost counts Revenue Salary + Custom/Other Bonuses + net Review adjustment.
-    // ZUS (paid by company on employee's behalf) is deducted from netPay like advances, and never added to company revenue/income.
+    // supportAmount is added to employee netPay and counted once in Salon operating expenses (not in shopSalaryCost).
     const netPay =
       revenueSalary +
       unpaidTip +
       totalBonus +
-      reviewNet -
+      reviewNet +
+      supportAmount -
       totalPenalty -
       totalOffDeduction -
-      totalAdvance -
-      totalZus;
+      totalAdvance;
     const shopSalaryCost = revenueSalary + totalBonus + reviewNet;
     const ownerRemaining = totalRevenue - shopSalaryCost;
 
-    // Cashflow distinction (Tạm ứng & ZUS không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
-    const shopPayBeforeTip = shopSalaryCost - totalAdvance - totalZus;
-    const cashBeforeSettlement = totalRevenue - totalAdvance - totalZus;
-    const cashAfterSettlement = cashBeforeSettlement - shopPayBeforeTip; // == ownerRemaining
+    // Cashflow distinction (Tạm ứng không trừ 2 lần; tách biệt Tip với doanh thu của chủ)
+    const shopPayBeforeTip = netPay - unpaidTip;
+    const cashBeforeSettlement = totalRevenue - totalAdvance;
+    const cashAfterSettlement = cashBeforeSettlement - (shopSalaryCost - totalAdvance); // == ownerRemaining
 
     return {
       isSnapshot: false,
@@ -663,10 +691,8 @@
       totalOffDeduction: totalOffDeduction,
       offDeductDaysCount: offDeductDaysCount,
       totalAdvance: totalAdvance,
-      totalZus: totalZus,
-      zusSalon: zusSalon,
-      zusEmployee: zusEmployee,
-      zusLabel: zusLabel,
+      supportAmount: supportAmount,
+      supportLabel: supportLabel,
       isResigned: Boolean(employee.isHidden),
       netPay: netPay,
       ownerRemaining: ownerRemaining,
@@ -691,7 +717,6 @@
       bonuses: bonuses.map(function (b) { return Object.assign({}, b); }),
       penalties: penalties.map(function (p) { return Object.assign({}, p); }),
       advances: advances.map(function (a) { return Object.assign({}, a); }),
-      zusEntries: zusEntries.map(function (z) { return Object.assign({}, z); }),
       ratings: reviewEnabled ? ratings.map(function (r) { return Object.assign({}, r); }) : [],
       dailyBreakdown: dailyBreakdown,
       lockedAt: null,
@@ -787,6 +812,12 @@
         : rbSnap - rpSnap;
     const totalPenalty = Math.max(0, Math.trunc(Number(snap.totalPenalty) || 0));
     const totalAdvance = Math.max(0, Math.trunc(Number(snap.totalAdvance) || 0));
+    const supportAmount = Math.max(0, Math.trunc(Number(snap.supportAmount) || 0));
+    const supportLabel =
+      typeof snap.supportLabel === 'string' && snap.supportLabel.trim()
+        ? snap.supportLabel.trim()
+        : getSupportLabel(state);
+    // Backward compatibility for legacy closedPeriods snapshots that stored ZUS
     const totalZus = Math.max(0, Math.trunc(Number(snap.totalZus) || 0));
     const zusSalon = Math.max(0, Math.trunc(Number(snap.zusSalon) || 0));
     const zusEmployee =
@@ -796,7 +827,7 @@
     const zusLabel =
       typeof snap.zusLabel === 'string' && snap.zusLabel.trim()
         ? snap.zusLabel.trim()
-        : getZusLabel(state);
+        : 'ZUS';
     const netPay = Math.trunc(Number(snap.netPay) || 0);
     const shopSalaryCost =
       snap.shopSalaryCost !== undefined && snap.shopSalaryCost !== null
@@ -854,6 +885,8 @@
         totalOffDeduction: Math.max(0, Math.trunc(Number(snap.totalOffDeduction) || 0)),
         offDeductDaysCount: Math.max(0, Math.trunc(Number(snap.offDeductDaysCount) || 0)),
         totalAdvance: totalAdvance,
+        supportAmount: supportAmount,
+        supportLabel: supportLabel,
         totalZus: totalZus,
         zusSalon: zusSalon,
         zusEmployee: zusEmployee,
@@ -910,7 +943,7 @@
     if ((state.bonuses || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if ((state.penalties || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if ((state.advances || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
-    if ((state.zus || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
+    if (getPeriodSupportAmount(empId, startDate, endDate, state) > 0) return true;
     if ((state.ratings || []).some(function (x) { return x.employeeId === empId && inRange(x.date); })) return true;
     if (
       (state.closedPeriods || []).some(function (p) {
@@ -1010,11 +1043,16 @@
         monthSet.add(a.date.slice(0, 7));
       }
     });
-    (state.zus || []).forEach(function (z) {
-      if (z.employeeId && validEmpIds.has(z.employeeId) && z.date && z.date.length >= 7) {
-        monthSet.add(z.date.slice(0, 7));
-      }
-    });
+    if (state.periodSupports && typeof state.periodSupports === 'object') {
+      Object.keys(state.periodSupports).forEach(function (k) {
+        const amt = Math.max(0, Math.trunc(Number(state.periodSupports[k]) || 0));
+        if (amt <= 0) return;
+        const parts = String(k).split('__');
+        if (parts.length === 3 && validEmpIds.has(parts[0]) && parts[2] && parts[2].length >= 7) {
+          monthSet.add(parts[2].slice(0, 7));
+        }
+      });
+    }
     (state.closedPeriods || []).forEach(function (c) {
       if (isLockedSnapshot(c)) {
         const snapYm = getSnapshotMonthKey(c);
@@ -1067,8 +1105,9 @@
       let totalReviewNet = 0;
       let totalPenalty = 0;
       let totalAdvance = 0;
-      let totalZus = 0;
-      let totalZusSalonSupport = 0;
+      let totalEmployeeSupport = 0;
+      let legacyZusSalonSupport = 0;
+      const legacyZusByEmp = {};
       let totalNetPay = 0;
       let totalOwnerRemaining = 0;
 
@@ -1086,10 +1125,19 @@
         totalReviewNet += rNet;
         totalPenalty += Math.max(0, Math.trunc(Number(summary.totalPenalty) || 0));
         totalAdvance += Math.max(0, Math.trunc(Number(summary.totalAdvance) || 0));
-        totalZus += Math.max(0, Math.trunc(Number(summary.totalZus) || 0));
-        totalZusSalonSupport += Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
+        totalEmployeeSupport += Math.max(0, Math.trunc(Number(summary.supportAmount) || 0));
+        if (summary.isSnapshot) {
+          const legZus = Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
+          if (legZus > 0) {
+            const ek = summary.employeeId || ('_row_' + Math.random());
+            legacyZusByEmp[ek] = Math.max(legacyZusByEmp[ek] || 0, legZus);
+          }
+        }
         totalNetPay += Math.trunc(Number(summary.netPay) || 0);
         totalOwnerRemaining += Math.trunc(Number(summary.ownerRemaining) || 0);
+      });
+      Object.keys(legacyZusByEmp).forEach(function (k) {
+        legacyZusSalonSupport += legacyZusByEmp[k];
       });
 
       const expenses = getSalonExpensesForMonth(state, ym);
@@ -1097,7 +1145,8 @@
         return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
       }, 0);
       const dailyExpSummary = getSalonDailyExpensesForMonth(state, ym);
-      const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport + dailyExpSummary.total;
+      const totalOperatingExpenses =
+        manualExpensesTotal + dailyExpSummary.total + totalEmployeeSupport + legacyZusSalonSupport;
       const fin = calculateSalonMonthlyFinanceStats(year, month, state);
       const totalAllBonus = totalBonus + totalReviewNet;
       const totalEmployeeCost = totalSalary + totalAllBonus;
@@ -1120,7 +1169,7 @@
         totalEmployeeCost: totalEmployeeCost,
         totalPenalty: totalPenalty,
         totalAdvance: totalAdvance,
-        totalZus: totalZus,
+        totalEmployeeSupport: totalEmployeeSupport,
         totalNetPay: totalNetPay,
         totalOwnerRemaining: totalOwnerRemaining,
         totalOperatingExpenses: totalOperatingExpenses,
@@ -1372,14 +1421,6 @@
     return getDefaultSalonExpenses(monthKey);
   }
 
-  function getZusLabel(state) {
-    const raw =
-      state && state.settings && typeof state.settings.zusLabel === 'string'
-        ? state.settings.zusLabel.trim()
-        : '';
-    return raw || 'ZUS';
-  }
-
   /**
    * Compute monthly Salon revenue, employee payout (excluding tips & advances),
    * operating expenses, and net profit/loss.
@@ -1409,7 +1450,9 @@
     let totalEmployeeReviewPenalty = 0;
     let totalEmployeeReviewNet = 0;
     let totalEmployeeOtherBonus = 0;
-    let totalZusSalonSupport = 0;
+    let totalEmployeeSupport = 0;
+    let legacyZusSalonSupport = 0;
+    const legacyZusByEmp = {};
 
     const employeeRows = monthData.summaries.map(function (summary) {
       const empObj = summary.employeeId ? empById[summary.employeeId] : null;
@@ -1424,7 +1467,7 @@
       const otherBonus = Math.max(0, Math.trunc(Number(summary.totalBonus) || 0));
       const totalBonus = otherBonus + reviewNet;
       const totalPayout = revenueSalary + totalBonus;
-      const zusSalonVal = Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
+      const supportAmount = Math.max(0, Math.trunc(Number(summary.supportAmount) || 0));
 
       totalSalonRevenue += revenue;
       totalEmployeeRevenueSalary += revenueSalary;
@@ -1432,7 +1475,14 @@
       totalEmployeeReviewPenalty += reviewPenalty;
       totalEmployeeReviewNet += reviewNet;
       totalEmployeeOtherBonus += otherBonus;
-      totalZusSalonSupport += zusSalonVal;
+      totalEmployeeSupport += supportAmount;
+      if (summary.isSnapshot) {
+        const legZus = Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
+        if (legZus > 0) {
+          const ek = summary.employeeId || ('_row_' + Math.random());
+          legacyZusByEmp[ek] = Math.max(legacyZusByEmp[ek] || 0, legZus);
+        }
+      }
 
       return {
         employeeId: summary.employeeId || (empObj && empObj.id) || '',
@@ -1454,8 +1504,11 @@
         otherBonus: otherBonus,
         totalBonus: totalBonus,
         totalPayout: totalPayout,
-        zusSalon: zusSalonVal
+        supportAmount: supportAmount
       };
+    });
+    Object.keys(legacyZusByEmp).forEach(function (k) {
+      legacyZusSalonSupport += legacyZusByEmp[k];
     });
 
     const totalEmployeeBonus = totalEmployeeOtherBonus + totalEmployeeReviewNet;
@@ -1466,7 +1519,8 @@
       return s + Math.max(0, Math.trunc(Number(item.amount) || 0));
     }, 0);
     const dailyExpSummary = getSalonDailyExpensesForMonth(state, ym);
-    const totalOperatingExpenses = manualExpensesTotal + totalZusSalonSupport + dailyExpSummary.total;
+    const totalOperatingExpenses =
+      manualExpensesTotal + dailyExpSummary.total + totalEmployeeSupport + legacyZusSalonSupport;
 
     const salonNetIncome =
       totalSalonRevenue -
@@ -1480,6 +1534,7 @@
       startDate: startDate,
       endDate: endDate,
       reviewEnabled: reviewEnabled,
+      supportLabel: getSupportLabel(state),
       employeeRows: employeeRows,
       totalSalonRevenue: totalSalonRevenue,
       totalEmployeeRevenueSalary: totalEmployeeRevenueSalary,
@@ -1491,7 +1546,8 @@
       totalEmployeeCost: totalEmployeeCost,
       expenses: expenses,
       totalSalonDailyExpenses: dailyExpSummary.total,
-      totalZusSalonSupport: totalZusSalonSupport,
+      totalEmployeeSupport: totalEmployeeSupport,
+      legacyZusSalonSupport: legacyZusSalonSupport,
       totalOperatingExpenses: totalOperatingExpenses,
       salonNetIncome: salonNetIncome
     };
@@ -1787,7 +1843,10 @@
     getReviewStarRules: getReviewStarRules,
     getStarRule: getStarRule,
     getBonusSlotLabels: getBonusSlotLabels,
-    getZusLabel: getZusLabel,
+    getSupportLabel: getSupportLabel,
+    getPeriodSupportKey: getPeriodSupportKey,
+    getPeriodSupportAmount: getPeriodSupportAmount,
+    getZusLabel: getSupportLabel,
     getEffectiveHolidayName: getEffectiveHolidayName,
     classifyPayrollDayType: classifyPayrollDayType,
     isDateEligibleForAutoOff: isDateEligibleForAutoOff,

@@ -59,7 +59,8 @@
           '4': { type: 'bonus', amount: 0 },
           '5': { type: 'bonus', amount: 0 }
         },
-        bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
+        bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3'],
+        supportLabel: 'Hỗ trợ ăn nhậu'
       },
       employees: employees,
       dailyEntries: [],
@@ -67,8 +68,8 @@
       bonuses: [],
       penalties: [],
       advances: [],
-      zus: [],
       ratings: [],
+      periodSupports: {},
       salonClosedDays: [],
       salonClosedOverrides: {},
       manualHolidays: [],
@@ -101,8 +102,8 @@
         bonuses: state.bonuses,
         penalties: state.penalties,
         advances: state.advances,
-        zus: state.zus || [],
         ratings: state.ratings || [],
+        periodSupports: state.periodSupports || {},
         salonClosedDays: state.salonClosedDays || [],
         salonClosedOverrides: state.salonClosedOverrides || {},
         manualHolidays: state.manualHolidays || [],
@@ -278,6 +279,16 @@
       });
       parsed.settings.reviewStarRules = normalizedStarRules;
       if (
+        typeof parsed.settings.supportLabel !== 'string' ||
+        !parsed.settings.supportLabel.trim()
+      ) {
+        parsed.settings.supportLabel =
+          typeof parsed.settings.zusLabel === 'string' && parsed.settings.zusLabel.trim() && parsed.settings.zusLabel.trim() !== 'ZUS'
+            ? parsed.settings.zusLabel.trim()
+            : 'Hỗ trợ ăn nhậu';
+        needsSave = true;
+      }
+      if (
         !Array.isArray(parsed.settings.bonusSlotLabels) ||
         parsed.settings.bonusSlotLabels.length !== 3
       ) {
@@ -291,8 +302,13 @@
       parsed.bonuses = Array.isArray(parsed.bonuses) ? parsed.bonuses : [];
       parsed.penalties = Array.isArray(parsed.penalties) ? parsed.penalties : [];
       parsed.advances = Array.isArray(parsed.advances) ? parsed.advances : [];
-      parsed.zus = Array.isArray(parsed.zus) ? parsed.zus : [];
       parsed.ratings = Array.isArray(parsed.ratings) ? parsed.ratings : [];
+      parsed.periodSupports =
+        parsed.periodSupports &&
+        typeof parsed.periodSupports === 'object' &&
+        !Array.isArray(parsed.periodSupports)
+          ? parsed.periodSupports
+          : {};
       parsed.salonClosedDays = Array.isArray(parsed.salonClosedDays) ? parsed.salonClosedDays : [];
       parsed.salonClosedOverrides =
         parsed.salonClosedOverrides &&
@@ -370,7 +386,6 @@
       'bonuses',
       'penalties',
       'advances',
-      'zus',
       'ratings',
       'closedPeriods'
     ];
@@ -716,8 +731,8 @@
     state.bonuses = before.bonuses;
     state.penalties = before.penalties;
     state.advances = before.advances;
-    state.zus = before.zus || [];
     state.ratings = before.ratings || [];
+    state.periodSupports = before.periodSupports || {};
     state.salonClosedDays = before.salonClosedDays || [];
     state.salonClosedOverrides = before.salonClosedOverrides || {};
     state.manualHolidays = before.manualHolidays || [];
@@ -821,8 +836,8 @@
         (state.bonuses && state.bonuses.length > 0) ||
         (state.penalties && state.penalties.length > 0) ||
         (state.advances && state.advances.length > 0) ||
-        (state.zus && state.zus.length > 0) ||
         (state.ratings && state.ratings.length > 0) ||
+        (state.periodSupports && Object.keys(state.periodSupports).length > 0) ||
         (state.salonClosedDays && state.salonClosedDays.length > 0) ||
         (state.salonDailyFinance && Object.keys(state.salonDailyFinance).length > 0) ||
         (state.salonCashCollections && Object.keys(state.salonCashCollections).length > 0) ||

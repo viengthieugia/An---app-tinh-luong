@@ -2583,11 +2583,11 @@ table.data-table {
   color: var(--success);
 }
 
-.payroll-edit-cell-btn.has-val.is-zus {
+.payroll-edit-cell-btn.has-val.is-support {
   border-style: solid;
-  border-color: #fcd34d;
-  background: #fffbeb;
-  color: var(--warning);
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: var(--success);
 }
 
 .payroll-edit-icon {

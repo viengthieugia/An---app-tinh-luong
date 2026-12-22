@@ -71,6 +71,14 @@ function filterSettingsPayload(p: Json, empId: string, isManager = false): Json 
     if (Array.isArray(arr)) tips[ym] = isManager ? arr : arr.filter(mine(empId));
   }
 
+  const periodSupports: Json = {};
+  const srcSupports = (p.periodSupports && typeof p.periodSupports === 'object' ? p.periodSupports : {}) as Json;
+  for (const k of Object.keys(srcSupports)) {
+    if (isManager || k.startsWith(empId + '__')) {
+      periodSupports[k] = srcSupports[k];
+    }
+  }
+
   const rawSettings = (p.settings && typeof p.settings === 'object' ? { ...(p.settings as Json) } : {}) as Json;
   delete rawSettings.kiosk_pin;
   delete rawSettings.kiosk_pin_reset;
@@ -80,6 +88,7 @@ function filterSettingsPayload(p: Json, empId: string, isManager = false): Json 
     settings: rawSettings,
     employees,
     empTipPayments: tips,
+    periodSupports,
     salonExpenses: {}, // salon finance: never sent to staff
     salonCashCollections: isManager && p.salonCashCollections && typeof p.salonCashCollections === 'object'
       ? (p.salonCashCollections as Json)

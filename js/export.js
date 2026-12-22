@@ -225,10 +225,15 @@
         );
       });
     }
-    const zusLbl = (s && s.isSnapshot && typeof s.zusLabel === 'string' && s.zusLabel.trim())
-      ? s.zusLabel.trim()
-      : ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS');
-    lines.push('• ' + zusLbl + ' (chi hộ) (-): -' + utils.formatPLN(s.totalZus || 0, true));
+    const supportLbl = (s && s.isSnapshot && typeof s.supportLabel === 'string' && s.supportLabel.trim())
+      ? s.supportLabel.trim()
+      : ((calc && typeof calc.getSupportLabel === 'function') ? calc.getSupportLabel(state) : 'Hỗ trợ ăn nhậu');
+    const supportAmtTxt = Math.max(0, Math.trunc(Number(s.supportAmount) || 0));
+    lines.push('• ' + supportLbl + ' (+): ' + (supportAmtTxt > 0 ? '+' + utils.formatPLN(supportAmtTxt, true) : '0'));
+    if (s && s.isSnapshot && Number(s.totalZus) > 0) {
+      const zusLbl = (typeof s.zusLabel === 'string' && s.zusLabel.trim()) ? s.zusLabel.trim() : 'ZUS';
+      lines.push('• ' + zusLbl + ' (chi hộ - lịch sử) (-): -' + utils.formatPLN(s.totalZus || 0, true));
+    }
     lines.push('--------------------------------');
     lines.push('💰 THỰC LÃNH: ' + utils.formatPLN(s.netPay, true));
     if (s.payslipNote && String(s.payslipNote).trim()) {
@@ -262,7 +267,7 @@
       'Số lần bị phạt sao',
       'Tổng phạt',
       'Tổng tạm ứng',
-      ((calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS') + '',
+      ((calc && typeof calc.getSupportLabel === 'function') ? calc.getSupportLabel(state) : 'Hỗ trợ ăn nhậu') + '',
       'Thực lãnh',
       'Doanh thu còn lại của chủ',
       'Từ ngày',
@@ -289,7 +294,7 @@
         s.badRatingCount || 0,
         s.totalPenalty,
         s.totalAdvance,
-        s.totalZus || 0,
+        s.supportAmount || 0,
         s.netPay,
         s.ownerRemaining,
         utils.formatDateVN(s.startDate),
@@ -644,10 +649,15 @@
       drawLineRow('Trừ lương ngày nghỉ (-)', '-' + utils.formatPLN(offDeductPng, true), false, '#b91c1c');
     }
     drawLineRow('Đã tạm ứng (-)', '-' + utils.formatPLN(toNonNegInt(safeS.totalAdvance), true), false, '#b45309');
-    const zusLblPdf = (safeS.isSnapshot && typeof safeS.zusLabel === 'string' && safeS.zusLabel.trim())
-      ? safeS.zusLabel.trim()
-      : ((typeof calc !== 'undefined' && calc && typeof calc.getZusLabel === 'function') ? calc.getZusLabel(state) : 'ZUS');
-    drawLineRow(zusLblPdf + ' (chi hộ) (-)', '-' + utils.formatPLN(toNonNegInt(safeS.totalZus), true), false, '#b45309');
+    const supportLblPdf = (safeS.isSnapshot && typeof safeS.supportLabel === 'string' && safeS.supportLabel.trim())
+      ? safeS.supportLabel.trim()
+      : ((typeof calc !== 'undefined' && calc && typeof calc.getSupportLabel === 'function') ? calc.getSupportLabel(state) : 'Hỗ trợ ăn nhậu');
+    const supportAmtPdf = toNonNegInt(safeS.supportAmount);
+    drawLineRow(supportLblPdf + ' (+)', (supportAmtPdf > 0 ? '+' + utils.formatPLN(supportAmtPdf, true) : '0'), false, supportAmtPdf > 0 ? '#15803d' : '#64748b');
+    if (safeS.isSnapshot && toNonNegInt(safeS.totalZus) > 0) {
+      const zusLblPdf = (typeof safeS.zusLabel === 'string' && safeS.zusLabel.trim()) ? safeS.zusLabel.trim() : 'ZUS';
+      drawLineRow(zusLblPdf + ' (chi hộ - lịch sử) (-)', '-' + utils.formatPLN(toNonNegInt(safeS.totalZus), true), false, '#b45309');
+    }
 
     ctx.fillStyle = '#f0fdfa';
     ctx.fillRect(68, y - 8, W - 136, 80);
@@ -899,7 +909,7 @@
         bonuses: state ? state.bonuses : [],
         penalties: state ? state.penalties : [],
         advances: state ? state.advances : [],
-        zus: (state && state.zus) || [],
+        periodSupports: (state && state.periodSupports) || {},
         ratings: (state && state.ratings) || [],
         salonClosedDays: (state && state.salonClosedDays) || [],
         salonClosedOverrides: (state && state.salonClosedOverrides) || {},
