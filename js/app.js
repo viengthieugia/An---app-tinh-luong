@@ -17985,9 +17985,22 @@
         })
         .join(' <span class="text-muted">|</span> ');
 
-      const dailyRows = (Array.isArray(summary.dailyBreakdown) ? summary.dailyBreakdown : []).filter(function (d) {
-        return d && (d.status === 'worked' || d.status === 'off' || (d.advanceTotal || 0) > 0 || (d.bonusTotal || 0) > 0 || (d.penaltyTotal || 0) > 0);
-      });
+      const dailyRows = (Array.isArray(summary.dailyBreakdown) ? summary.dailyBreakdown : [])
+        .filter(function (d) {
+          return d && (d.status === 'worked' || d.status === 'off' || (d.advanceTotal || 0) > 0 || (d.bonusTotal || 0) > 0 || (d.penaltyTotal || 0) > 0);
+        })
+        .map(function (d, idx) {
+          return { item: d, idx: idx };
+        })
+        .sort(function (a, b) {
+          const da = String((a.item && a.item.date) || '');
+          const db = String((b.item && b.item.date) || '');
+          if (da !== db) return db.localeCompare(da);
+          return a.idx - b.idx;
+        })
+        .map(function (x) {
+          return x.item;
+        });
 
       const dailyListHTML = dailyRows.length
         ? '<div class="emp-portal-daily-list">' +
@@ -18008,13 +18021,17 @@
                   ? '<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">Salon không trừ</span>'
                   : '<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">Không trừ</span>'
                 : '';
+              const isOvertime = Boolean(!isOff && d.isOvertimeDay === true);
+              const overtimeBadgeHTML = isOvertime
+                ? '<span class="badge badge-open" style="font-size:10px;margin-left:4px">⚡ Làm thêm</span>'
+                : '';
               const badgeHTML =
                 (plHoliday
                   ? '<span class="badge badge-danger" style="font-size:10px;margin-right:4px" title="' + utils.escapeHTML(plHoliday) + '">🇵🇱 ' + utils.escapeHTML(plHoliday) + '</span>'
                   : '') +
                 (isOff
                   ? '<span class="badge badge-danger">Nghỉ</span>' + offDeductBadgeHTML
-                  : '<span class="badge badge-success">Đi làm</span>');
+                  : '<span class="badge badge-success">Đi làm</span>' + overtimeBadgeHTML);
               const noteParts = [];
               if (d.note) noteParts.push(d.note);
               if (d.ratingNote) noteParts.push('Đánh giá: ' + d.ratingNote);
