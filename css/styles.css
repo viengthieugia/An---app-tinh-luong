@@ -527,9 +527,25 @@ body {
   flex-shrink: 0;
 }
 
+.emp-cal-cell .emp-overtime-tag {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0;
+  background: transparent;
+  color: #2563eb;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .emp-cal-cell.is-overtime {
-  background: #f5f3ff;
-  border-color: #c4b5fd;
+  background: #f0fdfa;
+  border-color: #5eead4;
+}
+
+.emp-cal-cell.is-overtime .salon-cal-day-bg {
+  color: rgba(13, 148, 136, 0.22);
 }
 
 .payslip-day-row.is-overtime {
@@ -538,25 +554,35 @@ body {
 }
 
 .emp-cal-cell.is-off {
-  background: #fffbeb;
-  border-color: #fde68a;
+  background: #fee2e2;
+  border-color: #f87171;
+}
+
+.emp-cal-cell.is-off .salon-cal-day-bg {
+  color: rgba(220, 38, 38, 0.22);
 }
 
 .emp-cal-cell.is-off.is-auto-off {
-  background: #fefce8;
-  border-style: dashed;
-  border-color: #fcd34d;
+  background: #ffffff;
+  border-color: var(--border);
+}
+
+.emp-cal-cell.is-holiday.is-off.is-auto-off,
+.emp-cal-cell.is-sunday.is-off.is-auto-off {
+  background: #fee2e2;
+  border-color: #f87171;
 }
 
 .emp-cal-line.is-auto-off-lbl {
-  color: #b45309;
+  color: #b91c1c;
   font-weight: 700;
   font-size: 9px;
 }
 
+.emp-cal-cell.is-off-deduct,
 .emp-cal-cell.is-off.is-off-deduct {
-  background: #fef2f2;
-  border-color: #fca5a5;
+  background: #fee2e2;
+  border-color: #f87171;
 }
 
 .emp-cal-line.is-off-deduct-lbl {
@@ -567,10 +593,10 @@ body {
 
 .off-deduct-dash {
   display: inline-block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   line-height: 1;
-  color: #16a34a;
+  color: #2563eb;
 }
 
 .staff-log-amt-current {
@@ -817,8 +843,9 @@ body {
   border: 2px solid #4338ca;
 }
 
-.emp-cal-cell.is-off.is-today {
-  background: #fffbeb;
+.emp-cal-cell.is-off.is-today,
+.emp-cal-cell.is-off-deduct.is-today {
+  background: #fee2e2;
   border: 2px solid #4338ca;
 }
 
@@ -1251,7 +1278,7 @@ body {
 }
 
 .emp-cal-cell.is-off .emp-cal-line.is-rev {
-  color: var(--warning);
+  color: #b91c1c;
 }
 
 .emp-cal-line.is-off-rev {
@@ -1361,6 +1388,61 @@ body {
 .salon-legend-rev {
   color: #2563eb;
   font-weight: 600;
+}
+
+.salon-legend-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.salon-legend-star-icon {
+  color: #b91c1c;
+  flex-shrink: 0;
+}
+
+.emp-legend-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.emp-legend-deduct,
+.emp-legend-overtime {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.emp-legend-sym {
+  color: #2563eb;
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.emp-legend-off {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.emp-legend-swatch.is-off {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #fee2e2;
+  border: 1px solid #f87171;
+  display: inline-block;
+  flex-shrink: 0;
 }
 
 /* Monthly Cash Collection History Modal List */
@@ -1504,12 +1586,12 @@ body {
   font-weight: 700;
 }
 
-.emp-cal-note-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: #f59e0b;
-  display: inline-block;
+.emp-cal-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #2563eb;
+  line-height: 1;
   flex-shrink: 0;
 }
 
@@ -8030,32 +8112,33 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-track-col {
   position: relative;
-  padding-top: 28px;
+  padding-top: 34px;
   padding-bottom: 2px;
 }
 
 .salary-race-lane {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .salary-race-boss {
   flex: 0 0 auto;
-  width: 48px;
-  height: 38px;
+  width: 56px;
+  height: 45px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
   position: relative;
   z-index: 1;
+  overflow: visible;
   pointer-events: none;
-  transform: translateY(-13px);
+  transform: translateY(-15px);
 }
 
 .salary-race-boss-svg {
-  width: 48px;
-  height: 38px;
+  width: 56px;
+  height: 45px;
   display: block;
   overflow: visible;
 }
@@ -8102,6 +8185,26 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   transform-origin: center center;
   animation: boss-clap-sparks 0.56s ease-out infinite;
   will-change: transform, opacity;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: boss-heart-float 2.1s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart-1 {
+  animation-delay: 0s;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart-2 {
+  animation-delay: 0.7s;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart-3 {
+  animation-delay: 1.4s;
 }
 
 .salary-race-track {
@@ -8167,7 +8270,7 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-runner {
   position: absolute;
-  top: -17px;
+  top: -25px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -8209,8 +8312,9 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 24px;
+  width: 38px;
+  height: 34px;
+  overflow: visible;
 }
 
 .mascot-run-bob {
@@ -8224,8 +8328,8 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-rabbit-svg,
 .salary-race-mascot-img {
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   display: block;
   object-fit: contain;
 }
@@ -8458,6 +8562,29 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   }
 }
 
+@keyframes boss-heart-float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55) rotate(-8deg);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(4px, -6px) scale(1.05) rotate(4deg);
+  }
+  52% {
+    opacity: 0.95;
+    transform: translate(11px, -14px) scale(1.15) rotate(-5deg);
+  }
+  80% {
+    opacity: 0.45;
+    transform: translate(16px, -20px) scale(1) rotate(5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(19px, -24px) scale(0.8) rotate(9deg);
+  }
+}
+
 @media (max-width: 600px) {
   .salary-race-row {
     grid-template-columns: 1fr;
@@ -8465,18 +8592,18 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   }
 
   .salary-race-lane {
-    gap: 4px;
+    gap: 6px;
   }
 
   .salary-race-boss {
-    width: 44px;
-    height: 36px;
-    transform: translateY(-12px);
+    width: 52px;
+    height: 42px;
+    transform: translateY(-14px);
   }
 
   .salary-race-boss-svg {
-    width: 44px;
-    height: 36px;
+    width: 52px;
+    height: 42px;
   }
 
   .salary-race-pill {
@@ -8523,7 +8650,8 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   #overview-salary-race-card:not(.is-anim-forced) .boss-clap-body,
   #overview-salary-race-card:not(.is-anim-forced) .boss-clap-arm-left,
   #overview-salary-race-card:not(.is-anim-forced) .boss-clap-arm-right,
-  #overview-salary-race-card:not(.is-anim-forced) .boss-clap-sparks {
+  #overview-salary-race-card:not(.is-anim-forced) .boss-clap-sparks,
+  #overview-salary-race-card:not(.is-anim-forced) .boss-clap-heart {
     animation: none !important;
   }
 }

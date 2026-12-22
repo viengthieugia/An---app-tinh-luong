@@ -544,11 +544,6 @@
               isAutoOff = true;
               autoOffReason = 'holiday';
               offDays++;
-            } else if (!hasManualWorkOverride && isDateEligibleForAutoOff(date, employee, state)) {
-              status = 'off';
-              isAutoOff = true;
-              autoOffReason = 'no_attendance';
-              offDays++;
             } else {
               noDataDays++;
             }
@@ -567,11 +562,6 @@
           status = 'off';
           isAutoOff = true;
           autoOffReason = 'holiday';
-          offDays++;
-        } else if (!hasManualWorkOverride && isDateEligibleForAutoOff(date, employee, state)) {
-          status = 'off';
-          isAutoOff = true;
-          autoOffReason = 'no_attendance';
           offDays++;
         } else {
           noDataDays++;

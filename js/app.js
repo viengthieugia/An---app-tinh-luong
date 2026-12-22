@@ -2247,6 +2247,12 @@
         '      <path d="M36 31.5L38 33.8" stroke="#10b981" stroke-width="1.3" stroke-linecap="round"/>' +
         '    </g>' +
         '  </g>' +
+        '  <!-- Floating hearts from boss mouth -->' +
+        '  <g class="boss-clap-hearts">' +
+        '    <path class="boss-clap-heart boss-clap-heart-1" d="M26 16.5C26 14.9 23.4 14.5 22.4 16.2C21.4 17.9 23 20 26 22.1C29 20 30.6 17.9 29.6 16.2C28.6 14.5 26 14.9 26 16.5Z" fill="#fb7185"/>' +
+        '    <path class="boss-clap-heart boss-clap-heart-2" d="M27.6 17.3C27.6 15.8 25.2 15.5 24.3 17C23.4 18.5 24.9 20.4 27.6 22.3C30.3 20.4 31.8 18.5 30.9 17C30 15.5 27.6 15.8 27.6 17.3Z" fill="#f472b6"/>' +
+        '    <path class="boss-clap-heart boss-clap-heart-3" d="M25.4 16.2C25.4 14.7 23 14.4 22.1 15.9C21.2 17.4 22.7 19.3 25.4 21.2C28.1 19.3 29.6 17.4 28.7 15.9C27.8 14.4 25.4 14.7 25.4 16.2Z" fill="#f43f5e"/>' +
+        '  </g>' +
         '</svg>'
       );
     }
@@ -3756,8 +3762,10 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      if (!inp.readOnly && !inp.disabled) {
+        attachMax6DigitsBehavior(inp);
+      }
       utils.attachMoneyInputBehavior(inp);
-      if (isMgrDaily) attachMax5DigitsBehavior(inp);
     });
     const bindAccessDeleteToggle = function (inputId, btnId) {
       const inp = document.getElementById(inputId);
@@ -5638,6 +5646,8 @@
       '    <span><span class="salon-cal-dot is-expense" style="vertical-align:middle;margin-right:3px;"></span>Chi tiêu</span>' +
       '    <span>·</span>' +
       '    <span><span class="salon-cal-dot is-advance" style="vertical-align:middle;margin-right:3px;"></span>Tiền ứng</span>' +
+      '    <span>·</span>' +
+      '    <span class="salon-legend-star"><svg class="salon-legend-star-icon" width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7L8 12l-4.2 2.2.8-4.7L1.2 6.2l4.7-.7L8 1.2z"/></svg>Có đánh giá</span>' +
       '  </div>' +
       renderSalonStatusBarHTML(selectedDateISO) +
       '</div>'
@@ -5848,15 +5858,20 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      if (!inp.readOnly && !inp.disabled) {
+        attachMax6DigitsBehavior(inp);
+      }
       utils.attachMoneyInputBehavior(inp);
-      if (isMgrDaily) attachMax5DigitsBehavior(inp);
     });
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
     } catch (err) {
       console.error('renderDaily error:', err);
+      const errMsg = err && err.message ? String(err.message) : '';
       rootEl.innerHTML =
-        '<div class="card"><div class="empty-state">Không thể hiển thị tab Ghi sổ. Vui lòng tải lại trang.</div></div>';
+        '<div class="card"><div class="empty-state">Không thể hiển thị tab Ghi sổ. Vui lòng tải lại trang.' +
+        (errMsg ? '<div class="small text-muted mt-1">' + utils.escapeHTML(errMsg) + '</div>' : '') +
+        '</div></div>';
     }
   }
 
@@ -5952,9 +5967,9 @@
         ' emp-mini-flag-badge" title="Đánh giá ngày ' +
         utils.formatDateVN(dateISO) +
         (dayRating && dayRating.note ? ': ' + utils.escapeHTML(dayRating.note) : '') +
-        '">⭐ ' +
+        '">' +
         ratingStars +
-        '★</span>';
+        ' ★</span>';
     }
 
     const noteMiniBadgeHTML = hasDayNote
@@ -6051,13 +6066,13 @@
         '      <div class="daily-five-inputs">' +
         '        <div class="form-group">' +
         '          <label class="form-label">Tiền mặt</label>' +
-        '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
         (cashVal > 0 ? utils.formatPLN(cashVal) : '') +
         '" />' +
         '        </div>' +
         '        <div class="form-group">' +
         '          <label class="form-label">Tiền thẻ</label>' +
-        '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
         (cardVal > 0 ? utils.formatPLN(cardVal) : '') +
         '" />' +
         '        </div>' +
@@ -6071,13 +6086,13 @@
         '        </div>' +
         '        <div class="form-group">' +
         '          <label class="form-label">Tip</label>' +
-        '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
         (hasTip ? utils.formatPLN(entry.tip) : '') +
         '" />' +
         '        </div>' +
         '        <div class="form-group">' +
         '          <label class="form-label">Ứng</label>' +
-        '          <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+        '          <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
         (dayAdvanceTotal > 0 ? utils.formatPLN(dayAdvanceTotal) : '') +
         '" />' +
         '        </div>' +
@@ -6181,13 +6196,13 @@
       '      <div class="daily-five-inputs">' +
       '        <div class="form-group">' +
       '          <label class="form-label">Tiền mặt</label>' +
-      '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      '          <input class="input input-money" data-cash-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
       (cashVal > 0 ? utils.formatPLN(cashVal) : '') +
       '" />' +
       '        </div>' +
       '        <div class="form-group">' +
       '          <label class="form-label">Tiền thẻ</label>' +
-      '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      '          <input class="input input-money" data-card-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
       (cardVal > 0 ? utils.formatPLN(cardVal) : '') +
       '" />' +
       '        </div>' +
@@ -6201,13 +6216,13 @@
       '        </div>' +
       '        <div class="form-group">' +
       '          <label class="form-label">Tip</label>' +
-      '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      '          <input class="input input-money" data-tip-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
       (hasTip ? utils.formatPLN(entry.tip) : '') +
       '" />' +
       '        </div>' +
       '        <div class="form-group">' +
       '          <label class="form-label">Ứng</label>' +
-      '          <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" placeholder="0" value="' +
+      '          <input class="input input-money" data-adv-input="' + utils.escapeHTML(emp.id) + '" type="text" inputmode="numeric" maxlength="6" placeholder="0" value="' +
       (dayAdvanceTotal > 0 ? utils.formatPLN(dayAdvanceTotal) : '') +
       '" />' +
       '        </div>' +
@@ -6467,16 +6482,8 @@
       const isDefaultHolidayOff = Boolean(
         plHoliday && !isManualOff && !hasWorkDataPre && holidayOverrides.indexOf(emp.id) === -1
       );
-      const isAutoAttendanceOff = Boolean(
-        !isManualOff &&
-          !isDefaultHolidayOff &&
-          !hasWorkDataPre &&
-          !(typeof calc.hasAttendanceWorkOverride === 'function' && calc.hasAttendanceWorkOverride(iso, emp.id, entry, state)) &&
-          typeof calc.isDateEligibleForAutoOff === 'function' &&
-          calc.isDateEligibleForAutoOff(iso, emp, state)
-      );
-      const isAutoOff = isDefaultHolidayOff || isAutoAttendanceOff;
-      const isOff = Boolean(isManualOff || isAutoOff);
+      const isAutoOff = isDefaultHolidayOff;
+      const isOff = Boolean(isManualOff || isOffDeduct || isDefaultHolidayOff);
       const offDayRev =
         isOff &&
         entry &&
@@ -6529,23 +6536,21 @@
         } else {
           const offLabel = isOffDeduct
             ? (offDeductAmt > 0 ? 'Trừ -' + utils.formatPLN(offDeductAmt, false) : 'Nghỉ trừ')
-            : isAutoOff
-            ? 'Nghỉ (TĐ)'
+            : isDefaultHolidayOff
+            ? 'Nghỉ lễ'
             : 'Nghỉ';
           linesHTML =
             '<div class="salon-cal-lines">' +
             advLine +
             line2Off +
             '<span class="salon-cal-line emp-cal-line ' +
-            (isOffDeduct ? 'is-off-deduct-lbl' : isAutoOff ? 'is-auto-off-lbl' : 'is-rev') +
+            (isOffDeduct ? 'is-off-deduct-lbl' : 'is-rev') +
             '">' +
             offLabel +
             '</span>' +
             '</div>';
           titleText += isOffDeduct
             ? ' — Nghỉ trừ lương của ' + emp.name + ' (-' + utils.formatPLN(offDeductAmt, true) + ')'
-            : isAutoAttendanceOff
-            ? ' — Nghỉ tự động của ' + emp.name + ' (thiếu chấm công vào)'
             : isDefaultHolidayOff
             ? ' — Nghỉ lễ của ' + emp.name
             : ' — Ngày nghỉ của ' + emp.name;
@@ -6588,7 +6593,15 @@
       if (hasNote) {
         titleText += ' · Ghi chú: ' + noteText;
       }
-      const noteDotHTML = hasNote ? '<span class="emp-cal-note-dot" title="Có ghi chú"></span>' : '';
+      const noteDotHTML = hasNote
+        ? '<span class="emp-cal-note-icon" title="Có ghi chú" aria-hidden="true">' +
+          '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M9.5 2H4a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5V6L9.5 2Z"/>' +
+          '<path d="M9.5 2v4h4"/>' +
+          '<path d="M5.5 8.5h5M5.5 11h3.5"/>' +
+          '</svg>' +
+          '</span>'
+        : '';
 
       if (hasAdvance) {
         titleText += ' · Ứng: ' + utils.formatPLN(dayAdvanceVal, true);
@@ -6604,13 +6617,13 @@
         ? '<span class="pl-holiday-tag" title="' + utils.escapeHTML(plHoliday) + '">Lễ</span>'
         : '';
       const empOvertimeBadgeHTML = isOvertime
-        ? '<span class="emp-overtime-tag" title="Ngày làm thêm">LT</span>'
+        ? '<span class="emp-overtime-tag" title="Ngày làm thêm">+</span>'
         : '';
       const showOffDeductDash = Boolean(
         isOffDeduct || (entry && (entry.offDeduct === true || entry.offDeduct === 'true'))
       );
       const empOffDeductDashHTML = showOffDeductDash
-        ? '<span class="off-deduct-dash" style="color:#16a34a;font-weight:900;font-size:14px;line-height:1;" title="Nghỉ trừ lương">-</span>'
+        ? '<span class="off-deduct-dash" title="Nghỉ trừ lương">-</span>'
         : '';
 
       const empTopHTML =
@@ -6711,22 +6724,14 @@
         (selectedEntry && Math.max(0, Math.trunc(Number(selectedEntry.tip) || 0)) > 0) ||
         Math.max(0, Math.trunc(Number(advanceMap[selectedDateISO]) || 0)) > 0
     );
+    const selectedOffDeductInfo = getEntryOffDeductInfo(selectedEntry);
+    const selectedIsOffDeduct = Boolean(selectedOffDeductInfo && selectedOffDeductInfo.isOffDeduct);
+    const selectedOffDeductAmt = selectedOffDeductInfo ? selectedOffDeductInfo.offDeductAmount : 0;
     const selectedIsDefaultHolidayOff = Boolean(
       selectedHoliday && !selectedIsManualOff && !selectedHasWorkData && selectedHOverrides.indexOf(emp.id) === -1
     );
-    const selectedIsAutoAttendanceOff = Boolean(
-      !selectedIsManualOff &&
-        !selectedIsDefaultHolidayOff &&
-        !selectedHasWorkData &&
-        !(typeof calc.hasAttendanceWorkOverride === 'function' && calc.hasAttendanceWorkOverride(selectedDateISO, emp.id, selectedEntry, state)) &&
-        typeof calc.isDateEligibleForAutoOff === 'function' &&
-        calc.isDateEligibleForAutoOff(selectedDateISO, emp, state)
-    );
-    const selectedIsAutoOff = selectedIsDefaultHolidayOff || selectedIsAutoAttendanceOff;
-    const selectedIsOff = Boolean(selectedIsManualOff || selectedIsAutoOff);
-    const selectedOffDeductInfo = getEntryOffDeductInfo(selectedEntry);
-    const selectedIsOffDeduct = selectedOffDeductInfo.isOffDeduct;
-    const selectedOffDeductAmt = selectedOffDeductInfo.offDeductAmount;
+    const selectedIsAutoOff = selectedIsDefaultHolidayOff;
+    const selectedIsOff = Boolean(selectedIsManualOff || selectedIsOffDeduct || selectedIsDefaultHolidayOff);
     const selectedIsOvertime = Boolean(!selectedIsOff && selectedEntry && selectedEntry.isOvertimeDay === true);
     const selectedNoteText =
       selectedEntry && typeof selectedEntry.note === 'string' ? selectedEntry.note.trim() : '';
@@ -6880,6 +6885,18 @@
       '    <span class="emp-legend-tip"><strong>D2:</strong> tiền tip</span>' +
       '    <span>·</span>' +
       '    <span class="emp-legend-rev"><strong>D3:</strong> doanh thu</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-note"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H4a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5V6L9.5 2Z"/><path d="M9.5 2v4h4"/><path d="M5.5 8.5h5M5.5 11h3.5"/></svg>Ghi chú</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-deduct"><strong class="emp-legend-sym">-</strong> Nghỉ trừ lương</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-overtime"><strong class="emp-legend-sym">+</strong> Làm thêm</span>' +
+      '    <span>·</span>' +
+      '    <span class="emp-legend-off"><span class="emp-legend-swatch is-off" aria-hidden="true"></span>Lễ / CN / Nghỉ / Nghỉ trừ lương</span>' +
+      (reviewEnabled
+        ? '    <span>·</span>' +
+          '    <span class="salon-legend-star"><svg class="salon-legend-star-icon" width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7L8 12l-4.2 2.2.8-4.7L1.2 6.2l4.7-.7L8 1.2z"/></svg>Có đánh giá</span>'
+        : '') +
       '  </div>' +
       '  <div class="emp-cal-action-row">' +
       (selectedIsAutoOff
@@ -9466,8 +9483,10 @@
       '</div>');
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      if (!inp.readOnly && !inp.disabled) {
+        attachMax6DigitsBehavior(inp);
+      }
       utils.attachMoneyInputBehavior(inp);
-      if (isMgrDaily) attachMax5DigitsBehavior(inp);
     });
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
@@ -9904,8 +9923,10 @@
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
+      if (!inp.readOnly && !inp.disabled) {
+        attachMax6DigitsBehavior(inp);
+      }
       utils.attachMoneyInputBehavior(inp);
-      if (isMgrDaily) attachMax5DigitsBehavior(inp);
     });
     bindDailySplitRevenueInputs(rootEl);
     requestAnimationFrame(drawSalonMonthlyChart);
@@ -10339,11 +10360,27 @@
       .filter(function (a) { return a && a.employeeId === empId && a.date === dateISO; })
       .reduce(function (s, a) { return s + Math.trunc(Number(a.amount) || 0); }, 0);
 
+    if (!existing && oldAdvTotal === 0 && !hasInputValues) {
+      utils.showToast('Chưa có dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' để nhập lại.', 'info');
+      return;
+    }
+
+    if (existing || oldAdvTotal > 0) {
+      const unlocked = await ensureDateUnlocked(empId, dateISO);
+      if (!unlocked) return;
+    }
+
+    const empName = emp.name || 'nhân viên';
+    const conf = await askConfirm({
+      title: 'Xác nhận nhập lại',
+      message: 'Thao tác này sẽ xóa toàn bộ dữ liệu hiện tại ngày ' + utils.formatDateVN(dateISO) + ' của ' + empName + ' để nhập lại dữ liệu mới. Bạn có chắc chắn muốn tiếp tục?',
+      cancelLabel: 'Hủy',
+      confirmLabel: 'Xác nhận',
+      confirmClass: 'btn-danger'
+    });
+    if (!conf || !conf.confirmed) return;
+
     if (!existing && oldAdvTotal === 0) {
-      if (!hasInputValues) {
-        utils.showToast('Chưa có dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' để nhập lại.', 'info');
-        return;
-      }
       if (cashInput) cashInput.value = '';
       if (cardInput) cardInput.value = '';
       if (revInput) {
@@ -10358,18 +10395,6 @@
       utils.showToast('Đã xóa dữ liệu đang nhập.', 'info');
       return;
     }
-
-    const unlocked = await ensureDateUnlocked(empId, dateISO);
-    if (!unlocked) return;
-
-    const empName = emp.name || 'nhân viên';
-    const conf = await askConfirm({
-      title: 'Nhập lại dữ liệu ngày ' + utils.formatDateVN(dateISO),
-      message: 'Xóa toàn bộ dữ liệu ngày ' + utils.formatDateVN(dateISO) + ' của ' + empName + ' để nhập lại từ đầu?',
-      confirmLabel: 'Xóa & Nhập lại',
-      confirmClass: 'btn-danger'
-    });
-    if (!conf || !conf.confirmed) return;
 
     const oldHasRev = Boolean(
       existing && !existing.isOffDay && existing.revenue !== null && existing.revenue !== undefined
@@ -10447,23 +10472,23 @@
     const tipAmount = tipRaw === '' ? 0 : utils.parsePLN(tipRaw, false);
     const advAmount = advRaw === '' ? 0 : utils.parsePLN(advRaw, false);
 
-    if (cashRaw !== '' && isNaN(cashAmount)) {
-      utils.showToast('Tiền mặt (Tm) phải là số nguyên không âm.', 'warning');
+    if (cashRaw !== '' && (isNaN(cashAmount) || cashAmount > 999999)) {
+      utils.showToast('Tiền mặt (Tm) phải là số nguyên từ 0 đến 999.999 (tối đa 6 chữ số).', 'warning');
       cashInput.focus();
       return;
     }
-    if (cardRaw !== '' && isNaN(cardAmount)) {
-      utils.showToast('Tiền thẻ phải là số nguyên không âm.', 'warning');
+    if (cardRaw !== '' && (isNaN(cardAmount) || cardAmount > 999999)) {
+      utils.showToast('Tiền thẻ phải là số nguyên từ 0 đến 999.999 (tối đa 6 chữ số).', 'warning');
       cardInput.focus();
       return;
     }
-    if (tipRaw !== '' && isNaN(tipAmount)) {
-      utils.showToast('Tiền tip phải là số nguyên không âm.', 'warning');
+    if (tipRaw !== '' && (isNaN(tipAmount) || tipAmount > 999999)) {
+      utils.showToast('Tiền tip phải là số nguyên từ 0 đến 999.999 (tối đa 6 chữ số).', 'warning');
       tipInput.focus();
       return;
     }
-    if (advRaw !== '' && isNaN(advAmount)) {
-      utils.showToast('Tiền tạm ứng phải là số nguyên không âm.', 'warning');
+    if (advRaw !== '' && (isNaN(advAmount) || advAmount > 999999)) {
+      utils.showToast('Tiền tạm ứng phải là số nguyên từ 0 đến 999.999 (tối đa 6 chữ số).', 'warning');
       advInput.focus();
       return;
     }
@@ -15721,7 +15746,7 @@
                     ? '<span class="badge badge-open">Nghỉ</span>'
                     : '<span class="badge badge-neutral">Chưa DT</span>';
                 const starBadge = d.rating
-                  ? '<span class="badge ' + (d.rating <= 3 ? 'badge-star-bad' : 'badge-star-good') + '">⭐ ' + d.rating + '★</span>'
+                  ? '<span class="badge ' + (d.rating <= 3 ? 'badge-star-bad' : 'badge-star-good') + '">' + d.rating + ' ★</span>'
                   : '—';
                 const noteTxt = [d.note || '', d.ratingNote ? 'Đánh giá: ' + d.ratingNote : ''].filter(Boolean).join(' · ');
                 return (
@@ -18857,6 +18882,41 @@
         '  <p class="small text-muted mb-0">Chi tiết lỗi: ' + utils.escapeHTML(errMsg) + '</p>' +
         '</div>';
     }
+  }
+
+  function attachMax6DigitsBehavior(inp) {
+    if (!inp || inp._max6DigitsBound) return;
+    inp._max6DigitsBound = true;
+    inp.setAttribute('maxlength', '6');
+    const sanitize6 = function () {
+      const raw = String(inp.value || '');
+      const digits = raw.replace(/\D/g, '').slice(0, 6);
+      if (raw !== digits) {
+        inp.value = digits;
+      }
+    };
+    inp.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        e.key === 'Backspace' ||
+        e.key === 'Delete' ||
+        e.key === 'Tab' ||
+        e.key === 'Escape' ||
+        e.key === 'Enter' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Home' ||
+        e.key === 'End'
+      ) {
+        return;
+      }
+      if (!/^\d$/.test(e.key)) {
+        e.preventDefault();
+      }
+    });
+    inp.addEventListener('input', sanitize6);
+    inp.addEventListener('paste', function () { setTimeout(sanitize6, 0); });
+    inp.addEventListener('blur', sanitize6);
   }
 
   function attachMax5DigitsBehavior(inp) {
