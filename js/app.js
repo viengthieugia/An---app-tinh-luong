@@ -6013,7 +6013,10 @@
       const offDeductInfo = getEntryOffDeductInfo(entry);
       const isManualOff = offDeductInfo.isManualOff;
       const isOffDeduct = offDeductInfo.isOffDeduct;
-      const offDeductAmt = offDeductInfo.offDeductAmount;
+      const offDeductAmt =
+        isOffDeduct && offDeductInfo.offDeductAmount === 0 && Number(emp.baseSalary) > 0
+          ? calcSuggestedOffDeduction(emp.baseSalary, emp.allowedSundaysOff)
+          : offDeductInfo.offDeductAmount;
       const isDefaultHolidayOff = Boolean(
         plHoliday && !isManualOff && !hasWorkDataPre && holidayOverrides.indexOf(emp.id) === -1
       );
@@ -7699,9 +7702,29 @@
       (showReview
         ? '      <div class="summary-line"><span>Thưởng/Phạt đánh giá sao (' + utils.escapeHTML(rbNoteText) + ')</span><span class="money fw-600 ' + (rNet > 0 ? 'text-success' : rNet < 0 || badCnt > 0 ? 'text-danger' : 'text-muted') + '">' + (rNet !== 0 ? utils.formatSignedPLN(rNet, true) : '0') + '</span></div>'
         : '') +
-      (Number(s.totalOffDeduction) > 0
-        ? '      <div class="summary-line"><span>Trừ lương ngày nghỉ (-)</span><span class="money fw-600 text-danger">-' + utils.formatPLN(s.totalOffDeduction, true) + '</span></div>'
-        : '') +
+      (function () {
+        const offInfo = buildOffDeductSummaryDisplay(s);
+        const editOffBtn =
+          withActions && !s.isSnapshot
+            ? ' <button type="button" class="btn btn-xs btn-outline no-print" data-action="edit-payslip-off-deduct" data-emp-id="' +
+              utils.escapeHTML(s.employeeId) +
+              '" data-start="' +
+              utils.escapeHTML(s.startDate) +
+              '" data-end="' +
+              utils.escapeHTML(s.endDate) +
+              '" title="Sửa tay số tiền trừ lương ngày nghỉ">✏️</button>'
+            : '';
+        return (
+          '      <div class="summary-line"><span>' +
+          utils.escapeHTML(offInfo.fullText) +
+          editOffBtn +
+          '</span><span class="money fw-600 ' +
+          (offInfo.deductedTotal > 0 ? 'text-danger' : 'text-muted') +
+          '">' +
+          (offInfo.deductedTotal > 0 ? '-' + utils.formatPLN(offInfo.deductedTotal, true) : '0') +
+          '</span></div>'
+        );
+      })() +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</span></div>' +
       (function () {
         const supLabel =
@@ -7857,6 +7880,39 @@
 
     const gridCls = boxes.length === 1 ? 'grid mt-2' : boxes.length === 2 ? 'grid grid-2 mt-2' : 'grid grid-3 mt-2';
     return '<div class="' + gridCls + '">' + boxes.join('') + '</div>';
+  }
+
+  function buildOffDeductSummaryDisplay(summary) {
+    const s = summary || {};
+    const empObj = getEmployee(s.employeeId);
+    const allowedSundays =
+      s.allowedSundaysOff !== undefined && s.allowedSundaysOff !== null
+        ? s.allowedSundaysOff
+        : empObj
+        ? empObj.allowedSundaysOff
+        : 2;
+    const suggestedPerDay = calcSuggestedOffDeduction(s.baseSalary, allowedSundays);
+    const dCnt = Math.max(0, Math.trunc(Number(s.offDeductDaysCount) || 0));
+    const totalOff = Math.max(0, Math.trunc(Number(s.offDays) || 0));
+    const xDays = dCnt > 0 ? dCnt : totalOff;
+    const suggestedTotal = xDays * suggestedPerDay;
+    const deductedTotal = Math.max(0, Math.trunc(Number(s.totalOffDeduction) || 0));
+    const baseText =
+      'Trừ lương ngày nghỉ: nghỉ ' +
+      xDays +
+      ' ngày. Số tiền trừ là ' +
+      utils.formatPLN(suggestedTotal, true) +
+      '. ';
+    return {
+      deductedTotal: deductedTotal,
+      suggestedTotal: suggestedTotal,
+      suggestedPerDay: suggestedPerDay,
+      xDays: xDays,
+      fullText:
+        deductedTotal > 0
+          ? baseText + 'Salon trừ ' + utils.formatPLN(deductedTotal, true) + '.'
+          : baseText + 'Salon trừ: salon không trừ.'
+    };
   }
 
   function calcSuggestedOffDeduction(baseSalary, allowedSundaysOff) {
@@ -10887,10 +10943,17 @@
     if (!res.confirmed) return;
 
     const rawAmtStr = String(res.values.amount || '').trim();
-    const amt = rawAmtStr === '' ? 0 : utils.parsePLN(rawAmtStr, false);
+    let amt = rawAmtStr === '' ? 0 : utils.parsePLN(rawAmtStr, false);
     if (isNaN(amt) || amt < 0) {
       utils.showToast('Số tiền trừ lương phải là số không âm.', 'warning');
       return;
+    }
+    if (sug > 0 && amt > sug) {
+      amt = sug;
+      utils.showToast(
+        'Số tiền trừ không được vượt quá mức app tự tính (' + utils.formatPLN(sug, true) + '), đã tự động kẹp về ' + utils.formatPLN(sug, true) + '.',
+        'warning'
+      );
     }
     const note = (res.values.note || '').trim();
     const enableDeduct = true;
@@ -10940,6 +11003,8 @@
           primary.isOffDay = true;
           primary.offDeduct = true;
           primary.offDeductAmount = amt;
+          if (amt > 0) delete primary.offDeductManualZero;
+          else primary.offDeductManualZero = true;
           primary.isOvertimeDay = false;
           delete primary.manualWorkOverride;
           if (note) primary.note = note;
@@ -10953,6 +11018,7 @@
             isOffDay: true,
             offDeduct: true,
             offDeductAmount: amt,
+            offDeductManualZero: amt === 0 ? true : undefined,
             note: note
           });
         }
@@ -11038,11 +11104,13 @@
             primary.offDeduct = true;
             primary.offDeductAmount = preservedAmt;
             primary.isOvertimeDay = false;
+            delete primary.offDeductManualZero;
             delete primary.manualWorkOverride;
           } else {
             primary.isOffDay = false;
             primary.offDeduct = false;
             primary.offDeductAmount = 0;
+            delete primary.offDeductManualZero;
           }
         } else if (nextOffDeduct) {
           st.dailyEntries.push({
@@ -11076,6 +11144,157 @@
       nextOffDeduct ? 'warning' : 'info'
     );
     renderAll();
+  }
+
+  async function handleEditPayslipOffDeductModal(empId, startDate, endDate) {
+    const emp = getEmployee(empId);
+    if (!emp || !startDate || !endDate) return;
+    const lockedSnap = calc.findClosedPeriodExact(emp.id, startDate, endDate, state.closedPeriods);
+    if (lockedSnap) {
+      utils.showToast('Kỳ lương này đã chốt. Hãy mở khóa kỳ lương trước khi chỉnh sửa.', 'warning');
+      return;
+    }
+
+    const summary = getPeriodSummaryForRange(emp, startDate, endDate);
+    const maxPerDay = Math.max(
+      0,
+      Math.trunc(Number(calcSuggestedOffDeduction(emp.baseSalary, emp.allowedSundaysOff)) || 0)
+    );
+    const allBreakdown = Array.isArray(summary.dailyBreakdown) ? summary.dailyBreakdown : [];
+    let targetDays = allBreakdown.filter(function (d) {
+      return d && (d.offDeduct === true || (d.offDeductAmount || 0) > 0);
+    });
+    if (!targetDays.length) {
+      targetDays = allBreakdown.filter(function (d) {
+        return d && d.status === 'off';
+      });
+    }
+    if (!targetDays.length) {
+      utils.showToast('Chưa có ngày nghỉ nào trong kỳ này.', 'info');
+      return;
+    }
+
+    const rowsHTML = targetDays
+      .map(function (d, idx) {
+        const curAmt = Math.max(0, Math.trunc(Number(d.offDeductAmount) || 0));
+        return (
+          '<div class="form-group' + (idx === targetDays.length - 1 ? ' mb-0' : '') + '">' +
+          '  <label class="form-label" for="payslip-off-deduct-' + utils.escapeHTML(d.date) + '">Ngày ' + utils.formatDateVN(d.date) + (maxPerDay > 0 ? ' <span class="small text-muted">(tối đa ' + utils.formatPLN(maxPerDay, true) + ')</span>' : '') + '</label>' +
+          '  <div class="salon-expense-amount-wrap">' +
+          '    <input id="payslip-off-deduct-' + utils.escapeHTML(d.date) + '" data-off-deduct-date="' + utils.escapeHTML(d.date) + '" class="input input-money" type="text" inputmode="numeric" value="' + (curAmt > 0 ? utils.formatPLN(curAmt) : '') + '" placeholder="0" />' +
+          '  </div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    openModal({
+      title: '💸 Sửa tiền trừ lương ngày nghỉ — ' + emp.name,
+      bodyHTML:
+        '<div class="small text-muted mb-2">Kỳ lương: <strong>' +
+        utils.formatDateVN(startDate) +
+        ' – ' +
+        utils.formatDateVN(endDate) +
+        '</strong> · Tối đa mỗi ngày: <strong>' +
+        utils.formatPLN(maxPerDay, true) +
+        '</strong> (nhập <strong>0</strong> nếu salon không trừ).</div>' +
+        rowsHTML +
+        '<div id="payslip-off-deduct-err" class="small text-danger hidden mt-1"></div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu thay đổi',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const errEl = bodyEl.querySelector('#payslip-off-deduct-err');
+            const inputs = Array.from(bodyEl.querySelectorAll('[data-off-deduct-date]'));
+            const updates = [];
+            let clampedAny = false;
+            for (let i = 0; i < inputs.length; i++) {
+              const inp = inputs[i];
+              const dISO = inp.getAttribute('data-off-deduct-date');
+              const raw = inp.value.trim();
+              let amt = raw === '' ? 0 : utils.parsePLN(raw, false);
+              if (raw !== '' && (isNaN(amt) || amt < 0)) {
+                if (errEl) {
+                  errEl.textContent = 'Số tiền ngày ' + utils.formatDateVN(dISO) + ' phải là số nguyên không âm.';
+                  errEl.classList.remove('hidden');
+                }
+                inp.focus();
+                return;
+              }
+              if (amt > maxPerDay) {
+                amt = maxPerDay;
+                inp.value = maxPerDay > 0 ? utils.formatPLN(maxPerDay) : '0';
+                clampedAny = true;
+              }
+              updates.push({ date: dISO, amount: amt });
+            }
+            if (clampedAny) {
+              utils.showToast(
+                'Đã tự động điều chỉnh về mức tối đa app tự tính (' + utils.formatPLN(maxPerDay, true) + '/ngày).',
+                'warning'
+              );
+            }
+
+            const unlocked = await ensureDateUnlocked(emp.id, endDate);
+            if (!unlocked) return;
+
+            const totalAfter = updates.reduce(function (s, u) { return s + u.amount; }, 0);
+            storage.commitMutation(state, {
+              action: 'EDIT',
+              entityType: 'offday',
+              entityId: emp.id + '_' + startDate + '_' + endDate,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              date: endDate,
+              oldValue: { totalOffDeduction: summary.totalOffDeduction || 0 },
+              newValue: { totalOffDeduction: totalAfter },
+              reason: 'Sửa tay tiền trừ lương ngày nghỉ trên phiếu lương',
+              description: 'Sửa trừ lương ngày nghỉ ' + emp.name + ': -' + utils.formatPLN(totalAfter, true),
+              mutate: function (st) {
+                st.dailyEntries = Array.isArray(st.dailyEntries) ? st.dailyEntries : [];
+                updates.forEach(function (u) {
+                  let target = st.dailyEntries.find(function (e) {
+                    const eDate = e && typeof e.date === 'string' ? e.date.trim().slice(0, 10) : '';
+                    return e && String(e.employeeId) === String(emp.id) && eDate === u.date;
+                  });
+                  if (!target) {
+                    target = {
+                      id: utils.genId('off'),
+                      employeeId: emp.id,
+                      date: u.date,
+                      revenue: null,
+                      tip: 0,
+                      isOffDay: true,
+                      note: ''
+                    };
+                    st.dailyEntries.push(target);
+                  }
+                  target.isOffDay = true;
+                  target.offDeduct = true;
+                  target.offDeductAmount = u.amount;
+                  if (u.amount > 0) {
+                    delete target.offDeductManualZero;
+                  } else {
+                    target.offDeductManualZero = true;
+                  }
+                });
+              }
+            });
+
+            close();
+            utils.showToast('Đã cập nhật tiền trừ lương ngày nghỉ: -' + utils.formatPLN(totalAfter, true), 'success');
+            renderAll();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const firstInp = bodyEl.querySelector('[data-off-deduct-date]');
+        if (firstInp) setTimeout(function () { firstInp.focus(); firstInp.select(); }, 40);
+      }
+    });
   }
 
   async function handleSkipOffDaySalary(empId, dateISO) {
@@ -17696,6 +17915,8 @@
       const bonusTotalAll = Math.max(0, (summary.totalBonus || 0) + (summary.reviewBonus || 0));
       const penaltyTotalAll = Math.max(0, (summary.totalPenalty || 0) + (summary.reviewPenalty || 0));
       const advTotal = Math.max(0, summary.totalAdvance || 0);
+      const offDeductInfoPortal = buildOffDeductSummaryDisplay(summary);
+      const offDeductTotal = offDeductInfoPortal.deductedTotal;
       const supportTotal = Math.max(0, summary.supportAmount || 0);
       const supportLblPortal =
         summary && summary.isSnapshot && typeof summary.supportLabel === 'string' && summary.supportLabel.trim()
@@ -17703,18 +17924,42 @@
           : calc.getSupportLabel(state);
       const legacyZusTotal = summary && summary.isSnapshot ? Math.max(0, summary.totalZus || 0) : 0;
 
-      const adjustmentLines = [];
-      if (supportTotal > 0) adjustmentLines.push(supportLblPortal + ': +' + utils.formatPLN(supportTotal, true));
-      if (advTotal > 0) adjustmentLines.push('Tạm ứng: -' + utils.formatPLN(advTotal, true));
-      if (legacyZusTotal > 0) adjustmentLines.push('ZUS: -' + utils.formatPLN(legacyZusTotal, true));
-      if (bonusTotalAll > 0) adjustmentLines.push('Thưởng: +' + utils.formatPLN(bonusTotalAll, true));
-      if (penaltyTotalAll > 0) adjustmentLines.push('Phạt: -' + utils.formatPLN(penaltyTotalAll, true));
+      const netBonusReview = bonusTotalAll - penaltyTotalAll;
+      const adjustmentItems = [];
+      adjustmentItems.push({
+        text: supportLblPortal + ' (+): ' + (supportTotal > 0 ? '+' + utils.formatPLN(supportTotal, true) : '0'),
+        cls: supportTotal > 0 ? 'text-success fw-600' : 'text-muted'
+      });
+      adjustmentItems.push({
+        text: offDeductInfoPortal.fullText,
+        cls: offDeductTotal > 0 ? 'text-danger fw-600' : ''
+      });
+      adjustmentItems.push({
+        text:
+          'Thưởng / Đánh giá (' +
+          (netBonusReview >= 0 ? '+' : '-') +
+          '): ' +
+          (netBonusReview !== 0 ? utils.formatSignedPLN(netBonusReview, true) : '0'),
+        cls: netBonusReview > 0 ? 'text-success fw-600' : netBonusReview < 0 ? 'text-danger fw-600' : 'text-muted'
+      });
+      adjustmentItems.push({
+        text: 'Tạm ứng (-): ' + (advTotal > 0 ? '-' + utils.formatPLN(advTotal, true) : '0'),
+        cls: advTotal > 0 ? 'text-warning fw-600' : 'text-muted'
+      });
+      if (legacyZusTotal > 0) {
+        adjustmentItems.push({
+          text: 'ZUS (lịch sử) (-): -' + utils.formatPLN(legacyZusTotal, true),
+          cls: 'text-warning fw-600'
+        });
+      }
 
-      const adjNet = bonusTotalAll + supportTotal - penaltyTotalAll - advTotal - legacyZusTotal;
-      const adjDisplay =
-        adjustmentLines.length > 0
-          ? utils.formatSignedPLN(adjNet, true)
-          : '0';
+      const adjNet = bonusTotalAll + supportTotal - penaltyTotalAll - offDeductTotal - advTotal - legacyZusTotal;
+      const adjDisplay = utils.formatSignedPLN(adjNet, true);
+      const adjustmentRowsHTML = adjustmentItems
+        .map(function (it) {
+          return '<div class="' + (it.cls ? it.cls + ' ' : '') + '" style="line-height:1.45;margin-top:2px">' + utils.escapeHTML(it.text) + '</div>';
+        })
+        .join('');
 
       const formulaDesc =
         summary.formulaMode === 'split'
@@ -17755,12 +18000,20 @@
                 typeof calc.getEffectiveHolidayName === 'function'
                   ? calc.getEffectiveHolidayName(d.date, state)
                   : (typeof utils.getPolandHoliday === 'function' ? utils.getPolandHoliday(d.date) : '');
+              const offDeductDayAmt = isOff ? Math.max(0, Math.trunc(Number(d.offDeductAmount) || 0)) : 0;
+              const offDeductBadgeHTML = isOff
+                ? d.offDeduct === true && offDeductDayAmt > 0
+                  ? '<span class="badge badge-danger" style="font-size:10px;margin-left:4px">Trừ -' + utils.formatPLN(offDeductDayAmt, true) + '</span>'
+                  : d.offDeduct === true
+                  ? '<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">Salon không trừ</span>'
+                  : '<span class="badge badge-neutral" style="font-size:10px;margin-left:4px">Không trừ</span>'
+                : '';
               const badgeHTML =
                 (plHoliday
                   ? '<span class="badge badge-danger" style="font-size:10px;margin-right:4px" title="' + utils.escapeHTML(plHoliday) + '">🇵🇱 ' + utils.escapeHTML(plHoliday) + '</span>'
                   : '') +
                 (isOff
-                  ? '<span class="badge badge-danger">Nghỉ</span>'
+                  ? '<span class="badge badge-danger">Nghỉ</span>' + offDeductBadgeHTML
                   : '<span class="badge badge-success">Đi làm</span>');
               const noteParts = [];
               if (d.note) noteParts.push(d.note);
@@ -17894,9 +18147,9 @@
           '    <div class="emp-portal-stat-sub">' + utils.escapeHTML(tipSub) + '</div>' +
           '  </div>' +
           '  <div class="emp-portal-stat">' +
-          '    <div class="emp-portal-stat-label">Hỗ trợ / Tạm ứng / Thưởng-Phạt</div>' +
+          '    <div class="emp-portal-stat-label">Điều chỉnh (Hỗ trợ / Trừ / Ứng / Thưởng)</div>' +
           '    <div class="emp-portal-stat-value">' + utils.escapeHTML(adjDisplay) + '</div>' +
-          '    <div class="emp-portal-stat-sub">' + (adjustmentLines.length ? utils.escapeHTML(adjustmentLines.join(' · ')) : 'Không phát sinh') + '</div>' +
+          '    <div class="emp-portal-stat-sub">' + adjustmentRowsHTML + '</div>' +
           '  </div>' +
           '  <div class="emp-portal-stat emp-portal-stat-full">' +
           '    <div class="emp-portal-stat-label">⭐ Đánh giá khách hàng trong kỳ (1–5 sao)</div>' +
@@ -26636,6 +26889,14 @@
           await handleOverrideAutoOffToWork(actEl.getAttribute('data-emp-id'));
           return;
         }
+        if (action === 'edit-payslip-off-deduct') {
+          await handleEditPayslipOffDeductModal(
+            actEl.getAttribute('data-emp-id'),
+            actEl.getAttribute('data-start'),
+            actEl.getAttribute('data-end')
+          );
+          return;
+        }
         if (action === 'deduct-offday-salary') {
           await handleDeductOffDaySalary(
             actEl.getAttribute('data-emp-id'),
@@ -27870,6 +28131,7 @@
         'toggle-overtime-day': true,
         'toggle-overtime-day-date': true,
         'override-auto-off-work': true,
+        'edit-payslip-off-deduct': true,
         'deduct-offday-salary': true,
         'skip-offday-salary': true,
         'advance-next-period': true,

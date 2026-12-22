@@ -249,6 +249,76 @@
     return Math.max(0, Math.trunc(Number(map[key]) || 0));
   }
 
+  function isEntryOffDeductEnabledCalc(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    if (entry.offDeduct === false || entry.off_deduct === false) return false;
+    const isTruthy = function (v) {
+      return v === true || v === 'true' || v === 1 || v === '1';
+    };
+    const offTypeVal = String(
+      entry.offType || entry.off_type || entry.leaveType || entry.leave_type || entry.status || ''
+    ).toLowerCase().trim();
+    const isDeductType = offTypeVal === 'deducted' || offTypeVal === 'unpaid' || offTypeVal === 'off_deduct';
+    const rawAmt = Math.max(
+      0,
+      Math.trunc(
+        Number(
+          entry.offDeductAmount !== undefined
+            ? entry.offDeductAmount
+            : entry.off_deduct_amount !== undefined
+            ? entry.off_deduct_amount
+            : entry.deductAmount !== undefined
+            ? entry.deductAmount
+            : entry.deduct_amount
+        ) || 0
+      )
+    );
+    if (rawAmt > 0) return true;
+    return Boolean(
+      isTruthy(entry.offDeduct) ||
+      isTruthy(entry.off_deduct) ||
+      isTruthy(entry.isOffDeduct) ||
+      isTruthy(entry.is_off_deduct) ||
+      isTruthy(entry.deductSalary) ||
+      isTruthy(entry.deduct_salary) ||
+      isTruthy(entry.unpaidLeave) ||
+      isTruthy(entry.unpaid_leave) ||
+      isTruthy(entry.deductedLeave) ||
+      isTruthy(entry.deducted_leave) ||
+      isTruthy(entry.leaveWithoutPay) ||
+      isTruthy(entry.leave_without_pay) ||
+      isTruthy(entry.isUnpaidOff) ||
+      isTruthy(entry.is_unpaid_off) ||
+      isDeductType
+    );
+  }
+
+  function resolveEntryOffDeductAmountCalc(entry, baseSalary, allowedSundaysOff) {
+    const rawAmt = Math.max(
+      0,
+      Math.trunc(
+        Number(
+          entry && entry.offDeductAmount !== undefined
+            ? entry.offDeductAmount
+            : entry && entry.off_deduct_amount !== undefined
+            ? entry.off_deduct_amount
+            : entry && entry.deductAmount !== undefined
+            ? entry.deductAmount
+            : entry && entry.deduct_amount
+        ) || 0
+      )
+    );
+    if (rawAmt > 0) return rawAmt;
+    if (entry && entry.offDeductManualZero === true) return 0;
+    const baseSal = Math.max(0, Math.trunc(Number(baseSalary) || 0));
+    if (baseSal <= 0) return 0;
+    const sundaysOff =
+      allowedSundaysOff !== undefined && allowedSundaysOff !== null && Number.isFinite(Number(allowedSundaysOff))
+        ? Math.max(0, Math.trunc(Number(allowedSundaysOff)))
+        : 2;
+    return Math.max(0, Math.round(baseSal / Math.max(1, 30 - sundaysOff)));
+  }
+
   function calculateEmployeePayroll(employee, startDate, endDate, state, overrideBaseSalary) {
     employee = employee && typeof employee === 'object' ? employee : {};
     state = state && typeof state === 'object' ? state : {};
@@ -412,17 +482,15 @@
       if (entry) {
         note = entry.note || '';
         tip = Math.max(0, Math.trunc(Number(entry.tip) || 0));
-        if (entry.isOffDay === true) {
+        if (entry.isOffDay === true || entry.is_off_day === true) {
           status = 'off';
           offDays++;
-          if (entry.offDeduct === true) {
-            const amt = Math.max(0, Math.trunc(Number(entry.offDeductAmount) || 0));
-            if (amt > 0) {
-              offDeduct = true;
-              offDeductAmount = amt;
-              totalOffDeduction += amt;
-              offDeductDaysCount++;
-            }
+          if (isEntryOffDeductEnabledCalc(entry)) {
+            offDeduct = true;
+            const amt = resolveEntryOffDeductAmountCalc(entry, baseSalary, allowedSundaysOff);
+            offDeductAmount = amt;
+            totalOffDeduction += amt;
+            offDeductDaysCount++;
           }
           if (entry.revenue !== null && entry.revenue !== undefined) {
             offDayRefRevenue = Math.max(0, Math.trunc(Number(entry.revenue) || 0));
@@ -432,13 +500,11 @@
             if (paidTipDateSet.has(date)) paidTip += tip;
           }
         } else {
-          if (entry.offDeduct === true) {
+          if (isEntryOffDeductEnabledCalc(entry)) {
             offDeduct = true;
-            const amt = Math.max(0, Math.trunc(Number(entry.offDeductAmount) || 0));
-            if (amt > 0) {
-              offDeductAmount = amt;
-              totalOffDeduction += amt;
-            }
+            const amt = resolveEntryOffDeductAmountCalc(entry, baseSalary, allowedSundaysOff);
+            offDeductAmount = amt;
+            totalOffDeduction += amt;
             offDeductDaysCount++;
           }
           const hasPositiveRev =
