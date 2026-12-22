@@ -8006,8 +8006,8 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-track-col {
   position: relative;
-  padding-top: 34px;
-  padding-bottom: 20px;
+  padding-top: 56px;
+  padding-bottom: 2px;
 }
 
 .salary-race-track {
@@ -8046,7 +8046,7 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-finish-pin {
   position: absolute;
-  top: -22px;
+  top: -21px;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
@@ -8056,6 +8056,7 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   color: #334155;
   white-space: nowrap;
   pointer-events: none;
+  z-index: 1;
 }
 
 .salary-race-finish-line {
@@ -8080,7 +8081,7 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-pill {
   position: absolute;
-  bottom: 28px;
+  bottom: 34px;
   left: 50%;
   transform: translateX(-50%);
   background: #ffffff;
@@ -8246,10 +8247,10 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 }
 
 .salary-race-sub {
-  position: absolute;
-  right: 0;
-  top: 12px;
+  margin-top: 8px;
+  text-align: right;
   font-size: 11px;
+  line-height: 1.3;
   color: #64748b;
   font-weight: 500;
 }

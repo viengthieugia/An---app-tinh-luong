@@ -2253,8 +2253,7 @@
           '        </span>' +
           '      </div>' +
           '    </div>' +
-          '    <span class="salary-race-start-lbl">0đ</span>' +
-          '    <span class="salary-race-sub">' + utils.escapeHTML(subText) + '</span>' +
+          '    <div class="salary-race-sub">' + utils.escapeHTML(subText) + '</div>' +
           '  </div>' +
           '</div>'
         );
