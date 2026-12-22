@@ -2129,10 +2129,6 @@
 
     const gridHTML = pickerOpen
       ? '<div class="emp-portal-mascot-grid">' +
-        '  <button type="button" class="emp-portal-mascot-btn' + (!activeInfo ? ' is-selected' : '') + '" data-action="select-portal-mascot" data-mascot=""' + (saving ? ' disabled' : '') + '>' +
-        getRaceRabbitSVG() +
-        '    <span>Thỏ</span>' +
-        '  </button>' +
         ZODIAC_MASCOTS.map(function (m) {
           const isSel = activeKey === m.key;
           return (
@@ -2174,11 +2170,191 @@
     );
   }
 
-  function buildOverviewSalaryRaceHTML(summaries) {
+  const SALARY_RACE_STATUS_CONFIG = [
+    { minPct: 0, maxPct: 5, label: 'Xuất phát' },
+    { minPct: 6, maxPct: 29, label: 'Mới khởi động' },
+    { minPct: 30, maxPct: 59, label: 'Đang chạy' },
+    { minPct: 60, maxPct: 79, label: 'Tăng tốc nào!' },
+    { minPct: 80, maxPct: 99, label: 'Sắp về đích!' },
+    { minPct: 100, maxPct: 110, label: 'Đã về đích!' },
+    { minPct: 111, maxPct: Infinity, label: 'Đang hái ra tiền' }
+  ];
+
+  function getSalaryRaceStatusLabel(pct) {
+    const val = Math.max(0, Math.round(Number(pct) || 0));
+    const found = SALARY_RACE_STATUS_CONFIG.find(function (item) {
+      return val >= item.minPct && val <= item.maxPct;
+    });
+    return found ? found.label : SALARY_RACE_STATUS_CONFIG[0].label;
+  }
+
+  function getRaceBossSVG(isClapping) {
+    if (isClapping) {
+      return (
+        '<svg class="salary-race-boss-svg is-clapping" viewBox="0 0 60 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+        '  <!-- Ground shadow -->' +
+        '  <ellipse cx="22" cy="45" rx="13" ry="2.2" fill="#cbd5e1" opacity="0.8"/>' +
+        '  <g class="boss-clap-body">' +
+        '    <!-- Legs -->' +
+        '    <path d="M17.5 38L15.5 44" stroke="#1e293b" stroke-width="3.4" stroke-linecap="round"/>' +
+        '    <path d="M25.5 38L27.5 44" stroke="#1e293b" stroke-width="3.4" stroke-linecap="round"/>' +
+        '    <ellipse cx="15" cy="44.5" rx="2.4" ry="1.2" fill="#0f172a"/>' +
+        '    <ellipse cx="28" cy="44.5" rx="2.4" ry="1.2" fill="#0f172a"/>' +
+        '    <!-- Dark shirt torso -->' +
+        '    <path d="M14 26.5C14 24.5 17 23.5 21.5 23.5C26 23.5 29 24.5 29 26.5L28 38.5H15L14 26.5Z" fill="#1e293b" stroke="#0f172a" stroke-width="1.3" stroke-linejoin="round"/>' +
+        '    <!-- Salon apron (beige/tan) -->' +
+        '    <path d="M17.5 25.5H25.5L27.5 39H15.5L17.5 25.5Z" fill="#e7d3b3" stroke="#78350f" stroke-width="1.2" stroke-linejoin="round"/>' +
+        '    <rect x="18.8" y="32.2" width="5.4" height="4" rx="0.9" fill="#d6bc96" stroke="#92400e" stroke-width="0.9"/>' +
+        '    <!-- Hair bun & claw clip -->' +
+        '    <circle cx="11" cy="11.5" r="4.2" fill="#4b2e22" stroke="#1e293b" stroke-width="1.2"/>' +
+        '    <path d="M7.5 8.5L5.8 6.5M9.5 7.5L9 5.2" stroke="#4b2e22" stroke-width="1.5" stroke-linecap="round"/>' +
+        '    <rect x="7" y="10.2" width="4.5" height="5.5" rx="1.2" transform="rotate(-18 7 10.2)" fill="#d6b892" stroke="#78350f" stroke-width="1"/>' +
+        '    <!-- Head -->' +
+        '    <circle cx="22.5" cy="14.5" r="10" fill="#fed7aa" stroke="#1e293b" stroke-width="1.4"/>' +
+        '    <!-- Ear & round earring -->' +
+        '    <circle cx="12.5" cy="15.5" r="2.1" fill="#fed7aa" stroke="#1e293b" stroke-width="1.2"/>' +
+        '    <circle cx="12.3" cy="18" r="1.2" fill="#facc15" stroke="#92400e" stroke-width="0.8"/>' +
+        '    <!-- Hair bangs + top hair clip -->' +
+        '    <path d="M12.5 13.5C13 7 17.5 4.2 23.2 4.5C28.5 4.8 32 8 32.3 12.2C29.5 9.5 26 8.6 22.5 9.2C18.8 9.8 15.5 11.2 12.5 13.5Z" fill="#4b2e22" stroke="#1e293b" stroke-width="1.2"/>' +
+        '    <path d="M16 9.6L19.8 7.6L20.5 9.8Z" fill="#d6b892" stroke="#78350f" stroke-width="0.9" stroke-linejoin="round"/>' +
+        '    <!-- Happy eyebrows -->' +
+        '    <path d="M17.5 11.4Q19.8 10.2 22.2 11.4" stroke="#1e293b" stroke-width="1.25" stroke-linecap="round"/>' +
+        '    <path d="M25.5 11.4Q27.8 10.2 29.8 11.4" stroke="#1e293b" stroke-width="1.25" stroke-linecap="round"/>' +
+        '    <!-- Cool black sunglasses -->' +
+        '    <rect x="17.2" y="12.4" width="6.2" height="4.6" rx="1.4" fill="#0f172a"/>' +
+        '    <rect x="24.6" y="12.4" width="6.2" height="4.6" rx="1.4" fill="#0f172a"/>' +
+        '    <path d="M23.4 14H24.6" stroke="#0f172a" stroke-width="1.6"/>' +
+        '    <path d="M13.5 13.8L17.2 13.8" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round"/>' +
+        '    <path d="M18.6 13.6L20.5 13.6" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.75"/>' +
+        '    <path d="M26 13.6L27.9 13.6" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.75"/>' +
+        '    <!-- Big cheering smile -->' +
+        '    <path d="M19.5 19.2Q23.3 22.8 27 19.2Z" fill="#991b1b" stroke="#1e293b" stroke-width="1.1" stroke-linejoin="round"/>' +
+        '    <path d="M21.2 20.6Q23.3 21.8 25.4 20.6" fill="#f87171"/>' +
+        '    <!-- Clapping hands in front -->' +
+        '    <g class="boss-clap-arm-left">' +
+        '      <path d="M14.5 27.5L23 28.5L31.5 25.8" stroke="#1e293b" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '      <circle cx="32.2" cy="25.6" r="2.2" fill="#fed7aa" stroke="#1e293b" stroke-width="1.15"/>' +
+        '    </g>' +
+        '    <g class="boss-clap-arm-right">' +
+        '      <path d="M28 26.5L32.8 26.2" stroke="#1e293b" stroke-width="2.9" stroke-linecap="round"/>' +
+        '      <circle cx="33.6" cy="26.1" r="2.2" fill="#fed7aa" stroke="#1e293b" stroke-width="1.15"/>' +
+        '    </g>' +
+        '    <!-- Clap sparks -->' +
+        '    <g class="boss-clap-sparks">' +
+        '      <path d="M33.5 19.5L34.5 16.5" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round"/>' +
+        '      <path d="M37.5 22L40.5 20.2" stroke="#10b981" stroke-width="1.4" stroke-linecap="round"/>' +
+        '      <path d="M38.5 27.5L41.5 28.5" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round"/>' +
+        '      <path d="M36 31.5L38 33.8" stroke="#10b981" stroke-width="1.3" stroke-linecap="round"/>' +
+        '    </g>' +
+        '  </g>' +
+        '</svg>'
+      );
+    }
+
+    return (
+      '<svg class="salary-race-boss-svg" viewBox="0 0 60 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '  <!-- Ground shadow -->' +
+      '  <ellipse cx="22" cy="45" rx="13" ry="2.2" fill="#cbd5e1" opacity="0.8"/>' +
+      '  <!-- Left arm bent back / on hip -->' +
+      '  <path d="M13.5 28L8.5 32L10.5 35.5" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '  <circle cx="10.8" cy="36" r="2" fill="#fed7aa" stroke="#1e293b" stroke-width="1.2"/>' +
+      '  <!-- Legs in wide stance -->' +
+      '  <path d="M17.5 38L15 44" stroke="#1e293b" stroke-width="3.4" stroke-linecap="round"/>' +
+      '  <path d="M25.5 38L28.5 44" stroke="#1e293b" stroke-width="3.4" stroke-linecap="round"/>' +
+      '  <ellipse cx="14.5" cy="44.5" rx="2.4" ry="1.2" fill="#0f172a"/>' +
+      '  <ellipse cx="29" cy="44.5" rx="2.4" ry="1.2" fill="#0f172a"/>' +
+      '  <!-- Dark shirt torso -->' +
+      '  <path d="M14 26.5C14 24.5 17 23.5 21.5 23.5C26 23.5 29 24.5 29 26.5L28 38.5H15L14 26.5Z" fill="#1e293b" stroke="#0f172a" stroke-width="1.3" stroke-linejoin="round"/>' +
+      '  <!-- Salon apron (beige/tan) -->' +
+      '  <path d="M17.5 25.5H25.5L27.5 39H15.5L17.5 25.5Z" fill="#e7d3b3" stroke="#78350f" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '  <rect x="18.8" y="32.2" width="5.4" height="4" rx="0.9" fill="#d6bc96" stroke="#92400e" stroke-width="0.9"/>' +
+      '  <!-- Hair bun & claw clip (back left) -->' +
+      '  <circle cx="11" cy="11.5" r="4.2" fill="#4b2e22" stroke="#1e293b" stroke-width="1.2"/>' +
+      '  <path d="M7.5 8.5L5.8 6.5M9.5 7.5L9 5.2" stroke="#4b2e22" stroke-width="1.5" stroke-linecap="round"/>' +
+      '  <rect x="7" y="10.2" width="4.5" height="5.5" rx="1.2" transform="rotate(-18 7 10.2)" fill="#d6b892" stroke="#78350f" stroke-width="1"/>' +
+      '  <!-- Head -->' +
+      '  <circle cx="22.5" cy="14.5" r="10" fill="#fed7aa" stroke="#1e293b" stroke-width="1.4"/>' +
+      '  <!-- Ear & round earring -->' +
+      '  <circle cx="12.5" cy="15.5" r="2.1" fill="#fed7aa" stroke="#1e293b" stroke-width="1.2"/>' +
+      '  <circle cx="12.3" cy="18" r="1.2" fill="#facc15" stroke="#92400e" stroke-width="0.8"/>' +
+      '  <!-- Hair bangs + top hair clip -->' +
+      '  <path d="M12.5 13.5C13 7 17.5 4.2 23.2 4.5C28.5 4.8 32 8 32.3 12.2C29.5 9.5 26 8.6 22.5 9.2C18.8 9.8 15.5 11.2 12.5 13.5Z" fill="#4b2e22" stroke="#1e293b" stroke-width="1.2"/>' +
+      '  <path d="M16 9.6L19.8 7.6L20.5 9.8Z" fill="#d6b892" stroke="#78350f" stroke-width="0.9" stroke-linejoin="round"/>' +
+      '  <!-- Angry/funny eyebrows -->' +
+      '  <path d="M17.5 11.2L22.2 12.6" stroke="#1e293b" stroke-width="1.3" stroke-linecap="round"/>' +
+      '  <path d="M29.8 11.2L25.5 12.6" stroke="#1e293b" stroke-width="1.3" stroke-linecap="round"/>' +
+      '  <!-- Cool black sunglasses -->' +
+      '  <rect x="17.2" y="12.4" width="6.2" height="4.6" rx="1.4" fill="#0f172a"/>' +
+      '  <rect x="24.6" y="12.4" width="6.2" height="4.6" rx="1.4" fill="#0f172a"/>' +
+      '  <path d="M23.4 14H24.6" stroke="#0f172a" stroke-width="1.6"/>' +
+      '  <path d="M13.5 13.8L17.2 13.8" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round"/>' +
+      '  <path d="M18.6 13.6L20.5 13.6" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.75"/>' +
+      '  <path d="M26 13.6L27.9 13.6" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.75"/>' +
+      '  <!-- Shouting mouth -->' +
+      '  <path d="M19.8 19.2C22.2 18.4 25.5 18.6 26.8 20.5C27.2 21.8 25.6 22.8 23 22.8C20.5 22.8 19.3 21.4 19.8 19.2Z" fill="#991b1b" stroke="#1e293b" stroke-width="1.1"/>' +
+      '  <path d="M21.2 21.8C22.5 21 24.4 21.1 25.2 22" fill="#f87171"/>' +
+      '  <!-- Sweat drops & sparkles -->' +
+      '  <path d="M23.5 8.2C23.5 8.2 24.6 9.8 24.6 10.4C24.6 11 24.1 11.4 23.5 11.4C22.9 11.4 22.4 11 22.4 10.4C22.4 9.8 23.5 8.2 23.5 8.2Z" fill="#bae6fd" stroke="#0284c7" stroke-width="0.7"/>' +
+      '  <path d="M34.2 13.5C34.2 13.5 36.2 14.5 36.2 15.3C36.2 15.9 35.6 16.3 35 16.1C34.4 15.9 34.2 13.5 34.2 13.5Z" fill="#bae6fd" stroke="#0284c7" stroke-width="0.7"/>' +
+      '  <!-- Animated Whip / Bamboo Stick Arm -->' +
+      '  <g class="boss-whip-arm">' +
+      '    <path d="M28 27L35.5 25" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round"/>' +
+      '    <circle cx="36.2" cy="24.8" r="2.2" fill="#fed7aa" stroke="#1e293b" stroke-width="1.2"/>' +
+      '    <!-- Flexible curved bamboo stick -->' +
+      '    <path d="M34.8 28.5C39 22.5 43.2 14.5 46.2 6" stroke="#a16207" stroke-width="2.4" stroke-linecap="round" fill="none"/>' +
+      '    <path d="M35.2 27.8C39.2 22 43.2 14.3 46 6.2" stroke="#eab308" stroke-width="1" stroke-linecap="round" opacity="0.65" fill="none"/>' +
+      '    <!-- Motion lines at whip tip -->' +
+      '    <g class="boss-whip-slash">' +
+      '      <path d="M49.5 7.5C51.5 11 51.8 14.8 50.5 18.5" stroke="#64748b" stroke-width="1.4" stroke-linecap="round"/>' +
+      '      <path d="M53.2 9.5C54.8 12.2 55 15 54 17.8" stroke="#94a3b8" stroke-width="1.2" stroke-linecap="round"/>' +
+      '      <path d="M47 4.2L51 3.5" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round"/>' +
+      '    </g>' +
+      '  </g>' +
+      '</svg>'
+    );
+  }
+
+  function formatISOToDMY(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      return s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+    return s;
+  }
+
+  function parseDMYOrISOToISO(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      return utils.parseISODate(s) ? s : '';
+    }
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) return '';
+    const dd = m[1].padStart(2, '0');
+    const mm = m[2].padStart(2, '0');
+    const yyyy = m[3];
+    const iso = yyyy + '-' + mm + '-' + dd;
+    const dt = utils.parseISODate(iso);
+    if (!dt) return '';
+    if (
+      dt.getFullYear() !== Number(yyyy) ||
+      dt.getMonth() + 1 !== Number(mm) ||
+      dt.getDate() !== Number(dd)
+    ) {
+      return '';
+    }
+    return iso;
+  }
+
+  function buildOverviewSalaryRaceHTML(summaries, opts) {
     const list = (Array.isArray(summaries) ? summaries : []).filter(Boolean);
     if (!list.length) return '';
+    const hideAmounts = Boolean(opts && opts.hideAmounts);
 
     const finishPosPct = 72;
+    const today = utils.todayISO();
     const flagSVG =
       '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
       '  <path d="M3 2v12" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>' +
@@ -2191,26 +2367,23 @@
     const rowsHTML = list
       .map(function (s) {
         const baseSal = Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
-        const baseRevVal =
+        const targetRev = baseSal * 2;
+        const actualRev =
           s.baseRev !== undefined && s.baseRev !== null
             ? Math.max(0, Math.trunc(Number(s.baseRev) || 0))
             : Math.max(0, Math.trunc(Number(s.totalRevenue) || 0));
-        const roundingMode = s.roundingMode || (state && state.settings && state.settings.roundingMode) || 'floor';
-        const halfRev =
-          calc && typeof calc.applySplitRounding === 'function'
-            ? calc.applySplitRounding(baseRevVal, roundingMode)
-            : Math.floor(baseRevVal / 2);
 
-        const isNoBase = baseSal <= 0;
-        const isOver = isNoBase ? halfRev > 0 : halfRev > baseSal;
-        const ratio = isNoBase ? (halfRev > 0 ? 1.25 : 0) : halfRev / baseSal;
-        const pct = isNoBase ? (halfRev > 0 ? 100 : 0) : Math.min(100, Math.max(0, Math.round(ratio * 100)));
-        const isNear = !isNoBase && !isOver && pct >= 80;
+        const isNoBase = targetRev <= 0;
+        const isOver = isNoBase ? actualRev > 0 : actualRev >= targetRev;
+        const ratio = isNoBase ? (actualRev > 0 ? 1.25 : 0) : actualRev / targetRev;
+        const actualPct = isNoBase ? (actualRev > 0 ? 125 : 0) : Math.max(0, Math.round(ratio * 100));
+        const isNear = !isNoBase && !isOver && actualPct >= 80;
+        const statusLabel = getSalaryRaceStatusLabel(actualPct);
 
         let rabbitPct = 0;
         if (isNoBase) {
-          rabbitPct = halfRev > 0
-            ? Math.min(96, finishPosPct + Math.max(8, Math.min(1, halfRev / 10000) * (96 - finishPosPct)))
+          rabbitPct = actualRev > 0
+            ? Math.min(96, finishPosPct + Math.max(8, Math.min(1, actualRev / 20000) * (96 - finishPosPct)))
             : 4;
         } else if (ratio <= 1) {
           rabbitPct = Math.max(2, Math.min(finishPosPct, ratio * finishPosPct));
@@ -2219,41 +2392,70 @@
           rabbitPct = Math.min(96, finishPosPct + Math.max(4, overRatio * (96 - finishPosPct)));
         }
 
-        const pillText = isNoBase
-          ? (halfRev > 0
-              ? utils.formatPLN(halfRev) + ' · Vượt đích: +' + utils.formatPLN(halfRev)
+        const pillText = hideAmounts
+          ? (isNoBase && actualRev <= 0 ? 'Không có lương cứng' : statusLabel)
+          : isNoBase
+          ? (actualRev > 0
+              ? utils.formatPLN(actualRev) + ' · ' + statusLabel
               : '0 · Không có lương cứng')
+          : utils.formatPLN(actualRev) + ' · ' + statusLabel;
+
+        const subText = hideAmounts
+          ? ''
+          : isNoBase
+          ? (actualRev > 0
+              ? 'Đã thừa: +' + utils.formatPLN(actualRev)
+              : 'Không có lương cứng (mốc đích: 0)')
           : isOver
-          ? utils.formatPLN(halfRev) + ' · Vượt đích: +' + utils.formatPLN(halfRev - baseSal)
-          : utils.formatPLN(halfRev) + ' (' + pct + '%) · ' + (isNear ? 'Sắp về đích!' : 'Đang chạy');
-        const subText = isNoBase
-          ? (halfRev > 0 ? 'Đã vào vùng ăn chia 50/50' : 'Không có lương cứng (ăn chia 50/50)')
-          : isOver
-          ? 'Đã vào vùng ăn chia 50/50'
-          : 'Còn thiếu: ' + utils.formatPLN(Math.max(0, baseSal - halfRev));
-        const finishLabel = isNoBase ? 'Đích: 0' : 'Đích: ' + utils.formatPLN(baseSal);
-        const alignCls = rabbitPct < 16 ? ' align-left' : rabbitPct > 84 ? ' align-right' : '';
+          ? 'Đã thừa: +' + utils.formatPLN(actualRev - targetRev)
+          : 'Còn thiếu: ' + utils.formatPLN(Math.max(0, targetRev - actualRev));
+
+        const finishLabel = hideAmounts ? '' : (isNoBase ? '0' : utils.formatPLN(targetRev));
         const rowCls = isOver ? ' is-over' : isNear ? ' is-near' : '';
         const empObj = getEmployee(s.employeeId);
         const mascotKey = normalizeMascotKey((empObj && (empObj.mascot || empObj.zodiac)) || s.mascot || '');
 
+        const workedDays = Math.max(0, Math.trunc(Number(s.workingDays) || 0));
+        let remainingDays = 0;
+        const pStart = s.periodStart || (empObj && empObj.periodStart) || '';
+        const pEnd = s.periodEnd || (empObj && empObj.periodEnd) || '';
+        if (utils.parseISODate(pEnd)) {
+          if (today >= pEnd) {
+            remainingDays = 0;
+          } else if (utils.parseISODate(pStart) && today < pStart) {
+            remainingDays = Math.max(0, utils.enumerateDatesISO(pStart, pEnd).length);
+          } else {
+            const tomorrow = utils.addDaysISO(today, 1);
+            remainingDays = tomorrow <= pEnd ? Math.max(0, utils.enumerateDatesISO(tomorrow, pEnd).length) : 0;
+          }
+        }
+        const daysInfoText = 'Đã làm: ' + workedDays + ' / Còn lại: ' + remainingDays;
+
         return (
           '<div class="salary-race-row' + rowCls + '">' +
-          '  <div class="salary-race-emp-name" title="' + utils.escapeHTML(s.employeeName || '') + '">' + utils.escapeHTML(s.employeeName || 'Nhân viên') + '</div>' +
+          '  <div class="salary-race-info">' +
+          '    <div class="salary-race-emp-head">' +
+          '      <span class="salary-race-emp-name" title="' + utils.escapeHTML(s.employeeName || '') + '">' + utils.escapeHTML(s.employeeName || 'Nhân viên') + '</span>' +
+          '      <span class="salary-race-days">' + utils.escapeHTML(daysInfoText) + '</span>' +
+          '    </div>' +
+          '    <span class="salary-race-pill">' + utils.escapeHTML(pillText) + '</span>' +
+          '  </div>' +
           '  <div class="salary-race-track-col">' +
-          '    <div class="salary-race-track">' +
-          '      <div class="salary-race-fill" style="width:' + rabbitPct.toFixed(1) + '%"></div>' +
-          '      <div class="salary-race-finish-line" style="left:' + finishPosPct + '%"></div>' +
-          '      <div class="salary-race-finish-pin" style="left:' + finishPosPct + '%">' + flagSVG + '<span>' + utils.escapeHTML(finishLabel) + '</span></div>' +
-          '      <div class="salary-race-runner' + alignCls + '" style="left:' + rabbitPct.toFixed(1) + '%">' +
-          '        <span class="salary-race-pill">' + utils.escapeHTML(pillText) + '</span>' +
-          '        <span class="salary-race-rabbit-wrap">' +
-          '          <span class="salary-race-dust" aria-hidden="true"><span></span><span></span><span></span></span>' +
-          renderRaceMascotIconHTML(mascotKey) +
-          '        </span>' +
+          '    <div class="salary-race-lane">' +
+          '      <div class="salary-race-boss" aria-hidden="true">' + getRaceBossSVG(isOver) + '</div>' +
+          '      <div class="salary-race-track">' +
+          '        <div class="salary-race-fill" style="width:' + rabbitPct.toFixed(1) + '%"></div>' +
+          '        <div class="salary-race-finish-line" style="left:' + finishPosPct + '%"></div>' +
+          '        <div class="salary-race-finish-pin" style="left:' + finishPosPct + '%">' + flagSVG + (finishLabel ? '<span>' + utils.escapeHTML(finishLabel) + '</span>' : '') + '</div>' +
+          '        <div class="salary-race-runner" style="left:' + rabbitPct.toFixed(1) + '%">' +
+          '          <span class="salary-race-rabbit-wrap">' +
+          '            <span class="salary-race-dust" aria-hidden="true"><span></span><span></span><span></span></span>' +
+          '            <span class="mascot-run-bob">' + renderRaceMascotIconHTML(mascotKey) + '</span>' +
+          '          </span>' +
+          '        </div>' +
           '      </div>' +
           '    </div>' +
-          '    <div class="salary-race-sub">' + utils.escapeHTML(subText) + '</div>' +
+          (subText ? '    <div class="salary-race-sub">' + utils.escapeHTML(subText) + '</div>' : '') +
           '  </div>' +
           '</div>'
         );
@@ -2261,8 +2463,8 @@
       .join('');
 
     return (
-      '<div id="overview-salary-race-card" class="salary-race-card mb-3">' +
-      '  <h3 class="salary-race-title">ĐƯỜNG ĐUA VỀ ĐÍCH LƯƠNG CỨNG</h3>' +
+      '<div id="overview-salary-race-card" class="salary-race-card mb-3 is-anim-forced">' +
+      '  <h3 class="salary-race-title">Linh thú săn lương</h3>' +
       '  <div class="salary-race-list">' +
       rowsHTML +
       '  </div>' +
@@ -3218,10 +3420,14 @@
       const empCfgNameVal = draft && draft.name !== undefined ? draft.name : (selEmp.name || '');
       const empCfgPhoneVal = draft && draft.phone !== undefined ? draft.phone : (selEmp.phone || '');
       const empCfgBaseSalVal = draft && draft.baseSalary !== undefined ? draft.baseSalary : utils.formatPLN(baseSal);
+      const empCfgPeriodStartISO =
+        draft && draft.periodStart !== undefined ? parseDMYOrISOToISO(draft.periodStart) : (selEmp.periodStart || '');
+      const empCfgPeriodEndISO =
+        draft && draft.periodEnd !== undefined ? parseDMYOrISOToISO(draft.periodEnd) : (selEmp.periodEnd || '');
       const empCfgPeriodStartVal =
-        draft && draft.periodStart !== undefined ? draft.periodStart : (selEmp.periodStart || '');
+        draft && draft.periodStart !== undefined ? formatISOToDMY(draft.periodStart) : formatISOToDMY(selEmp.periodStart || '');
       const empCfgPeriodEndVal =
-        draft && draft.periodEnd !== undefined ? draft.periodEnd : (selEmp.periodEnd || '');
+        draft && draft.periodEnd !== undefined ? formatISOToDMY(draft.periodEnd) : formatISOToDMY(selEmp.periodEnd || '');
       const empCfgStartWorkVal =
         draft && draft.startWorkDate !== undefined ? draft.startWorkDate : (selEmp.startWorkDate || '');
       const empCfgSundaysOffVal =
@@ -3254,11 +3460,17 @@
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-start">Từ ngày (kỳ tính lương)</label>' +
-        '      <input id="emp-cfg-period-start" class="input" type="date" value="' + utils.escapeHTML(empCfgPeriodStartVal) + '" />' +
+        '      <div class="date-dmy-wrap">' +
+        '        <input id="emp-cfg-period-start" class="input" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="' + utils.escapeHTML(empCfgPeriodStartVal) + '" />' +
+        '        <input type="date" class="date-dmy-native" data-sync-date-target="emp-cfg-period-start" aria-label="Chọn từ ngày" value="' + utils.escapeHTML(empCfgPeriodStartISO) + '" />' +
+        '      </div>' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-end">Đến ngày (kỳ tính lương)</label>' +
-        '      <input id="emp-cfg-period-end" class="input" type="date" value="' + utils.escapeHTML(empCfgPeriodEndVal) + '" />' +
+        '      <div class="date-dmy-wrap">' +
+        '        <input id="emp-cfg-period-end" class="input" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="' + utils.escapeHTML(empCfgPeriodEndVal) + '" />' +
+        '        <input type="date" class="date-dmy-native" data-sync-date-target="emp-cfg-period-end" aria-label="Chọn đến ngày" value="' + utils.escapeHTML(empCfgPeriodEndISO) + '" />' +
+        '      </div>' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-start-work-date">Ngày bắt đầu làm việc</label>' +
@@ -3589,6 +3801,21 @@
           };
           inp.addEventListener('input', onLiveEdit);
           inp.addEventListener('change', onLiveEdit);
+        });
+        cfgDetailEl.querySelectorAll('.date-dmy-native[data-sync-date-target]').forEach(function (nativeInp) {
+          const targetId = nativeInp.getAttribute('data-sync-date-target');
+          const textInp = targetId ? document.getElementById(targetId) : null;
+          if (!textInp) return;
+          nativeInp.addEventListener('change', function () {
+            if (nativeInp.value) {
+              textInp.value = formatISOToDMY(nativeInp.value);
+              captureEmpCfgDraft(selEmp.id);
+            }
+          });
+          textInp.addEventListener('input', function () {
+            const iso = parseDMYOrISOToISO(textInp.value);
+            if (iso) nativeInp.value = iso;
+          });
         });
       }
     }
@@ -8722,6 +8949,11 @@
           : fin.totalSalonCash > 0
           ? 'TM trên lịch: ' + utils.formatPLN(fin.totalSalonCash, true) + ' (chưa bấm thu)'
           : 'Chưa có lần thu tiền mặt nào';
+      const activeEmpsMgr = getActiveEmployees();
+      const summariesMgr = activeEmpsMgr.map(function (emp) {
+        return calc.getActivePeriodSummary(emp, state);
+      });
+      const raceMgrHTML = buildOverviewSalaryRaceHTML(summariesMgr, { hideAmounts: true });
       rootEl.innerHTML =
         '<div class="page-header">' +
         '  <div>' +
@@ -8729,6 +8961,7 @@
         '    <p class="page-desc">Tổng hợp tiền mặt trong tháng ' + monthLabel + '</p>' +
         '  </div>' +
         '</div>' +
+        (raceMgrHTML ? '<div class="mb-3">' + raceMgrHTML + '</div>' : '') +
         '<div class="kpi-card salon-cash-card kpi-value-green" data-salon-kpi-key="cashCollected">' +
         '  <div class="kpi-label">💵 Tổng tiền mặt đã thu (T' + monthLabel + ')</div>' +
         '  <div class="kpi-value">' + utils.formatPLN(fin.totalCashCollected) + '</div>' +
@@ -17111,8 +17344,8 @@
     const phone = phoneEl ? phoneEl.value.trim() : '';
     const baseRaw = baseEl ? baseEl.value.trim() : '';
     const baseSalary = baseRaw === '' ? 0 : utils.parsePLN(baseRaw, false);
-    const periodStart = startEl ? startEl.value : '';
-    const periodEnd = endEl ? endEl.value : '';
+    const periodStart = parseDMYOrISOToISO(startEl ? startEl.value : '');
+    const periodEnd = parseDMYOrISOToISO(endEl ? endEl.value : '');
     const startWorkDate = startWorkEl ? startWorkEl.value : '';
     const sundaysOffRaw = sundaysOffEl ? String(sundaysOffEl.value || '').trim() : '';
     const allowedSundaysOff =
@@ -17212,7 +17445,17 @@
 
     clearEmpCfgDraft();
 
-    if ((effectiveEmail || /^\d{10}$/.test(finalCode)) && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+    const prevCode = String(emp.loginCode || emp.accessCode || '').trim();
+    const prevEmail = String(emp.email || '').trim().toLowerCase();
+    const hasExistingStaffAccount = Boolean(
+      App.supabaseSync &&
+        App.supabaseSync.authState &&
+        App.supabaseSync.authState.ownerStaffByEmpId &&
+        App.supabaseSync.authState.ownerStaffByEmpId[emp.id]
+    );
+    const authChanged = !hasExistingStaffAccount || finalCode !== prevCode || effectiveEmail !== prevEmail;
+
+    if (authChanged && (effectiveEmail || /^\d{10}$/.test(finalCode)) && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
       if (triggerBtn) triggerBtn.disabled = true;
       const res = await App.supabaseSync.provisionStaffAccess(getEmployee(emp.id) || emp, { loginCode: finalCode });
       if (triggerBtn) triggerBtn.disabled = false;
