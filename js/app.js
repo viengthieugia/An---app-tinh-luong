@@ -5271,6 +5271,17 @@
     };
   }
 
+  function getCalLineLenClass(text) {
+    const len = String(text || '').length;
+    if (len <= 2) return ' cal-len-2';
+    if (len === 3) return ' cal-len-3';
+    if (len === 4) return ' cal-len-4';
+    if (len === 5) return ' cal-len-5';
+    if (len === 6) return ' cal-len-6';
+    if (len === 7) return ' cal-len-7';
+    return ' cal-len-8';
+  }
+
   function renderSalonMonthlyCalendar(selectedDateISO) {
     const dt = utils.parseISODate(selectedDateISO) || new Date();
     const year = dt.getFullYear();
@@ -5454,19 +5465,27 @@
       if (isClosed && !hasCash && !hasCard && dayTotal === 0) {
         linesHTML = '<span class="salon-cal-closed-lbl">Đóng cửa</span>';
       } else {
+        const cashTxt = hasCash ? utils.formatPLN(fin.cash, false) : '0';
+        const cardTxt = hasCard ? utils.formatPLN(fin.card, false) : '0';
+        const revTxt = dayTotal > 0 ? utils.formatPLN(dayTotal, false) : '0';
         const line1 =
           '<span class="salon-cal-line is-cash' +
           (hasCash && isCashCollected ? ' is-collected' : '') +
+          getCalLineLenClass(cashTxt) +
           '">' +
-          (hasCash ? utils.formatPLN(fin.cash, false) : '0') +
+          cashTxt +
           '</span>';
         const line2 =
-          '<span class="salon-cal-line is-card">' +
-          (hasCard ? utils.formatPLN(fin.card, false) : '0') +
+          '<span class="salon-cal-line is-card' +
+          getCalLineLenClass(cardTxt) +
+          '">' +
+          cardTxt +
           '</span>';
         const line3 =
-          '<span class="salon-cal-line is-rev">' +
-          (dayTotal > 0 ? utils.formatPLN(dayTotal, false) : '0') +
+          '<span class="salon-cal-line is-rev' +
+          getCalLineLenClass(revTxt) +
+          '">' +
+          revTxt +
           '</span>';
         linesHTML = '<div class="salon-cal-lines">' + line1 + line2 + line3 + '</div>';
       }
@@ -6501,30 +6520,37 @@
 
       const dayAdvanceVal = Math.max(0, Math.trunc(Number(advanceMap[iso]) || 0));
       const hasAdvance = dayAdvanceVal > 0;
+      const advTxt = hasAdvance ? 'U ' + utils.formatPLN(dayAdvanceVal, false) : '.';
       const advLine =
         '<span class="salon-cal-line emp-cal-line is-adv' +
         (hasAdvance ? '' : ' is-empty') +
+        getCalLineLenClass(advTxt) +
         '">' +
-        (hasAdvance ? 'U ' + utils.formatPLN(dayAdvanceVal, false) : '.') +
+        advTxt +
         '</span>';
 
       let linesHTML = '';
       let titleText = utils.formatDateVN(iso) + (isToday ? ' (Hôm nay)' : '');
       if (isOff) {
+        const tipOffTxt = hasTip ? 'T ' + utils.formatPLN(dayTipVal, false) : '0';
         const line2Off = hasTip
           ? '<span class="salon-cal-line emp-cal-line is-tip' +
             (isTipPaid ? ' is-paid' : '') +
-            '">T ' +
-            utils.formatPLN(dayTipVal, false) +
+            getCalLineLenClass(tipOffTxt) +
+            '">' +
+            tipOffTxt +
             '</span>'
-          : '<span class="salon-cal-line emp-cal-line is-tip is-placeholder">0</span>';
+          : '<span class="salon-cal-line emp-cal-line is-tip is-placeholder cal-len-2">0</span>';
         if (offDayRev > 0) {
+          const offRevTxt = utils.formatPLN(offDayRev, false);
           linesHTML =
             '<div class="salon-cal-lines">' +
             advLine +
             line2Off +
-            '<span class="salon-cal-line emp-cal-line is-off-rev">' +
-            utils.formatPLN(offDayRev, false) +
+            '<span class="salon-cal-line emp-cal-line is-off-rev' +
+            getCalLineLenClass(offRevTxt) +
+            '">' +
+            offRevTxt +
             '</span>' +
             '</div>';
           titleText +=
@@ -6545,6 +6571,7 @@
             line2Off +
             '<span class="salon-cal-line emp-cal-line ' +
             (isOffDeduct ? 'is-off-deduct-lbl' : 'is-rev') +
+            getCalLineLenClass(offLabel) +
             '">' +
             offLabel +
             '</span>' +
@@ -6559,15 +6586,20 @@
           titleText += ' · Tiền bo: ' + utils.formatPLN(dayTipVal, true) + (isTipPaid ? ' (Đã trả)' : '');
         }
       } else {
+        const tipTxt = hasTip ? 'T ' + utils.formatPLN(dayTipVal, false) : '0';
+        const revTxt = hasRev ? utils.formatPLN(entry.revenue, false) : '0';
         const tipLine =
           '<span class="salon-cal-line emp-cal-line is-tip' +
           (isTipPaid ? ' is-paid' : '') +
+          getCalLineLenClass(tipTxt) +
           '">' +
-          (hasTip ? 'T ' + utils.formatPLN(dayTipVal, false) : '0') +
+          tipTxt +
           '</span>';
         const revLine =
-          '<span class="salon-cal-line emp-cal-line is-rev">' +
-          (hasRev ? utils.formatPLN(entry.revenue, false) : '0') +
+          '<span class="salon-cal-line emp-cal-line is-rev' +
+          getCalLineLenClass(revTxt) +
+          '">' +
+          revTxt +
           '</span>';
         linesHTML = '<div class="salon-cal-lines">' + advLine + tipLine + revLine + '</div>';
         if (hasRev) {
@@ -6641,9 +6673,12 @@
       if (isMgrCal && !isToday) {
         const hasUnpaidPastTip = iso < todayISO && hasTip && !isTipPaid;
         if (hasUnpaidPastTip) {
+          const pastTipTxt = 'T ' + utils.formatPLN(dayTipVal, false);
           const pastTipLine =
-            '<span class="salon-cal-line emp-cal-line is-tip">T ' +
-            utils.formatPLN(dayTipVal, false) +
+            '<span class="salon-cal-line emp-cal-line is-tip' +
+            getCalLineLenClass(pastTipTxt) +
+            '">' +
+            pastTipTxt +
             '</span>';
           const canSelectPastTip = Boolean(isTipPayMode);
           cellsHTML +=
