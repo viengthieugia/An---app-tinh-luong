@@ -230,29 +230,38 @@
     return Boolean(supaAuth.ownerManagerByEmpId && supaAuth.ownerManagerByEmpId[empId] === true);
   }
 
-  function getSalonLogo() {
+  function isValidSalonLogoSrc(val) {
+    const s = typeof val === 'string' ? val.trim() : '';
+    return s.indexOf('data:image/') === 0 || /^https?:\/\/.+/i.test(s);
+  }
+
+  function getSalonLogoWithSource() {
     if (state && state.settings && typeof state.settings.salonLogo === 'string') {
       const fromState = state.settings.salonLogo.trim();
-      if (fromState && fromState.indexOf('data:image/') === 0) return fromState;
+      if (isValidSalonLogoSrc(fromState)) return { url: fromState, source: 'state' };
     }
     if (state && state.settings && state.settings.salonLogoCleared === true) {
-      return '';
+      return { url: '', source: 'cleared' };
     }
     const sid = getActiveSalonIdForLogo();
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     if (supaAuth && supaAuth.salonLogosById && typeof supaAuth.salonLogosById[sid] === 'string') {
       const fromSync = supaAuth.salonLogosById[sid].trim();
-      if (fromSync && fromSync.indexOf('data:image/') === 0) return fromSync;
+      if (isValidSalonLogoSrc(fromSync)) return { url: fromSync, source: 'cloud_map' };
     }
     try {
       const raw = localStorage.getItem(SALON_LOGOS_CACHE_KEY);
-      if (!raw) return '';
+      if (!raw) return { url: '', source: 'default' };
       const map = JSON.parse(raw);
       const cached = map && typeof map[sid] === 'string' ? map[sid].trim() : '';
-      return cached && cached.indexOf('data:image/') === 0 ? cached : '';
+      return isValidSalonLogoSrc(cached) ? { url: cached, source: 'local_cache' } : { url: '', source: 'default' };
     } catch (e) {
-      return '';
+      return { url: '', source: 'default' };
     }
+  }
+
+  function getSalonLogo() {
+    return getSalonLogoWithSource().url;
   }
 
   function setCachedSalonLogo(salonId, dataUrl) {
@@ -1587,7 +1596,17 @@
     );
     if (brandLogoEl) {
       brandLogoEl.classList.toggle('hidden', isInspectMulti);
-      const headerLogo = isInsideSpecificSalon ? getSalonLogo() : '';
+      const logoPick = (isAdminDashboardActive() || (supaAuth && supaAuth.initialized && !isInsideSpecificSalon))
+        ? { url: '', source: 'dashboard_hidden' }
+        : getSalonLogoWithSource();
+      const headerLogo = logoPick.url;
+      if (supaAuth && supaAuth.initialized && !isAdminDashboardActive()) {
+        console.info('[LOGO_TRACE][renderSystemChrome]', {
+          sid: getActiveSalonIdForLogo(),
+          source: logoPick.source,
+          logoPrefix: String(headerLogo || '').slice(0, 48)
+        });
+      }
       if (headerLogo) {
         brandLogoEl.innerHTML =
           '<img class="header-salon-logo-img" src="' +
@@ -21774,7 +21793,7 @@
       let logoUrl = '';
       if (supaAuth && supaAuth.salonLogosById && typeof supaAuth.salonLogosById[sid] === 'string') {
         const fromServer = supaAuth.salonLogosById[sid].trim();
-        if (fromServer.indexOf('data:image/') === 0) logoUrl = fromServer;
+        if (isValidSalonLogoSrc(fromServer)) logoUrl = fromServer;
       }
       if (!logoUrl) {
         try {
@@ -21782,7 +21801,7 @@
           if (rawMap) {
             const map = JSON.parse(rawMap);
             const cached = map && typeof map[sid] === 'string' ? map[sid].trim() : '';
-            if (cached.indexOf('data:image/') === 0) logoUrl = cached;
+            if (isValidSalonLogoSrc(cached)) logoUrl = cached;
           }
         } catch (e) { /* ignore */ }
       }
@@ -23984,10 +24003,31 @@
                   }
                   const postalCodeVal = String((bodyEl.querySelector('#salon-cfg-postal-code') && bodyEl.querySelector('#salon-cfg-postal-code').value) || '').trim();
                   const cityVal = String((bodyEl.querySelector('#salon-cfg-city') && bodyEl.querySelector('#salon-cfg-city').value) || '').trim();
+                  const sid = getActiveSalonIdForLogo();
+                  let finalLogoValue = pendingSalonLogo || '';
+                  let uploadResultInfo = null;
+                  if (
+                    finalLogoValue.indexOf('data:image/') === 0 &&
+                    App.supabaseSync &&
+                    typeof App.supabaseSync.uploadSalonLogo === 'function'
+                  ) {
+                    const upRes = await App.supabaseSync.uploadSalonLogo(sid, finalLogoValue);
+                    uploadResultInfo = upRes;
+                    if (upRes && upRes.ok && upRes.url) {
+                      finalLogoValue = upRes.url;
+                    } else if (upRes && upRes.error) {
+                      utils.showToast('Chưa upload được logo lên Storage (' + upRes.error + '), đang lưu tạm dạng base64.', 'warning', 5000);
+                    }
+                  }
+                  console.info('[LOGO_TRACE][saveSalonSettings]', {
+                    sid: sid,
+                    uploadResult: uploadResultInfo,
+                    savedLogoPrefix: String(finalLogoValue || '').slice(0, 48)
+                  });
                   state.settings = state.settings || {};
                   state.settings.appName = nameVal;
-                  state.settings.salonLogo = pendingSalonLogo || '';
-                  state.settings.salonLogoCleared = !pendingSalonLogo;
+                  state.settings.salonLogo = finalLogoValue;
+                  state.settings.salonLogoCleared = !finalLogoValue;
                   state.settings.salonStreet = String((bodyEl.querySelector('#salon-cfg-street') && bodyEl.querySelector('#salon-cfg-street').value) || '').trim();
                   state.settings.salonHouseNumber = String((bodyEl.querySelector('#salon-cfg-house') && bodyEl.querySelector('#salon-cfg-house').value) || '').trim();
                   state.settings.salonPostalCode = postalCodeVal;
@@ -23995,7 +24035,6 @@
                   state.settings.salonPostalCity = [postalCodeVal, cityVal].filter(Boolean).join(' ');
                   state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
                   state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
-                  const sid = getActiveSalonIdForLogo();
                   setCachedSalonLogo(sid, state.settings.salonLogo);
                   if (App.supabaseSync && App.supabaseSync.authState) {
                     App.supabaseSync.authState.salonLogosById = App.supabaseSync.authState.salonLogosById || {};
@@ -24009,7 +24048,10 @@
                       App.supabaseSync.setCachedSalonName(sid, nameVal);
                     }
                     if (typeof App.supabaseSync.saveUserSettingsNow === 'function') {
-                      await App.supabaseSync.saveUserSettingsNow(state);
+                      const saveRes = await App.supabaseSync.saveUserSettingsNow(state);
+                      if (saveRes && saveRes.ok === false) {
+                        utils.showToast('Đã lưu trên máy, nhưng chưa đồng bộ cloud: ' + (saveRes.error || 'Lỗi kết nối'), 'warning', 5000);
+                      }
                     }
                   }
                   close();

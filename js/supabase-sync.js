@@ -639,6 +639,11 @@
     }
   }
 
+  function isValidSalonLogoUrl(val) {
+    const s = typeof val === 'string' ? val.trim() : '';
+    return s.indexOf('data:image/') === 0 || /^https?:\/\/.+/i.test(s);
+  }
+
   function extractSettingsPayload(st) {
     return {
       settings: st.settings || {},
@@ -659,11 +664,11 @@
       const prevLogo = st.settings && typeof st.settings.salonLogo === 'string' ? st.settings.salonLogo.trim() : '';
       st.settings = Object.assign({}, st.settings || {}, payload.settings);
       const nextLogo = typeof st.settings.salonLogo === 'string' ? st.settings.salonLogo.trim() : '';
-      if ((!nextLogo || nextLogo.indexOf('data:image/') !== 0) && !st.settings.salonLogoCleared && prevLogo.indexOf('data:image/') === 0) {
+      if ((!nextLogo || !isValidSalonLogoUrl(nextLogo)) && !st.settings.salonLogoCleared && isValidSalonLogoUrl(prevLogo)) {
         st.settings.salonLogo = prevLogo;
       }
       const effectiveLogo = typeof st.settings.salonLogo === 'string' ? st.settings.salonLogo.trim() : '';
-      if (effectiveLogo.indexOf('data:image/') === 0) {
+      if (isValidSalonLogoUrl(effectiveLogo)) {
         const sid = getEffectiveSalonId() || DEFAULT_SALON_ID;
         authState.salonLogosById = authState.salonLogosById || {};
         authState.salonLogosById[sid] = effectiveLogo;
@@ -1085,6 +1090,38 @@
         ? storage.createDefaultState()
         : storage.loadState();
     if (sPayload) applySettingsPayloadToState(base, sPayload);
+    try {
+      const sidLogo = String(sid || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+      base.settings = base.settings || {};
+      const serverLogo = typeof base.settings.salonLogo === 'string' ? base.settings.salonLogo.trim() : '';
+      const rawLogoCache = localStorage.getItem('so_luong_salon_logos_cache_v1');
+      const logoCache = rawLogoCache ? JSON.parse(rawLogoCache) : {};
+      if (isValidSalonLogoUrl(serverLogo)) {
+        logoCache[sidLogo] = serverLogo;
+        localStorage.setItem('so_luong_salon_logos_cache_v1', JSON.stringify(logoCache));
+        authState.salonLogosById = authState.salonLogosById || {};
+        authState.salonLogosById[sidLogo] = serverLogo;
+      } else if (base.settings.salonLogoCleared === true) {
+        if (logoCache && sidLogo in logoCache) {
+          delete logoCache[sidLogo];
+          localStorage.setItem('so_luong_salon_logos_cache_v1', JSON.stringify(logoCache));
+        }
+        if (authState.salonLogosById) authState.salonLogosById[sidLogo] = '';
+      } else {
+        const cachedLogo =
+          (logoCache && typeof logoCache[sidLogo] === 'string' ? logoCache[sidLogo].trim() : '') ||
+          (authState.salonLogosById && typeof authState.salonLogosById[sidLogo] === 'string' ? authState.salonLogosById[sidLogo].trim() : '');
+        if (isValidSalonLogoUrl(cachedLogo)) {
+          base.settings.salonLogo = cachedLogo;
+        }
+      }
+      console.info('[LOGO_TRACE][fetchCloudStateForOwner]', {
+        sid: sidLogo,
+        hasServerLogo: isValidSalonLogoUrl(serverLogo),
+        finalLogoPrefix: String(base.settings.salonLogo || '').slice(0, 48),
+        cleared: Boolean(base.settings.salonLogoCleared)
+      });
+    } catch (e) { /* ignore */ }
     try {
       const rawMascotCache = localStorage.getItem('so_luong_staff_mascots_cache_v1');
       const mascotCache = rawMascotCache ? JSON.parse(rawMascotCache) : null;
@@ -3371,8 +3408,14 @@
           }
           markCloudMigratedForUser(session.user.id);
           setDataOwnerUserId(session.user.id);
-          if (typeof authState.onStateReplaced === 'function') {
-            authState.onStateReplaced(cloudRes.state);
+          authState.applyingRemote = true;
+          try {
+            storage.saveStateRaw(cloudRes.state);
+            if (typeof authState.onStateReplaced === 'function') {
+              authState.onStateReplaced(cloudRes.state);
+            }
+          } finally {
+            authState.applyingRemote = false;
           }
         }
       } catch (cloudErr) {
@@ -3521,7 +3564,7 @@
       if (currentState && currentState.settings && typeof currentState.settings.salonLogo === 'string') {
         const curLogo = currentState.settings.salonLogo.trim();
         authState.salonLogosById = authState.salonLogosById || {};
-        authState.salonLogosById[sid] = curLogo.indexOf('data:image/') === 0 ? curLogo : '';
+        authState.salonLogosById[sid] = isValidSalonLogoUrl(curLogo) ? curLogo : '';
       }
       if (authState.mode === 'owner' && !isReadOnlyInspect()) {
         if ((authState.isAdmin || authState.isMultiSalonOwner) && Array.isArray(authState.adminSalons)) {
@@ -3879,7 +3922,7 @@
           const logoStr = rawSettingsObj && typeof rawSettingsObj.salonLogo === 'string'
             ? rawSettingsObj.salonLogo.trim()
             : '';
-          const cleanLogo = logoStr.indexOf('data:image/') === 0 ? logoStr : '';
+          const cleanLogo = isValidSalonLogoUrl(logoStr) ? logoStr : '';
           authState.salonLogosById = authState.salonLogosById || {};
           authState.salonLogosById[s.id] = cleanLogo;
           if (cleanLogo) {
@@ -4018,8 +4061,14 @@
         }
         markCloudMigratedForUser(adminId);
         setDataOwnerUserId(adminId);
-        if (typeof authState.onStateReplaced === 'function') {
-          authState.onStateReplaced(cloudRes.state);
+        authState.applyingRemote = true;
+        try {
+          storage.saveStateRaw(cloudRes.state);
+          if (typeof authState.onStateReplaced === 'function') {
+            authState.onStateReplaced(cloudRes.state);
+          }
+        } finally {
+          authState.applyingRemote = false;
         }
       }
     } catch (cloudErr) {
@@ -4562,6 +4611,57 @@
     }
   }
 
+  async function uploadSalonLogo(salonId, dataUrl) {
+    try {
+      if (isReadOnlyInspect()) {
+        return { ok: false, error: 'Đang ở chế độ Chỉ xem.' };
+      }
+      const client = getClient();
+      const userId = getEffectiveOwnerId();
+      const sid = String(salonId || getEffectiveSalonId() || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+      if (!client || !userId || authState.mode !== 'owner') {
+        return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ salon.' };
+      }
+      const raw = String(dataUrl || '').trim();
+      if (raw.indexOf('data:image/') !== 0) {
+        return { ok: false, error: 'Định dạng ảnh không hợp lệ.' };
+      }
+      const mimeMatch = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (!mimeMatch) {
+        return { ok: false, error: 'Không giải mã được dữ liệu ảnh base64.' };
+      }
+      const mimeType = mimeMatch[1].toLowerCase();
+      const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+      const binStr = atob(mimeMatch[2]);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mimeType });
+      const filePath = userId + '/' + sid + '.' + ext;
+
+      const upRes = await client.storage
+        .from('salon-logos')
+        .upload(filePath, blob, {
+          upsert: true,
+          contentType: mimeType,
+          cacheControl: '3600'
+        });
+      if (upRes && upRes.error) {
+        return { ok: false, error: upRes.error.message || 'Lỗi upload lên Supabase Storage (salon-logos).' };
+      }
+      const pubRes = client.storage.from('salon-logos').getPublicUrl(filePath);
+      const baseUrl = pubRes && pubRes.data && pubRes.data.publicUrl ? String(pubRes.data.publicUrl).trim() : '';
+      if (!baseUrl) {
+        return { ok: false, error: 'Không lấy được Public URL từ Supabase Storage.' };
+      }
+      const finalUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?v=' : '&v=') + Date.now();
+      return { ok: true, url: finalUrl, path: filePath };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi upload logo lên Supabase Storage.' };
+    }
+  }
+
   async function saveUserSettingsNow(st) {
     try {
       if (isReadOnlyInspect()) {
@@ -4583,6 +4683,11 @@
       }
       authState.pendingSettings = false;
       authState.lastSyncedSettingsJson = JSON.stringify(settingsPayload);
+      if (settingsPayload && settingsPayload.settings && typeof settingsPayload.settings.salonLogo === 'string') {
+        const savedLogo = settingsPayload.settings.salonLogo.trim();
+        authState.salonLogosById = authState.salonLogosById || {};
+        authState.salonLogosById[salonId] = isValidSalonLogoUrl(savedLogo) ? savedLogo : '';
+      }
       if (st && Array.isArray(st.employees)) {
         syncStaffAccessEmployeeNames(st.employees);
       }
@@ -6421,15 +6526,15 @@
     try {
       const sessRes = await client.auth.getSession();
       const session = sessRes && sessRes.data ? sessRes.data.session : null;
+      authState.initialized = true;
       await resolveAuthenticatedSession(session, getStateFn);
       flushPendingSyncQueue({ auto: true });
     } catch (err) {
       console.error('Supabase init getSession error:', err);
+      authState.initialized = true;
       authState.mode = 'anonymous';
       if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
     }
-
-    authState.initialized = true;
 
     client.auth.onAuthStateChange(function (event, session) {
       if (event === 'SIGNED_OUT') {
@@ -6645,6 +6750,7 @@
     setCachedSalonName: setCachedSalonName,
     syncRenamedSalonName: syncRenamedSalonName,
     saveUserGeminiConfig: saveUserGeminiConfig,
+    uploadSalonLogo: uploadSalonLogo,
     saveUserSettingsNow: saveUserSettingsNow,
     fetchCurrentSalonKioskConfig: fetchCurrentSalonKioskConfig,
     getManagerKioskStatus: getManagerKioskStatus,
