@@ -9080,6 +9080,16 @@
           '</span></div>'
         );
       })() +
+      (function () {
+        const penVal = Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
+        return (
+          '      <div class="summary-line"><span>Phạt nguội (-)</span><span class="money fw-600 ' +
+          (penVal > 0 ? 'text-danger' : 'text-muted') +
+          '">' +
+          (penVal > 0 ? '-' + utils.formatPLN(penVal, true) : '0') +
+          '</span></div>'
+        );
+      })() +
       '      <div class="summary-line"><span>Đã tạm ứng (-)</span><span class="money text-warning">-' + utils.formatPLN(s.totalAdvance || 0, true) + '</span></div>' +
       (function () {
         const supLabel =
