@@ -59,9 +59,33 @@ function rowJson(row: Json | null, keys: string[]): Json | null {
 const mine = (empId: string) => (x: unknown) =>
   Boolean(x) && typeof x === 'object' && String((x as Json).employeeId ?? '') === empId;
 
+function sanitizeEmployeeForManager(emp: unknown, ownEmpId: string): unknown {
+  if (!emp || typeof emp !== 'object') return emp;
+  const e = emp as Json;
+  if (ownEmpId && String(e.id ?? '') === ownEmpId) return e;
+  const safe: Json = {};
+  const allowedKeys = [
+    'id',
+    'name',
+    'isHidden',
+    'periodStart',
+    'periodEnd',
+    'createdAt',
+    'updatedAt',
+    'mascot',
+    'avatar'
+  ];
+  for (const k of allowedKeys) {
+    if (k in e && e[k] !== undefined) safe[k] = e[k];
+  }
+  return safe;
+}
+
 function filterSettingsPayload(p: Json, empId: string, isManager = false): Json {
   const employees = Array.isArray(p.employees)
-    ? (isManager ? p.employees : p.employees.filter(mine(empId)))
+    ? (isManager
+        ? p.employees.map((e) => sanitizeEmployeeForManager(e, empId))
+        : p.employees.filter(mine(empId)))
     : [];
 
   const tips: Json = {};
@@ -74,7 +98,7 @@ function filterSettingsPayload(p: Json, empId: string, isManager = false): Json 
   const periodSupports: Json = {};
   const srcSupports = (p.periodSupports && typeof p.periodSupports === 'object' ? p.periodSupports : {}) as Json;
   for (const k of Object.keys(srcSupports)) {
-    if (isManager || k.startsWith(empId + '__')) {
+    if (k.startsWith(empId + '__')) {
       periodSupports[k] = srcSupports[k];
     }
   }
@@ -83,6 +107,7 @@ function filterSettingsPayload(p: Json, empId: string, isManager = false): Json 
   delete rawSettings.kiosk_pin;
   delete rawSettings.kiosk_pin_reset;
   delete rawSettings.kiosk_recovery_code;
+  delete rawSettings.geminiApiKey;
 
   return {
     settings: rawSettings,
@@ -305,6 +330,40 @@ Deno.serve(async (req: Request) => {
         return reply(403, { error: 'Quản lý chỉ được chỉnh sửa dữ liệu trong ngày hiện tại.' });
       }
       const incoming = (reqBody?.payload && typeof reqBody.payload === 'object' ? reqBody.payload : {}) as Json;
+      const settingsCheckRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      const settingsCheckRow = (settingsCheckRes.data && settingsCheckRes.data[0]) || null;
+      const settingsRaw = rowJson(settingsCheckRow as Json | null, ['data', 'settings_data', 'settings', 'payload']);
+      const closedPeriods = Array.isArray(settingsRaw?.closedPeriods) ? (settingsRaw?.closedPeriods as Json[]) : [];
+      const affectedIds = new Set<string>();
+      for (const k of ['dailyEntries', 'staffDayEntries', 'bonuses', 'penalties', 'advances', 'zus', 'ratings']) {
+        const arr = incoming[k];
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            if (item && typeof item === 'object' && (item as Json).employeeId) {
+              affectedIds.add(String((item as Json).employeeId));
+            }
+          }
+        }
+      }
+      const isPeriodLocked = closedPeriods.some((p) => {
+        if (!p || !affectedIds.has(String(p.employeeId ?? ''))) return false;
+        const st = String(p.status ?? '');
+        if (st !== 'locked' && st !== 'paid') return false;
+        const sDate = String(p.startDate ?? '');
+        const eDate = String(p.endDate ?? '');
+        return Boolean(sDate && eDate && workDate >= sDate && workDate <= eDate);
+      });
+      if (isPeriodLocked) {
+        return reply(403, {
+          error: 'Ngày này nằm trong kỳ lương đã chốt của nhân viên, không thể lưu hoặc ghi đè.'
+        });
+      }
       const dayRes = await adminClient
         .from('daily_records')
         .select('*')
@@ -328,6 +387,95 @@ Deno.serve(async (req: Request) => {
         salonClosedOverrides: incoming.salonClosedOverrides !== undefined ? incoming.salonClosedOverrides : (existingPayload.salonClosedOverrides ?? null),
         salonDailyFinance: incoming.salonDailyFinance !== undefined ? incoming.salonDailyFinance : (existingPayload.salonDailyFinance ?? null),
         salonDailyExpenses: Array.isArray(incoming.salonDailyExpenses) ? incoming.salonDailyExpenses : (existingPayload.salonDailyExpenses ?? null)
+      };
+      const upsertRes = await adminClient
+        .from('daily_records')
+        .upsert(
+          {
+            user_id: ownerId,
+            salon_id: salonId,
+            work_date: workDate,
+            data: nextPayload,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id,salon_id,work_date' }
+        );
+      if (upsertRes.error) throw upsertRes.error;
+      return reply(200, { ok: true, workDate, payload: filterManagerTodayPayload(nextPayload) });
+    }
+
+    if (reqAction === 'manager_undo_staff_close_day') {
+      if (!isManager) {
+        return reply(403, { error: 'Bạn không có quyền Quản lý.' });
+      }
+      const targetEmpId = String(reqBody?.employeeId ?? '').trim();
+      const workDate = String(reqBody?.workDate ?? '').trim();
+      if (!targetEmpId || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
+        return reply(400, { error: 'Thiếu thông tin nhân viên hoặc ngày cần hoàn tác.' });
+      }
+      const todayDt = new Date(todayWarsaw + 'T00:00:00Z');
+      const minDt = new Date(todayDt.getTime() - 6 * 86400000);
+      const minDateStr = minDt.toISOString().slice(0, 10);
+      if (workDate < minDateStr || workDate > todayWarsaw) {
+        return reply(403, { error: 'Quản lý chỉ được hoàn tác chốt sổ trong phạm vi 7 ngày gần nhất.' });
+      }
+
+      const settingsCheckRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      const settingsCheckRow = (settingsCheckRes.data && settingsCheckRes.data[0]) || null;
+      const settingsRaw = rowJson(settingsCheckRow as Json | null, ['data', 'settings_data', 'settings', 'payload']);
+      const closedPeriods = Array.isArray(settingsRaw?.closedPeriods) ? (settingsRaw?.closedPeriods as Json[]) : [];
+      const isPeriodLocked = closedPeriods.some((p) => {
+        if (!p || String(p.employeeId ?? '') !== targetEmpId) return false;
+        const st = String(p.status ?? '');
+        if (st !== 'locked' && st !== 'paid') return false;
+        const sDate = String(p.startDate ?? '');
+        const eDate = String(p.endDate ?? '');
+        return Boolean(sDate && eDate && workDate >= sDate && workDate <= eDate);
+      });
+      if (isPeriodLocked) {
+        return reply(403, {
+          error: 'Ngày này nằm trong kỳ lương đã chốt của nhân viên, không thể hoàn tác.'
+        });
+      }
+
+      const dayRes = await adminClient
+        .from('daily_records')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('work_date', workDate)
+        .maybeSingle();
+      if (dayRes.error) throw dayRes.error;
+      const existingRow = (dayRes.data ?? null) as Json | null;
+      const existingPayload = rowJson(existingRow, ['data', 'record_data', 'payload']) ?? {};
+      const existingStaffArr = Array.isArray(existingPayload.staffDayEntries)
+        ? (existingPayload.staffDayEntries as Json[])
+        : [];
+      const targetRec = existingStaffArr.find((x) => x && String(x.employeeId ?? '') === targetEmpId);
+      if (!targetRec) {
+        return reply(404, { error: 'Không tìm thấy bản ghi chốt sổ của nhân viên trong ngày này.' });
+      }
+      const nextStaffDayEntries = existingStaffArr.map((x) =>
+        x && String(x.employeeId ?? '') === targetEmpId
+          ? {
+              ...x,
+              isClosed: false,
+              closedAt: '',
+              unlockRequested: false,
+              unlockRequestedAt: '',
+              reopenedFromClose: true
+            }
+          : x
+      );
+      const nextPayload: Json = {
+        ...existingPayload,
+        staffDayEntries: nextStaffDayEntries
       };
       const upsertRes = await adminClient
         .from('daily_records')
@@ -478,7 +626,10 @@ Deno.serve(async (req: Request) => {
           createdAt: String(it?.createdAt ?? ''),
           editCount: Math.min(10, Math.max(0, Math.trunc(Number(it?.editCount) || hist.length))),
           maxEdits: 10,
-          editHistory: hist
+          editHistory: hist,
+          ...(it?.savedByRole ? { savedByRole: String(it.savedByRole) } : {}),
+          ...(it?.savedByName ? { savedByName: String(it.savedByName) } : {}),
+          ...(it?.addedByManager === true ? { addedByManager: true } : {})
         };
       });
 

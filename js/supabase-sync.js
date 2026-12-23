@@ -2238,13 +2238,48 @@
     }
   }
 
+  function sanitizeEmployeeForManager(emp, ownEmpId) {
+    if (!emp || typeof emp !== 'object') return emp;
+    const eId = emp.id !== undefined && emp.id !== null ? String(emp.id) : '';
+    if (ownEmpId && eId === String(ownEmpId)) return emp;
+    const safe = {};
+    ['id', 'name', 'isHidden', 'periodStart', 'periodEnd', 'createdAt', 'updatedAt', 'mascot', 'avatar'].forEach(function (k) {
+      if (k in emp && emp[k] !== undefined) safe[k] = emp[k];
+    });
+    return safe;
+  }
+
+  function sanitizeManagerSettingsPayload(rawSettings, ownEmpId) {
+    if (!rawSettings || typeof rawSettings !== 'object') return {};
+    const safe = Object.assign({}, rawSettings);
+    delete safe.salonExpenses;
+    delete safe.closedPeriods;
+    delete safe.periodSupports;
+    if (safe.settings && typeof safe.settings === 'object') {
+      safe.settings = Object.assign({}, safe.settings);
+      delete safe.settings.kiosk_pin;
+      delete safe.settings.kiosk_pin_reset;
+      delete safe.settings.kiosk_recovery_code;
+      delete safe.settings.geminiApiKey;
+    }
+    if (Array.isArray(safe.employees)) {
+      safe.employees = safe.employees.map(function (emp) {
+        return sanitizeEmployeeForManager(emp, ownEmpId);
+      });
+    }
+    return safe;
+  }
+
   // Staff data: fetched ONLY through the `staff-payroll-data` Edge Function, which returns just this
   // employee's own records. There is intentionally NO fallback to direct table reads.
-  function hydrateManagerDailyState(targetState, employeesList, todayKey, todayRecord, monthEntries) {
+  function hydrateManagerDailyState(targetState, employeesList, todayKey, todayRecord, monthEntries, recentStaffDayEntries) {
     if (!targetState || typeof targetState !== 'object') return;
     const dKey = normalizeWorkDateKey(todayKey) || utils.todayISO();
+    const ownEmpId = String((authState.staffAccess && authState.staffAccess.employee_id) || '');
     if (Array.isArray(employeesList) && employeesList.length) {
-      targetState.employees = employeesList;
+      targetState.employees = employeesList.map(function (emp) {
+        return sanitizeEmployeeForManager(emp, ownEmpId);
+      });
     }
     if (Array.isArray(monthEntries) && monthEntries.length) {
       const seenIds = {};
@@ -2259,6 +2294,26 @@
         merged.push(normalizedItem);
       });
       targetState.dailyEntries = merged;
+    }
+    if (Array.isArray(recentStaffDayEntries) && recentStaffDayEntries.length) {
+      const seenStaffKeys = {};
+      const mergedStaff = [];
+      recentStaffDayEntries.concat(targetState.staffDayEntries || []).forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        const normEmpId = item.employeeId !== undefined && item.employeeId !== null ? String(item.employeeId) : '';
+        const itemDate = normalizeWorkDateKey(item.date) || String(item.date || '').trim();
+        const normalizedItem = Object.assign(
+          {},
+          item,
+          normEmpId ? { employeeId: normEmpId } : {},
+          itemDate ? { date: itemDate } : {}
+        );
+        const k = (normEmpId + '|' + itemDate) || normalizedItem.id || '';
+        if (!k || seenStaffKeys[k]) return;
+        seenStaffKeys[k] = true;
+        mergedStaff.push(normalizedItem);
+      });
+      targetState.staffDayEntries = mergedStaff;
     }
     if (todayRecord && typeof todayRecord === 'object') {
       const normalizedRecord = Object.assign({}, todayRecord);
@@ -2411,23 +2466,17 @@
         try {
           const todayKey = utils.todayISO();
           const ownerIdMgr = (authState.staffAccess && authState.staffAccess.salon_owner_id) || '';
+          const ownEmpIdMgr = String((authState.staffAccess && authState.staffAccess.employee_id) || '');
           const snapRes = await client.rpc('get_manager_salon_snapshot', { p_today: todayKey });
           let mgrEmployees = null;
           let mgrTodayData = null;
           let mgrMonthEntries = null;
+          let mgrRecentStaffDays = null;
 
           if (snapRes && !snapRes.error && snapRes.data && snapRes.data.ok === true) {
             const snap = snapRes.data;
             if (snap.settings && typeof snap.settings === 'object') {
-              const safeSnapSettings = Object.assign({}, snap.settings);
-              delete safeSnapSettings.salonExpenses;
-              delete safeSnapSettings.closedPeriods;
-              if (safeSnapSettings.settings && typeof safeSnapSettings.settings === 'object') {
-                safeSnapSettings.settings = Object.assign({}, safeSnapSettings.settings);
-                delete safeSnapSettings.settings.kiosk_pin;
-                delete safeSnapSettings.settings.kiosk_pin_reset;
-                delete safeSnapSettings.settings.kiosk_recovery_code;
-              }
+              const safeSnapSettings = sanitizeManagerSettingsPayload(snap.settings, ownEmpIdMgr);
               applySettingsPayloadToState(base, safeSnapSettings);
               if (safeSnapSettings.salonCashCollections && typeof safeSnapSettings.salonCashCollections === 'object') {
                 base.salonCashCollections = safeSnapSettings.salonCashCollections;
@@ -2437,33 +2486,16 @@
               }
             }
             mgrMonthEntries = Array.isArray(snap.month_entries) ? snap.month_entries : null;
+            mgrRecentStaffDays = Array.isArray(snap.recent_staff_day_entries) ? snap.recent_staff_day_entries : null;
             mgrTodayData = snap.today_data && typeof snap.today_data === 'object' ? snap.today_data : null;
           } else {
-            const [usRes, drRes] = await Promise.all([
-              client
-                .from('user_settings')
-                .select('*')
-                .eq('user_id', ownerIdMgr)
-                .eq('salon_id', staffSalonId)
-                .order('updated_at', { ascending: false })
-                .limit(1),
-              client
-                .from('daily_records')
-                .select('*')
-                .eq('user_id', ownerIdMgr)
-                .eq('salon_id', staffSalonId)
-                .eq('work_date', todayKey)
-                .maybeSingle()
-            ]);
-            if (usRes && !usRes.error && Array.isArray(usRes.data) && usRes.data[0]) {
-              const rawUs = getRowJson(usRes.data[0], ['data', 'settings_data', 'settings', 'payload']);
-              if (rawUs && Array.isArray(rawUs.employees) && rawUs.employees.length) {
-                mgrEmployees = rawUs.employees;
-              }
-              if (rawUs && rawUs.salonCashCollections && typeof rawUs.salonCashCollections === 'object') {
-                base.salonCashCollections = rawUs.salonCashCollections;
-              }
-            }
+            const drRes = await client
+              .from('daily_records')
+              .select('*')
+              .eq('user_id', ownerIdMgr)
+              .eq('salon_id', staffSalonId)
+              .eq('work_date', todayKey)
+              .maybeSingle();
             if (drRes && !drRes.error && drRes.data) {
               mgrTodayData = getRowJson(drRes.data, ['data', 'record_data', 'payload']);
             }
@@ -2484,7 +2516,11 @@
             } catch (e) { /* ignore */ }
           }
 
-          hydrateManagerDailyState(base, mgrEmployees || base.employees, todayKey, mgrTodayData, mgrMonthEntries);
+          base.salonExpenses = {};
+          base.closedPeriods = Array.isArray(base.closedPeriods)
+            ? base.closedPeriods.filter(function (cp) { return cp && String(cp.employeeId || '') === ownEmpIdMgr; })
+            : [];
+          hydrateManagerDailyState(base, mgrEmployees || base.employees, todayKey, mgrTodayData, mgrMonthEntries, mgrRecentStaffDays);
         } catch (mgrErr) { /* ignore fallback error */ }
       }
 
@@ -4182,6 +4218,56 @@
     }
   }
 
+  async function getManagerKioskStatus() {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
+      return { ok: false, error: 'Không có quyền Quản lý.' };
+    }
+    try {
+      const res = await client.rpc('get_manager_kiosk_status');
+      if (res && res.error) {
+        return {
+          ok: false,
+          missingRpc: /get_manager_kiosk_status|PGRST202|42883|schema cache/i.test(String(res.error.message || res.error.code || '')),
+          error: res.error.message || 'Lỗi kiểm tra trạng thái Kiosk.'
+        };
+      }
+      if (!res || !res.data || res.data.ok !== true) {
+        return { ok: false, error: (res && res.data && res.data.error) || 'Không kiểm tra được trạng thái Kiosk.' };
+      }
+      return { ok: true, has_pin: Boolean(res.data.has_pin === true) };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi kết nối.' };
+    }
+  }
+
+  async function verifyManagerKioskPin(pin) {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
+      return { ok: false, error: 'Không có quyền Quản lý.' };
+    }
+    const cleanPin = String(pin || '').trim();
+    if (!/^\d{6}$/.test(cleanPin)) {
+      return { ok: true, valid: false };
+    }
+    try {
+      const res = await client.rpc('verify_manager_kiosk_pin', { p_pin: cleanPin });
+      if (res && res.error) {
+        return {
+          ok: false,
+          missingRpc: /verify_manager_kiosk_pin|PGRST202|42883|schema cache/i.test(String(res.error.message || res.error.code || '')),
+          error: res.error.message || 'Lỗi xác thực mật khẩu Kiosk.'
+        };
+      }
+      if (!res || !res.data || res.data.ok !== true) {
+        return { ok: false, error: (res && res.data && res.data.error) || 'Không xác thực được mật khẩu Kiosk.' };
+      }
+      return { ok: true, valid: Boolean(res.data.valid === true) };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi kết nối.' };
+    }
+  }
+
   async function saveCurrentSalonKioskConfig(patch, currentState) {
     try {
       const st = currentState || (storage && typeof storage.loadState === 'function' ? storage.loadState() : null);
@@ -5519,6 +5605,145 @@
     }
   }
 
+  async function undoManagerStaffCloseDay(employeeId, workDate) {
+    const client = getClient();
+    if (!client || authState.mode !== 'staff' || !authState.staffAccess || !authState.staffAccess.is_manager) {
+      return { ok: false, error: 'Không có quyền Quản lý.' };
+    }
+    const empId = String(employeeId || '').trim();
+    const targetDate = String(workDate || '').trim();
+    if (!empId || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      return { ok: false, error: 'Thiếu thông tin nhân viên hoặc ngày cần hoàn tác.' };
+    }
+    try {
+      const rpcRes = await client.rpc('undo_manager_staff_close_day', {
+        p_employee_id: empId,
+        p_work_date: targetDate
+      });
+      let authoritativeData = null;
+      if (rpcRes && rpcRes.error) {
+        const errText = String(rpcRes.error.message || rpcRes.error.code || '');
+        if (/undo_manager_staff_close_day|PGRST202|42883|schema cache/i.test(errText)) {
+          // Safe fallback: try Edge Function first
+          let fallbackDone = false;
+          try {
+            const efRes = await client.functions.invoke('staff-payroll-data', {
+              body: {
+                action: 'manager_undo_staff_close_day',
+                employeeId: empId,
+                workDate: targetDate
+              }
+            });
+            if (efRes && !efRes.error && efRes.data && efRes.data.ok === true) {
+              authoritativeData =
+                efRes.data.payload && typeof efRes.data.payload === 'object' ? efRes.data.payload : null;
+              fallbackDone = true;
+            } else if (efRes && efRes.data && efRes.data.ok === false && efRes.data.error) {
+              return { ok: false, error: efRes.data.error };
+            }
+          } catch (efErr) { /* ignore and try today fallback */ }
+
+          // Second fallback: if undoing today's close, use saveManagerTodayDaily
+          if (!fallbackDone && targetDate === utils.todayISO()) {
+            const localSt = storage.loadState();
+            if (localSt) {
+              const todayPayload = extractDayPayload(localSt, targetDate);
+              todayPayload.staffDayEntries = (Array.isArray(todayPayload.staffDayEntries) ? todayPayload.staffDayEntries : []).map(function (x) {
+                if (x && String(x.employeeId || '') === empId && String(x.date || '') === targetDate) {
+                  return Object.assign({}, x, {
+                    isClosed: false,
+                    closedAt: '',
+                    unlockRequested: false,
+                    unlockRequestedAt: '',
+                    reopenedFromClose: true
+                  });
+                }
+                return x;
+              });
+              markPendingAffectedEmployee(targetDate, empId);
+              const todaySaveRes = await saveManagerTodayDaily(targetDate, todayPayload);
+              if (todaySaveRes && todaySaveRes.ok) {
+                fallbackDone = true;
+              } else if (todaySaveRes && todaySaveRes.error) {
+                return { ok: false, error: todaySaveRes.error };
+              }
+            }
+          }
+
+          if (!fallbackDone) {
+            return {
+              ok: false,
+              error: 'Supabase chưa có hàm undo_manager_staff_close_day. Vui lòng chạy migration supabase/migrations/20261223_manager_security_and_close_history.sql trong Supabase SQL Editor.'
+            };
+          }
+        } else {
+          return { ok: false, error: rpcRes.error.message || 'Không thể hoàn tác chốt sổ.' };
+        }
+      } else if (!rpcRes || !rpcRes.data || rpcRes.data.ok !== true) {
+        return {
+          ok: false,
+          error: (rpcRes && rpcRes.data && rpcRes.data.error) || 'Không thể hoàn tác chốt sổ.'
+        };
+      } else {
+        authoritativeData =
+          rpcRes.data.data && typeof rpcRes.data.data === 'object' ? rpcRes.data.data : null;
+      }
+      const savedTs = Date.now();
+      authState.lastSavedAtByDate[targetDate] = savedTs;
+      authState.lastManagerSaveTs = savedTs;
+      if (authoritativeData) {
+        authState.lastSyncedDatesJson[targetDate] = JSON.stringify(authoritativeData);
+      }
+      try {
+        const curSt = storage.loadState();
+        if (curSt) {
+          authState.applyingRemote = true;
+          try {
+            if (!Array.isArray(curSt.staffDayEntries)) curSt.staffDayEntries = [];
+            curSt.staffDayEntries.forEach(function (x) {
+              if (x && String(x.employeeId || '') === empId && String(x.date || '') === targetDate) {
+                x.isClosed = false;
+                x.closedAt = '';
+                x.unlockRequested = false;
+                x.unlockRequestedAt = '';
+                x.reopenedFromClose = true;
+              }
+            });
+            storage.saveStateRaw(curSt);
+            if (typeof authState.onStateReplaced === 'function') {
+              authState.onStateReplaced(curSt);
+            }
+          } finally {
+            authState.applyingRemote = false;
+          }
+        }
+      } catch (applyErr) { /* ignore */ }
+      try {
+        const ownerId = String((authState.staffAccess && authState.staffAccess.salon_owner_id) || '').trim();
+        const salonId = String((authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+        if (ownerId && authoritativeData) {
+          const bc = client.channel('salon-sync-' + ownerId + '-' + salonId);
+          bc.subscribe(function (status) {
+            if (status === 'SUBSCRIBED') {
+              bc.send({
+                type: 'broadcast',
+                event: 'manager_daily_updated',
+                payload: { workDate: targetDate, data: authoritativeData, ts: savedTs }
+              }).finally(function () {
+                setTimeout(function () {
+                  try { client.removeChannel(bc); } catch (e) { /* ignore */ }
+                }, 400);
+              });
+            }
+          });
+        }
+      } catch (e) { /* ignore */ }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi hoàn tác chốt sổ.' };
+    }
+  }
+
   async function provisionStaffAccess(emp, newCodeOrOpts) {
     const client = getClient();
     const ownerId = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -5814,7 +6039,9 @@
     provisionStaffAccess: provisionStaffAccess,
     checkStaffEmailDuplicate: checkStaffEmailDuplicate,
     setStaffManagerRole: setStaffManagerRole,
+    extractDayPayload: extractDayPayload,
     saveManagerTodayDaily: saveManagerTodayDaily,
+    undoManagerStaffCloseDay: undoManagerStaffCloseDay,
     markPendingAffectedEmployee: markPendingAffectedEmployee,
     syncStaffAccessEmployeeNames: syncStaffAccessEmployeeNames,
     deleteStaffAccount: deleteStaffAccount,
@@ -5824,6 +6051,8 @@
     saveUserGeminiConfig: saveUserGeminiConfig,
     saveUserSettingsNow: saveUserSettingsNow,
     fetchCurrentSalonKioskConfig: fetchCurrentSalonKioskConfig,
+    getManagerKioskStatus: getManagerKioskStatus,
+    verifyManagerKioskPin: verifyManagerKioskPin,
     saveCurrentSalonKioskConfig: saveCurrentSalonKioskConfig,
     recordAttendanceLog: recordAttendanceLog,
     loadAttendanceLogs: loadAttendanceLogs,

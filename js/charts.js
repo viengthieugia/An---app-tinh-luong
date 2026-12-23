@@ -98,11 +98,13 @@
     const { ctx, width, height } = setupCanvas(canvas);
     ctx.clearRect(0, 0, width, height);
 
+    const revenueOnly = Boolean(opts && opts.revenueOnly);
     const items = Array.isArray(summaries) ? summaries : [];
     const maxVal = Math.max(
       100,
       items.reduce(function (m, s) {
         const rev = Math.max(0, Math.trunc(Number(s && s.totalRevenue) || 0));
+        if (revenueOnly) return Math.max(m, rev);
         const thresh = Math.max(0, Math.trunc(Number(s && s.splitThreshold) || 0));
         const sal = Math.max(0, Math.trunc(Number(s && s.revenueSalary) || 0));
         return Math.max(m, rev, thresh, sal);
@@ -131,22 +133,24 @@
     ctx.fillText(revLbl, lx + 13, 13);
     lx += 13 + ctx.measureText(revLbl).width + (isNarrow ? 10 : 16);
 
-    ctx.fillStyle = '#4338ca';
-    ctx.fillRect(lx, 8, 9, 9);
-    ctx.fillStyle = '#334155';
-    const salLbl = 'Lương DT';
-    ctx.fillText(salLbl, lx + 13, 13);
-    lx += 13 + ctx.measureText(salLbl).width + (isNarrow ? 10 : 16);
-
-    if (lx + 65 <= width - padR) {
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(lx, 12.5);
-      ctx.lineTo(lx + 12, 12.5);
-      ctx.stroke();
+    if (!revenueOnly) {
+      ctx.fillStyle = '#4338ca';
+      ctx.fillRect(lx, 8, 9, 9);
       ctx.fillStyle = '#334155';
-      ctx.fillText('Mốc 50/50', lx + 16, 13);
+      const salLbl = 'Lương DT';
+      ctx.fillText(salLbl, lx + 13, 13);
+      lx += 13 + ctx.measureText(salLbl).width + (isNarrow ? 10 : 16);
+
+      if (lx + 65 <= width - padR) {
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lx, 12.5);
+        ctx.lineTo(lx + 12, 12.5);
+        ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.fillText('Mốc 50/50', lx + 16, 13);
+      }
     }
 
     const steps = 4;
@@ -186,31 +190,43 @@
 
       const cx = padL + groupW * idx + groupW / 2;
       const revH = (totalRev / maxVal) * plotH;
-      const salH = (revSalary / maxVal) * plotH;
-      const threshY = padT + plotH - (splitThresh / maxVal) * plotH;
 
-      const x1 = cx - barW - 2;
-      const y1 = padT + plotH - revH;
-      ctx.fillStyle = '#0f766e';
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x1, y1, barW, revH, [4, 4, 0, 0]) : ctx.rect(x1, y1, barW, revH);
-      ctx.fill();
-      drawVerticalInsideBarLabel(ctx, x1, barW, padT + plotH, revH, totalRev, false);
+      if (revenueOnly) {
+        const singleBarW = Math.min(40, Math.max(12, groupW * 0.45));
+        const x1 = cx - singleBarW / 2;
+        const y1 = padT + plotH - revH;
+        ctx.fillStyle = '#0f766e';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x1, y1, singleBarW, revH, [4, 4, 0, 0]) : ctx.rect(x1, y1, singleBarW, revH);
+        ctx.fill();
+        drawVerticalInsideBarLabel(ctx, x1, singleBarW, padT + plotH, revH, totalRev, false);
+      } else {
+        const salH = (revSalary / maxVal) * plotH;
+        const threshY = padT + plotH - (splitThresh / maxVal) * plotH;
 
-      const x2 = cx + 2;
-      const y2 = padT + plotH - salH;
-      ctx.fillStyle = '#4338ca';
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x2, y2, barW, salH, [4, 4, 0, 0]) : ctx.rect(x2, y2, barW, salH);
-      ctx.fill();
-      drawVerticalInsideBarLabel(ctx, x2, barW, padT + plotH, salH, revSalary, false);
+        const x1 = cx - barW - 2;
+        const y1 = padT + plotH - revH;
+        ctx.fillStyle = '#0f766e';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x1, y1, barW, revH, [4, 4, 0, 0]) : ctx.rect(x1, y1, barW, revH);
+        ctx.fill();
+        drawVerticalInsideBarLabel(ctx, x1, barW, padT + plotH, revH, totalRev, false);
 
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x1 - 4, threshY);
-      ctx.lineTo(x2 + barW + 4, threshY);
-      ctx.stroke();
+        const x2 = cx + 2;
+        const y2 = padT + plotH - salH;
+        ctx.fillStyle = '#4338ca';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x2, y2, barW, salH, [4, 4, 0, 0]) : ctx.rect(x2, y2, barW, salH);
+        ctx.fill();
+        drawVerticalInsideBarLabel(ctx, x2, barW, padT + plotH, salH, revSalary, false);
+
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x1 - 4, threshY);
+        ctx.lineTo(x2 + barW + 4, threshY);
+        ctx.stroke();
+      }
 
       ctx.fillStyle = '#334155';
       ctx.font = (isNarrow ? '600 10.5px' : '600 11px') + ' -apple-system, BlinkMacSystemFont, sans-serif';
@@ -229,8 +245,17 @@
         y: padT,
         w: groupW,
         h: plotH,
-        html:
-          '<strong>' +
+        html: revenueOnly
+          ? '<strong>' +
+            utils.escapeHTML(empName) +
+            '</strong><br/>' +
+            'Doanh thu: <b>' +
+            utils.formatPLN(totalRev) +
+            '</b><br/>' +
+            'Số ngày làm: <b>' +
+            workingDays +
+            ' ngày</b>'
+          : '<strong>' +
           utils.escapeHTML(empName) +
           '</strong><br/>' +
           'Doanh thu: <b>' +

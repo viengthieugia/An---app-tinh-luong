@@ -488,17 +488,20 @@ body {
 
 .emp-cal-cell.is-sunday,
 .emp-cal-cell.is-holiday {
-  background: #fee2e2;
-  border-color: #f87171;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%);
+  border-color: var(--border);
 }
 
 .emp-cal-cell.is-sunday .emp-cal-day,
 .emp-cal-cell.is-holiday .emp-cal-day {
-  color: #b91c1c;
+  color: #334155;
 }
 
 .emp-cal-cell.is-holiday .salon-cal-day-bg {
-  color: rgba(220, 38, 38, 0.22);
+  color: rgba(148, 163, 184, 0.24);
 }
 
 .pl-holiday-tag {
@@ -528,8 +531,16 @@ body {
 }
 
 .emp-cal-cell.is-overtime {
-  background: #f5f3ff;
-  border-color: #c4b5fd;
+  background-color: #ffffff;
+  border-color: var(--border);
+}
+
+.salon-cal-day-bg.is-overtime-bg {
+  color: rgba(100, 116, 139, 0.24);
+  font-size: clamp(42px, 9vw, 58px);
+  font-weight: 700;
+  line-height: 0.9;
+  overflow: hidden;
 }
 
 .payslip-day-row.is-overtime {
@@ -538,25 +549,19 @@ body {
 }
 
 .emp-cal-cell.is-off {
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-
-.emp-cal-cell.is-off.is-auto-off {
-  background: #fefce8;
-  border-style: dashed;
-  border-color: #fcd34d;
-}
-
-.emp-cal-line.is-auto-off-lbl {
-  color: #b45309;
-  font-weight: 700;
-  font-size: 9px;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%);
+  border-color: var(--border);
 }
 
 .emp-cal-cell.is-off.is-off-deduct {
-  background: #fef2f2;
-  border-color: #fca5a5;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%);
+  border-color: var(--border);
 }
 
 .emp-cal-line.is-off-deduct-lbl {
@@ -813,18 +818,27 @@ body {
 
 .emp-cal-cell.is-sunday.is-today,
 .emp-cal-cell.is-holiday.is-today {
-  background: #fee2e2;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%);
   border: 2px solid #4338ca;
 }
 
 .emp-cal-cell.is-off.is-today {
-  background: #fffbeb;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%);
   border: 2px solid #4338ca;
 }
 
 .emp-cal-cell.is-off.is-holiday {
-  background: #fee2e2;
-  border-color: #f87171;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%);
+  border-color: var(--border);
 }
 
 .payslip-day-row.is-holiday {
@@ -833,13 +847,16 @@ body {
 }
 
 .emp-cal-cell.is-salon-closed {
-  background: #fee2e2 !important;
-  border-color: #fca5a5 !important;
-  color: #991b1b !important;
+  background-color: #ffffff !important;
+  background-image:
+    linear-gradient(45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%),
+    linear-gradient(-45deg, transparent 48%, rgba(148, 163, 184, 0.22) 49%, rgba(148, 163, 184, 0.22) 51%, transparent 52%) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
 }
 
 .emp-cal-cell.is-salon-closed .emp-cal-day {
-  color: #991b1b !important;
+  color: #334155 !important;
 }
 
 .emp-cal-cell.is-salon-closed.is-today {
@@ -1145,7 +1162,24 @@ body {
 }
 
 .salon-cal-cell.is-sunday .salon-cal-day-bg {
-  color: rgba(220, 38, 38, 0.20);
+  color: rgba(148, 163, 184, 0.24);
+}
+
+.salon-cal-warn-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.salon-cal-cell.is-discrepancy .salon-cal-closed-lbl,
+.salon-cal-cell.is-discrepancy .salon-cal-line.is-rev {
+  visibility: hidden;
 }
 
 .salon-cal-cell.is-today .salon-cal-day-bg {
@@ -1153,7 +1187,7 @@ body {
 }
 
 .salon-cal-cell.is-salon-closed .salon-cal-day-bg {
-  color: rgba(185, 28, 28, 0.22);
+  color: rgba(148, 163, 184, 0.24);
 }
 
 .salon-cal-cell .emp-cal-top,
@@ -7001,6 +7035,10 @@ body.is-staff-manager #btn-edit-app-name {
   display: none !important;
 }
 
+body.is-staff-manager [data-action="kiosk-open-setup"] {
+  display: inline-flex !important;
+}
+
 .emp-manager-badge {
   display: inline-flex;
   align-items: center;
@@ -7978,21 +8016,37 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 .salary-race-list {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 8px;
 }
 
 .salary-race-row {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
+  grid-template-columns: 165px minmax(0, 1fr);
   align-items: center;
   gap: 14px;
-  padding: 8px 0;
+  padding: 10px 0;
   border-top: 1px dashed #e2e8f0;
 }
 
 .salary-race-row:first-child {
   border-top: none;
   padding-top: 2px;
+}
+
+.salary-race-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.salary-race-emp-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  max-width: 100%;
 }
 
 .salary-race-emp-name {
@@ -8002,16 +8056,117 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.salary-race-days {
+  font-size: 11px;
+  font-weight: 500;
+  color: #64748b;
+  white-space: nowrap;
 }
 
 .salary-race-track-col {
   position: relative;
-  padding-top: 56px;
+  padding-top: 34px;
   padding-bottom: 2px;
+}
+
+.salary-race-lane {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.salary-race-boss {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 45px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+  transform: translateY(-15px);
+}
+
+.salary-race-boss-svg {
+  width: 56px;
+  height: 45px;
+  display: block;
+  overflow: visible;
+}
+
+.boss-whip-arm {
+  transform-box: fill-box;
+  transform-origin: 14% 88%;
+  animation: whip-action 0.95s ease-in-out infinite;
+  will-change: transform;
+}
+
+.boss-whip-slash {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: boss-whip-wind 0.95s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.boss-clap-body {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: boss-clap-body 0.56s ease-in-out infinite;
+  will-change: transform;
+}
+
+.boss-clap-arm-left {
+  transform-box: fill-box;
+  transform-origin: 10% 50%;
+  animation: boss-clap-hands-left 0.56s ease-in-out infinite;
+  will-change: transform;
+}
+
+.boss-clap-arm-right {
+  transform-box: fill-box;
+  transform-origin: 15% 50%;
+  animation: boss-clap-hands-right 0.56s ease-in-out infinite;
+  will-change: transform;
+}
+
+.boss-clap-sparks {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: boss-clap-sparks 0.56s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: boss-heart-float 2.1s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart-1 {
+  animation-delay: 0s;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart-2 {
+  animation-delay: 0.7s;
+}
+
+.salary-race-boss-svg.is-clapping .boss-clap-heart-3 {
+  animation-delay: 1.4s;
 }
 
 .salary-race-track {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 8px;
   border-radius: 999px;
   background: #e2e8f0;
@@ -8071,7 +8226,7 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 
 .salary-race-runner {
   position: absolute;
-  top: -17px;
+  top: -25px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -8080,40 +8235,32 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
 }
 
 .salary-race-pill {
-  position: absolute;
-  bottom: 34px;
-  left: 50%;
-  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 999px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   font-size: 11px;
   font-weight: 600;
   color: #0f172a;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .salary-race-row.is-over .salary-race-pill {
+  background: #ecfdf5;
   border-color: #6ee7b7;
   color: #065f46;
 }
 
 .salary-race-row.is-near .salary-race-pill {
+  background: #fffbeb;
   border-color: #fcd34d;
   color: #92400e;
-}
-
-.salary-race-runner.align-left .salary-race-pill {
-  left: 0;
-  transform: translateX(-10%);
-}
-
-.salary-race-runner.align-right .salary-race-pill {
-  left: auto;
-  right: 0;
-  transform: translateX(10%);
 }
 
 .salary-race-rabbit-wrap {
@@ -8121,19 +8268,26 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 24px;
+  width: 38px;
+  height: 34px;
+  overflow: visible;
+}
+
+.mascot-run-bob {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center bottom;
+  animation: mascot-run-bob 0.44s ease-in-out infinite;
+  will-change: transform;
 }
 
 .salary-race-rabbit-svg,
 .salary-race-mascot-img {
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   display: block;
   object-fit: contain;
-  transform-origin: center bottom;
-  animation: rabbit-hop 0.55s ease-in-out infinite;
-  will-change: transform;
 }
 
 .emp-portal-mascot-card {
@@ -8260,15 +8414,15 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   font-weight: 600;
 }
 
-@keyframes rabbit-hop {
+@keyframes mascot-run-bob {
   0%, 100% {
-    transform: translateY(0) rotate(0deg);
+    transform: translateY(0) rotate(0deg) scale(1, 1);
   }
-  45% {
-    transform: translateY(-3px) rotate(-4deg);
+  35% {
+    transform: translateY(-6px) rotate(-8deg) scale(0.96, 1.05);
   }
-  75% {
-    transform: translateY(0.5px) rotate(2deg);
+  70% {
+    transform: translateY(1px) rotate(5deg) scale(1.05, 0.95);
   }
 }
 
@@ -8278,25 +8432,138 @@ body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
     opacity: 0;
   }
   30% {
-    opacity: 0.65;
+    opacity: 0.9;
   }
   100% {
-    transform: translateX(-12px);
+    transform: translateX(-15px);
     opacity: 0;
+  }
+}
+
+@keyframes whip-action {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-22deg);
+  }
+  40% {
+    transform: rotate(30deg);
+  }
+  56% {
+    transform: rotate(10deg);
+  }
+  72% {
+    transform: rotate(20deg);
+  }
+  86% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes boss-whip-wind {
+  0%, 26% {
+    opacity: 0;
+    transform: translateX(-3px) scale(0.75);
+  }
+  40% {
+    opacity: 1;
+    transform: translateX(2px) scale(1.1);
+  }
+  62%, 100% {
+    opacity: 0;
+    transform: translateX(8px) scale(1.2);
+  }
+}
+
+@keyframes boss-clap-body {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes boss-clap-hands-left {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  45% {
+    transform: rotate(-16deg);
+  }
+}
+
+@keyframes boss-clap-hands-right {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  45% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes boss-clap-sparks {
+  0%, 20% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  45%, 80% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes boss-heart-float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55) rotate(-8deg);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(4px, -6px) scale(1.05) rotate(4deg);
+  }
+  52% {
+    opacity: 0.95;
+    transform: translate(11px, -14px) scale(1.15) rotate(-5deg);
+  }
+  80% {
+    opacity: 0.45;
+    transform: translate(16px, -20px) scale(1) rotate(5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(19px, -24px) scale(0.8) rotate(9deg);
   }
 }
 
 @media (max-width: 600px) {
   .salary-race-row {
     grid-template-columns: 1fr;
-    gap: 4px;
+    gap: 6px;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .salary-race-rabbit-svg,
-  .salary-race-mascot-img,
-  .salary-race-dust span {
-    animation: none !important;
+  .salary-race-lane {
+    gap: 6px;
+  }
+
+  .salary-race-boss {
+    width: 52px;
+    height: 42px;
+    transform: translateY(-14px);
+  }
+
+  .salary-race-boss-svg {
+    width: 52px;
+    height: 42px;
+  }
+
+  .salary-race-pill {
+    font-size: 10.5px;
+    padding: 2px 8px;
   }
 }
