@@ -133,6 +133,7 @@
               (k === 'soluong_saved_staff_creds_v1' || k === 'soluong_saved_owner_creds_v1')) ||
             k === 'soluong_kiosk_mode_pin_v1' ||
             (!o.clearLastUid && k === 'soluong_kiosk_mode_active_v1') ||
+            k === 'so_luong_pending_sync_queue_v1' ||
             k.indexOf(TRIAL_META_PREFIX) === 0)
         ) {
           preserved[k] = localStorage.getItem(k);
@@ -246,6 +247,7 @@
     syncTimer: null,
     syncInFlight: false,
     syncAgain: false,
+    isFlushingQueue: false,
     latestStateToSync: null,
     lastSyncErrorToastAt: 0,
     pendingDates: new Set(),
@@ -253,6 +255,7 @@
     onStateReplaced: null,
     onAuthChanged: null,
     onAttendanceChanged: null,
+    onPendingQueueChanged: null,
     cloudLoadFailed: false,
     offlineFallback: false
   };
@@ -406,9 +409,10 @@
   }
 
   function generate10DigitCode() {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     let out = '';
     for (let i = 0; i < 10; i++) {
-      out += String(Math.floor(Math.random() * 10));
+      out += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
     }
     return out;
   }
@@ -418,11 +422,21 @@
     if (client) {
       try {
         const res = await client.rpc('generate_unique_staff_code_10');
-        const code = String((res && res.data) || '').trim();
-        if (!res.error && /^\d{10}$/.test(code)) {
+        const code = String((res && res.data) || '').replace(/\s+/g, '').toUpperCase();
+        if (!res.error && /^[A-Z]{10}$/.test(code)) {
           return code;
         }
       } catch (_e) { /* fallback to local */ }
+    }
+    const used = new Set();
+    (Array.isArray(authState.ownerStaffList) ? authState.ownerStaffList : []).forEach(function (r) {
+      if (r && r.login_code && r.is_active !== false && !r.deleted_at) {
+        used.add(String(r.login_code).replace(/\s+/g, '').toUpperCase());
+      }
+    });
+    for (let tries = 0; tries < 50; tries++) {
+      const candidate = generate10DigitCode();
+      if (!used.has(candidate)) return candidate;
     }
     return generate10DigitCode();
   }
@@ -1323,6 +1337,245 @@
     }, 150);
   }
 
+  const PENDING_SYNC_QUEUE_KEY = 'so_luong_pending_sync_queue_v1';
+
+  function readPendingSyncQueue() {
+    try {
+      const raw = localStorage.getItem(PENDING_SYNC_QUEUE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter(function (x) { return x && typeof x === 'object' && x.ownerUserId; }) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function writePendingSyncQueue(arr) {
+    try {
+      const clean = Array.isArray(arr) ? arr : [];
+      localStorage.setItem(PENDING_SYNC_QUEUE_KEY, JSON.stringify(clean));
+    } catch (e) { /* ignore quota */ }
+  }
+
+  function maskEmailHint(email) {
+    const s = String(email || '').trim();
+    if (!s) return '';
+    const at = s.indexOf('@');
+    if (at === -1) return s.slice(-4);
+    const local = s.slice(0, at);
+    return local + '@...';
+  }
+
+  function getCurrentQueueActor() {
+    const uid = authState.session && authState.session.user ? String(authState.session.user.id || '') : '';
+    const email = authState.session && authState.session.user ? String(authState.session.user.email || '') : '';
+    if (!uid) return null;
+    if (authState.mode === 'staff' && authState.staffAccess) {
+      const sa = authState.staffAccess;
+      const isMgr = Boolean(sa.is_manager === true || String(sa.role || '').toLowerCase() === 'manager');
+      const dispName = String(sa.employee_name || sa.staff_name || email || 'Nhân viên').trim();
+      const saEmail = String(sa.email || sa.staff_email || email || '');
+      const hint = /@staff\.local$/i.test(saEmail)
+        ? (sa.employee_id ? 'ID ' + String(sa.employee_id).slice(-4) : '')
+        : maskEmailHint(saEmail);
+      return {
+        ownerUserId: uid,
+        staffId: String(sa.employee_id || sa.staff_id || ''),
+        role: isMgr ? 'manager' : 'staff',
+        displayName: dispName,
+        identityHint: hint
+      };
+    }
+    const profName = (authState.profile && (authState.profile.full_name || authState.profile.email)) || email || 'Chủ salon';
+    return {
+      ownerUserId: uid,
+      staffId: '',
+      role: 'owner',
+      displayName: String(profName).trim(),
+      identityHint: maskEmailHint(email)
+    };
+  }
+
+  function notifyPendingQueueChanged(meta) {
+    if (typeof authState.onPendingQueueChanged === 'function') {
+      try {
+        authState.onPendingQueueChanged(Object.assign({}, getPendingQueueSummary(), meta || {}));
+      } catch (e) { /* ignore */ }
+    }
+  }
+
+  function enqueuePendingSyncItem(entry) {
+    const actor = getCurrentQueueActor();
+    if (!actor || !actor.ownerUserId) return;
+    const e = entry || {};
+    const queue = readPendingSyncQueue();
+    const matchKey = [
+      actor.ownerUserId,
+      String(e.salonId || DEFAULT_SALON_ID),
+      String(e.type || ''),
+      String(e.workDate || '')
+    ].join('|');
+
+    const now = Date.now();
+    let updated = false;
+    const nextQueue = queue.map(function (item) {
+      const k = [
+        String(item.ownerUserId || ''),
+        String(item.salonId || DEFAULT_SALON_ID),
+        String(item.type || ''),
+        String(item.workDate || '')
+      ].join('|');
+      if (k === matchKey) {
+        updated = true;
+        return Object.assign({}, item, {
+          payload: e.payload,
+          affectedEmpIds: Array.isArray(e.affectedEmpIds) ? e.affectedEmpIds : item.affectedEmpIds,
+          lastError: String(e.lastError || item.lastError || ''),
+          updatedAt: now
+        });
+      }
+      return item;
+    });
+    if (!updated) {
+      nextQueue.push({
+        client_id: 'psq_' + now + '_' + Math.random().toString(36).slice(2, 8),
+        ownerUserId: actor.ownerUserId,
+        staffId: actor.staffId,
+        role: actor.role,
+        displayName: actor.displayName,
+        identityHint: actor.identityHint,
+        salonId: String(e.salonId || DEFAULT_SALON_ID),
+        type: String(e.type || ''),
+        workDate: String(e.workDate || ''),
+        payload: e.payload,
+        affectedEmpIds: Array.isArray(e.affectedEmpIds) ? e.affectedEmpIds : [],
+        lastError: String(e.lastError || ''),
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+    writePendingSyncQueue(nextQueue);
+    notifyPendingQueueChanged({ failed: true, lastError: String(e.lastError || '') });
+  }
+
+  function getPendingQueueSummary() {
+    try {
+      const uid = authState.session && authState.session.user ? String(authState.session.user.id || '') : '';
+      const all = readPendingSyncQueue();
+      const mine = [];
+      const others = [];
+      (Array.isArray(all) ? all : []).forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        if (uid && String(item.ownerUserId || '') === uid) {
+          mine.push(item);
+        } else {
+          others.push(item);
+        }
+      });
+      const lastError = mine.length ? String(mine[mine.length - 1].lastError || '') : '';
+      return { mine: mine, others: others, lastError: lastError };
+    } catch (e) {
+      return { mine: [], others: [], lastError: '' };
+    }
+  }
+
+  async function flushPendingSyncQueue(opts) {
+    const o = opts || {};
+    if (authState.isFlushingQueue) return { ok: false, busy: true };
+    const client = getClient();
+    const uid = authState.session && authState.session.user ? String(authState.session.user.id || '') : '';
+    if (!client || !uid || authState.mode === 'anonymous' || authState.mode === 'offline') {
+      return { ok: false, skipped: true };
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const sumOff = getPendingQueueSummary();
+      if (sumOff.mine.length > 0) {
+        notifyPendingQueueChanged({ failed: true, lastError: 'Đang mất kết nối mạng.', manual: Boolean(o.manual) });
+      }
+      return { ok: false, offline: true };
+    }
+
+    const summary = getPendingQueueSummary();
+    if (!summary.mine.length) {
+      return { ok: true, flushed: 0 };
+    }
+
+    authState.isFlushingQueue = true;
+    let flushedCount = 0;
+    let lastErrMsg = '';
+    try {
+      for (let i = 0; i < summary.mine.length; i++) {
+        const item = summary.mine[i];
+        let itemOk = false;
+        let itemErr = '';
+        try {
+          if (item.type === 'owner_settings' && authState.mode === 'owner') {
+            const ownerId = getEffectiveOwnerId();
+            const res = await upsertUserSettings(client, ownerId, item.payload, item.salonId || DEFAULT_SALON_ID);
+            if (!res || !res.error) itemOk = true;
+            else itemErr = res.error.message || 'Lỗi đồng bộ cài đặt.';
+          } else if (item.type === 'owner_daily' && authState.mode === 'owner') {
+            const ownerId = getEffectiveOwnerId();
+            const res = await upsertDailyRecord(client, ownerId, item.workDate, item.payload, item.salonId || DEFAULT_SALON_ID, item.affectedEmpIds);
+            if (!res || !res.error) itemOk = true;
+            else itemErr = res.error.message || 'Lỗi đồng bộ ngày ' + item.workDate;
+          } else if (item.type === 'manager_daily' && authState.mode === 'staff' && authState.staffAccess && authState.staffAccess.is_manager) {
+            const rpcRes = await client.rpc('save_manager_today_daily', {
+              p_work_date: item.workDate,
+              p_payload: item.payload || {},
+              p_affected_employee_ids: Array.isArray(item.affectedEmpIds) && item.affectedEmpIds.length ? item.affectedEmpIds : null
+            });
+            if (rpcRes && !rpcRes.error && rpcRes.data && rpcRes.data.ok === true) {
+              itemOk = true;
+            } else {
+              itemErr = (rpcRes && rpcRes.error && rpcRes.error.message) || (rpcRes && rpcRes.data && rpcRes.data.error) || 'Lỗi đồng bộ dữ liệu Quản lý.';
+            }
+          } else if (item.type === 'manager_tip' && authState.mode === 'staff' && authState.staffAccess && authState.staffAccess.is_manager) {
+            const res = await client.rpc('save_manager_tip_payments', { p_emp_tip_payments: item.payload || {} });
+            if (res && !res.error && res.data && res.data.ok === true) itemOk = true;
+            else itemErr = (res && res.error && res.error.message) || 'Lỗi đồng bộ Trả tip.';
+          } else if (item.type === 'staff_day' && authState.mode === 'staff') {
+            const res = await client.functions.invoke('staff-payroll-data', {
+              body: { action: 'save_staff_day', workDate: item.workDate, staffDayEntry: item.payload }
+            });
+            if (res && !res.error && res.data && res.data.ok === true) itemOk = true;
+            else itemErr = (res && res.data && res.data.error) || (res && res.error && res.error.message) || 'Lỗi đồng bộ sổ ngày.';
+          } else {
+            itemErr = 'Không khớp quyền tài khoản hiện tại.';
+          }
+        } catch (ex) {
+          itemErr = (ex && ex.message) || 'Lỗi kết nối máy chủ.';
+        }
+
+        const latestQueue = readPendingSyncQueue();
+        if (itemOk) {
+          flushedCount++;
+          writePendingSyncQueue(latestQueue.filter(function (q) { return q.client_id !== item.client_id; }));
+        } else {
+          lastErrMsg = itemErr;
+          writePendingSyncQueue(latestQueue.map(function (q) {
+            return q.client_id === item.client_id ? Object.assign({}, q, { lastError: itemErr, updatedAt: Date.now() }) : q;
+          }));
+        }
+      }
+    } finally {
+      authState.isFlushingQueue = false;
+    }
+
+    const after = getPendingQueueSummary();
+    if (after.mine.length === 0 && flushedCount > 0) {
+      if (typeof utils !== 'undefined' && utils.showToast) {
+        utils.showToast('Đã cập nhật xong dữ liệu', 'success');
+      }
+      notifyPendingQueueChanged({ failed: false, flushedAll: true });
+      return { ok: true, flushed: flushedCount };
+    }
+    if (after.mine.length > 0) {
+      notifyPendingSyncFailureOrChange: notifyPendingQueueChanged({ failed: true, lastError: lastErrMsg || after.lastError, manual: Boolean(o.manual) });
+    }
+    return { ok: after.mine.length === 0, flushed: flushedCount, remaining: after.mine.length, lastError: lastErrMsg };
+  }
+
   async function flushPendingSync(st) {
     if (isReadOnlyInspect()) return;
     const client = getClient();
@@ -1352,6 +1605,13 @@
             }
           }
         } else {
+          enqueuePendingSyncItem({
+            salonId: salonId,
+            type: 'owner_settings',
+            workDate: '',
+            payload: settingsPayload,
+            lastError: (res.error && res.error.message) || 'Lỗi đồng bộ cài đặt.'
+          });
           notifySyncError('cài đặt', res.error);
         }
       }
@@ -1374,6 +1634,14 @@
             authState.lastSyncedDatesJson[d] = JSON.stringify(payload);
           }
         } else {
+          enqueuePendingSyncItem({
+            salonId: salonId,
+            type: 'owner_daily',
+            workDate: d,
+            payload: payload,
+            affectedEmpIds: affectedEmpIds,
+            lastError: (res.error && res.error.message) || 'Lỗi đồng bộ ngày ' + d
+          });
           notifySyncError('ngày ' + d, res.error);
         }
       }
@@ -2169,6 +2437,13 @@
       });
       if (res.error) {
         const msg = await formatEdgeFunctionError(fnName, res.error);
+        enqueuePendingSyncItem({
+          salonId: (authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID,
+          type: 'staff_day',
+          workDate: dayRecord.date,
+          payload: dayRecord,
+          lastError: msg
+        });
         return { ok: false, error: msg };
       }
       const data = res.data;
@@ -2180,6 +2455,13 @@
       return { ok: true, payload: data.payload || null };
     } catch (err) {
       const msg = await formatEdgeFunctionError(fnName, err);
+      enqueuePendingSyncItem({
+        salonId: (authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID,
+        type: 'staff_day',
+        workDate: dayRecord.date,
+        payload: dayRecord,
+        lastError: msg
+      });
       return { ok: false, error: msg };
     }
   }
@@ -3069,17 +3351,17 @@
     const client = getClient();
     if (!client) return { error: { message: 'Supabase SDK chưa sẵn sàng.' } };
     authState.forcedLogoutMessage = '';
-    const rawIdentifier = String(emailOrLoginCode || '').trim();
+    const rawIdentifier = String(emailOrLoginCode || '').replace(/\s+/g, '').toUpperCase();
 
-    // New 10-digit single-code login flow
-    if (/^\d{10}$/.test(rawIdentifier) && rawIdentifier.indexOf('@') === -1) {
+    // 10-letter (A-Z) single-code login flow (also supports legacy 10-digit until rotated)
+    if ((/^[A-Z]{10}$/.test(rawIdentifier) || /^\d{10}$/.test(rawIdentifier)) && rawIdentifier.indexOf('@') === -1) {
       try {
         const fnRes = await client.functions.invoke('staff-code-login', {
           body: { loginCode: rawIdentifier }
         });
         if (fnRes && fnRes.error) {
           const msg = await formatEdgeFunctionError('staff-code-login', fnRes.error);
-          return { error: { message: msg || 'Mã đăng nhập 10 số không đúng hoặc đã bị vô hiệu hóa.' } };
+          return { error: { message: msg || 'Mã đăng nhập không đúng hoặc đã bị vô hiệu hóa.' } };
         }
         const data = fnRes && fnRes.data ? fnRes.data : {};
         if (data.error) {
@@ -3097,7 +3379,7 @@
         }
         return { data: sessRes ? sessRes.data : data, error: null };
       } catch (err) {
-        return { error: { message: (err && err.message) || 'Lỗi đăng nhập bằng mã 10 số.' } };
+        return { error: { message: (err && err.message) || 'Lỗi đăng nhập bằng mã 10 chữ cái.' } };
       }
     }
 
@@ -5080,8 +5362,29 @@
       return { ok: false, error: 'Thiếu ID bản ghi hoặc email nhân viên hợp lệ để xóa.' };
     }
     try {
-      // 1. Delete auth user & profiles row via Edge Function (best-effort)
-      if (normEmail && normEmail.indexOf('@') !== -1) {
+      // 1. Try safe SQL RPC first (enforces Owner/Admin protection, cleans staff_access + profiles + auth.users)
+      let rpcHandled = false;
+      let rpcWarning = '';
+      try {
+        const rpcRes = await client.rpc('delete_unused_staff_account_safe', {
+          p_staff_access_id: rowId || null,
+          p_email: normEmail || null,
+          p_employee_id: String(opts.employeeId || opts.empId || '').trim() || null,
+          p_keep_staff_access: Boolean(opts.keepStaffAccess)
+        });
+        if (!rpcRes.error && rpcRes.data) {
+          if (rpcRes.data.ok === false) {
+            return { ok: false, error: rpcRes.data.error || 'Không thể xóa tài khoản này.' };
+          }
+          if (rpcRes.data.ok === true) {
+            rpcHandled = true;
+            if (rpcRes.data.warning) rpcWarning = rpcRes.data.warning;
+          }
+        }
+      } catch (rpcErr) { /* fallback if migration not yet run */ }
+
+      // 2. Fallback/reinforce via Edge Function & direct staff_access delete
+      if (!rpcHandled && normEmail && normEmail.indexOf('@') !== -1) {
         try {
           const delRes = await client.functions.invoke('manage-staff-auth', {
             body: {
@@ -5097,29 +5400,31 @@
         } catch (fnErr) { /* ignore if Edge Function not yet redeployed */ }
       }
 
-      // 2. Delete staff_access row(s)
+      // 3. Delete staff_access row(s) if not already handled by RPC
       let delRes = null;
-      if (rowId) {
-        delRes = await client
-          .from('staff_access')
-          .delete()
-          .eq('id', rowId);
-      } else {
-        let q = client.from('staff_access').delete();
-        if (targetOwnerId) {
-          q = q.eq('salon_owner_id', targetOwnerId);
+      if (!rpcHandled) {
+        if (rowId) {
+          delRes = await client
+            .from('staff_access')
+            .delete()
+            .eq('id', rowId);
+        } else {
+          let q = client.from('staff_access').delete();
+          if (targetOwnerId) {
+            q = q.eq('salon_owner_id', targetOwnerId);
+          }
+          if (targetSalonId) {
+            q = q.eq('salon_id', targetSalonId);
+          }
+          q = q.or('email.eq."' + normEmail + '",staff_email.eq."' + normEmail + '"');
+          delRes = await q;
         }
-        if (targetSalonId) {
-          q = q.eq('salon_id', targetSalonId);
+        if (delRes && delRes.error) {
+          return {
+            ok: false,
+            error: 'Lỗi Supabase khi xóa staff_access: ' + (delRes.error.message || delRes.error.code || 'Không xác định')
+          };
         }
-        q = q.or('email.eq."' + normEmail + '",staff_email.eq."' + normEmail + '"');
-        delRes = await q;
-      }
-      if (delRes && delRes.error) {
-        return {
-          ok: false,
-          error: 'Lỗi Supabase khi xóa staff_access: ' + (delRes.error.message || delRes.error.code || 'Không xác định')
-        };
       }
 
       // 3. If admin, also clean up any orphaned unapproved profiles row for this deleted staff email
@@ -5457,6 +5762,13 @@
     } catch (err) {
       const exMsg = (err && err.message) || 'Lỗi lưu Trả tip.';
       console.error('saveManagerTipPayments exception:', err);
+      enqueuePendingSyncItem({
+        salonId: (authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID,
+        type: 'manager_tip',
+        workDate: '',
+        payload: empTipPayments || {},
+        lastError: exMsg
+      });
       utils.showToast('❌ Lỗi lưu Trả tip: ' + exMsg, 'error', 6000);
       return { ok: false, error: exMsg };
     }
@@ -5598,6 +5910,14 @@
     } catch (err) {
       const exMsg = (err && err.message) || 'Lỗi lưu dữ liệu ngày.';
       console.error('saveManagerTodayDaily exception:', err);
+      enqueuePendingSyncItem({
+        salonId: (authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID,
+        type: 'manager_daily',
+        workDate: targetDate,
+        payload: dayPayload || {},
+        affectedEmpIds: affectedEmpIds,
+        lastError: exMsg
+      });
       utils.showToast('❌ Lỗi lưu dữ liệu: ' + exMsg, 'error', 6000);
       return { ok: false, error: exMsg };
     } finally {
@@ -5753,11 +6073,11 @@
     const opts = typeof newCodeOrOpts === 'object' && newCodeOrOpts !== null
       ? newCodeOrOpts
       : { code: newCodeOrOpts };
-    const rawLoginCode = String(opts.loginCode || opts.code || '').trim();
-    const is10Digit = /^\d{10}$/.test(rawLoginCode);
+    const rawLoginCode = String(opts.loginCode || opts.code || '').replace(/\s+/g, '').toUpperCase();
+    const is10Digit = /^[A-Z]{10}$/.test(rawLoginCode);
     const is6Digit = /^\d{6}$/.test(rawLoginCode);
     if (!is10Digit && !is6Digit) {
-      return { ok: false, error: 'Mã đăng nhập phải gồm đúng 10 chữ số.' };
+      return { ok: false, error: 'Nhập 10 chữ cái (A-Z, không có số).' };
     }
 
     const rawEmpEmail = normalizeEmail(emp.email);
@@ -5772,6 +6092,32 @@
 
     const salonId = getEffectiveSalonId() || DEFAULT_SALON_ID;
     try {
+      const existingRes = await client
+        .from('staff_access')
+        .select('*')
+        .eq('salon_owner_id', ownerId)
+        .eq('salon_id', salonId)
+        .eq('employee_id', emp.id)
+        .maybeSingle();
+
+      const oldCodeFromDb = existingRes && existingRes.data ? String(existingRes.data.login_code || '').replace(/\s+/g, '').toUpperCase() : '';
+      const oldCodeFromEmp = String(emp.loginCode || emp.accessCode || '').replace(/\s+/g, '').toUpperCase();
+      const oldEmailFromDb = existingRes && existingRes.data ? normalizeEmail(existingRes.data.email || '') : '';
+      const oldEmailsToRevoke = new Set();
+      if (is10Digit) {
+        [oldCodeFromDb, oldCodeFromEmp].forEach(function (c) {
+          if ((/^[A-Z]{10}$/.test(c) || /^\d{10}$/.test(c)) && c !== rawLoginCode) {
+            oldEmailsToRevoke.add(c.toLowerCase() + '@staff.local');
+          }
+        });
+        if (oldEmailFromDb && oldEmailFromDb !== email && /@staff\.local$/i.test(oldEmailFromDb)) {
+          oldEmailsToRevoke.add(oldEmailFromDb);
+        }
+        if (rawEmpEmail && rawEmpEmail !== email && /@staff\.local$/i.test(rawEmpEmail)) {
+          oldEmailsToRevoke.add(rawEmpEmail);
+        }
+      }
+
       const fnBody = {
         email: email,
         employeeId: emp.id,
@@ -5791,14 +6137,6 @@
         const detailedMsg = await formatEdgeFunctionError('manage-staff-auth', fnRes.error);
         return { ok: false, error: detailedMsg || 'Lỗi Edge Function manage-staff-auth' };
       }
-
-      const existingRes = await client
-        .from('staff_access')
-        .select('*')
-        .eq('salon_owner_id', ownerId)
-        .eq('salon_id', salonId)
-        .eq('employee_id', emp.id)
-        .maybeSingle();
 
       const nextVersion =
         existingRes && existingRes.data
@@ -5829,6 +6167,23 @@
 
       if (saRes.error) {
         return { ok: false, error: saRes.error.message };
+      }
+
+      // Auto-revoke old 10-digit code auth account(s) on server so old code can never log in
+      if (oldEmailsToRevoke.size > 0) {
+        const revokeList = Array.from(oldEmailsToRevoke);
+        for (let rIdx = 0; rIdx < revokeList.length; rIdx++) {
+          const oldEm = revokeList[rIdx];
+          if (!oldEm || oldEm === email) continue;
+          try {
+            await deleteStaffAccount({
+              email: oldEm,
+              salonId: salonId,
+              salonOwnerId: ownerId,
+              keepStaffAccess: true
+            });
+          } catch (revokeErr) { /* best-effort */ }
+        }
       }
 
       authState.ownerStaffByEmpId = authState.ownerStaffByEmpId || {};
@@ -5896,7 +6251,22 @@
     authState.onStateReplaced = opts.onStateReplaced || null;
     authState.onAuthChanged = opts.onAuthChanged || null;
     authState.onAttendanceChanged = opts.onAttendanceChanged || null;
+    authState.onPendingQueueChanged = opts.onPendingQueueChanged || null;
     const getStateFn = opts.getState || null;
+
+    if (typeof window !== 'undefined' && !window.__soLuongPendingQueueListenersBound) {
+      window.__soLuongPendingQueueListenersBound = true;
+      window.addEventListener('online', function () {
+        flushPendingSyncQueue({ auto: true });
+      });
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            flushPendingSyncQueue({ auto: true });
+          }
+        });
+      }
+    }
 
     const client = getClient();
     if (!client) {
@@ -5910,6 +6280,7 @@
       const sessRes = await client.auth.getSession();
       const session = sessRes && sessRes.data ? sessRes.data.session : null;
       await resolveAuthenticatedSession(session, getStateFn);
+      flushPendingSyncQueue({ auto: true });
     } catch (err) {
       console.error('Supabase init getSession error:', err);
       authState.mode = 'anonymous';
@@ -5981,6 +6352,87 @@
     });
   }
 
+  async function createBackupTransferCode(fromOwnerUserId, toEmail, hours) {
+    const client = getClient();
+    if (!client) return { ok: false, error: 'Chưa kết nối Supabase.' };
+    if (!authState.isAdmin) {
+      return { ok: false, error: 'Chỉ Admin hệ thống mới có quyền tạo mã chuyển giao.' };
+    }
+    const cleanFrom = String(fromOwnerUserId || '').trim();
+    const cleanEmail = String(toEmail || '').trim().toLowerCase();
+    const cleanHours = Number.isFinite(Number(hours)) ? Math.max(1, Math.min(168, Math.trunc(Number(hours)))) : 24;
+    if (!cleanFrom) return { ok: false, error: 'Vui lòng chọn hoặc nhập UUID tài khoản nguồn.' };
+    if (!cleanEmail || cleanEmail.indexOf('@') === -1) return { ok: false, error: 'Email đích không hợp lệ.' };
+
+    const res = await client.rpc('create_backup_transfer_code', {
+      p_from_owner_user_id: cleanFrom,
+      p_to_email: cleanEmail,
+      p_hours: cleanHours
+    });
+    if (res.error) {
+      return { ok: false, error: res.error.message || 'Lỗi tạo mã chuyển giao.' };
+    }
+    const data = res.data;
+    if (!data || data.ok !== true) {
+      return { ok: false, error: (data && data.error) || 'Không thể tạo mã chuyển giao.' };
+    }
+    return data;
+  }
+
+  async function createBackupTransferCodeByEmail(fromEmail, toEmail, hours) {
+    const client = getClient();
+    if (!client) return { ok: false, error: 'Chưa kết nối Supabase.' };
+    if (!authState.isAdmin) {
+      return { ok: false, error: 'Chỉ Admin hệ thống mới có quyền tạo mã chuyển giao.' };
+    }
+    const cleanFromEmail = String(fromEmail || '').trim().toLowerCase();
+    const cleanToEmail = String(toEmail || '').trim().toLowerCase();
+    const cleanHours = Number.isFinite(Number(hours)) ? Math.max(1, Math.min(168, Math.trunc(Number(hours)))) : 24;
+    if (!cleanFromEmail || cleanFromEmail.indexOf('@') === -1) {
+      return { ok: false, error: 'Email cũ (tài khoản nguồn) không hợp lệ.' };
+    }
+    if (!cleanToEmail || cleanToEmail.indexOf('@') === -1) {
+      return { ok: false, error: 'Email mới (tài khoản nhận) không hợp lệ.' };
+    }
+
+    const res = await client.rpc('create_backup_transfer_code_by_email', {
+      p_from_email: cleanFromEmail,
+      p_to_email: cleanToEmail,
+      p_hours: cleanHours
+    });
+    if (res.error) {
+      return { ok: false, error: res.error.message || 'Lỗi tạo mã chuyển giao.' };
+    }
+    const data = res.data;
+    if (!data || data.ok !== true) {
+      return { ok: false, error: (data && data.error) || 'Không thể tạo mã chuyển giao.' };
+    }
+    return data;
+  }
+
+  async function verifyBackupTransferCode(code, fromOwnerUserId) {
+    const client = getClient();
+    if (!client) return { ok: false, error: 'Chưa kết nối Supabase.' };
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const cleanFrom = String(fromOwnerUserId || '').trim();
+    if (!cleanCode) return { ok: false, error: 'Vui lòng nhập mã xác nhận chuyển giao.' };
+    if (!cleanFrom) {
+      return { ok: false, error: 'File sao lưu thiếu mã định danh tài khoản gốc (backupOwnerUserId).' };
+    }
+    const res = await client.rpc('verify_and_consume_backup_transfer_code', {
+      p_code: cleanCode,
+      p_from_owner_user_id: cleanFrom
+    });
+    if (res.error) {
+      return { ok: false, error: res.error.message || 'Lỗi xác thực mã chuyển giao.' };
+    }
+    const data = res.data;
+    if (!data || data.ok !== true) {
+      return { ok: false, error: (data && data.error) || 'Mã xác nhận không hợp lệ.' };
+    }
+    return data;
+  }
+
   App.supabaseSync = {
     authState: authState,
     init: init,
@@ -6042,6 +6494,8 @@
     extractDayPayload: extractDayPayload,
     saveManagerTodayDaily: saveManagerTodayDaily,
     undoManagerStaffCloseDay: undoManagerStaffCloseDay,
+    getPendingQueueSummary: getPendingQueueSummary,
+    flushPendingSyncQueue: flushPendingSyncQueue,
     markPendingAffectedEmployee: markPendingAffectedEmployee,
     syncStaffAccessEmployeeNames: syncStaffAccessEmployeeNames,
     deleteStaffAccount: deleteStaffAccount,
@@ -6062,6 +6516,9 @@
     loadDailyAuditLogsForDate: loadDailyAuditLogsForDate,
     generate6DigitCode: generate6DigitCode,
     generate10DigitCode: generate10DigitCode,
-    generateUniqueStaffCode10: generateUniqueStaffCode10
+    generateUniqueStaffCode10: generateUniqueStaffCode10,
+    createBackupTransferCode: createBackupTransferCode,
+    createBackupTransferCodeByEmail: createBackupTransferCodeByEmail,
+    verifyBackupTransferCode: verifyBackupTransferCode
   };
 })(typeof window !== 'undefined' ? window : globalThis);

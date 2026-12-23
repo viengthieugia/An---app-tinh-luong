@@ -92,9 +92,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json().catch(() => ({}));
-    const loginCode = String(body?.loginCode ?? '').trim();
-    if (!/^\d{10}$/.test(loginCode)) {
-      return reply(400, { error: 'Mã đăng nhập phải gồm đúng 10 chữ số.' });
+    const loginCode = String(body?.loginCode ?? '').replace(/\s+/g, '').toUpperCase();
+    if (!/^[A-Z]{10}$/.test(loginCode) && !/^\d{10}$/.test(loginCode)) {
+      return reply(400, { error: 'Nhập 10 chữ cái (A-Z, không có số).' });
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
 
     if (accessErr) throw accessErr;
     if (!accessRow) {
-      return reply(401, { error: 'Mã đăng nhập 10 số không đúng hoặc đã bị vô hiệu hóa.' });
+      return reply(401, { error: 'Mã đăng nhập không đúng hoặc đã bị vô hiệu hóa.' });
     }
 
     const ownerId = String(accessRow.salon_owner_id ?? accessRow.owner_id ?? '').trim();

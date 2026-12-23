@@ -1102,7 +1102,9 @@
     syncThemeColorMeta();
   }
 
-  function closeModal() {
+  function closeModal(forceClose) {
+    if (uiState.modalPreventDismiss && forceClose !== true) return;
+    uiState.modalPreventDismiss = false;
     try {
       if (typeof window.__empQrScanCleanup === 'function') {
         window.__empQrScanCleanup();
@@ -1116,6 +1118,8 @@
         vid.srcObject = null;
       }
     } catch (e) { /* ignore */ }
+    const closeXBtn = document.getElementById('modal-close-x');
+    if (closeXBtn) closeXBtn.classList.remove('hidden');
     const overlay = document.getElementById('modal-overlay');
     if (overlay) overlay.classList.add('hidden');
   }
@@ -1128,6 +1132,10 @@
     const footerEl = document.getElementById('modal-footer');
     if (!overlay || !box || !titleEl || !bodyEl || !footerEl) return;
 
+    uiState.modalPreventDismiss = Boolean(opts && opts.preventDismiss);
+    const closeXBtn = document.getElementById('modal-close-x');
+    if (closeXBtn) closeXBtn.classList.toggle('hidden', uiState.modalPreventDismiss);
+
     box.className = 'modal-box' + (opts.xlarge ? ' modal-xl' : opts.large ? ' modal-lg' : '');
     titleEl.textContent = opts.title || 'Thông báo';
     bodyEl.innerHTML = opts.bodyHTML || '';
@@ -1139,6 +1147,7 @@
       b.className = 'btn ' + (btn.className || 'btn-outline');
       b.textContent = btn.label;
       if (btn.id) b.id = btn.id;
+      if (btn.disabled) b.disabled = true;
       b.addEventListener('click', function () {
         if (btn.onClick) {
           btn.onClick(closeModal, bodyEl);
@@ -1416,6 +1425,109 @@
     }
   }
 
+  function showPendingSyncAlertModal(summary) {
+    const sum = summary || (App.supabaseSync && typeof App.supabaseSync.getPendingQueueSummary === 'function' ? App.supabaseSync.getPendingQueueSummary() : null);
+    if (!sum || !Array.isArray(sum.mine) || !sum.mine.length) return;
+    const count = sum.mine.length;
+    const errReason = String(sum.lastError || '').trim();
+    openModal({
+      title: '⚠️ Bạn cần cập nhật ngay dữ liệu đã nhập',
+      preventDismiss: true,
+      bodyHTML:
+        '<p class="mb-2">Hiện có <strong>' + count + '</strong> dữ liệu đang nằm trong hàng đợi chờ gửi do mất mạng hoặc lỗi kết nối.</p>' +
+        (errReason
+          ? '<div class="banner banner-warning mb-2"><span>Chi tiết: ' + utils.escapeHTML(errReason) + '</span></div>'
+          : '') +
+        '<p class="small text-muted mb-0">Dữ liệu vẫn được giữ an toàn trên máy này. Vui lòng bấm nút bên dưới để gửi lên hệ thống.</p>',
+      buttons: [
+        {
+          label: '🔄 Cập nhật ngay (' + count + ')',
+          className: 'btn-primary',
+          onClick: async function (close) {
+            if (!App.supabaseSync || typeof App.supabaseSync.flushPendingSyncQueue !== 'function') return;
+            const res = await App.supabaseSync.flushPendingSyncQueue({ manual: true });
+            if (res && res.ok) {
+              close(true);
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  function confirmSignOutWithPendingCheck(isAdminLogout) {
+    if (!App.supabaseSync || typeof App.supabaseSync.signOut !== 'function') {
+      utils.showToast('Không thể đăng xuất: dịch vụ xác thực chưa sẵn sàng.', 'error');
+      return;
+    }
+    let sum = { mine: [], others: [] };
+    try {
+      if (typeof App.supabaseSync.getPendingQueueSummary === 'function') {
+        const res = App.supabaseSync.getPendingQueueSummary();
+        if (res && typeof res === 'object') sum = res;
+      }
+    } catch (err) {
+      console.error('getPendingQueueSummary error before signOut:', err);
+    }
+    const mineCount = Array.isArray(sum.mine) ? sum.mine.length : 0;
+    const doSignOut = async function () {
+      uiState.employeePortalMode = false;
+      if (isAdminLogout) {
+        uiState.adminReorderMode = false;
+        uiState.adminActiveModal = '';
+      }
+      try {
+        await App.supabaseSync.signOut();
+      } catch (err) {
+        console.error('signOut error:', err);
+        utils.showToast('Lỗi khi đăng xuất: ' + ((err && err.message) || 'Vui lòng thử lại.'), 'error');
+      }
+    };
+    if (mineCount <= 0) {
+      if (isAdminLogout) {
+        askConfirm({
+          title: '🚪 Đăng xuất',
+          message: 'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Admin?',
+          confirmLabel: 'Đăng xuất',
+          confirmClass: 'btn-danger'
+        }).then(function (ans) {
+          if (ans && ans.confirmed) doSignOut();
+        });
+      } else {
+        doSignOut();
+      }
+      return;
+    }
+    openModal({
+      title: '⚠️ Còn dữ liệu chưa gửi lên hệ thống',
+      bodyHTML:
+        '<p class="mb-2">Tài khoản này vẫn còn <strong>' +
+        mineCount +
+        '</strong> dữ liệu chưa được gửi lên hệ thống. Nếu đăng xuất bây giờ, dữ liệu vẫn sẽ lưu tạm trên máy này cho đến khi bạn đăng nhập lại đúng tài khoản.</p>',
+      buttons: [
+        {
+          label: 'Vẫn đăng xuất',
+          className: 'btn-outline',
+          onClick: function (close) {
+            close(true);
+            doSignOut();
+          }
+        },
+        {
+          label: 'Ở lại & Cập nhật ngay',
+          className: 'btn-primary',
+          onClick: async function (close) {
+            close(true);
+            uiState.pendingSyncModalDeferred = false;
+            if (typeof App.supabaseSync.flushPendingSyncQueue === 'function') {
+              await App.supabaseSync.flushPendingSyncQueue({ manual: true });
+            }
+          }
+        }
+      ]
+    });
+  }
+
   function renderSystemChrome() {
     const appName = getAppName();
     const titleEl = document.getElementById('header-app-name');
@@ -1534,6 +1646,50 @@
       return;
     }
     let html = '';
+
+    const queueSum = App.supabaseSync && typeof App.supabaseSync.getPendingQueueSummary === 'function'
+      ? App.supabaseSync.getPendingQueueSummary()
+      : { mine: [], others: [] };
+    if (queueSum.mine && queueSum.mine.length > 0) {
+      html +=
+        '<div class="banner banner-danger">' +
+        '<span>⚠️ <strong>Bạn cần cập nhật ngay dữ liệu đã nhập:</strong> Còn <strong>' +
+        queueSum.mine.length +
+        '</strong> mục chờ gửi lên máy chủ.' +
+        (queueSum.lastError ? ' (' + utils.escapeHTML(queueSum.lastError) + ')' : '') +
+        '</span>' +
+        '<button type="button" class="btn btn-xs btn-primary" data-action="flush-pending-sync-queue">🔄 Cập nhật ngay (' +
+        queueSum.mine.length +
+        ')</button>' +
+        '</div>';
+    }
+    if (queueSum.others && queueSum.others.length > 0) {
+      const byOwner = {};
+      queueSum.others.forEach(function (item) {
+        const oid = String(item.ownerUserId || '');
+        if (!oid) return;
+        if (!byOwner[oid]) {
+          byOwner[oid] = {
+            count: 0,
+            displayName: item.displayName || 'Tài khoản khác',
+            identityHint: item.identityHint || ''
+          };
+        }
+        byOwner[oid].count += 1;
+      });
+      Object.keys(byOwner).forEach(function (oid) {
+        const info = byOwner[oid];
+        const hintStr = info.identityHint ? ' (' + info.identityHint + ')' : '';
+        html +=
+          '<div class="banner banner-warning">' +
+          '<span>ℹ️ Còn <strong>' +
+          info.count +
+          '</strong> dữ liệu chờ gửi của tài khoản <strong>' +
+          utils.escapeHTML(info.displayName + hintStr) +
+          '</strong>. Đăng nhập lại đúng tài khoản để cập nhật.</span>' +
+          '</div>';
+      });
+    }
     const isTrial = Boolean(supaAuth && supaAuth.isTrial);
     if (isInspectingSalon && supaAuth && supaAuth.inspectDiagnostic) {
       html +=
@@ -3168,13 +3324,13 @@
       '    </button>' +
       (uiState.empInfoAccessOpen
         ? '    <div class="mt-2">' +
-          '      <div class="small text-muted mb-2">Nhân viên chỉ cần nhập Mã đăng nhập 10 chữ số để xem bảng lương cá nhân (Chỉ xem).</div>' +
+          '      <div class="small text-muted mb-2">Nhân viên chỉ cần nhập Mã đăng nhập 10 chữ cái (A-Z) để xem bảng lương cá nhân (Chỉ xem).</div>' +
           '      <div class="emp-access-grid">' +
           '        <div class="form-group mb-0">' +
-          '          <label class="form-label" for="emp-access-code-input">Mã đăng nhập (10 chữ số)</label>' +
+          '          <label class="form-label" for="emp-access-code-input">Mã đăng nhập (10 chữ cái A-Z)</label>' +
           '          <div class="emp-code-inline-row">' +
-          '            <input id="emp-access-code-input" type="text" inputmode="numeric" maxlength="10" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
-          '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi / Cấp lại mã 10 số</button>' +
+          '            <input id="emp-access-code-input" type="text" inputmode="text" maxlength="10" autocapitalize="characters" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" />' +
+          '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi / Cấp lại mã</button>' +
           '          </div>' +
           '        </div>' +
           '        <div class="btn-group emp-access-actions emp-access-actions-3row">' +
@@ -3573,16 +3729,16 @@
         '  </div>' +
         '  <div class="payslip-summary-box mt-2">' +
         '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-access">' +
-        '      <span class="fw-bold">🔑 Mã đăng nhập (10 số)</span>' +
+        '      <span class="fw-bold">🔑 Mã đăng nhập (10 chữ cái A-Z)</span>' +
         '      <span class="small text-muted">' + (accessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
         '    </button>' +
         (accessOpen
           ? '    <div class="emp-access-grid mt-2">' +
             '      <div class="form-group mb-0">' +
-            '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (10 chữ số)</label>' +
+            '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (10 chữ cái A-Z)</label>' +
             '        <div class="emp-code-inline-row">' +
-            '          <input id="emp-cfg-access-code" type="text" inputmode="numeric" maxlength="10" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" />' +
-            '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi / Cấp lại mã 10 số</button>' +
+            '          <input id="emp-cfg-access-code" type="text" inputmode="text" maxlength="10" autocapitalize="characters" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" />' +
+            '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi / Cấp lại mã</button>' +
             '        </div>' +
             '      </div>' +
             '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
@@ -5150,6 +5306,9 @@
       '    <button type="button" class="btn btn-xs btn-outline" data-action="open-salon-daily-expenses" data-date="' +
       utils.escapeHTML(safeDate) +
       '">💸 Chi tiêu</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline" data-action="export-salon-day-png" data-date="' +
+      utils.escapeHTML(safeDate) +
+      '">📸 Ảnh chốt ngày</button>' +
       (!isStaffManagerMode()
         ? '    <button type="button" class="btn btn-xs ' +
           (uiState.dayInspectMode ? 'btn-primary' : 'btn-outline') +
@@ -9648,6 +9807,8 @@
       '      <span class="small text-muted">' + (pickerOpen ? '▲' : '▼') + '</span>' +
       '    </button>' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-this-month">Tháng này</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="export-salon-period-csv">📊 Xuất Excel/CSV</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="quick-backup-json">💾 Sao lưu JSON</button>' +
       '  </div>' +
       '</div>' +
 
@@ -10436,14 +10597,51 @@
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
-  function buildSettingsSalonStaffHTML() {
+  function buildSettingsAdminBackupTransferHTML() {
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
-    if (!supaAuth || supaAuth.mode !== 'owner') return '';
+    if (!supaAuth || !supaAuth.isAdmin || isStaffManagerMode() || uiState.employeePortalMode) {
+      return '';
+    }
+    return (
+      '<div class="admin-subcard mt-3" id="admin-backup-transfer-card">' +
+      '  <div class="admin-subcard-head" style="margin-bottom:8px">' +
+      '    <div>' +
+      '      <span class="fw-bold">🔑 Tạo mã chuyển giao dữ liệu (24h)</span>' +
+      '      <div class="small text-muted">Chỉ dành cho Super Admin. Mã dùng 1 lần để chủ salon khôi phục file JSON cũ sang email mới.</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="grid-2" style="gap:10px">' +
+      '    <div class="form-group" style="margin-bottom:0">' +
+      '      <label class="form-label" for="settings-transfer-from-email">Email cũ (tài khoản nguồn) *</label>' +
+      '      <input id="settings-transfer-from-email" class="input" type="email" placeholder="email.cu@gmail.com" autocomplete="off" required />' +
+      '    </div>' +
+      '    <div class="form-group" style="margin-bottom:0">' +
+      '      <label class="form-label" for="settings-transfer-to-email">Email mới (tài khoản nhận) *</label>' +
+      '      <input id="settings-transfer-to-email" class="input" type="email" placeholder="email.moi@gmail.com" autocomplete="off" required />' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="mt-2">' +
+      '    <button type="button" class="btn btn-primary btn-sm" id="btn-settings-create-transfer-code" data-action="settings-create-backup-transfer-code">Tạo mã (hiệu lực 24h)</button>' +
+      '  </div>' +
+      '  <div id="settings-transfer-result" class="small mt-2"></div>' +
+      '</div>'
+    );
+  }
 
+  function getSalonStaffAccountsPartition() {
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     const emps = Array.isArray(state && state.employees) ? state.employees : [];
-    const staffList = Array.isArray(supaAuth.ownerStaffList) ? supaAuth.ownerStaffList : [];
+    const staffList = Array.isArray(supaAuth && supaAuth.ownerStaffList) ? supaAuth.ownerStaffList : [];
+    const ownerEmail = String(
+      (supaAuth && supaAuth.session && supaAuth.session.user && supaAuth.session.user.email) || ''
+    ).trim().toLowerCase();
 
-    const rows = [];
+    const activeEmps = emps.filter(function (e) {
+      return e && !e.isHidden && !e.resigned;
+    });
+
+    const activeRows = [];
+    const unusedRows = [];
     const seenEmails = new Set();
 
     staffList.forEach(function (item) {
@@ -10451,57 +10649,129 @@
       const em = String(item.email).trim().toLowerCase();
       if (!em || seenEmails.has(em)) return;
       seenEmails.add(em);
-      const matchedEmp = emps.find(function (e) {
+
+      const matchedActive = activeEmps.find(function (e) {
+        return e.id === item.employee_id || String(e.email || '').trim().toLowerCase() === em;
+      });
+      const isActiveAccess = item.is_active !== false && !item.deleted_at;
+      if (matchedActive && isActiveAccess) {
+        const curCode = String(
+          item.login_code ||
+          matchedActive.loginCode ||
+          matchedActive.accessCode ||
+          (/@staff\.local$/i.test(em) ? em.split('@')[0] : '')
+        ).trim();
+        activeRows.push({
+          rowId: item.id || '',
+          salonId: item.salon_id || '',
+          salonOwnerId: item.salon_owner_id || '',
+          empId: matchedActive.id || item.employee_id || '',
+          empName: matchedActive.name || item.employee_id || '—',
+          email: em,
+          loginCode: curCode
+        });
+        return;
+      }
+
+      // Safety: never flag owner or primary admin email as unused staff
+      if (em === ownerEmail || em === 'viengthieugia@gmail.com') return;
+
+      const matchedInactive = emps.find(function (e) {
         return e && (e.id === item.employee_id || String(e.email || '').trim().toLowerCase() === em);
       });
-      rows.push({
+      unusedRows.push({
         rowId: item.id || '',
         salonId: item.salon_id || '',
         salonOwnerId: item.salon_owner_id || '',
-        empId: (matchedEmp && matchedEmp.id) || item.employee_id || '',
-        empName: (matchedEmp && matchedEmp.name) || item.employee_id || '—',
-        email: em
+        empId: (matchedInactive && matchedInactive.id) || item.employee_id || '',
+        empName: (matchedInactive && matchedInactive.name) || item.employee_id || 'Nhân viên cũ',
+        email: em,
+        reason: matchedInactive ? 'Nhân viên đã ẩn / nghỉ việc' : 'Không còn trong danh sách nhân viên'
       });
     });
 
-    emps.forEach(function (e) {
+    activeEmps.forEach(function (e) {
       if (!e || !e.email) return;
       const em = String(e.email).trim().toLowerCase();
       if (!em || seenEmails.has(em)) return;
       seenEmails.add(em);
-      rows.push({
+      activeRows.push({
         rowId: '',
         salonId: '',
         salonOwnerId: '',
         empId: e.id || '',
         empName: e.name || e.id || '—',
-        email: em
+        email: em,
+        loginCode: String(e.loginCode || e.accessCode || (/@staff\.local$/i.test(em) ? em.split('@')[0] : '')).trim()
       });
     });
+
+    emps.forEach(function (e) {
+      if (!e || !e.email || (!e.isHidden && !e.resigned)) return;
+      const em = String(e.email).trim().toLowerCase();
+      if (!em || seenEmails.has(em)) return;
+      if (em === ownerEmail || em === 'viengthieugia@gmail.com') return;
+      seenEmails.add(em);
+      unusedRows.push({
+        rowId: '',
+        salonId: '',
+        salonOwnerId: '',
+        empId: e.id || '',
+        empName: e.name || e.id || 'Nhân viên cũ',
+        email: em,
+        reason: 'Nhân viên đã ẩn / nghỉ việc'
+      });
+    });
+
+    return { activeRows: activeRows, unusedRows: unusedRows };
+  }
+
+  function buildSettingsSalonStaffHTML() {
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (!supaAuth || supaAuth.mode !== 'owner') return '';
+
+    const part = getSalonStaffAccountsPartition();
+    const rows = part.activeRows;
+    const unusedRows = part.unusedRows;
 
     return (
       '<div class="card mt-3" id="settings-salon-staff">' +
       '  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
       '    <div>' +
       '      <h3 class="card-title">' + renderAppIcon('employees') + ' Quản lý tài khoản đăng nhập của nhân viên</h3>' +
-      '      <div class="small text-muted">Danh sách nhân viên đã được cấp Email &amp; Mã 6 số trong salon này</div>' +
+      '      <div class="small text-muted">Chỉ hiển thị tài khoản của nhân viên hiện đang hoạt động trong salon</div>' +
       '    </div>' +
-      '    <button type="button" class="btn btn-outline btn-xs" data-action="salon-refresh-staff">🔄 Tải lại</button>' +
+      '    <div class="btn-group">' +
+      '      <button type="button" class="btn btn-outline btn-xs" data-action="salon-review-unused-staff">🧹 Dọn rác tài khoản cũ (nếu còn sót)' + (unusedRows.length ? ' · ' + unusedRows.length : '') + '</button>' +
+      '      <button type="button" class="btn btn-outline btn-xs" data-action="salon-refresh-staff">🔄 Tải lại</button>' +
+      '    </div>' +
       '  </div>' +
       (rows.length
         ? '<div class="table-wrap">' +
           '  <table class="data-table">' +
-          '    <thead><tr><th>Tên nhân viên</th><th>Email đăng nhập</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
+          '    <thead><tr><th>Tên nhân viên</th><th>Mã đăng nhập / Email</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>' +
           '    <tbody>' +
           rows
             .map(function (r) {
+              const isNewLetterCode = /^[A-Z]{10}$/.test(r.loginCode || '');
+              const isLegacyNumCode = /^\d{10}$/.test(r.loginCode || '');
+              const codeBadge = (isNewLetterCode || isLegacyNumCode)
+                ? '<code>' + utils.escapeHTML(r.loginCode) + '</code>' +
+                  (isLegacyNumCode ? ' <span class="badge badge-warning">Mã số cũ</span>' : '') +
+                  ' <span class="small text-muted">(' + utils.escapeHTML(r.email) + ')</span>'
+                : utils.escapeHTML(r.email);
               return (
                 '<tr>' +
                 '  <td class="fw-600">' + utils.escapeHTML(r.empName) + '</td>' +
-                '  <td>' + utils.escapeHTML(r.email) + '</td>' +
-                '  <td><span class="badge badge-success">Đã cấp mã</span></td>' +
+                '  <td>' + codeBadge + '</td>' +
+                '  <td><span class="badge badge-success">Đang hoạt động</span></td>' +
                 '  <td class="text-right">' +
-                '    <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
+                '    <div class="btn-group" style="justify-content:flex-end">' +
+                (r.empId
+                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="rotate-emp-list-code" data-emp-id="' + utils.escapeHTML(r.empId) + '">' + (isLegacyNumCode ? '🔄 Đổi sang 10 chữ' : '🔄 Đổi mã') + '</button>'
+                  : '') +
+                '      <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
+                '    </div>' +
                 '  </td>' +
                 '</tr>'
               );
@@ -10510,7 +10780,7 @@
           '    </tbody>' +
           '  </table>' +
           '</div>'
-        : '<div class="small text-muted">Chưa có nhân viên nào được cấp tài khoản đăng nhập trong salon này.</div>') +
+        : '<div class="small text-muted">Chưa có nhân viên đang hoạt động nào được cấp tài khoản đăng nhập trong salon này.</div>') +
       '</div>'
     );
   }
@@ -18096,13 +18366,13 @@
         '  <input id="new-emp-name" class="input" type="text" value="Nhân viên ' + nextNum + '" />' +
         '</div>' +
         '<div class="form-group">' +
-        '  <label class="form-label" for="new-emp-login-code">Mã đăng nhập (10 số)</label>' +
+        '  <label class="form-label" for="new-emp-login-code">Mã đăng nhập (10 chữ cái A-Z)</label>' +
         '  <div class="emp-code-inline-row" style="gap:6px;">' +
-        '    <input id="new-emp-login-code" class="input" type="text" inputmode="numeric" maxlength="10" readonly value="' + utils.escapeHTML(initial10Code) + '" style="font-family:monospace;letter-spacing:1.5px;font-weight:700;" />' +
+        '    <input id="new-emp-login-code" class="input" type="text" inputmode="text" maxlength="10" autocapitalize="characters" readonly value="' + utils.escapeHTML(initial10Code) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" style="font-family:monospace;letter-spacing:1.5px;font-weight:700;" />' +
         '    <button type="button" id="btn-regen-new-emp-code" class="btn btn-outline btn-sm" style="white-space:nowrap;">🔄 Tạo mã mới</button>' +
         '    <button type="button" id="btn-copy-new-emp-code" class="btn btn-outline btn-sm" style="white-space:nowrap;">📋 Copy mã</button>' +
         '  </div>' +
-        '  <div class="small text-muted mt-1">Nhân viên chỉ cần nhập mã 10 số này để đăng nhập (không cần email/mật khẩu).</div>' +
+        '  <div class="small text-muted mt-1">Nhân viên chỉ cần nhập 10 chữ cái (A-Z, không có số) này để đăng nhập.</div>' +
         '</div>' +
         '<div class="form-group">' +
         '  <label class="form-label">Lương cứng tối thiểu *</label>' +
@@ -18371,6 +18641,38 @@
     });
   }
 
+  async function revokeEmployeeAuthAndCode(empSnap) {
+    if (!empSnap || !App.supabaseSync || typeof App.supabaseSync.deleteStaffAccount !== 'function') return;
+    const emails = new Set();
+    const em = String(empSnap.email || '').trim().toLowerCase();
+    if (em && em.indexOf('@') !== -1) emails.add(em);
+    [empSnap.loginCode, empSnap.accessCode].forEach(function (c) {
+      const clean = String(c || '').trim();
+      if (/^\d{10}$/.test(clean)) emails.add(clean + '@staff.local');
+    });
+    const list = Array.from(emails);
+    if (!list.length && !empSnap.id) return;
+    try {
+      if (list.length) {
+        for (let i = 0; i < list.length; i++) {
+          await App.supabaseSync.deleteStaffAccount({
+            email: list[i],
+            employeeId: empSnap.id || ''
+          });
+        }
+      } else if (empSnap.id) {
+        await App.supabaseSync.deleteStaffAccount({
+          employeeId: empSnap.id
+        });
+      }
+      if (typeof App.supabaseSync.loadOwnerStaffAccounts === 'function') {
+        await App.supabaseSync.loadOwnerStaffAccounts();
+      }
+    } catch (err) {
+      console.error('revokeEmployeeAuthAndCode error:', err);
+    }
+  }
+
   async function handleDeleteEmployee(empId) {
     const emp = getEmployee(empId);
     if (!emp || emp.isHidden) return;
@@ -18385,12 +18687,19 @@
       message:
         'Bạn muốn chuyển "' +
         emp.name +
-        '" sang danh sách Nhân viên nghỉ việc? Toàn bộ lịch sử doanh thu, tip, tạm ứng, đánh giá và báo cáo salon trước đây vẫn được bảo toàn nguyên vẹn; bạn có thể Khôi phục hoặc Xóa vĩnh viễn sau đó.',
+        '" sang danh sách Nhân viên nghỉ việc? Tài khoản đăng nhập & mã 10 số của nhân viên sẽ tự động bị xóa, nhưng toàn bộ lịch sử doanh thu, tip, tạm ứng, đánh giá và báo cáo salon trước đây vẫn được bảo toàn nguyên vẹn.',
       requireReason: false,
       confirmLabel: '🚪 Chuyển sang Nghỉ việc',
       confirmClass: 'btn-danger'
     });
     if (!conf.confirmed) return;
+
+    const empSnap = {
+      id: emp.id,
+      email: emp.email || '',
+      accessCode: emp.accessCode || '',
+      loginCode: emp.loginCode || ''
+    };
 
     storage.commitMutation(state, {
       action: 'CONFIG',
@@ -18402,15 +18711,20 @@
       oldValue: { isHidden: false },
       newValue: { isHidden: true },
       reason: 'Chuyển nhân viên sang mục Nghỉ việc',
-      description: 'Chuyển ' + emp.name + ' sang mục Nhân viên nghỉ việc (bảo toàn số liệu lịch sử)',
+      description: 'Chuyển ' + emp.name + ' sang mục Nhân viên nghỉ việc (thu hồi tài khoản & bảo toàn số liệu lịch sử)',
       mutate: function (st) {
         const target = (st.employees || []).find(function (x) { return x.id === empId; });
         if (target) {
           target.isHidden = true;
           target.resignedAt = new Date().toISOString();
+          target.email = '';
+          target.accessCode = '';
+          target.loginCode = '';
         }
       }
     });
+
+    revokeEmployeeAuthAndCode(empSnap);
 
     const nextActive = getActiveEmployees();
     const fallbackId = nextActive.length ? nextActive[0].id : '';
@@ -18482,6 +18796,12 @@
     });
     if (!conf.confirmed) return;
 
+    const empSnapPerm = {
+      id: emp.id,
+      email: emp.email || '',
+      accessCode: emp.accessCode || '',
+      loginCode: emp.loginCode || ''
+    };
     const deletedSnapshotIds = new Set(empClosed.map(function (p) { return p.id; }));
 
     storage.commitMutation(state, {
@@ -18527,6 +18847,8 @@
       }
     });
 
+    revokeEmployeeAuthAndCode(empSnapPerm);
+
     const nextActive = getActiveEmployees();
     const fallbackId = nextActive.length ? nextActive[0].id : '';
     if (uiState.dailySelectedEmpId === empId) uiState.dailySelectedEmpId = fallbackId;
@@ -18550,6 +18872,103 @@
     renderAll();
   }
 
+  function applyRestoredBackupPayload(payload) {
+    const restored = {
+      version: payload.version || 2,
+      settings: Object.assign(
+        {
+          appName: 'Salon của tôi',
+          roundingMode: 'floor',
+          reviewBonusEnabled: true,
+          reviewPenaltyCountMode: 'all',
+          reviewBonusCountMode: 'all',
+          reviewMode2Enabled: true,
+          goodReviewBonus: 200,
+          reviewMode2ExcludeMin: 1,
+          reviewMode2ExcludeMax: 3,
+          reviewStarRules: calc.getDefaultReviewStarRules(),
+          bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
+        },
+        payload.settings || {}
+      ),
+      employees: payload.employees.map(function (e) {
+        return Object.assign({ isHidden: false, cycleDay: 1 }, e);
+      }),
+      dailyEntries: payload.dailyEntries,
+      bonuses: payload.bonuses,
+      penalties: payload.penalties,
+      advances: payload.advances,
+      periodSupports:
+        payload.periodSupports &&
+        typeof payload.periodSupports === 'object' &&
+        !Array.isArray(payload.periodSupports)
+          ? payload.periodSupports
+          : {},
+      ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
+      salonClosedDays: Array.isArray(payload.salonClosedDays) ? payload.salonClosedDays : [],
+      salonClosedOverrides:
+        payload.salonClosedOverrides &&
+        typeof payload.salonClosedOverrides === 'object' &&
+        !Array.isArray(payload.salonClosedOverrides)
+          ? payload.salonClosedOverrides
+          : {},
+      salonDailyFinance:
+        payload.salonDailyFinance &&
+        typeof payload.salonDailyFinance === 'object' &&
+        !Array.isArray(payload.salonDailyFinance)
+          ? payload.salonDailyFinance
+          : {},
+      salonCashCollections:
+        payload.salonCashCollections &&
+        typeof payload.salonCashCollections === 'object' &&
+        !Array.isArray(payload.salonCashCollections)
+          ? payload.salonCashCollections
+          : {},
+      empTipPayments:
+        payload.empTipPayments &&
+        typeof payload.empTipPayments === 'object' &&
+        !Array.isArray(payload.empTipPayments)
+          ? payload.empTipPayments
+          : {},
+      salonExpenses:
+        payload.salonExpenses &&
+        typeof payload.salonExpenses === 'object' &&
+        !Array.isArray(payload.salonExpenses)
+          ? payload.salonExpenses
+          : {},
+      closedPeriods: payload.closedPeriods,
+      auditLogs: payload.auditLogs || [],
+      meta: {
+        createdAt: state.meta ? state.meta.createdAt : new Date().toISOString(),
+        lastBackupAt: new Date().toISOString(),
+        changesSinceBackup: 0,
+        backupSnoozedUntil: null
+      }
+    };
+
+    if (typeof storage.pruneOrphanEmployeeRecords === 'function') {
+      storage.pruneOrphanEmployeeRecords(restored);
+    }
+    if (typeof storage.syncClosedDaysToEmployees === 'function') {
+      storage.syncClosedDaysToEmployees(restored);
+    }
+
+    const saved = storage.saveStateRaw(restored);
+    if (saved.ok) {
+      state = restored;
+      uiState.payrollViewPeriod = {};
+      uiState.payslipCustomPeriod = null;
+      uiState.payslipSnapshotId = 'active';
+      uiState.salonCashCollectMode = false;
+      uiState.salonCashCollectSelectedDates = [];
+      uiState.empTipPayModeEmpId = '';
+      uiState.empTipPaySelectedDates = [];
+      storage.clearUndoStack();
+      utils.showToast('Đã khôi phục toàn bộ dữ liệu từ tệp JSON!', 'success');
+      renderAll();
+    }
+  }
+
   async function handleRestoreJSON(file) {
     if (!file) return;
     try {
@@ -18565,6 +18984,89 @@
       const check = calc.validateBackupPayload(payload);
       if (!check.valid) {
         utils.showToast('Tệp JSON không đúng cấu trúc: ' + check.error + ' (Không ghi đè dữ liệu)', 'error', 6000);
+        return;
+      }
+
+      const supaAuthRestore = App.supabaseSync && App.supabaseSync.authState ? App.supabaseSync.authState : null;
+      const curOwnerUid = String(
+        (supaAuthRestore && supaAuthRestore.session && supaAuthRestore.session.user && supaAuthRestore.session.user.id) || ''
+      ).trim();
+      const fileOwnerUid = String((payload && payload.backupOwnerUserId) || '').trim();
+      const fileMaskedEmail = String((payload && payload.backupOwnerEmailMasked) || '').trim() || 'không rõ';
+      if (!curOwnerUid || !fileOwnerUid || fileOwnerUid !== curOwnerUid) {
+        const blockMsg =
+          'File sao lưu này thuộc tài khoản khác (' +
+          fileMaskedEmail +
+          '). Nếu bạn cần chuyển dữ liệu sang email mới, vui lòng liên hệ Admin để lấy mã xác nhận chuyển giao.';
+        utils.showToast(blockMsg, 'error', 7000);
+        openModal({
+          title: '🔒 Không thể khôi phục chéo tài khoản',
+          bodyHTML:
+            '<p style="margin:0 0 12px 0">' + utils.escapeHTML(blockMsg) + '</p>' +
+            '<div class="form-group" style="margin:0">' +
+            '  <label class="form-label" for="restore-transfer-code-input">Mã xác nhận chuyển giao từ Admin</label>' +
+            '  <input id="restore-transfer-code-input" class="input" type="text" placeholder="Ví dụ: TR-A1B2C3D4" autocomplete="off" style="text-transform:uppercase" />' +
+            '  <div id="restore-transfer-status" class="small mt-1" style="min-height:18px"></div>' +
+            '</div>',
+          buttons: [
+            { label: 'Đóng', className: 'btn-outline' },
+            {
+              label: '✓ Xác thực & Khôi phục',
+              className: 'btn-primary',
+              id: 'btn-verify-restore-transfer',
+              onClick: async function (closeModalFn, bodyEl) {
+                const codeInput = bodyEl.querySelector('#restore-transfer-code-input');
+                const statusEl = bodyEl.querySelector('#restore-transfer-status');
+                const submitBtn = document.getElementById('btn-verify-restore-transfer');
+                const code = codeInput ? codeInput.value.trim().toUpperCase() : '';
+                if (!code) {
+                  if (statusEl) {
+                    statusEl.style.color = 'var(--danger, #dc2626)';
+                    statusEl.textContent = 'Vui lòng nhập mã xác nhận chuyển giao từ Admin.';
+                  }
+                  if (codeInput) codeInput.focus();
+                  return;
+                }
+                if (!fileOwnerUid) {
+                  if (statusEl) {
+                    statusEl.style.color = 'var(--danger, #dc2626)';
+                    statusEl.textContent = 'File sao lưu cũ thiếu mã định danh tài khoản gốc (backupOwnerUserId).';
+                  }
+                  return;
+                }
+                if (!App.supabaseSync || typeof App.supabaseSync.verifyBackupTransferCode !== 'function') {
+                  if (statusEl) {
+                    statusEl.style.color = 'var(--danger, #dc2626)';
+                    statusEl.textContent = 'Không tìm thấy dịch vụ xác thực Supabase.';
+                  }
+                  return;
+                }
+                if (submitBtn) {
+                  submitBtn.disabled = true;
+                  submitBtn.textContent = 'Đang xác thực...';
+                }
+                if (statusEl) {
+                  statusEl.style.color = 'var(--text-muted, #64748b)';
+                  statusEl.textContent = 'Đang kiểm tra mã với máy chủ...';
+                }
+                const verifyRes = await App.supabaseSync.verifyBackupTransferCode(code, fileOwnerUid);
+                if (!verifyRes || verifyRes.ok !== true) {
+                  if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '✓ Xác thực & Khôi phục';
+                  }
+                  if (statusEl) {
+                    statusEl.style.color = 'var(--danger, #dc2626)';
+                    statusEl.textContent = (verifyRes && verifyRes.error) || 'Mã xác nhận không hợp lệ.';
+                  }
+                  return;
+                }
+                closeModalFn();
+                applyRestoredBackupPayload(payload);
+              }
+            }
+          ]
+        });
         return;
       }
 
@@ -18589,100 +19091,7 @@
       });
       if (!conf.confirmed) return;
 
-      const restored = {
-        version: payload.version || 2,
-        settings: Object.assign(
-          {
-            appName: 'Salon của tôi',
-            roundingMode: 'floor',
-            reviewBonusEnabled: true,
-            reviewPenaltyCountMode: 'all',
-            reviewBonusCountMode: 'all',
-            reviewMode2Enabled: true,
-            goodReviewBonus: 200,
-            reviewMode2ExcludeMin: 1,
-            reviewMode2ExcludeMax: 3,
-            reviewStarRules: calc.getDefaultReviewStarRules(),
-            bonusSlotLabels: ['CN 1', 'CN 2', 'CN 3']
-          },
-          payload.settings || {}
-        ),
-        employees: payload.employees.map(function (e) {
-          return Object.assign({ isHidden: false, cycleDay: 1 }, e);
-        }),
-        dailyEntries: payload.dailyEntries,
-        bonuses: payload.bonuses,
-        penalties: payload.penalties,
-        advances: payload.advances,
-        periodSupports:
-          payload.periodSupports &&
-          typeof payload.periodSupports === 'object' &&
-          !Array.isArray(payload.periodSupports)
-            ? payload.periodSupports
-            : {},
-        ratings: Array.isArray(payload.ratings) ? payload.ratings : [],
-        salonClosedDays: Array.isArray(payload.salonClosedDays) ? payload.salonClosedDays : [],
-        salonClosedOverrides:
-          payload.salonClosedOverrides &&
-          typeof payload.salonClosedOverrides === 'object' &&
-          !Array.isArray(payload.salonClosedOverrides)
-            ? payload.salonClosedOverrides
-            : {},
-        salonDailyFinance:
-          payload.salonDailyFinance &&
-          typeof payload.salonDailyFinance === 'object' &&
-          !Array.isArray(payload.salonDailyFinance)
-            ? payload.salonDailyFinance
-            : {},
-        salonCashCollections:
-          payload.salonCashCollections &&
-          typeof payload.salonCashCollections === 'object' &&
-          !Array.isArray(payload.salonCashCollections)
-            ? payload.salonCashCollections
-            : {},
-        empTipPayments:
-          payload.empTipPayments &&
-          typeof payload.empTipPayments === 'object' &&
-          !Array.isArray(payload.empTipPayments)
-            ? payload.empTipPayments
-            : {},
-        salonExpenses:
-          payload.salonExpenses &&
-          typeof payload.salonExpenses === 'object' &&
-          !Array.isArray(payload.salonExpenses)
-            ? payload.salonExpenses
-            : {},
-        closedPeriods: payload.closedPeriods,
-        auditLogs: payload.auditLogs || [],
-        meta: {
-          createdAt: state.meta ? state.meta.createdAt : new Date().toISOString(),
-          lastBackupAt: new Date().toISOString(),
-          changesSinceBackup: 0,
-          backupSnoozedUntil: null
-        }
-      };
-
-      if (typeof storage.pruneOrphanEmployeeRecords === 'function') {
-        storage.pruneOrphanEmployeeRecords(restored);
-      }
-      if (typeof storage.syncClosedDaysToEmployees === 'function') {
-        storage.syncClosedDaysToEmployees(restored);
-      }
-
-      const saved = storage.saveStateRaw(restored);
-      if (saved.ok) {
-        state = restored;
-        uiState.payrollViewPeriod = {};
-        uiState.payslipCustomPeriod = null;
-        uiState.payslipSnapshotId = 'active';
-        uiState.salonCashCollectMode = false;
-        uiState.salonCashCollectSelectedDates = [];
-        uiState.empTipPayModeEmpId = '';
-        uiState.empTipPaySelectedDates = [];
-        storage.clearUndoStack();
-        utils.showToast('Đã khôi phục toàn bộ dữ liệu từ tệp JSON!', 'success');
-        renderAll();
-      }
+      applyRestoredBackupPayload(payload);
     } catch (e) {
       utils.showToast('Lỗi đọc tệp sao lưu: ' + e.message, 'error');
     }
@@ -20525,7 +20934,8 @@
       trialHTML +
       lockedHTML +
       pendingHTML +
-      activeHTML
+      activeHTML +
+      buildSettingsAdminBackupTransferHTML()
     );
   }
 
@@ -20825,6 +21235,115 @@
           onClick: function (close) {
             uiState.adminActiveModal = '';
             close();
+          }
+        }
+      ]
+    });
+  }
+
+  function openAdminBackupTransferModal() {
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (!supaAuth || !supaAuth.isAdmin) {
+      utils.showToast('Chỉ Admin hệ thống mới có quyền cấp mã chuyển giao.', 'error');
+      return;
+    }
+    const staffEmailSet = buildAdminStaffEmailSet(supaAuth);
+    const profiles = (Array.isArray(supaAuth.adminProfiles) ? supaAuth.adminProfiles : []).filter(function (p) {
+      if (!p || isStaffAccountProfile(p, supaAuth, staffEmailSet)) return false;
+      const r = String(p.role || '').trim().toLowerCase();
+      return r !== 'admin' && r !== 'super_admin';
+    });
+    const optionsHTML = profiles
+      .map(function (p) {
+        const pid = String(p.id || '');
+        const pemail = String(p.email || pid);
+        return '<option value="' + utils.escapeHTML(pid) + '">' + utils.escapeHTML(pemail) + ' (' + utils.escapeHTML(pid.slice(0, 8)) + '...)</option>';
+      })
+      .join('');
+
+    openModal({
+      title: '🔑 Cấp mã chuyển giao backup',
+      bodyHTML:
+        '<p class="small text-muted" style="margin:0 0 12px 0">Tạo mã dùng 1 lần (mặc định hết hạn sau 24 giờ) để chủ salon khôi phục file JSON cũ sang email mới.</p>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="admin-transfer-from-select">Tài khoản nguồn (chủ salon cũ)</label>' +
+        '  <select id="admin-transfer-from-select" class="input">' +
+        '    <option value="">-- Chọn từ danh sách hoặc nhập UUID bên dưới --</option>' +
+        optionsHTML +
+        '  </select>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="admin-transfer-from-uuid">UUID tài khoản nguồn (from_owner_user_id) *</label>' +
+        '  <input id="admin-transfer-from-uuid" class="input" type="text" placeholder="Ví dụ: 11111111-2222-3333-4444-555555555555" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="admin-transfer-to-email">Email tài khoản mới (to_email) *</label>' +
+        '  <input id="admin-transfer-to-email" class="input" type="email" placeholder="email.moi@gmail.com" />' +
+        '</div>' +
+        '<div class="form-group" style="margin-bottom:8px">' +
+        '  <label class="form-label" for="admin-transfer-hours">Thời hạn mã (giờ)</label>' +
+        '  <input id="admin-transfer-hours" class="input" type="number" min="1" max="168" value="24" />' +
+        '</div>' +
+        '<div id="admin-transfer-result" class="small" style="min-height:20px"></div>',
+      onMount: function (bodyEl) {
+        const sel = bodyEl.querySelector('#admin-transfer-from-select');
+        const uuidInp = bodyEl.querySelector('#admin-transfer-from-uuid');
+        if (sel && uuidInp) {
+          sel.addEventListener('change', function () {
+            if (sel.value) uuidInp.value = sel.value;
+          });
+        }
+      },
+      buttons: [
+        { label: 'Đóng', className: 'btn-outline' },
+        {
+          label: 'Tạo mã (24h)',
+          className: 'btn-primary',
+          id: 'btn-admin-create-transfer-code',
+          onClick: async function (_closeFn, bodyEl) {
+            const uuidInp = bodyEl.querySelector('#admin-transfer-from-uuid');
+            const emailInp = bodyEl.querySelector('#admin-transfer-to-email');
+            const hoursInp = bodyEl.querySelector('#admin-transfer-hours');
+            const resEl = bodyEl.querySelector('#admin-transfer-result');
+            const btn = document.getElementById('btn-admin-create-transfer-code');
+            const fromUid = uuidInp ? uuidInp.value.trim() : '';
+            const toEmail = emailInp ? emailInp.value.trim().toLowerCase() : '';
+            const hours = hoursInp ? Number(hoursInp.value) || 24 : 24;
+
+            if (!fromUid || !toEmail || toEmail.indexOf('@') === -1) {
+              if (resEl) {
+                resEl.style.color = 'var(--danger, #dc2626)';
+                resEl.textContent = 'Vui lòng nhập đầy đủ UUID tài khoản nguồn và Email đích hợp lệ.';
+              }
+              return;
+            }
+            if (btn) {
+              btn.disabled = true;
+              btn.textContent = 'Đang tạo...';
+            }
+            const out = await App.supabaseSync.createBackupTransferCode(fromUid, toEmail, hours);
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = 'Tạo mã (24h)';
+            }
+            if (!out || out.ok !== true) {
+              if (resEl) {
+                resEl.style.color = 'var(--danger, #dc2626)';
+                resEl.textContent = (out && out.error) || 'Không thể tạo mã chuyển giao.';
+              }
+              return;
+            }
+            const expStr = out.expires_at ? utils.formatDateTimeVN(out.expires_at) : (hours + 'h');
+            if (resEl) {
+              resEl.style.color = '';
+              resEl.innerHTML =
+                '<div style="padding:10px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);margin-top:6px">' +
+                '  <div><strong>Mã chuyển giao:</strong> <code style="font-size:1.05em;font-weight:700">' + utils.escapeHTML(out.code) + '</code></div>' +
+                '  <div class="mt-1">Áp dụng cho email: <strong>' + utils.escapeHTML(out.to_email) + '</strong></div>' +
+                '  <div>Hết hạn lúc: ' + utils.escapeHTML(expStr) + ' (chỉ dùng 1 lần)</div>' +
+                '</div>';
+            }
+            utils.showToast('Đã tạo mã chuyển giao: ' + out.code, 'success');
           }
         }
       ]
@@ -23416,11 +23935,11 @@
           uiState.employeesConfigSelectedId = emp.id;
           uiState.activeTab = 'employees';
           const codeInp = document.getElementById('emp-cfg-access-code');
-          let newCode = codeInp ? codeInp.value.trim() : '';
-          if (!/^\d{10}$/.test(newCode)) {
+          let newCode = codeInp ? codeInp.value.replace(/\s+/g, '').toUpperCase() : '';
+          if (!/^[A-Z]{10}$/.test(newCode)) {
             newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
               ? await App.supabaseSync.generateUniqueStaffCode10()
-              : String(Math.floor(1000000000 + Math.random() * 9000000000));
+              : App.supabaseSync.generate10DigitCode();
           }
           emp.loginCode = newCode;
           emp.accessCode = newCode;
@@ -23541,8 +24060,8 @@
           const emp = getEmployee(empId);
           if (!emp) return;
           askConfirm({
-            title: '🔄 Đổi / Cấp lại mã 10 số',
-            message: 'Cấp mã đăng nhập 10 số mới cho ' + (emp.name || 'nhân viên') + '? Mã cũ sẽ bị vô hiệu hóa ngay lập tức.',
+            title: '🔄 Đổi / Cấp lại mã đăng nhập',
+            message: 'Cấp mã đăng nhập 10 chữ cái (A-Z) mới cho ' + (emp.name || 'nhân viên') + '? Mã cũ sẽ bị vô hiệu hóa ngay lập tức.',
             confirmLabel: 'Cấp mã mới',
             confirmClass: 'btn-primary'
           }).then(async function (ans) {
@@ -23550,10 +24069,10 @@
             actEl.disabled = true;
             const newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
               ? await App.supabaseSync.generateUniqueStaffCode10()
-              : String(Math.floor(1000000000 + Math.random() * 9000000000));
+              : App.supabaseSync.generate10DigitCode();
             emp.loginCode = newCode;
             emp.accessCode = newCode;
-            if (!emp.email) emp.email = newCode + '@staff.local';
+            if (!emp.email || /@staff\.local$/i.test(emp.email)) emp.email = newCode.toLowerCase() + '@staff.local';
             if (App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
               const res = await App.supabaseSync.provisionStaffAccess(emp, { loginCode: newCode });
               actEl.disabled = false;
@@ -23561,18 +24080,20 @@
                 emp.codeVersion = res.codeVersion;
                 if (res.email) emp.email = res.email;
                 storage.saveStateRaw(state);
-                utils.showToast('Đã cấp lại mã 10 số mới (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
+                utils.showToast('Đã cấp lại mã mới (' + newCode + ') cho ' + (emp.name || '') + '!', 'success');
                 renderEmployees();
+                if (uiState.activeTab === 'settings') renderSettings();
                 openEmployeeAccessShareModal({ email: emp.email, loginCode: newCode, code: newCode, empName: emp.name || '' });
               } else {
-                utils.showToast((res && res.error) || 'Không thể cấp lại mã 10 số.', 'error');
+                utils.showToast((res && res.error) || 'Không thể cấp lại mã đăng nhập.', 'error');
               }
             } else {
               actEl.disabled = false;
               emp.codeVersion = (Number(emp.codeVersion) || 0) + 1;
               storage.saveStateRaw(state);
-              utils.showToast('Đã cấp lại mã 10 số mới (' + newCode + ')!', 'success');
+              utils.showToast('Đã cấp lại mã mới (' + newCode + ')!', 'success');
               renderEmployees();
+              if (uiState.activeTab === 'settings') renderSettings();
             }
           });
           return;
@@ -25126,19 +25647,131 @@
                 className: 'btn-primary',
                 onClick: async function (close) {
                   close();
+                  const prevCloseSnap = rec.previousCloseSnapshot || null;
+                  const nextCloseCount = Math.max(1, Math.trunc(Number(rec.closeCount) || 0) + 1);
+                  const isRecloseAfterUndo = Boolean(
+                    rec.reopenedFromClose === true ||
+                    prevCloseSnap ||
+                    (Number(rec.closeCount) || 0) >= 1
+                  );
                   const nextRec = Object.assign({}, rec, {
                     isClosed: true,
                     closedAt: getNowHHMM(),
                     unlockRequested: false,
-                    reopenedFromClose: false
+                    reopenedFromClose: false,
+                    previousCloseSnapshot: prevCloseSnap,
+                    closeCount: nextCloseCount
                   });
                   const okClosed = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, '');
                   if (okClosed) {
                     utils.showToast('Đã chốt sổ thành công! Khi về nhớ chấm công.', 'success', 7000);
+                    const curSnapshot = {
+                      closedAt: nextRec.closedAt,
+                      itemCount: Array.isArray(nextRec.items) ? nextRec.items.length : 0,
+                      totalCash: totals.totalCash,
+                      totalCard: totals.totalCard,
+                      totalRevenue: totals.totalRevenue,
+                      totalTip: totals.totalTip,
+                      advanceAmount: totals.advanceAmount
+                    };
+                    const diffLine = function (lbl, curVal, prevVal, isMoney) {
+                      const dVal = curVal - prevVal;
+                      const diffStr = dVal === 0
+                        ? ''
+                        : ' <span class="small ' + (dVal > 0 ? 'text-success' : 'text-danger') + '">(' + (dVal > 0 ? '+' : '-') + (isMoney ? utils.formatPLN(Math.abs(dVal), true) : Math.abs(dVal)) + ')</span>';
+                      return '<div class="summary-line"><span>' + lbl + '</span><strong>' + (isMoney ? utils.formatPLN(curVal, true) : curVal) + diffStr + '</strong></div>';
+                    };
+                    const compareHTML = isRecloseAfterUndo && prevCloseSnap
+                      ? '<div class="payslip-summary-box mb-2">' +
+                        '  <div class="fw-bold small mb-1" style="color:#b45309">1. Lần chốt trước (' + utils.escapeHTML(prevCloseSnap.closedAt || '--:--') + ')</div>' +
+                        '  <div class="summary-line"><span>Số phiếu:</span><strong>' + (prevCloseSnap.itemCount || 0) + ' phiếu</strong></div>' +
+                        '  <div class="summary-line"><span>TM / Thẻ:</span><strong class="money">' + utils.formatPLN(prevCloseSnap.totalCash || 0, false) + ' / ' + utils.formatPLN(prevCloseSnap.totalCard || 0, false) + '</strong></div>' +
+                        '  <div class="summary-line"><span>Doanh thu:</span><strong class="money">' + utils.formatPLN(prevCloseSnap.totalRevenue || 0, true) + '</strong></div>' +
+                        '  <div class="summary-line"><span>Tip:</span><strong class="money">' + utils.formatPLN(prevCloseSnap.totalTip || 0, true) + '</strong></div>' +
+                        '</div>' +
+                        '<div class="payslip-summary-box mb-2">' +
+                        '  <div class="fw-bold small mb-1" style="color:#0f766e">2. Lần này (' + utils.escapeHTML(curSnapshot.closedAt) + ')</div>' +
+                        diffLine('Số phiếu:', curSnapshot.itemCount, prevCloseSnap.itemCount || 0, false) +
+                        diffLine('Tiền mặt (TM):', curSnapshot.totalCash, prevCloseSnap.totalCash || 0, true) +
+                        diffLine('Thẻ:', curSnapshot.totalCard, prevCloseSnap.totalCard || 0, true) +
+                        diffLine('Doanh thu:', curSnapshot.totalRevenue, prevCloseSnap.totalRevenue || 0, true) +
+                        diffLine('Tip:', curSnapshot.totalTip, prevCloseSnap.totalTip || 0, true) +
+                        '</div>'
+                      : '';
+                    const modalBannerHTML = isRecloseAfterUndo
+                      ? '<div class="banner banner-danger mb-2"><span>📸 <strong>Yêu cầu lưu ảnh:</strong> Bạn vừa chốt sổ lại sau khi hoàn tác. Vui lòng bấm <strong>"Lưu ảnh về máy"</strong> để làm bằng chứng đối chiếu trước khi đóng.</span></div>'
+                      : '<div class="banner banner-info mb-2"><span>💡 <strong>Khuyến nghị:</strong> Nên lưu ảnh xác nhận chốt sổ về máy để làm bằng chứng đối chiếu nếu có sai số khi nhận lương.</span></div>';
+
                     openModal({
-                      title: '✅ Đã chốt sổ thành công!',
-                      bodyHTML: '<p class="mb-0">Dữ liệu hôm nay đã được khóa và đồng bộ về Chủ salon.<br><strong>Khi về nhớ chấm công.</strong></p>',
-                      buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
+                      title: isRecloseAfterUndo ? '✅ Đã chốt sổ lại — Yêu cầu lưu ảnh' : '✅ Đã chốt sổ thành công!',
+                      preventDismiss: isRecloseAfterUndo,
+                      bodyHTML:
+                        '<p class="mb-2">Dữ liệu hôm nay đã được khóa và đồng bộ về Chủ salon. <strong>Khi về nhớ chấm công.</strong></p>' +
+                        modalBannerHTML +
+                        compareHTML +
+                        '<div id="staff-close-receipt-preview" class="hidden mt-2"></div>' +
+                        (isRecloseAfterUndo
+                          ? '<div class="mt-2" style="text-align:right">' +
+                            '  <button type="button" class="btn btn-ghost btn-xs text-muted" id="btn-skip-close-receipt">Bỏ qua (lỗi tải ảnh / đã chụp màn hình)</button>' +
+                            '</div>'
+                          : ''),
+                      onMount: function (bodyEl, forceCloseFn) {
+                        const skipBtn = bodyEl.querySelector('#btn-skip-close-receipt');
+                        if (skipBtn) {
+                          skipBtn.addEventListener('click', function () {
+                            forceCloseFn(true);
+                          });
+                        }
+                      },
+                      buttons: [
+                        {
+                          label: '📥 Lưu ảnh về máy',
+                          className: 'btn-primary',
+                          onClick: async function (_c, bodyEl) {
+                            if (!App.exporter || typeof App.exporter.exportStaffCloseReceiptPNG !== 'function') {
+                              utils.showToast('Không thể tạo ảnh lúc này.', 'error');
+                              return;
+                            }
+                            const resImg = await App.exporter.exportStaffCloseReceiptPNG({
+                              salonName: typeof getAppName === 'function' ? getAppName() : 'Salon',
+                              empName: emp.name || 'Nhân viên',
+                              dateISO: dateISO,
+                              current: curSnapshot,
+                              previous: isRecloseAfterUndo ? prevCloseSnap : null
+                            });
+                            if (resImg && resImg.ok) {
+                              uiState.modalPreventDismiss = false;
+                              const doneBtn = document.getElementById('btn-close-receipt-done');
+                              if (doneBtn) doneBtn.disabled = false;
+                              const closeX = document.getElementById('modal-close-x');
+                              if (closeX) closeX.classList.remove('hidden');
+                              const prevBox = bodyEl.querySelector('#staff-close-receipt-preview');
+                              if (prevBox && resImg.dataUrl) {
+                                prevBox.innerHTML =
+                                  '<div class="small text-success fw-600 mb-1">✅ Đã xuất ảnh! Nếu máy không tự tải, nhấn giữ vào ảnh dưới để lưu:</div>' +
+                                  '<img src="' + resImg.dataUrl + '" alt="Ảnh chốt sổ" style="width:100%;border-radius:8px;border:1px solid var(--border)" />';
+                                prevBox.classList.remove('hidden');
+                              }
+                              utils.showToast('Đã tạo ảnh xác nhận chốt sổ!', 'success');
+                            } else {
+                              utils.showToast('Lỗi xuất ảnh. Bạn có thể bấm Bỏ qua và chụp màn hình.', 'warning');
+                            }
+                          }
+                        },
+                        {
+                          id: 'btn-close-receipt-done',
+                          label: 'Đóng / Xong',
+                          className: 'btn-outline',
+                          disabled: isRecloseAfterUndo,
+                          onClick: function (closeFn) {
+                            if (uiState.modalPreventDismiss) {
+                              utils.showToast('Vui lòng bấm "Lưu ảnh về máy" trước khi đóng.', 'warning');
+                              return;
+                            }
+                            closeFn(true);
+                          }
+                        }
+                      ]
                     });
                   }
                 }
@@ -25634,6 +26267,17 @@
                         return x && x.employeeId === emp.id && x.date === dISO;
                       });
                       if (target) {
+                        const prevTotals = computeStaffDayTotals(target);
+                        target.previousCloseSnapshot = {
+                          closedAt: target.closedAt || '',
+                          itemCount: Array.isArray(target.items) ? target.items.length : 0,
+                          totalCash: prevTotals.totalCash,
+                          totalCard: prevTotals.totalCard,
+                          totalRevenue: prevTotals.totalRevenue,
+                          totalTip: prevTotals.totalTip,
+                          advanceAmount: prevTotals.advanceAmount
+                        };
+                        target.closeCount = Math.max(1, Math.trunc(Number(target.closeCount) || 1));
                         target.isClosed = false;
                         target.closedAt = '';
                         target.unlockRequested = false;
@@ -26396,11 +27040,12 @@
           const loginInp = document.getElementById('auth-staff-login-input');
           const rememberChk = document.getElementById('auth-staff-remember');
           const errEl = document.getElementById('auth-staff-error');
-          const loginVal = loginInp ? loginInp.value.trim() : '';
+          const loginVal = loginInp ? loginInp.value.replace(/\s+/g, '').toUpperCase() : '';
+          if (loginInp) loginInp.value = loginVal;
 
-          if (!/^\d{10}$/.test(loginVal)) {
+          if (!/^[A-Z]{10}$/.test(loginVal) && !/^\d{10}$/.test(loginVal)) {
             if (errEl) {
-              errEl.textContent = 'Vui lòng nhập đúng Mã đăng nhập gồm 10 chữ số.';
+              errEl.textContent = 'Nhập 10 chữ cái (A-Z, không có số).';
               errEl.classList.remove('hidden');
             }
             return;
@@ -26434,10 +27079,59 @@
           });
           return;
         }
+        if (action === 'flush-pending-sync-queue') {
+          if (!App.supabaseSync || typeof App.supabaseSync.flushPendingSyncQueue !== 'function') return;
+          uiState.pendingSyncModalDeferred = false;
+          actEl.disabled = true;
+          App.supabaseSync.flushPendingSyncQueue({ manual: true }).finally(function () {
+            actEl.disabled = false;
+            renderSystemChrome();
+          });
+          return;
+        }
+        if (action === 'export-salon-day-png') {
+          const dISO = actEl.getAttribute('data-date') || uiState.dailyDate || utils.todayISO();
+          if (!App.exporter || typeof App.exporter.exportSalonDayClosePNG !== 'function') return;
+          const empRows = getActiveEmployees().map(function (emp) {
+            const de = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).find(function (e) {
+              return e && String(e.employeeId || '') === String(emp.id) && String(e.date || '') === dISO;
+            });
+            const cash = de && !de.isOffDay ? Math.max(0, Math.trunc(Number(de.cash) || 0)) : 0;
+            const card = de && !de.isOffDay ? Math.max(0, Math.trunc(Number(de.card) || 0)) : 0;
+            const rev = de && !de.isOffDay ? Math.max(0, Math.trunc(Number(de.revenue) || (cash + card))) : 0;
+            const tip = de && !de.isOffDay ? Math.max(0, Math.trunc(Number(de.tip) || 0)) : 0;
+            return { name: emp.name, cash: cash, card: card, revenue: rev, tip: tip };
+          });
+          const finDay = getSalonDayFinance(dISO);
+          const empCashSum = empRows.reduce(function (s, r) { return s + r.cash; }, 0);
+          const empCardSum = empRows.reduce(function (s, r) { return s + r.card; }, 0);
+          const empRevSum = empRows.reduce(function (s, r) { return s + r.revenue; }, 0);
+          const empTipSum = empRows.reduce(function (s, r) { return s + r.tip; }, 0);
+          const dayExpList = (state && state.salonDailyExpenses && Array.isArray(state.salonDailyExpenses[dISO])) ? state.salonDailyExpenses[dISO] : [];
+          const dayExpSum = dayExpList.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x && x.amount) || 0)); }, 0);
+          const cashVal = finDay && finDay.cash !== null ? finDay.cash : empCashSum;
+          const cardVal = finDay && finDay.card !== null ? finDay.card : empCardSum;
+          App.exporter.exportSalonDayClosePNG({
+            salonName: typeof getAppName === 'function' ? getAppName() : 'Salon',
+            dateISO: dISO,
+            totalRevenue: empRevSum,
+            totalCash: cashVal,
+            totalCard: cardVal,
+            totalTip: empTipSum,
+            totalExpenses: dayExpSum,
+            cashRemaining: cashVal - dayExpSum,
+            employees: empRows
+          });
+          return;
+        }
+        if (action === 'export-salon-period-csv') {
+          if (!App.exporter || typeof App.exporter.exportSalonPeriodSummaryCSV !== 'function') return;
+          const nowDt = new Date();
+          App.exporter.exportSalonPeriodSummaryCSV(state, uiState.salonYear || nowDt.getFullYear(), uiState.salonMonth || (nowDt.getMonth() + 1));
+          return;
+        }
         if (action === 'supabase-logout') {
-          if (!App.supabaseSync) return;
-          uiState.employeePortalMode = false;
-          App.supabaseSync.signOut();
+          confirmSignOutWithPendingCheck(false);
           return;
         }
         if (action === 'supabase-push-local') {
@@ -26460,6 +27154,108 @@
           App.supabaseSync.loadOwnerStaffAccounts().then(function () {
             actEl.disabled = false;
             renderSettings();
+          });
+          return;
+        }
+        if (action === 'salon-review-unused-staff') {
+          if (App.supabaseSync && typeof App.supabaseSync.loadOwnerStaffAccounts === 'function') {
+            await App.supabaseSync.loadOwnerStaffAccounts();
+          }
+          const part = getSalonStaffAccountsPartition();
+          const unusedRows = part.unusedRows || [];
+          if (!unusedRows.length) {
+            utils.showToast('Không còn tài khoản cũ hoặc mã 10 số dư thừa nào trên hệ thống.', 'success');
+            return;
+          }
+          openModal({
+            title: '🧹 Rà soát tài khoản không còn dùng (' + unusedRows.length + ')',
+            large: true,
+            bodyHTML:
+              '<div class="banner banner-info mb-2">' +
+              '  <span>🛡️ <strong>An toàn dữ liệu:</strong> Chỉ xóa quyền đăng nhập của nhân viên đã nghỉ/ẩn/không còn dùng. Không xóa Chủ salon, Super Admin và không làm mất lịch sử chốt sổ / tính lương các tháng cũ.</span>' +
+              '</div>' +
+              '<div class="table-wrap">' +
+              '  <table class="data-table">' +
+              '    <thead><tr><th style="width:36px">Chọn</th><th>Tên nhân viên</th><th>Email</th><th>Lý do</th></tr></thead>' +
+              '    <tbody>' +
+              unusedRows
+                .map(function (u, idx) {
+                  return (
+                    '<tr>' +
+                    '  <td><input type="checkbox" class="unused-staff-chk" data-idx="' + idx + '" checked /></td>' +
+                    '  <td class="fw-600">' + utils.escapeHTML(u.empName) + '</td>' +
+                    '  <td>' + utils.escapeHTML(u.email) + '</td>' +
+                    '  <td class="small text-muted">' + utils.escapeHTML(u.reason) + '</td>' +
+                    '</tr>'
+                  );
+                })
+                .join('') +
+              '    </tbody>' +
+              '  </table>' +
+              '</div>',
+            buttons: [
+              { label: 'Đóng', className: 'btn-outline' },
+              {
+                label: '🗑️ Xóa vĩnh viễn các tài khoản đã chọn',
+                className: 'btn-danger',
+                onClick: async function (closeFn, bodyEl) {
+                  const selected = [];
+                  bodyEl.querySelectorAll('.unused-staff-chk:checked').forEach(function (chk) {
+                    const idx = Number(chk.getAttribute('data-idx'));
+                    if (Number.isInteger(idx) && unusedRows[idx]) selected.push(unusedRows[idx]);
+                  });
+                  if (!selected.length) {
+                    utils.showToast('Vui lòng chọn ít nhất 1 tài khoản để xóa.', 'warning');
+                    return;
+                  }
+                  const confirmAns = await askConfirm({
+                    title: '⚠️ Xác nhận xóa vĩnh viễn',
+                    message:
+                      'Bạn chắc chắn muốn xóa vĩnh viễn ' +
+                      selected.length +
+                      ' tài khoản nhân viên không còn dùng khỏi máy cục bộ và Supabase? Lịch sử lương và chốt sổ cũ vẫn được giữ nguyên.',
+                    confirmLabel: 'Xóa vĩnh viễn (' + selected.length + ')',
+                    confirmClass: 'btn-danger'
+                  });
+                  if (!confirmAns || !confirmAns.confirmed) return;
+
+                  let deletedCount = 0;
+                  const errors = [];
+                  for (let i = 0; i < selected.length; i++) {
+                    const item = selected[i];
+                    const res = await App.supabaseSync.deleteStaffAccount({
+                      id: item.rowId,
+                      email: item.email,
+                      salonId: item.salonId,
+                      salonOwnerId: item.salonOwnerId
+                    });
+                    if (res && res.ok) {
+                      deletedCount++;
+                      const matchedEmp = (state.employees || []).find(function (e) {
+                        return e && (e.id === item.empId || String(e.email || '').trim().toLowerCase() === item.email);
+                      });
+                      if (matchedEmp) {
+                        matchedEmp.email = '';
+                        matchedEmp.accessCode = '';
+                      }
+                    } else {
+                      errors.push(item.email + ': ' + ((res && res.error) || 'Lỗi không xác định'));
+                    }
+                  }
+                  if (deletedCount > 0) {
+                    storage.saveState(state);
+                    await App.supabaseSync.loadOwnerStaffAccounts();
+                    renderSettings();
+                  }
+                  if (errors.length) {
+                    utils.showToast('Đã xóa ' + deletedCount + ' TK. Lỗi: ' + errors.join('; '), 'warning', 7000);
+                  } else {
+                    utils.showToast('Đã xóa sạch ' + deletedCount + ' tài khoản không còn dùng!', 'success');
+                  }
+                  closeFn(true);
+                }
+              }
+            ]
           });
           return;
         }
@@ -27391,6 +28187,64 @@
           openAdminSuperAdminsModal();
           return;
         }
+        if (action === 'settings-create-backup-transfer-code') {
+          const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+          if (!supaAuth || !supaAuth.isAdmin || typeof App.supabaseSync.createBackupTransferCodeByEmail !== 'function') {
+            utils.showToast('Chỉ Admin hệ thống mới có quyền tạo mã chuyển giao.', 'error');
+            return;
+          }
+          const fromInp = document.getElementById('settings-transfer-from-email');
+          const toInp = document.getElementById('settings-transfer-to-email');
+          const resEl = document.getElementById('settings-transfer-result');
+          const fromEmail = fromInp ? fromInp.value.trim().toLowerCase() : '';
+          const toEmail = toInp ? toInp.value.trim().toLowerCase() : '';
+          if (!fromEmail || fromEmail.indexOf('@') === -1 || !toEmail || toEmail.indexOf('@') === -1) {
+            if (resEl) {
+              resEl.style.color = 'var(--danger, #dc2626)';
+              resEl.textContent = 'Vui lòng nhập đầy đủ Email cũ và Email mới hợp lệ.';
+            }
+            return;
+          }
+          actEl.disabled = true;
+          actEl.textContent = 'Đang tạo mã...';
+          App.supabaseSync.createBackupTransferCodeByEmail(fromEmail, toEmail, 24).then(function (out) {
+            actEl.disabled = false;
+            actEl.textContent = 'Tạo mã (hiệu lực 24h)';
+            if (!out || out.ok !== true) {
+              if (resEl) {
+                resEl.style.color = 'var(--danger, #dc2626)';
+                resEl.textContent = (out && out.error) || 'Không thể tạo mã chuyển giao.';
+              }
+              return;
+            }
+            const expStr = out.expires_at ? utils.formatDateTimeVN(out.expires_at) : '24 giờ';
+            if (resEl) {
+              resEl.style.color = '';
+              resEl.innerHTML =
+                '<div style="padding:10px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35)">' +
+                '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+                '    <span><strong>Mã chuyển giao:</strong> <code style="font-size:1.05em;font-weight:700">' + utils.escapeHTML(out.code) + '</code></span>' +
+                '    <button type="button" class="btn btn-xs btn-outline" data-action="copy-transfer-code" data-code="' + utils.escapeHTML(out.code) + '">📋 Sao chép mã</button>' +
+                '  </div>' +
+                '  <div class="mt-1">Từ: <strong>' + utils.escapeHTML(out.from_email || fromEmail) + '</strong> → Sang: <strong>' + utils.escapeHTML(out.to_email || toEmail) + '</strong></div>' +
+                '  <div>Hiệu lực đến: ' + utils.escapeHTML(expStr) + ' (chỉ dùng 1 lần)</div>' +
+                '</div>';
+            }
+            utils.showToast('Đã tạo mã chuyển giao: ' + out.code, 'success');
+          });
+          return;
+        }
+        if (action === 'copy-transfer-code') {
+          const code = actEl.getAttribute('data-code') || '';
+          if (code && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () {
+              utils.showToast('Đã sao chép mã: ' + code, 'success');
+            }).catch(function () {
+              utils.showToast('Mã: ' + code, 'info');
+            });
+          }
+          return;
+        }
         if (action === 'admin-open-total-salons-modal') {
           openTotalSalonsSummaryModal();
           return;
@@ -27405,20 +28259,7 @@
           return;
         }
         if (action === 'admin-confirm-logout') {
-          if (!App.supabaseSync) return;
-          askConfirm({
-            title: '🚪 Đăng xuất',
-            message: 'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Admin?',
-            confirmLabel: 'Đăng xuất',
-            confirmClass: 'btn-danger'
-          }).then(function (ans) {
-            if (ans && ans.confirmed) {
-              uiState.employeePortalMode = false;
-              uiState.adminReorderMode = false;
-              uiState.adminActiveModal = '';
-              App.supabaseSync.signOut();
-            }
-          });
+          confirmSignOutWithPendingCheck(true);
           return;
         }
         if (action === 'admin-add-salon-inline') {
@@ -27614,11 +28455,11 @@
           const emp = (state.employees || []).find(function (e) { return e.id === empId; });
           if (!emp) return;
           const codeInp = document.getElementById('emp-access-code-input');
-          let newCode = codeInp ? codeInp.value.trim() : '';
-          if (!/^\d{10}$/.test(newCode)) {
+          let newCode = codeInp ? codeInp.value.replace(/\s+/g, '').toUpperCase() : '';
+          if (!/^[A-Z]{10}$/.test(newCode)) {
             newCode = App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function'
               ? await App.supabaseSync.generateUniqueStaffCode10()
-              : String(Math.floor(1000000000 + Math.random() * 9000000000));
+              : App.supabaseSync.generate10DigitCode();
           }
           emp.loginCode = newCode;
           emp.accessCode = newCode;
@@ -29621,14 +30462,14 @@
       '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
       '  </div>' +
       (function () {
-        const rawSaved = savedStaff ? String(savedStaff.email || '').trim() : '';
-        const savedCode10 = /^\d{10}$/.test(rawSaved) ? rawSaved : '';
+        const rawSaved = savedStaff ? String(savedStaff.email || '').replace(/\s+/g, '').toUpperCase() : '';
+        const savedCode10 = (/^[A-Z]{10}$/.test(rawSaved) || /^\d{10}$/.test(rawSaved)) ? rawSaved : '';
         return (
           '  <form id="auth-staff-form" class="auth-section-box" novalidate>' +
           '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
           '    <div class="form-group">' +
-          '      <label id="auth-staff-login-label" class="form-label" for="auth-staff-login-input">Mã đăng nhập (10 số)</label>' +
-          '      <input id="auth-staff-login-input" type="text" inputmode="numeric" maxlength="10" autocapitalize="none" autocorrect="off" spellcheck="false" class="input" value="' + utils.escapeHTML(savedCode10) + '" placeholder="Nhập 10 chữ số (VD: 0123456789)" autocomplete="one-time-code" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10);" />' +
+          '      <label id="auth-staff-login-label" class="form-label" for="auth-staff-login-input">Mã đăng nhập (10 chữ cái A-Z)</label>' +
+          '      <input id="auth-staff-login-input" type="text" inputmode="text" maxlength="10" autocapitalize="characters" autocorrect="off" spellcheck="false" class="input" value="' + utils.escapeHTML(savedCode10) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" autocomplete="one-time-code" oninput="this.value=this.value.replace(/[^a-zA-Z0-9]/g,\'\').toUpperCase().slice(0,10);" />' +
           '    </div>' +
           '    <label class="auth-remember-row">' +
           '      <input id="auth-staff-remember" type="checkbox"' + (!savedStaff || savedStaff.remember ? ' checked' : '') + ' />' +
@@ -30008,6 +30849,14 @@
           renderAll();
         },
         onAuthChanged: handleSupabaseAuthChanged,
+        onPendingQueueChanged: function (summary) {
+          renderSystemChrome();
+          if (summary && summary.flushedAll) {
+            closeModal(true);
+          } else if (summary && summary.failed && Array.isArray(summary.mine) && summary.mine.length > 0) {
+            showPendingSyncAlertModal(summary);
+          }
+        },
         onAttendanceChanged: function () {
           uiState.ownerAttLoadedKey = '';
           if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode) {

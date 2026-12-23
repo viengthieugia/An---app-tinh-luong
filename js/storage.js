@@ -858,15 +858,30 @@
           reason: 'Bạn đã thực hiện ' + changes + ' thay đổi nhưng chưa từng sao lưu dữ liệu JSON.'
         };
       }
+      const nowDt = new Date();
+      const isWeekendOrMonthEnd = nowDt.getDay() === 0 || nowDt.getDate() >= 28;
       if (lastBackupAt) {
         const lastMs = new Date(lastBackupAt).getTime();
         if (Number.isFinite(lastMs)) {
           const days = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
+          if (days >= 7 && isWeekendOrMonthEnd && changes > 0) {
+            return {
+              needed: true,
+              reason:
+                'Cuối tuần / cuối kỳ lương — nên tải file sao lưu JSON & CSV về máy, Google Drive hoặc iCloud (' +
+                Math.floor(days) +
+                ' ngày chưa sao lưu).'
+            };
+          }
           if (days >= 14) {
             return {
               needed: true,
               reason:
-                'Đã ' + Math.floor(days) + ' ngày kể từ lần sao lưu JSON gần nhất (' + changes + ' thay đổi mới).'
+                'Đã ' +
+                Math.floor(days) +
+                ' ngày kể từ lần sao lưu gần nhất (' +
+                changes +
+                ' thay đổi mới). Nên lưu file về máy / Drive / iCloud.'
             };
           }
         }

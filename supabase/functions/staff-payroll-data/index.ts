@@ -461,18 +461,39 @@ Deno.serve(async (req: Request) => {
       if (!targetRec) {
         return reply(404, { error: 'Không tìm thấy bản ghi chốt sổ của nhân viên trong ngày này.' });
       }
-      const nextStaffDayEntries = existingStaffArr.map((x) =>
-        x && String(x.employeeId ?? '') === targetEmpId
-          ? {
-              ...x,
-              isClosed: false,
-              closedAt: '',
-              unlockRequested: false,
-              unlockRequestedAt: '',
-              reopenedFromClose: true
-            }
-          : x
-      );
+      const nextStaffDayEntries = existingStaffArr.map((x) => {
+        if (!x || String(x.employeeId ?? '') !== targetEmpId) return x;
+        const xItems = Array.isArray(x.items) ? (x.items as Json[]) : [];
+        let snapCash = 0;
+        let snapCard = 0;
+        let snapTip = 0;
+        for (const it of xItems) {
+          if (!it) continue;
+          const a = Math.max(0, Math.trunc(Number(it.amount) || 0));
+          const t = Math.max(0, Math.trunc(Number(it.tip) || 0));
+          if (String(it.paymentMethod ?? 'cash') === 'card') snapCard += a;
+          else snapCash += a;
+          snapTip += t;
+        }
+        return {
+          ...x,
+          previousCloseSnapshot: {
+            closedAt: String(x.closedAt ?? ''),
+            itemCount: xItems.length,
+            totalCash: snapCash,
+            totalCard: snapCard,
+            totalRevenue: snapCash + snapCard,
+            totalTip: snapTip,
+            advanceAmount: Math.max(0, Math.trunc(Number(x.advanceAmount) || 0))
+          },
+          closeCount: Math.max(1, Math.trunc(Number(x.closeCount) || 1)),
+          isClosed: false,
+          closedAt: '',
+          unlockRequested: false,
+          unlockRequestedAt: '',
+          reopenedFromClose: true
+        };
+      });
       const nextPayload: Json = {
         ...existingPayload,
         staffDayEntries: nextStaffDayEntries
@@ -660,6 +681,11 @@ Deno.serve(async (req: Request) => {
         closedAt,
         unlockRequested: isClosed ? Boolean(prevMine?.unlockRequested) : false,
         reopenedFromClose: isClosed ? false : Boolean(prevMine?.reopenedFromClose || rawEntry.reopenedFromClose),
+        previousCloseSnapshot: rawEntry.previousCloseSnapshot ?? prevMine?.previousCloseSnapshot ?? null,
+        closeCount: Math.max(
+          Math.trunc(Number(rawEntry.closeCount) || 0),
+          Math.trunc(Number(prevMine?.closeCount) || 0)
+        ),
         updatedAt: new Date().toISOString()
       };
 

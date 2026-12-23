@@ -896,13 +896,35 @@
     }, 60);
   }
 
+  function maskEmailForBackup(email) {
+    const s = String(email || '').trim();
+    if (!s || s.indexOf('@') === -1) return '';
+    const parts = s.split('@');
+    const local = parts[0] || '';
+    const domain = parts[1] || '';
+    const prefix = local.slice(0, Math.min(2, local.length));
+    return prefix + '***@' + domain;
+  }
+
   function exportBackupJSON(state) {
     try {
       const salonName = (state && state.settings && state.settings.appName) || 'Salon của tôi';
+      const supaAuth = App.supabaseSync && App.supabaseSync.authState ? App.supabaseSync.authState : null;
+      const sessUser = supaAuth && supaAuth.session && supaAuth.session.user ? supaAuth.session.user : null;
+      const backupOwnerUserId = String(
+        (supaAuth && supaAuth.inspectingOwner && supaAuth.inspectingOwner.ownerId) ||
+        (sessUser && sessUser.id) ||
+        ''
+      ).trim();
+      const backupOwnerEmailMasked = maskEmailForBackup(sessUser && sessUser.email ? sessUser.email : '');
+      const backupCreatedAt = new Date().toISOString();
       const payload = {
         app: salonName,
         version: (state && state.version) || 2,
-        exportedAt: new Date().toISOString(),
+        exportedAt: backupCreatedAt,
+        backupCreatedAt: backupCreatedAt,
+        backupOwnerUserId: backupOwnerUserId,
+        backupOwnerEmailMasked: backupOwnerEmailMasked,
         settings: state ? state.settings : {},
         employees: state ? state.employees : [],
         dailyEntries: state ? state.dailyEntries : [],
@@ -953,12 +975,350 @@
     }
   }
 
+  function exportStaffCloseReceiptPNG(opts) {
+    try {
+      const o = opts || {};
+      const salonName = String(o.salonName || 'Salon').trim();
+      const empName = String(o.empName || 'Nhân viên').trim();
+      const dateISO = String(o.dateISO || '').trim();
+      const dateLabel = utils.formatDateVN(dateISO) || dateISO;
+      const cur = o.current || {};
+      const prev = o.previous || null;
+      const hasPrev = Boolean(prev && typeof prev === 'object');
+
+      const w = 540;
+      const pad = 24;
+      const lineH = 26;
+      const rowsCur = [
+        { k: 'Thời điểm chốt:', v: cur.closedAt || '--:--' },
+        { k: 'Số phiếu dịch vụ:', v: String(Math.trunc(Number(cur.itemCount) || 0)) + ' phiếu' },
+        { k: 'Tổng Tiền mặt (TM):', v: utils.formatPLN(cur.totalCash || 0, true), diff: hasPrev ? (cur.totalCash || 0) - (prev.totalCash || 0) : 0 },
+        { k: 'Tổng Thẻ:', v: utils.formatPLN(cur.totalCard || 0, true), diff: hasPrev ? (cur.totalCard || 0) - (prev.totalCard || 0) : 0 },
+        { k: 'Tổng doanh thu:', v: utils.formatPLN(cur.totalRevenue || 0, true), diff: hasPrev ? (cur.totalRevenue || 0) - (prev.totalRevenue || 0) : 0, bold: true },
+        { k: 'Tổng Tip:', v: utils.formatPLN(cur.totalTip || 0, true), diff: hasPrev ? (cur.totalTip || 0) - (prev.totalTip || 0) : 0 },
+        { k: 'Tiền ứng:', v: utils.formatPLN(cur.advanceAmount || 0, true) }
+      ];
+      const rowsPrev = hasPrev
+        ? [
+            { k: 'Thời điểm chốt trước:', v: prev.closedAt || '--:--' },
+            { k: 'Số phiếu trước:', v: String(Math.trunc(Number(prev.itemCount) || 0)) + ' phiếu' },
+            { k: 'Tiền mặt (TM) trước:', v: utils.formatPLN(prev.totalCash || 0, true) },
+            { k: 'Thẻ trước:', v: utils.formatPLN(prev.totalCard || 0, true) },
+            { k: 'Doanh thu trước:', v: utils.formatPLN(prev.totalRevenue || 0, true), bold: true },
+            { k: 'Tip trước:', v: utils.formatPLN(prev.totalTip || 0, true) }
+          ]
+        : [];
+
+      const h = (hasPrev ? 195 + rowsPrev.length * lineH + 36 : 145) + rowsCur.length * lineH + 56;
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = '#0f766e';
+      ctx.fillRect(0, 0, w, 82);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 18px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(hasPrev ? 'XÁC NHẬN CHỐT SỔ LẠI (ĐỐI CHIẾU)' : 'XÁC NHẬN CHỐT SỔ NGÀY', pad, 34);
+      ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillText(salonName + '  ·  NV: ' + empName + '  ·  Ngày: ' + dateLabel, pad, 60);
+
+      let y = 108;
+      const drawBlock = function (title, rows, accentColor) {
+        ctx.fillStyle = accentColor;
+        ctx.font = '800 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText(title, pad, y);
+        y += 10;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad, y);
+        ctx.lineTo(w - pad, y);
+        ctx.stroke();
+        y += 20;
+
+        rows.forEach(function (r) {
+          ctx.fillStyle = '#475569';
+          ctx.font = (r.bold ? '700' : '500') + ' 13px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(r.k, pad, y);
+
+          let valText = r.v;
+          if (hasPrev && typeof r.diff === 'number' && r.diff !== 0) {
+            const sign = r.diff > 0 ? '+' : '-';
+            valText += '  (' + sign + utils.formatPLN(Math.abs(r.diff), true) + ')';
+          }
+          ctx.fillStyle = r.bold ? '#0f766e' : '#0f172a';
+          ctx.font = (r.bold ? '800' : '700') + ' 13px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(valText, w - pad, y);
+          ctx.textAlign = 'left';
+          y += lineH;
+        });
+      };
+
+      if (hasPrev) {
+        drawBlock('1. LẦN CHỐT TRƯỚC', rowsPrev, '#b45309');
+        y += 14;
+        drawBlock('2. LẦN NÀY (SAU HOÀN TÁC)', rowsCur, '#0f766e');
+      } else {
+        drawBlock('THÔNG TIN CHỐT SỔ', rowsCur, '#0f766e');
+      }
+
+      y += 8;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Lưu làm bằng chứng đối chiếu khi nhận lương · ' + new Date().toLocaleString('vi-VN'), pad, y);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const slugEmp = safeSlug(empName) || 'nv';
+      const fileName = 'chot-so_' + slugEmp + '_' + (dateISO || 'today') + '.png';
+
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (blob) {
+          if (!blob) {
+            resolve({ ok: false, dataUrl: dataUrl, fileName: fileName });
+            return;
+          }
+          const isMobileOrWebView = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+          if (isMobileOrWebView && typeof File === 'function' && navigator.share && navigator.canShare) {
+            try {
+              const f = new File([blob], fileName, { type: 'image/png' });
+              if (navigator.canShare({ files: [f] })) {
+                navigator.share({ files: [f], title: fileName })
+                  .then(function () {
+                    resolve({ ok: true, shared: true, dataUrl: dataUrl, fileName: fileName });
+                  })
+                  .catch(function () {
+                    downloadBlob(blob, fileName);
+                    resolve({ ok: true, shared: false, dataUrl: dataUrl, fileName: fileName });
+                  });
+                return;
+              }
+            } catch (e) { /* fallback to downloadBlob */ }
+          }
+          downloadBlob(blob, fileName);
+          resolve({ ok: true, shared: false, dataUrl: dataUrl, fileName: fileName });
+        }, 'image/png');
+      });
+    } catch (err) {
+      console.error('exportStaffCloseReceiptPNG error:', err);
+      return Promise.resolve({ ok: false, error: (err && err.message) || 'Lỗi tạo ảnh.' });
+    }
+  }
+
+  function exportSalonDayClosePNG(opts) {
+    try {
+      const o = opts || {};
+      const salonName = String(o.salonName || 'Salon').trim();
+      const dateISO = String(o.dateISO || '').trim();
+      const dateLabel = utils.formatDateVN(dateISO) || dateISO;
+      const totalRev = Math.max(0, Math.trunc(Number(o.totalRevenue) || 0));
+      const totalCash = Math.max(0, Math.trunc(Number(o.totalCash) || 0));
+      const totalCard = Math.max(0, Math.trunc(Number(o.totalCard) || 0));
+      const totalTip = Math.max(0, Math.trunc(Number(o.totalTip) || 0));
+      const totalExp = Math.max(0, Math.trunc(Number(o.totalExpenses) || 0));
+      const cashDiff = Math.trunc(Number(o.cashRemaining) || (totalCash - totalExp));
+      const empRows = Array.isArray(o.employees) ? o.employees : [];
+
+      const w = 560;
+      const pad = 24;
+      const lineH = 24;
+      const h = 235 + Math.max(1, empRows.length) * lineH + 64;
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = '#0f766e';
+      ctx.fillRect(0, 0, w, 78);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 18px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('CHỐT SỔ TỔNG NGÀY SALON', pad, 34);
+      ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillText(salonName + '  ·  Ngày: ' + dateLabel, pad, 58);
+
+      let y = 104;
+      const summaryRows = [
+        { k: 'Tổng doanh thu ngày:', v: utils.formatPLN(totalRev, true), bold: true },
+        { k: 'Tiền mặt (TM):', v: utils.formatPLN(totalCash, true) },
+        { k: 'Tiền thẻ (Card):', v: utils.formatPLN(totalCard, true) },
+        { k: 'Tổng Tip:', v: utils.formatPLN(totalTip, true) },
+        { k: 'Chi tiêu trong ngày:', v: '-' + utils.formatPLN(totalExp, true) },
+        { k: 'TM còn lại trong ngày:', v: (cashDiff < 0 ? '-' : '') + utils.formatPLN(Math.abs(cashDiff), true), bold: true }
+      ];
+      summaryRows.forEach(function (r) {
+        ctx.fillStyle = '#475569';
+        ctx.font = (r.bold ? '700' : '500') + ' 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(r.k, pad, y);
+        ctx.fillStyle = r.bold ? '#0f766e' : '#0f172a';
+        ctx.font = (r.bold ? '800' : '700') + ' 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(r.v, w - pad, y);
+        ctx.textAlign = 'left';
+        y += lineH;
+      });
+
+      y += 10;
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '800 13px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('CHI TIẾT THEO NHÂN VIÊN (' + empRows.length + ')', pad, y);
+      y += 10;
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(pad, y);
+      ctx.lineTo(w - pad, y);
+      ctx.stroke();
+      y += 20;
+
+      if (!empRows.length) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillText('Chưa có dữ liệu nhân viên trong ngày.', pad, y);
+        y += lineH;
+      } else {
+        empRows.forEach(function (er) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(String(er.name || 'Nhân viên'), pad, y);
+          ctx.fillStyle = '#334155';
+          ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.textAlign = 'right';
+          const detail = utils.formatPLN(er.revenue || 0, true) + ' (TM ' + utils.formatPLN(er.cash || 0, false) + ' · Thẻ ' + utils.formatPLN(er.card || 0, false) + ')';
+          ctx.fillText(detail, w - pad, y);
+          ctx.textAlign = 'left';
+          y += lineH;
+        });
+      }
+
+      y += 8;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText('Xuất dự phòng sổ sách · ' + new Date().toLocaleString('vi-VN'), pad, y);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const fileName = 'salon-chot-ngay_' + (dateISO || 'today') + '.png';
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (blob) {
+          if (!blob) {
+            resolve({ ok: false, dataUrl: dataUrl, fileName: fileName });
+            return;
+          }
+          const isMobileOrWebView = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+          if (isMobileOrWebView && typeof File === 'function' && navigator.share && navigator.canShare) {
+            try {
+              const f = new File([blob], fileName, { type: 'image/png' });
+              if (navigator.canShare({ files: [f] })) {
+                navigator.share({ files: [f], title: fileName })
+                  .then(function () { resolve({ ok: true, shared: true, dataUrl: dataUrl, fileName: fileName }); })
+                  .catch(function () {
+                    downloadBlob(blob, fileName);
+                    resolve({ ok: true, shared: false, dataUrl: dataUrl, fileName: fileName });
+                  });
+                return;
+              }
+            } catch (e) { /* ignore */ }
+          }
+          downloadBlob(blob, fileName);
+          resolve({ ok: true, shared: false, dataUrl: dataUrl, fileName: fileName });
+        }, 'image/png');
+      });
+    } catch (err) {
+      console.error('exportSalonDayClosePNG error:', err);
+      return Promise.resolve({ ok: false, error: (err && err.message) || 'Lỗi tạo ảnh.' });
+    }
+  }
+
+  function exportSalonPeriodSummaryCSV(stateObj, year, month) {
+    try {
+      const st = stateObj || {};
+      const y = Math.trunc(Number(year) || new Date().getFullYear());
+      const m = Math.max(1, Math.min(12, Math.trunc(Number(month) || (new Date().getMonth() + 1))));
+      const emps = (Array.isArray(st.employees) ? st.employees : []).filter(function (e) { return e && !e.isHidden; });
+      const salonSum = calc.calculateSalonMonthlySummary(y, m, st);
+      const fin = calc.calculateSalonMonthlyFinanceStats(y, m, st);
+
+      const rows = [];
+      rows.push([
+        'Nhân viên',
+        'Từ ngày',
+        'Đến ngày',
+        'Ngày làm',
+        'Doanh thu',
+        'Lương DT',
+        'Tip 100%',
+        'Thưởng',
+        'Phạt',
+        'Ứng',
+        'Hỗ trợ',
+        'Thực lãnh',
+        'Còn lại của chủ'
+      ]);
+      emps.forEach(function (emp) {
+        const s = calc.getActivePeriodSummary(emp, st);
+        rows.push([
+          emp.name || 'Nhân viên',
+          utils.formatDateVN(s.startDate),
+          utils.formatDateVN(s.endDate),
+          s.workingDays || 0,
+          s.totalRevenue || 0,
+          s.revenueSalary || 0,
+          s.totalTip || 0,
+          s.totalBonus || 0,
+          s.totalPenalty || 0,
+          s.totalAdvance || 0,
+          s.supportAmount || 0,
+          s.netPay || 0,
+          s.ownerRemaining || 0
+        ]);
+      });
+
+      rows.push([]);
+      rows.push(['TỔNG HỢP SALON THÁNG ' + m + '/' + y]);
+      rows.push(['Tổng doanh thu salon', salonSum.totalSalonRevenue || 0]);
+      rows.push(['Tổng TM trên lịch', fin.totalSalonCash || 0]);
+      rows.push(['Tổng TM đã thu', fin.totalCashCollected || 0]);
+      rows.push(['TM chưa thu', fin.uncollectedSalonCash || 0]);
+      rows.push(['Tổng Thẻ trên lịch', fin.totalSalonCard || 0]);
+      rows.push(['Tổng chi phí vận hành', salonSum.totalOperatingExpenses || 0]);
+      rows.push(['Lợi nhuận ròng salon', salonSum.salonNetIncome || 0]);
+
+      const csv = '\uFEFF' + rows.map(function (r) { return r.map(csvEscape).join(','); }).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const fileName = 'tong-hop-ky-luong_T' + m + '-' + y + '.csv';
+      downloadBlob(blob, fileName);
+      utils.showToast('Đã xuất file Excel/CSV kỳ lương: ' + fileName, 'success');
+      return { ok: true, fileName: fileName };
+    } catch (err) {
+      utils.showToast('Không thể xuất file CSV kỳ lương.', 'error');
+      return { ok: false };
+    }
+  }
+
   App.exporter = {
     statusLabelVN: statusLabelVN,
     formatPayslipShareText: formatPayslipShareText,
     formatPayslipZaloText: formatPayslipShareText,
     exportPayslipCSV: exportPayslipCSV,
     exportPayslipPNG: exportPayslipPNG,
+    exportStaffCloseReceiptPNG: exportStaffCloseReceiptPNG,
+    exportSalonDayClosePNG: exportSalonDayClosePNG,
+    exportSalonPeriodSummaryCSV: exportSalonPeriodSummaryCSV,
     printPayslips: printPayslips,
     exportBackupJSON: exportBackupJSON
   };

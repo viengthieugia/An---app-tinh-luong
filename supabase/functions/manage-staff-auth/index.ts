@@ -214,9 +214,9 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = String(body?.action ?? 'provision').trim().toLowerCase();
-    const loginCode = String(body?.loginCode ?? '').trim();
+    const loginCode = String(body?.loginCode ?? '').replace(/\s+/g, '').toUpperCase();
     const rawEmail = String(body?.email ?? '').trim().toLowerCase();
-    const email = rawEmail || (/^\d{10}$/.test(loginCode) ? `${loginCode}@staff.local` : '');
+    const email = rawEmail || (/^[A-Z]{10}$/.test(loginCode) ? `${loginCode}@staff.local` : '');
     const targetUserId = String(body?.userId ?? '').trim();
     const rawPassword = String(body?.password ?? '').trim();
     const employeeId = String(body?.employeeId ?? '').trim();
@@ -228,13 +228,13 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: 'Hành động không hợp lệ' });
     }
     if (action !== 'delete_user' && action !== 'cleanup_orphaned_staff' && (!email || !email.includes('@'))) {
-      return reply(400, { error: 'Email hoặc mã đăng nhập 10 số nhân viên không hợp lệ' });
+      return reply(400, { error: 'Email hoặc mã đăng nhập 10 chữ cái (A-Z) nhân viên không hợp lệ' });
     }
     if (action === 'provision') {
-      const has10Code = /^\d{10}$/.test(loginCode);
+      const has10Code = /^[A-Z]{10}$/.test(loginCode);
       const has6Pass = /^\d{6}$/.test(rawPassword);
       if (!has10Code && !has6Pass) {
-        return reply(400, { error: 'Mã đăng nhập phải gồm đúng 10 chữ số (hoặc 6 chữ số với tài khoản cũ)' });
+        return reply(400, { error: 'Nhập 10 chữ cái (A-Z, không có số)' });
       }
     }
     const password = rawPassword || `${crypto.randomUUID()}!Aa1`;
@@ -430,7 +430,7 @@ Deno.serve(async (req: Request) => {
       return reply(409, { error: 'Email này đã được sử dụng cho tài khoản khác.' });
     }
 
-    if (/^\d{10}$/.test(loginCode)) {
+    if (/^[A-Z]{10}$/.test(loginCode)) {
       const { data: codeDupRows } = await adminClient
         .from('staff_access')
         .select('id, salon_owner_id, salon_id, employee_id, staff_id')
@@ -443,7 +443,7 @@ Deno.serve(async (req: Request) => {
         const rEmp = String(r?.employee_id ?? r?.staff_id ?? '').trim();
         return !(rOwner === salonOwnerId && rSalon === salonId && rEmp === employeeId);
       })) {
-        return reply(409, { error: 'Mã đăng nhập 10 số này đã được cấp cho nhân viên khác.' });
+        return reply(409, { error: 'Mã đăng nhập 10 chữ cái này đã được cấp cho nhân viên khác.' });
       }
     }
 
@@ -471,7 +471,7 @@ Deno.serve(async (req: Request) => {
       salon_owner_id: salonOwnerId,
       salon_id: salonId
     };
-    if (/^\d{10}$/.test(loginCode)) {
+    if (/^[A-Z]{10}$/.test(loginCode)) {
       staffMeta.login_code = loginCode;
     }
     let staffUserId = '';
