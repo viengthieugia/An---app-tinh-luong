@@ -1566,9 +1566,15 @@ body {
   color: var(--text-muted);
 }
 
+.salon-status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .salon-status-btns {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   width: 100%;
   min-width: 0;

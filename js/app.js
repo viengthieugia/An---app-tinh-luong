@@ -231,15 +231,23 @@
   }
 
   function getSalonLogo() {
-    if (state && state.settings && 'salonLogo' in state.settings) {
-      const fromState = typeof state.settings.salonLogo === 'string' ? state.settings.salonLogo.trim() : '';
-      return fromState && fromState.indexOf('data:image/') === 0 ? fromState : '';
+    if (state && state.settings && typeof state.settings.salonLogo === 'string') {
+      const fromState = state.settings.salonLogo.trim();
+      if (fromState && fromState.indexOf('data:image/') === 0) return fromState;
+    }
+    if (state && state.settings && state.settings.salonLogoCleared === true) {
+      return '';
+    }
+    const sid = getActiveSalonIdForLogo();
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (supaAuth && supaAuth.salonLogosById && typeof supaAuth.salonLogosById[sid] === 'string') {
+      const fromSync = supaAuth.salonLogosById[sid].trim();
+      if (fromSync && fromSync.indexOf('data:image/') === 0) return fromSync;
     }
     try {
       const raw = localStorage.getItem(SALON_LOGOS_CACHE_KEY);
       if (!raw) return '';
       const map = JSON.parse(raw);
-      const sid = getActiveSalonIdForLogo();
       const cached = map && typeof map[sid] === 'string' ? map[sid].trim() : '';
       return cached && cached.indexOf('data:image/') === 0 ? cached : '';
     } catch (e) {
@@ -3346,6 +3354,7 @@
           '    </div>'
         : '') +
       '  </div>' +
+      buildEmployeePenaltyHistoryHTML(emp.id) +
       '</div>'
     );
   }
@@ -3358,15 +3367,59 @@
     bodyEl.innerHTML = buildEmployeeInfoDetailModalBodyHTML(emp);
   }
 
+  function buildEmployeePenaltyHistoryHTML(empId) {
+    const list = (Array.isArray(state && state.penalties) ? state.penalties : [])
+      .filter(function (p) { return p && p.employeeId === empId; })
+      .slice()
+      .sort(function (a, b) {
+        return String(b.date || '').localeCompare(String(a.date || '')) ||
+          String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
+    const isMgr = isStaffManagerMode();
+    return (
+      '<div class="payslip-summary-box mt-2">' +
+      '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">' +
+      '    <span class="fw-bold">⚖️ Lịch sử phạt nguội (' + list.length + ')</span>' +
+      '    <button type="button" class="btn btn-xs btn-outline" data-action="open-cold-penalty-modal" data-emp-id="' + utils.escapeHTML(empId) + '">➕ Phạt nguội</button>' +
+      '  </div>' +
+      (list.length
+        ? '<div class="sub-items-list">' +
+          list
+            .map(function (p) {
+              return (
+                '<div class="sub-item-row penalty">' +
+                '  <div class="sub-item-meta">' +
+                '    <span class="badge badge-danger">' + utils.formatDateVN(p.date || '') + '</span>' +
+                '    <span>' + utils.escapeHTML(p.reason || 'Phạt nguội') + '</span>' +
+                '  </div>' +
+                '  <div style="display:flex;align-items:center;gap:6px">' +
+                '    <span class="money text-danger fw-bold">-' + utils.formatPLN(p.amount || 0, true) + '</span>' +
+                (!isMgr
+                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="delete-emp-penalty" data-penalty-id="' + utils.escapeHTML(p.id || '') + '" title="Xóa khoản phạt">🗑️</button>'
+                  : '') +
+                '  </div>' +
+                '</div>'
+              );
+            })
+            .join('') +
+          '</div>'
+        : '<div class="small text-muted">Chưa có khoản phạt nguội nào.</div>') +
+      '</div>'
+    );
+  }
+
   function openEmployeeInfoDetailModal(empId) {
-    if (isStaffManagerMode()) return;
     const emp = getEmployee(empId);
     if (!emp) return;
     uiState.employeesSelectedInfoId = emp.id;
     uiState.empInfoExpandedPastKey = '';
+    const isMgr = isStaffManagerMode();
     openModal({
       title: '👤 Thông tin nhân viên — ' + (emp.name || 'Nhân viên'),
-      bodyHTML: '<div id="emp-info-detail-modal-body">' + buildEmployeeInfoDetailModalBodyHTML(emp) + '</div>',
+      bodyHTML:
+        '<div id="emp-info-detail-modal-body">' +
+        (isMgr ? buildEmployeePenaltyHistoryHTML(emp.id) : buildEmployeeInfoDetailModalBodyHTML(emp)) +
+        '</div>',
       buttons: [
         {
           label: '← Quay lại / Đóng',
@@ -5343,6 +5396,105 @@
     return Array.isArray(state.salonClosedDays) && state.salonClosedDays.indexOf(dateISO) !== -1;
   }
 
+  function openColdPenaltyModal(opts) {
+    const o = opts || {};
+    const activeEmps = getActiveEmployees();
+    if (!activeEmps.length) {
+      utils.showToast('Chưa có nhân viên nào để phạt.', 'warning');
+      return;
+    }
+    const defaultEmpId = o.empId || (activeEmps[0] && activeEmps[0].id) || '';
+    const defaultDate = o.date && utils.parseISODate(o.date) ? o.date : (uiState.dailyDate || utils.todayISO());
+    const empOptsHTML = activeEmps
+      .map(function (e) {
+        return '<option value="' + utils.escapeHTML(e.id) + '"' + (e.id === defaultEmpId ? ' selected' : '') + '>' + utils.escapeHTML(e.name) + '</option>';
+      })
+      .join('');
+
+    openModal({
+      title: '⚖️ Phạt nguội nhân viên',
+      bodyHTML:
+        '<div class="form-group">' +
+        '  <label class="form-label" for="cold-penalty-emp">Tên nhân viên *</label>' +
+        '  <select id="cold-penalty-emp" class="select">' + empOptsHTML + '</select>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="cold-penalty-date">Ngày áp dụng *</label>' +
+        '  <input id="cold-penalty-date" class="input" type="date" value="' + utils.escapeHTML(defaultDate) + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="cold-penalty-amount">Số tiền phạt *</label>' +
+        '  <input id="cold-penalty-amount" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
+        '</div>' +
+        '<div class="form-group" style="margin-bottom:0">' +
+        '  <label class="form-label" for="cold-penalty-reason">Nội dung phạt *</label>' +
+        '  <input id="cold-penalty-reason" class="input" type="text" placeholder="Ví dụ: Đi trễ, làm hỏng đồ..." />' +
+        '</div>',
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+      },
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu phạt nguội',
+          className: 'btn-danger',
+          onClick: function (close, bodyEl) {
+            const empId = bodyEl.querySelector('#cold-penalty-emp') ? bodyEl.querySelector('#cold-penalty-emp').value : '';
+            const dateVal = bodyEl.querySelector('#cold-penalty-date') ? bodyEl.querySelector('#cold-penalty-date').value : '';
+            const amtRaw = bodyEl.querySelector('#cold-penalty-amount') ? bodyEl.querySelector('#cold-penalty-amount').value : '';
+            const amount = utils.parsePLN(amtRaw, false);
+            const reason = bodyEl.querySelector('#cold-penalty-reason') ? bodyEl.querySelector('#cold-penalty-reason').value.trim() : '';
+            const targetEmp = getEmployee(empId);
+            if (!targetEmp) {
+              utils.showToast('Vui lòng chọn nhân viên.', 'warning');
+              return;
+            }
+            if (!utils.parseISODate(dateVal)) {
+              utils.showToast('Ngày áp dụng không hợp lệ.', 'warning');
+              return;
+            }
+            if (!Number.isFinite(amount) || amount <= 0) {
+              utils.showToast('Số tiền phạt phải lớn hơn 0.', 'warning');
+              return;
+            }
+            if (!reason) {
+              utils.showToast('Vui lòng nhập nội dung phạt.', 'warning');
+              return;
+            }
+            const penItem = {
+              id: utils.genId('pen'),
+              employeeId: targetEmp.id,
+              date: dateVal,
+              amount: Math.trunc(amount),
+              reason: reason,
+              createdAt: new Date().toISOString()
+            };
+            storage.commitMutation(state, {
+              action: 'ADD',
+              entityType: 'penalty',
+              entityId: penItem.id,
+              employeeId: targetEmp.id,
+              employeeName: targetEmp.name,
+              date: dateVal,
+              oldValue: null,
+              newValue: penItem,
+              reason: 'Phạt nguội: ' + reason,
+              description: 'Phạt nguội ' + targetEmp.name + ' -' + utils.formatPLN(penItem.amount, true) + ' (' + reason + ')',
+              mutate: function (st) {
+                st.penalties = Array.isArray(st.penalties) ? st.penalties : [];
+                st.penalties.push(penItem);
+              }
+            });
+            close();
+            utils.showToast('Đã lưu phạt nguội cho ' + targetEmp.name + ' (-' + utils.formatPLN(penItem.amount, true) + ').', 'success');
+            renderAll();
+            refreshEmployeeInfoDetailModalIfOpen();
+          }
+        }
+      ]
+    });
+  }
+
   function renderSalonStatusBarHTML(selectedDateISO) {
     const safeDate =
       selectedDateISO && utils.parseISODate(selectedDateISO) ? selectedDateISO : utils.todayISO();
@@ -5361,14 +5513,17 @@
       '    <button type="button" class="btn btn-xs btn-outline" data-action="open-salon-daily-expenses" data-date="' +
       utils.escapeHTML(safeDate) +
       '">💸 Chi tiêu</button>' +
+      '  </div>' +
+      '  <div class="salon-status-btns">' +
+      '    <button type="button" class="btn btn-xs ' +
+      (uiState.dayInspectMode ? 'btn-primary' : 'btn-outline') +
+      '" data-action="toggle-daily-day-inspect">👁️ Xem ngày</button>' +
       '    <button type="button" class="btn btn-xs btn-outline" data-action="export-salon-day-png" data-date="' +
       utils.escapeHTML(safeDate) +
       '">📸 Ảnh chốt ngày</button>' +
-      (!isStaffManagerMode()
-        ? '    <button type="button" class="btn btn-xs ' +
-          (uiState.dayInspectMode ? 'btn-primary' : 'btn-outline') +
-          '" data-action="toggle-daily-day-inspect">👁️ Xem ngày</button>'
-        : '') +
+      '    <button type="button" class="btn btn-xs btn-outline" data-action="open-cold-penalty-modal" data-date="' +
+      utils.escapeHTML(safeDate) +
+      '">⚖️ Phạt nguội</button>' +
       '  </div>' +
       '</div>'
     );
@@ -7634,6 +7789,7 @@
       '    <button type="button" class="btn btn-xs ' + (selectedNoteText ? 'btn-note-has-content' : 'btn-outline') + ' emp-cal-action-btn" data-action="open-emp-note-modal" data-emp-id="' + utils.escapeHTML(emp.id) + '" data-date="' + utils.escapeHTML(selectedDateISO) + '">' +
       (selectedNoteText ? '📝 Ghi chú •' : '📝 Ghi chú') +
       '</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline emp-cal-action-btn" data-action="open-cold-penalty-modal" data-emp-id="' + utils.escapeHTML(emp.id) + '" data-date="' + utils.escapeHTML(selectedDateISO) + '">⚖️ Phạt nguội</button>' +
       '  </div>' +
       '</div>'
     );
@@ -7836,6 +7992,7 @@
     'baseSalary',
     'unpaidTip',
     'review',
+    'penalty',
     'advance',
     'support',
     'bonus',
@@ -8008,6 +8165,7 @@
       baseSalary: { cls: 'text-right', label: 'Lương cứng (Mốc)' },
       unpaidTip: { cls: 'text-right', label: 'Tip chưa trả' },
       review: { cls: 'text-right', label: 'Thưởng/Phạt ĐG' },
+      penalty: { cls: 'text-right', label: 'Phạt' },
       advance: { cls: 'text-right', label: 'Tạm ứng' },
       support: {
         cls: 'text-right',
@@ -8225,6 +8383,10 @@
             review: {
               cls: 'text-right money',
               html: reviewBonusCell
+            },
+            penalty: {
+              cls: 'text-right money text-danger',
+              html: (s.totalPenalty > 0 ? '-' + utils.formatPLN(s.totalPenalty, true) : '0')
             },
             advance: {
               cls: 'text-right money text-warning',
@@ -23803,7 +23965,7 @@
               modalButtons.push({
                 label: '💾 Lưu',
                 className: 'btn-primary',
-                onClick: function (close, bodyEl) {
+                onClick: async function (close, bodyEl) {
                   if (getSuperAdminInspectFlags().isLockedReadOnly) return;
                   const nameVal = String((bodyEl.querySelector('#salon-cfg-name') && bodyEl.querySelector('#salon-cfg-name').value) || '').trim().slice(0, 16);
                   if (!nameVal) {
@@ -23815,6 +23977,7 @@
                   state.settings = state.settings || {};
                   state.settings.appName = nameVal;
                   state.settings.salonLogo = pendingSalonLogo || '';
+                  state.settings.salonLogoCleared = !pendingSalonLogo;
                   state.settings.salonStreet = String((bodyEl.querySelector('#salon-cfg-street') && bodyEl.querySelector('#salon-cfg-street').value) || '').trim();
                   state.settings.salonHouseNumber = String((bodyEl.querySelector('#salon-cfg-house') && bodyEl.querySelector('#salon-cfg-house').value) || '').trim();
                   state.settings.salonPostalCode = postalCodeVal;
@@ -23824,15 +23987,19 @@
                   state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
                   const sid = getActiveSalonIdForLogo();
                   setCachedSalonLogo(sid, state.settings.salonLogo);
+                  if (App.supabaseSync && App.supabaseSync.authState) {
+                    App.supabaseSync.authState.salonLogosById = App.supabaseSync.authState.salonLogosById || {};
+                    App.supabaseSync.authState.salonLogosById[sid] = state.settings.salonLogo;
+                  }
                   storage.saveStateRaw(state);
                   if (App.supabaseSync) {
                     if (typeof App.supabaseSync.syncRenamedSalonName === 'function') {
-                      App.supabaseSync.syncRenamedSalonName(sid, nameVal, state);
+                      await App.supabaseSync.syncRenamedSalonName(sid, nameVal, state);
                     } else if (typeof App.supabaseSync.setCachedSalonName === 'function') {
                       App.supabaseSync.setCachedSalonName(sid, nameVal);
                     }
                     if (typeof App.supabaseSync.saveUserSettingsNow === 'function') {
-                      App.supabaseSync.saveUserSettingsNow(state);
+                      await App.supabaseSync.saveUserSettingsNow(state);
                     }
                   }
                   close();
@@ -27295,6 +27462,47 @@
           App.supabaseSync.flushPendingSyncQueue({ manual: true }).finally(function () {
             actEl.disabled = false;
             renderSystemChrome();
+          });
+          return;
+        }
+        if (action === 'open-cold-penalty-modal') {
+          openColdPenaltyModal({
+            empId: actEl.getAttribute('data-emp-id') || '',
+            date: actEl.getAttribute('data-date') || uiState.dailyDate || utils.todayISO()
+          });
+          return;
+        }
+        if (action === 'delete-emp-penalty') {
+          if (isStaffManagerMode()) return;
+          const penId = actEl.getAttribute('data-penalty-id') || '';
+          const penObj = (state.penalties || []).find(function (p) { return p && p.id === penId; });
+          if (!penObj) return;
+          const empObj = getEmployee(penObj.employeeId);
+          askConfirm({
+            title: '🗑️ Xóa khoản phạt nguội',
+            message: 'Xóa khoản phạt "' + (penObj.reason || '') + '" (-' + utils.formatPLN(penObj.amount || 0, true) + ')?',
+            confirmLabel: 'Xóa',
+            confirmClass: 'btn-danger'
+          }).then(function (ans) {
+            if (!ans || !ans.confirmed) return;
+            storage.commitMutation(state, {
+              action: 'DELETE',
+              entityType: 'penalty',
+              entityId: penObj.id,
+              employeeId: penObj.employeeId,
+              employeeName: empObj ? empObj.name : '',
+              date: penObj.date || '',
+              oldValue: penObj,
+              newValue: null,
+              reason: 'Xóa khoản phạt nguội',
+              description: 'Xóa khoản phạt ' + (penObj.reason || ''),
+              mutate: function (st) {
+                st.penalties = (st.penalties || []).filter(function (p) { return p && p.id !== penId; });
+              }
+            });
+            utils.showToast('Đã xóa khoản phạt nguội.', 'info');
+            renderAll();
+            refreshEmployeeInfoDetailModalIfOpen();
           });
           return;
         }

@@ -656,7 +656,24 @@
   function applySettingsPayloadToState(st, payload) {
     if (!st || !payload || typeof payload !== 'object') return;
     if (payload.settings && typeof payload.settings === 'object') {
+      const prevLogo = st.settings && typeof st.settings.salonLogo === 'string' ? st.settings.salonLogo.trim() : '';
       st.settings = Object.assign({}, st.settings || {}, payload.settings);
+      const nextLogo = typeof st.settings.salonLogo === 'string' ? st.settings.salonLogo.trim() : '';
+      if ((!nextLogo || nextLogo.indexOf('data:image/') !== 0) && !st.settings.salonLogoCleared && prevLogo.indexOf('data:image/') === 0) {
+        st.settings.salonLogo = prevLogo;
+      }
+      const effectiveLogo = typeof st.settings.salonLogo === 'string' ? st.settings.salonLogo.trim() : '';
+      if (effectiveLogo.indexOf('data:image/') === 0) {
+        const sid = getEffectiveSalonId() || DEFAULT_SALON_ID;
+        authState.salonLogosById = authState.salonLogosById || {};
+        authState.salonLogosById[sid] = effectiveLogo;
+        try {
+          const rawMap = localStorage.getItem('so_luong_salon_logos_cache_v1');
+          const map = rawMap ? JSON.parse(rawMap) : {};
+          map[sid] = effectiveLogo;
+          localStorage.setItem('so_luong_salon_logos_cache_v1', JSON.stringify(map));
+        } catch (e) { /* ignore */ }
+      }
       const resolvedSettingsName = String(
         st.settings.salonName || st.settings.appName || st.settings.name || ''
       ).trim();
@@ -3501,7 +3518,18 @@
           });
         }
       }
+      if (currentState && currentState.settings && typeof currentState.settings.salonLogo === 'string') {
+        const curLogo = currentState.settings.salonLogo.trim();
+        authState.salonLogosById = authState.salonLogosById || {};
+        authState.salonLogosById[sid] = curLogo.indexOf('data:image/') === 0 ? curLogo : '';
+      }
       if (authState.mode === 'owner' && !isReadOnlyInspect()) {
+        if ((authState.isAdmin || authState.isMultiSalonOwner) && Array.isArray(authState.adminSalons)) {
+          const ownerId = getEffectiveOwnerId();
+          if (ownerId) {
+            try { await saveAdminSalons(ownerId, authState.adminSalons); } catch (e) { /* ignore */ }
+          }
+        }
         authState.pendingSettings = true;
         if (currentState) {
           await flushPendingSync(currentState);
