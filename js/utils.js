@@ -103,6 +103,53 @@
     return toISODate(dt);
   }
 
+  function getMondayISO(dateISO) {
+    const dt = parseISODate(dateISO) || parseISODate(todayISO());
+    const day = dt.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return toISODate(dt);
+  }
+
+  function getSundayISO(mondayISO, weeksCount) {
+    const weeks = Math.max(1, Math.trunc(Number(weeksCount) || 1));
+    const mon = getMondayISO(mondayISO);
+    return addDaysISO(mon, weeks * 7 - 1);
+  }
+
+  function inferPayCycle(startDate, endDate, savedCycle) {
+    const clean = String(savedCycle || '').trim().toLowerCase();
+    if (clean === 'weekly' || clean === 'biweekly' || clean === 'monthly') {
+      return clean;
+    }
+    const sDt = parseISODate(startDate);
+    const eDt = parseISODate(endDate);
+    if (sDt && eDt && sDt <= eDt) {
+      const diffDays = Math.round((eDt.getTime() - sDt.getTime()) / 86400000) + 1;
+      if (diffDays <= 7) return 'weekly';
+      if (diffDays <= 14) return 'biweekly';
+    }
+    return 'monthly';
+  }
+
+  function computePayPeriodByCycle(baseDateISO, payCycle) {
+    const cycle = payCycle === 'weekly' || payCycle === 'biweekly' ? payCycle : 'monthly';
+    const anchor = parseISODate(baseDateISO) ? baseDateISO : todayISO();
+    if (cycle === 'weekly') {
+      const s = getMondayISO(anchor);
+      return { startDate: s, endDate: getSundayISO(s, 1), payCycle: 'weekly' };
+    }
+    if (cycle === 'biweekly') {
+      const s = getMondayISO(anchor);
+      return { startDate: s, endDate: getSundayISO(s, 2), payCycle: 'biweekly' };
+    }
+    return {
+      startDate: anchor,
+      endDate: addDaysISO(addMonthsISO(anchor, 1), -1),
+      payCycle: 'monthly'
+    };
+  }
+
   function getDefaultMonthPeriod(anchorDay) {
     const now = new Date();
     const day = Math.max(1, Math.min(28, parseInt(anchorDay || 1, 10)));
@@ -315,6 +362,10 @@
     toISODate: toISODate,
     addDaysISO: addDaysISO,
     addMonthsISO: addMonthsISO,
+    getMondayISO: getMondayISO,
+    getSundayISO: getSundayISO,
+    inferPayCycle: inferPayCycle,
+    computePayPeriodByCycle: computePayPeriodByCycle,
     getDefaultMonthPeriod: getDefaultMonthPeriod,
     enumerateDatesISO: enumerateDatesISO,
     isDateInRange: isDateInRange,

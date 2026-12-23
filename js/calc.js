@@ -445,6 +445,7 @@
     const allDates = utils.enumerateDatesISO(startDate, endDate);
     let totalOffDeduction = 0;
     let offDeductDaysCount = 0;
+    let holidayOffDays = 0;
 
     let baseRev = 0;
     let sundayExtraRev = 0;
@@ -473,6 +474,7 @@
       let autoOffReason = '';
       let offDeduct = false;
       let offDeductAmount = 0;
+      const isHolidayDate = Boolean(getEffectiveHolidayName(date, state));
 
       const hasAdvance = dayAdvances.some(function (a) {
         return Math.max(0, Math.trunc(Number(a.amount) || 0)) > 0;
@@ -485,7 +487,9 @@
         if (entry.isOffDay === true || entry.is_off_day === true) {
           status = 'off';
           offDays++;
-          if (isEntryOffDeductEnabledCalc(entry)) {
+          if (isHolidayDate) {
+            holidayOffDays++;
+          } else if (isEntryOffDeductEnabledCalc(entry)) {
             offDeduct = true;
             const amt = resolveEntryOffDeductAmountCalc(entry, baseSalary, allowedSundaysOff);
             offDeductAmount = amt;
@@ -500,7 +504,7 @@
             if (paidTipDateSet.has(date)) paidTip += tip;
           }
         } else {
-          if (isEntryOffDeductEnabledCalc(entry)) {
+          if (!isHolidayDate && isEntryOffDeductEnabledCalc(entry)) {
             offDeduct = true;
             const amt = resolveEntryOffDeductAmountCalc(entry, baseSalary, allowedSundaysOff);
             offDeductAmount = amt;
@@ -544,6 +548,7 @@
               isAutoOff = true;
               autoOffReason = 'holiday';
               offDays++;
+              holidayOffDays++;
             } else {
               noDataDays++;
             }
@@ -563,6 +568,7 @@
           isAutoOff = true;
           autoOffReason = 'holiday';
           offDays++;
+          holidayOffDays++;
         } else {
           noDataDays++;
         }
@@ -746,6 +752,8 @@
       totalPenalty: totalPenalty,
       totalOffDeduction: totalOffDeduction,
       offDeductDaysCount: offDeductDaysCount,
+      holidayOffDays: holidayOffDays,
+      nonHolidayOffDays: Math.max(0, offDays - holidayOffDays),
       totalAdvance: totalAdvance,
       supportAmount: supportAmount,
       supportLabel: supportLabel,

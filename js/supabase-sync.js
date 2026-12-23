@@ -1680,6 +1680,55 @@
         console.error('resetCurrentSalonData delete daily_records error:', delRes.error);
       }
 
+      // Revoke/delete all staff & manager accounts belonging to this salon (never touch Owner or Super Admin)
+      const ownerEmail = normalizeEmail(authState.session && authState.session.user ? authState.session.user.email : '');
+      try {
+        let saQuery = client.from('staff_access').select('*').eq('salon_owner_id', userId);
+        if (salonId && salonId !== DEFAULT_SALON_ID) {
+          saQuery = saQuery.eq('salon_id', salonId);
+        }
+        const saListRes = await saQuery;
+        const saRows = Array.isArray(saListRes && saListRes.data) ? saListRes.data : [];
+        for (let i = 0; i < saRows.length; i++) {
+          const row = saRows[i];
+          if (!row) continue;
+          const rowSalonId = String(row.salon_id || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+          if (salonId && rowSalonId !== salonId) continue;
+          const rowEmail = normalizeEmail(row.email || row.staff_email || '');
+          if (rowEmail === PRIMARY_ADMIN_EMAIL || (ownerEmail && rowEmail === ownerEmail)) continue;
+          try {
+            await deleteStaffAccount({
+              id: row.id || '',
+              email: rowEmail,
+              salonId: rowSalonId,
+              salonOwnerId: userId,
+              employeeId: row.employee_id || ''
+            });
+          } catch (delStaffErr) { /* best-effort */ }
+        }
+        // Ensure no staff_access rows remain for this salon
+        await client
+          .from('staff_access')
+          .delete()
+          .eq('salon_owner_id', userId)
+          .eq('salon_id', salonId);
+      } catch (saCleanupErr) {
+        console.error('resetCurrentSalonData cleanup staff_access error:', saCleanupErr);
+      }
+
+      authState.ownerStaffList = [];
+      authState.ownerStaffByEmpId = {};
+      authState.ownerStaffCodeByEmpId = {};
+      if (Array.isArray(authState.adminStaffAccounts)) {
+        authState.adminStaffAccounts = authState.adminStaffAccounts.filter(function (row) {
+          if (!row) return false;
+          const rOwner = String(row.salon_owner_id || '');
+          const rSalon = String(row.salon_id || DEFAULT_SALON_ID);
+          return !(rOwner === userId && rSalon === salonId);
+        });
+      }
+      try { localStorage.removeItem('so_luong_staff_mascots_cache_v1'); } catch (e) { /* ignore */ }
+
       const base = freshState || storage.createDefaultState();
       base.settings = base.settings || {};
       base.settings.appName = 'Salon của tôi';
@@ -2937,14 +2986,29 @@
     setLastActiveUserId(currentUid);
 
     const email = normalizeEmail(session.user.email);
+    const metaLoginCode = String(
+      (session.user.user_metadata && session.user.user_metadata.login_code) ||
+      (session.user.app_metadata && session.user.app_metadata.login_code) ||
+      ''
+    ).replace(/\s+/g, '').toUpperCase();
     // 1. Check staff role. Authorization comes ONLY from the server-controlled `staff_access` table.
     //    user_metadata is user-editable and is never used to grant access.
     try {
-      const staffRes = await client
+      let staffRes = await client
         .from('staff_access')
         .select('*')
-        .eq('email', email)
+        .ilike('email', email)
         .maybeSingle();
+
+      if (!staffRes.error && !staffRes.data && metaLoginCode) {
+        staffRes = await client
+          .from('staff_access')
+          .select('*')
+          .eq('login_code', metaLoginCode)
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .maybeSingle();
+      }
 
       if (staffRes && staffRes.error) {
         // Network / RLS / server failure: role could not be verified. Do NOT sign out, do NOT open owner UI.
@@ -6074,7 +6138,7 @@
       ? newCodeOrOpts
       : { code: newCodeOrOpts };
     const rawLoginCode = String(opts.loginCode || opts.code || '').replace(/\s+/g, '').toUpperCase();
-    const is10Digit = /^[A-Z]{10}$/.test(rawLoginCode);
+    const is10Digit = /^[A-Z]{10}$/.test(rawLoginCode) || /^\d{10}$/.test(rawLoginCode);
     const is6Digit = /^\d{6}$/.test(rawLoginCode);
     if (!is10Digit && !is6Digit) {
       return { ok: false, error: 'Nhập 10 chữ cái (A-Z, không có số).' };

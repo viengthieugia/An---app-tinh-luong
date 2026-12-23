@@ -231,7 +231,7 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: 'Email hoặc mã đăng nhập 10 chữ cái (A-Z) nhân viên không hợp lệ' });
     }
     if (action === 'provision') {
-      const has10Code = /^[A-Z]{10}$/.test(loginCode);
+      const has10Code = /^[A-Z]{10}$/.test(loginCode) || /^\d{10}$/.test(loginCode);
       const has6Pass = /^\d{6}$/.test(rawPassword);
       if (!has10Code && !has6Pass) {
         return reply(400, { error: 'Nhập 10 chữ cái (A-Z, không có số)' });

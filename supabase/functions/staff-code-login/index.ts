@@ -1,5 +1,5 @@
 // Supabase Edge Function: staff-code-login
-// Authenticates a staff member using only their active 10-digit login_code.
+// Authenticates a staff member using only their active 10-letter (A-Z) login_code (with legacy 10-digit compatibility).
 // Maps login_code -> staff_access -> internal Supabase Auth user (without exposing/requiring password).
 // Deploy with "Verify JWT" OFF (staff is not signed in yet).
 
@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const loginCode = String(body?.loginCode ?? '').replace(/\s+/g, '').toUpperCase();
     if (!/^[A-Z]{10}$/.test(loginCode) && !/^\d{10}$/.test(loginCode)) {
-      return reply(400, { error: 'Nhập 10 chữ cái (A-Z, không có số).' });
+      return reply(400, { error: 'Mã đăng nhập phải gồm đúng 10 chữ cái (A-Z).' });
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -125,7 +125,7 @@ Deno.serve(async (req: Request) => {
 
     let authEmail = String(accessRow.email ?? accessRow.staff_email ?? '').trim().toLowerCase();
     if (!authEmail || !authEmail.includes('@')) {
-      authEmail = `${loginCode}@staff.local`;
+      authEmail = `${loginCode.toLowerCase()}@staff.local`;
       await adminClient
         .from('staff_access')
         .update({ email: authEmail, updated_at: new Date().toISOString() })

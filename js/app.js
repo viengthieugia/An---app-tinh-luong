@@ -3640,6 +3640,11 @@
         draft && draft.periodEnd !== undefined ? formatISOToDMY(draft.periodEnd) : formatISOToDMY(selEmp.periodEnd || '');
       const empCfgStartWorkVal =
         draft && draft.startWorkDate !== undefined ? draft.startWorkDate : (selEmp.startWorkDate || '');
+      const empCfgPayCycleVal =
+        draft && draft.payCycle !== undefined
+          ? draft.payCycle
+          : utils.inferPayCycle(empCfgPeriodStartISO, empCfgPeriodEndISO, selEmp.payCycle || selEmp.payPeriodType);
+      const isEmpCfgEndLocked = empCfgPayCycleVal === 'weekly' || empCfgPayCycleVal === 'biweekly';
       const empCfgSundaysOffVal =
         draft && draft.allowedSundaysOff !== undefined ? draft.allowedSundaysOff : String(allowedSundaysOffVal);
       const empCfgWorkStartVal =
@@ -3669,6 +3674,15 @@
         '      <input id="emp-cfg-base-salary" class="input input-money" type="text" inputmode="numeric" placeholder="0" value="' + utils.escapeHTML(empCfgBaseSalVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-pay-cycle">Chu kỳ tính lương</label>' +
+        '      <select id="emp-cfg-pay-cycle" class="select">' +
+        '        <option value="monthly"' + (empCfgPayCycleVal === 'monthly' ? ' selected' : '') + '>Theo tháng (mặc định)</option>' +
+        '        <option value="weekly"' + (empCfgPayCycleVal === 'weekly' ? ' selected' : '') + '>Theo tuần (7 ngày)</option>' +
+        '        <option value="biweekly"' + (empCfgPayCycleVal === 'biweekly' ? ' selected' : '') + '>2 tuần (14 ngày)</option>' +
+        '      </select>' +
+        '      <div id="emp-cfg-pay-cycle-note" class="small text-muted mt-1' + (empCfgPayCycleVal === 'monthly' ? ' hidden' : '') + '">Tự động căn theo Thứ 2 đầu tuần đến hết Chủ nhật</div>' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-start">Từ ngày (kỳ tính lương)</label>' +
         '      <div class="date-dmy-wrap">' +
         '        <input id="emp-cfg-period-start" class="input" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="' + utils.escapeHTML(empCfgPeriodStartVal) + '" />' +
@@ -3678,8 +3692,8 @@
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-period-end">Đến ngày (kỳ tính lương)</label>' +
         '      <div class="date-dmy-wrap">' +
-        '        <input id="emp-cfg-period-end" class="input" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="' + utils.escapeHTML(empCfgPeriodEndVal) + '" />' +
-        '        <input type="date" class="date-dmy-native" data-sync-date-target="emp-cfg-period-end" aria-label="Chọn đến ngày" value="' + utils.escapeHTML(empCfgPeriodEndISO) + '" />' +
+        '        <input id="emp-cfg-period-end" class="input" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="' + utils.escapeHTML(empCfgPeriodEndVal) + '"' + (isEmpCfgEndLocked ? ' disabled' : '') + ' />' +
+        '        <input type="date" class="date-dmy-native" data-sync-date-target="emp-cfg-period-end" aria-label="Chọn đến ngày" value="' + utils.escapeHTML(empCfgPeriodEndISO) + '"' + (isEmpCfgEndLocked ? ' disabled' : '') + ' />' +
         '      </div>' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
@@ -3999,6 +4013,7 @@
           'emp-cfg-name',
           'emp-cfg-phone',
           'emp-cfg-base-salary',
+          'emp-cfg-pay-cycle',
           'emp-cfg-period-start',
           'emp-cfg-period-end',
           'emp-cfg-start-work-date',
@@ -4014,14 +4029,54 @@
           inp.addEventListener('input', onLiveEdit);
           inp.addEventListener('change', onLiveEdit);
         });
+        const applyEmpCfgCycleFromDate = function (baseISO) {
+          const cycleEl = document.getElementById('emp-cfg-pay-cycle');
+          const startTextEl = document.getElementById('emp-cfg-period-start');
+          const endTextEl = document.getElementById('emp-cfg-period-end');
+          const noteEl = document.getElementById('emp-cfg-pay-cycle-note');
+          const startNativeEl = cfgDetailEl.querySelector('.date-dmy-native[data-sync-date-target="emp-cfg-period-start"]');
+          const endNativeEl = cfgDetailEl.querySelector('.date-dmy-native[data-sync-date-target="emp-cfg-period-end"]');
+          const cycle = cycleEl ? cycleEl.value : 'monthly';
+          const lockEnd = cycle === 'weekly' || cycle === 'biweekly';
+          if (noteEl) noteEl.classList.toggle('hidden', !lockEnd);
+          if (endTextEl) endTextEl.disabled = lockEnd;
+          if (endNativeEl) endNativeEl.disabled = lockEnd;
+          const anchor = utils.parseISODate(baseISO)
+            ? baseISO
+            : (parseDMYOrISOToISO(startTextEl ? startTextEl.value : '') || utils.todayISO());
+          const computed = utils.computePayPeriodByCycle(anchor, cycle);
+          if (startTextEl) startTextEl.value = formatISOToDMY(computed.startDate);
+          if (endTextEl) endTextEl.value = formatISOToDMY(computed.endDate);
+          if (startNativeEl) startNativeEl.value = computed.startDate;
+          if (endNativeEl) endNativeEl.value = computed.endDate;
+          captureEmpCfgDraft(selEmp.id);
+        };
+        const cycleSelEl = document.getElementById('emp-cfg-pay-cycle');
+        const startPeriodTextEl = document.getElementById('emp-cfg-period-start');
+        if (cycleSelEl) {
+          cycleSelEl.addEventListener('change', function () {
+            const base = parseDMYOrISOToISO(startPeriodTextEl ? startPeriodTextEl.value : '') || utils.todayISO();
+            applyEmpCfgCycleFromDate(base);
+          });
+        }
+        if (startPeriodTextEl) {
+          startPeriodTextEl.addEventListener('change', function () {
+            const iso = parseDMYOrISOToISO(startPeriodTextEl.value);
+            if (iso) applyEmpCfgCycleFromDate(iso);
+          });
+        }
         cfgDetailEl.querySelectorAll('.date-dmy-native[data-sync-date-target]').forEach(function (nativeInp) {
           const targetId = nativeInp.getAttribute('data-sync-date-target');
           const textInp = targetId ? document.getElementById(targetId) : null;
           if (!textInp) return;
           nativeInp.addEventListener('change', function () {
             if (nativeInp.value) {
-              textInp.value = formatISOToDMY(nativeInp.value);
-              captureEmpCfgDraft(selEmp.id);
+              if (targetId === 'emp-cfg-period-start') {
+                applyEmpCfgCycleFromDate(nativeInp.value);
+              } else {
+                textInp.value = formatISOToDMY(nativeInp.value);
+                captureEmpCfgDraft(selEmp.id);
+              }
             }
           });
           textInp.addEventListener('input', function () {
@@ -7623,8 +7678,20 @@
     return parseInt(endDate.slice(8, 10), 10) === lastDay;
   }
 
-  function stepPeriodRange(startDate, endDate, deltaMonths) {
+  function stepPeriodRange(startDate, endDate, deltaMonths, payCycle) {
     const step = deltaMonths < 0 ? -1 : 1;
+    const cycle = utils.inferPayCycle(startDate, endDate, payCycle);
+    if (cycle === 'weekly' || cycle === 'biweekly') {
+      const daysCount = cycle === 'biweekly' ? 14 : 7;
+      if (step < 0) {
+        const prevEnd = utils.addDaysISO(startDate, -1);
+        const prevStart = utils.addDaysISO(prevEnd, -(daysCount - 1));
+        return { startDate: prevStart, endDate: prevEnd };
+      }
+      const nextStart = utils.addDaysISO(endDate, 1);
+      const nextEnd = utils.getSundayISO(nextStart, cycle === 'biweekly' ? 2 : 1);
+      return { startDate: nextStart, endDate: nextEnd };
+    }
     if (isFullCalendarMonthRange(startDate, endDate)) {
       const targetFirst = utils.addMonthsISO(startDate, step);
       const parts = targetFirst.split('-');
@@ -7695,7 +7762,7 @@
     let curStart = emp.periodStart;
     let curEnd = emp.periodEnd;
     for (let i = 0; i < 12; i++) {
-      const prev = stepPeriodRange(curStart, curEnd, -1);
+      const prev = stepPeriodRange(curStart, curEnd, -1, emp.payCycle || emp.payPeriodType);
       curStart = prev.startDate;
       curEnd = prev.endDate;
       const key = curStart + '|' + curEnd;
@@ -8684,6 +8751,12 @@
     const isCardResigned = Boolean(cardEmp && cardEmp.isHidden);
     const isExpanded = !withActions || Boolean(uiState.expandedPayslips && uiState.expandedPayslips[key]);
     const isLockedPayslip = Boolean(s && (s.isSnapshot || s.status === 'locked' || s.status === 'paid'));
+    const isOverdueUnclosed = Boolean(
+      !isLockedPayslip && s && s.endDate && utils.todayISO() > s.endDate
+    );
+    const overdueBadgeHTML = isOverdueUnclosed
+      ? ' <span class="badge badge-warning">Đã qua ngày kết thúc - Chờ chốt</span>'
+      : '';
     const rawAutoPayslipNote =
       isLockedPayslip && typeof s.autoPayslipNote === 'string' ? s.autoPayslipNote.trim() : '';
     const autoPayslipNoteText = rawAutoPayslipNote
@@ -8703,7 +8776,7 @@
           '      <h3 style="margin:2.2em 0 0;font-size:18px;font-weight:800;text-align:center">PHIẾU LƯƠNG: ' + utils.escapeHTML(safeEmpNameUpper) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
           '      <div class="small text-muted mt-1" style="text-align:center">' +
           '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
-          '        · Trạng thái: ' + statusBadgeHTML(s.status) +
+          '        · Trạng thái: ' + statusBadgeHTML(s.status) + overdueBadgeHTML +
           (s.isSnapshot && withActions
             ? ' <button type="button" class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId || key) + '" title="Khôi phục về trạng thái chưa chốt để chỉnh sửa">↩️ Khôi phục</button>'
             : s.isSnapshot
@@ -8719,7 +8792,7 @@
           '      <h3 style="margin:0;font-size:18px;font-weight:800">PHIẾU LƯƠNG: ' + utils.escapeHTML(safeEmpNameUpper) + (isCardResigned ? ' <span class="badge badge-neutral" style="font-size:11px;vertical-align:middle">Nghỉ việc</span>' : '') + '</h3>' +
           '      <div class="small text-muted mt-1">' +
           '        Kỳ tính lương: <strong>' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + '</strong>' +
-          '        · Trạng thái: ' + statusBadgeHTML(s.status) +
+          '        · Trạng thái: ' + statusBadgeHTML(s.status) + overdueBadgeHTML +
           (s.isSnapshot && withActions
             ? ' <button type="button" class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId || key) + '" title="Khôi phục về trạng thái chưa chốt để chỉnh sửa">↩️ Khôi phục</button>'
             : s.isSnapshot
@@ -9014,7 +9087,21 @@
     const suggestedPerDay = calcSuggestedOffDeduction(s.baseSalary, allowedSundays);
     const dCnt = Math.max(0, Math.trunc(Number(s.offDeductDaysCount) || 0));
     const totalOff = Math.max(0, Math.trunc(Number(s.offDays) || 0));
-    const xDays = dCnt > 0 ? dCnt : totalOff;
+    let holidayOffCount = Math.max(0, Math.trunc(Number(s.holidayOffDays) || 0));
+    if (holidayOffCount === 0 && Array.isArray(s.dailyBreakdown)) {
+      holidayOffCount = s.dailyBreakdown.filter(function (d) {
+        if (!d || d.status !== 'off') return false;
+        if (d.autoOffReason === 'holiday') return true;
+        return Boolean(
+          typeof calc.getEffectiveHolidayName === 'function' && calc.getEffectiveHolidayName(d.date, state)
+        );
+      }).length;
+    }
+    const nonHolidayOff =
+      s.nonHolidayOffDays !== undefined
+        ? Math.max(0, Math.trunc(Number(s.nonHolidayOffDays) || 0))
+        : Math.max(0, totalOff - holidayOffCount);
+    const xDays = dCnt > 0 ? dCnt : nonHolidayOff;
     const suggestedTotal = xDays * suggestedPerDay;
     const deductedTotal = Math.max(0, Math.trunc(Number(s.totalOffDeduction) || 0));
     const baseText =
@@ -15976,6 +16063,17 @@
   /* =========================================================
      PAYROLL LOCK / PAY / UNLOCK / PERIOD ADVANCE
      ========================================================= */
+  function getNextPeriodRangeForEmployee(emp) {
+    if (!emp || !emp.periodEnd) return null;
+    const cycle = utils.inferPayCycle(emp.periodStart, emp.periodEnd, emp.payCycle || emp.payPeriodType);
+    const nextStart = utils.addDaysISO(emp.periodEnd, 1);
+    const nextEnd =
+      cycle === 'weekly' || cycle === 'biweekly'
+        ? utils.getSundayISO(nextStart, cycle === 'biweekly' ? 2 : 1)
+        : utils.addDaysISO(utils.addMonthsISO(nextStart, 1), -1);
+    return { startDate: nextStart, endDate: nextEnd, payCycle: cycle };
+  }
+
   async function handleLockPeriod(empId) {
     const emp = getEmployee(empId);
     if (!emp) return;
@@ -16046,6 +16144,8 @@
       payslipNote: existingNote
     });
 
+    const nextRange = getNextPeriodRangeForEmployee(emp);
+
     storage.commitMutation(state, {
       action: 'LOCK',
       entityType: 'period',
@@ -16053,8 +16153,14 @@
       employeeId: emp.id,
       employeeName: emp.name,
       date: emp.periodStart + ' -> ' + emp.periodEnd,
-      oldValue: { status: 'open' },
-      newValue: { status: 'locked', netPay: snapshot.netPay, totalRevenue: snapshot.totalRevenue },
+      oldValue: { status: 'open', periodStart: emp.periodStart, periodEnd: emp.periodEnd },
+      newValue: {
+        status: 'locked',
+        netPay: snapshot.netPay,
+        totalRevenue: snapshot.totalRevenue,
+        periodStart: nextRange ? nextRange.startDate : emp.periodStart,
+        periodEnd: nextRange ? nextRange.endDate : emp.periodEnd
+      },
       reason: 'Chốt kỳ lương',
       description: 'Chốt lương ' + emp.name + ' (' + utils.formatDateVN(emp.periodStart) + ' - ' + utils.formatDateVN(emp.periodEnd) + ')',
       mutate: function (st) {
@@ -16066,10 +16172,25 @@
         } else {
           st.closedPeriods.push(snapshot);
         }
+        if (nextRange) {
+          const targetEmp = (st.employees || []).find(function (x) { return x && x.id === emp.id; });
+          if (targetEmp) {
+            targetEmp.periodStart = nextRange.startDate;
+            targetEmp.periodEnd = nextRange.endDate;
+          }
+        }
       }
     });
 
-    utils.showToast('Đã chốt lương và lưu snapshot cho ' + emp.name, 'success');
+    if (uiState.payrollViewPeriod) delete uiState.payrollViewPeriod[emp.id];
+    uiState.payslipSnapshotId = 'active';
+    uiState.payslipCustomPeriod = null;
+    utils.showToast(
+      'Đã chốt lương và chuyển sang kỳ mới (' +
+        (nextRange ? utils.formatDateVN(nextRange.startDate) + ' – ' + utils.formatDateVN(nextRange.endDate) : '') +
+        ') cho ' + emp.name,
+      'success'
+    );
     renderAll();
   }
 
@@ -16155,6 +16276,11 @@
       payslipNote: existingNote
     });
 
+    const isClosingActivePeriod = Boolean(
+      target.startDate === emp.periodStart && target.endDate === emp.periodEnd
+    );
+    const nextRange = isClosingActivePeriod ? getNextPeriodRangeForEmployee(emp) : null;
+
     storage.commitMutation(state, {
       action: 'LOCK',
       entityType: 'period',
@@ -16162,8 +16288,14 @@
       employeeId: emp.id,
       employeeName: emp.name,
       date: target.startDate + ' -> ' + target.endDate,
-      oldValue: { status: 'open' },
-      newValue: { status: 'locked', netPay: snapshot.netPay, totalRevenue: snapshot.totalRevenue },
+      oldValue: { status: 'open', periodStart: emp.periodStart, periodEnd: emp.periodEnd },
+      newValue: {
+        status: 'locked',
+        netPay: snapshot.netPay,
+        totalRevenue: snapshot.totalRevenue,
+        periodStart: nextRange ? nextRange.startDate : emp.periodStart,
+        periodEnd: nextRange ? nextRange.endDate : emp.periodEnd
+      },
       reason: 'Lưu / Chốt phiếu lương lịch sử',
       description: 'Lưu phiếu lương ' + emp.name + ' (' + utils.formatDateVN(target.startDate) + ' - ' + utils.formatDateVN(target.endDate) + ')',
       mutate: function (st) {
@@ -16175,10 +16307,29 @@
         } else {
           st.closedPeriods.push(snapshot);
         }
+        if (nextRange) {
+          const targetEmp = (st.employees || []).find(function (x) { return x && x.id === emp.id; });
+          if (targetEmp) {
+            targetEmp.periodStart = nextRange.startDate;
+            targetEmp.periodEnd = nextRange.endDate;
+          }
+        }
       }
     });
 
-    utils.showToast('Đã lưu cố định phiếu lương cho ' + emp.name, 'success');
+    if (isClosingActivePeriod) {
+      if (uiState.payrollViewPeriod) delete uiState.payrollViewPeriod[emp.id];
+      uiState.payslipSnapshotId = 'active';
+      uiState.payslipCustomPeriod = null;
+      utils.showToast(
+        'Đã chốt phiếu và chuyển sang kỳ mới (' +
+          (nextRange ? utils.formatDateVN(nextRange.startDate) + ' – ' + utils.formatDateVN(nextRange.endDate) : '') +
+          ') cho ' + emp.name,
+        'success'
+      );
+    } else {
+      utils.showToast('Đã lưu cố định phiếu lương cho ' + emp.name, 'success');
+    }
     renderAll();
   }
 
@@ -16362,8 +16513,10 @@
   async function handleAdvanceNextPeriod(empId) {
     const emp = getEmployee(empId);
     if (!emp) return;
-    const nextStart = utils.addDaysISO(emp.periodEnd, 1);
-    const nextEnd = utils.addDaysISO(utils.addMonthsISO(nextStart, 1), -1);
+    const nextRange = getNextPeriodRangeForEmployee(emp);
+    if (!nextRange) return;
+    const nextStart = nextRange.startDate;
+    const nextEnd = nextRange.endDate;
 
     const conf = await askConfirm({
       title: 'Chuyển sang kỳ kế tiếp',
@@ -17999,7 +18152,7 @@
 
       ctx.fillStyle = '#1d4ed8';
       ctx.font = '600 15px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText('Mã đăng nhập (6 chữ số)', 56, 282);
+      ctx.fillText('Mã đăng nhập (10 chữ cái A-Z)', 56, 282);
       ctx.fillStyle = '#1e3a8a';
       ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, monospace';
       ctx.fillText(code, 56, 328);
@@ -18039,7 +18192,7 @@
     openModal({
       title: '🔑 Thông tin đăng nhập nhân viên',
       bodyHTML:
-        '<p class="mb-3" style="font-weight:600">Hãy gửi Mã đăng nhập (10 số) này cho nhân viên</p>' +
+        '<p class="mb-3" style="font-weight:600">Hãy gửi Mã đăng nhập (10 chữ cái A-Z) này cho nhân viên</p>' +
         '<div class="payslip-summary-box">' +
         '  <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">' +
         logoHTML +
@@ -18048,7 +18201,7 @@
         (empName ? '      <div class="small text-muted">' + utils.escapeHTML(empName) + '</div>' : '') +
         '    </div>' +
         '  </div>' +
-        '  <div class="small text-muted">Mã đăng nhập (10 chữ số)</div>' +
+        '  <div class="small text-muted">Mã đăng nhập (10 chữ cái A-Z)</div>' +
         '  <div class="fw-bold mb-2" style="font-size:20px;letter-spacing:2px;font-family:monospace">' + utils.escapeHTML(code) + '</div>' +
         '</div>',
       buttons: [
@@ -18104,6 +18257,7 @@
       periodStart: readVal('emp-cfg-period-start'),
       periodEnd: readVal('emp-cfg-period-end'),
       startWorkDate: readVal('emp-cfg-start-work-date'),
+      payCycle: readVal('emp-cfg-pay-cycle'),
       allowedSundaysOff: readVal('emp-cfg-sundays-off'),
       workStartTime: readVal('emp-cfg-work-start'),
       workEndTime: readVal('emp-cfg-work-end'),
@@ -18133,6 +18287,7 @@
     const startEl = document.getElementById('emp-cfg-period-start');
     const endEl = document.getElementById('emp-cfg-period-end');
     const startWorkEl = document.getElementById('emp-cfg-start-work-date');
+    const payCycleEl = document.getElementById('emp-cfg-pay-cycle');
     const sundaysOffEl = document.getElementById('emp-cfg-sundays-off');
     const workStartEl = document.getElementById('emp-cfg-work-start');
     const workEndEl = document.getElementById('emp-cfg-work-end');
@@ -18146,6 +18301,11 @@
     const periodStart = parseDMYOrISOToISO(startEl ? startEl.value : '');
     const periodEnd = parseDMYOrISOToISO(endEl ? endEl.value : '');
     const startWorkDate = startWorkEl ? startWorkEl.value : '';
+    const payCycle = utils.inferPayCycle(
+      periodStart,
+      periodEnd,
+      payCycleEl ? payCycleEl.value : (emp.payCycle || emp.payPeriodType)
+    );
     const sundaysOffRaw = sundaysOffEl ? String(sundaysOffEl.value || '').trim() : '';
     const allowedSundaysOff =
       sundaysOffRaw === ''
@@ -18191,12 +18351,13 @@
 
     const startDayNum = parseInt((periodStart || '').slice(8, 10), 10);
     const cycleDay = Number.isFinite(startDayNum) ? Math.max(1, Math.min(28, startDayNum)) : emp.cycleDay || 1;
-    const finalCode = /^\d{10}$/.test(codeVal)
-      ? codeVal
+    const cleanCodeVal = String(codeVal || '').replace(/\s+/g, '').toUpperCase();
+    const finalCode = (/^[A-Z]{10}$/.test(cleanCodeVal) || /^\d{10}$/.test(cleanCodeVal))
+      ? cleanCodeVal
       : (App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
           ? App.supabaseSync.generate10DigitCode()
-          : String(Math.floor(1000000000 + Math.random() * 9000000000)));
-    const effectiveEmail = emailVal || (/^\d{10}$/.test(finalCode) ? (finalCode + '@staff.local') : '');
+          : '');
+    const effectiveEmail = emailVal || ((/^[A-Z]{10}$/.test(finalCode) || /^\d{10}$/.test(finalCode)) ? (finalCode.toLowerCase() + '@staff.local') : '');
 
     storage.commitMutation(state, {
       action: 'CONFIG',
@@ -18213,6 +18374,8 @@
         periodStart: periodStart,
         periodEnd: periodEnd,
         startWorkDate: startWorkDate,
+        payCycle: payCycle,
+        payPeriodType: payCycle,
         allowedSundaysOff: allowedSundaysOff,
         workStartTime: workStartTime,
         workEndTime: workEndTime,
@@ -18232,6 +18395,8 @@
         target.periodStart = periodStart;
         target.periodEnd = periodEnd;
         target.startWorkDate = startWorkDate;
+        target.payCycle = payCycle;
+        target.payPeriodType = payCycle;
         target.allowedSundaysOff = allowedSundaysOff;
         target.workStartTime = workStartTime;
         target.workEndTime = workEndTime;
@@ -18378,6 +18543,15 @@
         '  <label class="form-label">Lương cứng tối thiểu *</label>' +
         '  <input id="new-emp-salary" class="input input-money" type="text" inputmode="numeric" value="6.000" />' +
         '</div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="new-emp-pay-cycle">Chu kỳ tính lương</label>' +
+        '  <select id="new-emp-pay-cycle" class="select">' +
+        '    <option value="monthly" selected>Theo tháng (mặc định)</option>' +
+        '    <option value="weekly">Theo tuần (7 ngày)</option>' +
+        '    <option value="biweekly">2 tuần (14 ngày)</option>' +
+        '  </select>' +
+        '  <div id="new-emp-pay-cycle-note" class="small text-muted mt-1 hidden">Tự động căn theo Thứ 2 đầu tuần đến hết Chủ nhật</div>' +
+        '</div>' +
         '<div class="form-row">' +
         '  <div class="form-group">' +
         '    <label class="form-label">Từ ngày</label>' +
@@ -18399,9 +18573,12 @@
             const sal = utils.parsePLN(bodyEl.querySelector('#new-emp-salary').value, false);
             const pStart = bodyEl.querySelector('#new-emp-start').value;
             const pEnd = bodyEl.querySelector('#new-emp-end').value;
+            const payCycleSel = bodyEl.querySelector('#new-emp-pay-cycle');
+            const payCycle = utils.inferPayCycle(pStart, pEnd, payCycleSel ? payCycleSel.value : 'monthly');
             const codeInp = bodyEl.querySelector('#new-emp-login-code');
-            const loginCode = codeInp && /^\d{10}$/.test(codeInp.value.trim())
-              ? codeInp.value.trim()
+            const rawNewCode = codeInp ? codeInp.value.replace(/\s+/g, '').toUpperCase() : '';
+            const loginCode = (/^[A-Z]{10}$/.test(rawNewCode) || /^\d{10}$/.test(rawNewCode))
+              ? rawNewCode
               : initial10Code;
             const err = bodyEl.querySelector('#new-emp-err');
 
@@ -18427,10 +18604,12 @@
               baseSalary: sal,
               periodStart: pStart,
               periodEnd: pEnd,
+              payCycle: payCycle,
+              payPeriodType: payCycle,
               cycleDay: parseInt(pStart.slice(8, 10), 10) || 1,
               loginCode: loginCode,
               accessCode: loginCode,
-              email: loginCode + '@staff.local',
+              email: loginCode.toLowerCase() + '@staff.local',
               isHidden: false
             };
 
@@ -18473,6 +18652,34 @@
       ],
       onMount: function (bodyEl) {
         bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const newCycleEl = bodyEl.querySelector('#new-emp-pay-cycle');
+        const newStartEl = bodyEl.querySelector('#new-emp-start');
+        const newEndEl = bodyEl.querySelector('#new-emp-end');
+        const newCycleNoteEl = bodyEl.querySelector('#new-emp-pay-cycle-note');
+        const syncNewEmpCycle = function (anchorISO) {
+          const cycle = newCycleEl ? newCycleEl.value : 'monthly';
+          const lockEnd = cycle === 'weekly' || cycle === 'biweekly';
+          if (newCycleNoteEl) newCycleNoteEl.classList.toggle('hidden', !lockEnd);
+          if (newEndEl) newEndEl.disabled = lockEnd;
+          const computed = utils.computePayPeriodByCycle(anchorISO || utils.todayISO(), cycle);
+          if (newStartEl) newStartEl.value = computed.startDate;
+          if (newEndEl) newEndEl.value = computed.endDate;
+        };
+        if (newCycleEl) {
+          newCycleEl.addEventListener('change', function () {
+            const anchor = newCycleEl.value === 'monthly'
+              ? (newStartEl && newStartEl.value ? newStartEl.value : utils.todayISO())
+              : utils.todayISO();
+            syncNewEmpCycle(anchor);
+          });
+        }
+        if (newStartEl) {
+          newStartEl.addEventListener('change', function () {
+            if (utils.parseISODate(newStartEl.value)) {
+              syncNewEmpCycle(newStartEl.value);
+            }
+          });
+        }
         const codeEl = bodyEl.querySelector('#new-emp-login-code');
         const regenBtn = bodyEl.querySelector('#btn-regen-new-emp-code');
         const copyBtn = bodyEl.querySelector('#btn-copy-new-emp-code');
@@ -19579,7 +19786,7 @@
             const portalActiveSummary = calc.getActivePeriodSummary(emp, state);
             const ownRaceHTML = buildOverviewSalaryRaceHTML([portalActiveSummary]);
             const canPickOwnMascot = Boolean(
-              isStaffOnly ||
+              (supaAuth && supaAuth.mode === 'staff' && !supaAuth.isLocked) ||
                 (supaAuth &&
                   supaAuth.staffAccess &&
                   String(supaAuth.staffAccess.employee_id || '') === String(emp.id || ''))
@@ -26885,7 +27092,9 @@
           const isOwnStaff = Boolean(
             targetEmp &&
               supaAuth &&
+              !supaAuth.isLocked &&
               ((supaAuth.mode === 'staff') ||
+                (supaAuth.mode === 'owner') ||
                 (supaAuth.staffAccess && String(supaAuth.staffAccess.employee_id || '') === String(targetEmp.id || '')))
           );
           if (!targetEmp || !isOwnStaff) return;
@@ -29835,6 +30044,11 @@
                           if (App.supabaseSync && typeof App.supabaseSync.resetCurrentSalonData === 'function') {
                             await App.supabaseSync.resetCurrentSalonData(state);
                           }
+                          try { localStorage.removeItem('so_luong_staff_mascots_cache_v1'); } catch (errClr) { /* ignore */ }
+                          uiState.empCfgDraft = null;
+                          uiState.employeesConfigSelectedId = '';
+                          uiState.employeePortalMode = false;
+                          uiState.empPortalMascotDraft = null;
                           uiState.payrollViewPeriod = {};
                           uiState.payslipCustomPeriod = null;
                           utils.showToast('Đã đặt lại dữ liệu mặc định sạch.', 'info');
