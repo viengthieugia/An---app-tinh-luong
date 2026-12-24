@@ -88,30 +88,62 @@ Deno.serve(async (req: Request) => {
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 
     if (!supabaseUrl || !serviceRoleKey) {
-      return reply(500, { error: 'Missing Supabase server env vars' });
+      return reply(500, {
+        error: 'Missing Supabase server env vars',
+        reason: 'missing_server_env'
+      });
     }
 
     const body = await req.json().catch(() => ({}));
     const loginCode = String(body?.loginCode ?? '').replace(/\s+/g, '').toUpperCase();
     if (!/^[A-Z]{10}$/.test(loginCode) && !/^\d{10}$/.test(loginCode)) {
-      return reply(400, { error: 'Mã đăng nhập phải gồm đúng 10 chữ cái (A-Z).' });
+      return reply(400, {
+        error: 'Mã đăng nhập phải gồm đúng 10 chữ cái (A-Z).',
+        reason: 'invalid_code_format'
+      });
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     });
 
-    const { data: accessRow, error: accessErr } = await adminClient
+    const { data: matchedRows, error: accessErr } = await adminClient
       .from('staff_access')
       .select('*')
-      .eq('login_code', loginCode)
-      .eq('is_active', true)
-      .is('deleted_at', null)
-      .maybeSingle();
+      .ilike('login_code', loginCode)
+      .order('updated_at', { ascending: false })
+      .limit(10);
 
     if (accessErr) throw accessErr;
+
+    const rows = Array.isArray(matchedRows) ? matchedRows : [];
+    if (rows.length === 0) {
+      console.warn('[staff-code-login] code_not_found', {
+        codeLength: loginCode.length,
+        codePrefix: loginCode.slice(0, 2) + '***'
+      });
+      return reply(401, {
+        error: 'Mã đăng nhập không đúng hoặc chưa được cấp trên hệ thống.',
+        reason: 'code_not_found'
+      });
+    }
+
+    const accessRow = rows.find((r) => r && r.is_active !== false && !r.deleted_at) ?? null;
     if (!accessRow) {
-      return reply(401, { error: 'Mã đăng nhập không đúng hoặc đã bị vô hiệu hóa.' });
+      const latest = rows[0];
+      const isDeleted = Boolean(latest?.deleted_at);
+      const reason = isDeleted ? 'code_deleted' : 'code_disabled';
+      console.warn('[staff-code-login] inactive_code', {
+        reason,
+        isActive: latest?.is_active ?? null,
+        hasDeletedAt: isDeleted
+      });
+      return reply(401, {
+        error: isDeleted
+          ? 'Mã đăng nhập đã bị xóa hoặc đã được cấp mã mới.'
+          : 'Mã đăng nhập đã bị vô hiệu hóa.',
+        reason
+      });
     }
 
     const ownerId = String(accessRow.salon_owner_id ?? accessRow.owner_id ?? '').trim();
@@ -211,7 +243,13 @@ Deno.serve(async (req: Request) => {
       type: 'magiclink'
     });
     if (verifyErr || !verifyData?.session) {
-      return reply(401, { error: verifyErr?.message || 'Không thể xác thực phiên đăng nhập.' });
+      console.warn('[staff-code-login] otp_verify_failed', {
+        message: verifyErr?.message || 'no_session'
+      });
+      return reply(401, {
+        error: verifyErr?.message || 'Không thể xác thực phiên đăng nhập.',
+        reason: 'otp_verify_failed'
+      });
     }
 
     return reply(200, {

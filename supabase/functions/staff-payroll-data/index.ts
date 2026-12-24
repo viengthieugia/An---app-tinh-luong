@@ -73,7 +73,9 @@ function sanitizeEmployeeForManager(emp: unknown, ownEmpId: string): unknown {
     'createdAt',
     'updatedAt',
     'mascot',
-    'avatar'
+    'avatar',
+    'avatarUrl',
+    'avatar_url'
   ];
   for (const k of allowedKeys) {
     if (k in e && e[k] !== undefined) safe[k] = e[k];
@@ -319,6 +321,139 @@ Deno.serve(async (req: Request) => {
         if (insRes.error) throw insRes.error;
       }
       return reply(200, { ok: true, employeeId: empId, mascot });
+    }
+
+    if (reqAction === 'save_staff_phone') {
+      const phone = String(reqBody?.phone ?? '').trim().slice(0, 30);
+      const settingsRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      if (settingsRes.error) throw settingsRes.error;
+      const settingsRow = (settingsRes.data && settingsRes.data[0]) || null;
+      const existingData = rowJson(settingsRow as Json | null, ['data', 'settings_data', 'settings', 'payload']) ?? {};
+      const empArr = Array.isArray(existingData.employees) ? (existingData.employees as Json[]) : [];
+      const nextEmployees = empArr.map((e) => {
+        if (e && typeof e === 'object' && String(e.id ?? '') === empId) {
+          return { ...e, phone };
+        }
+        return e;
+      });
+      const nextData: Json = { ...existingData, employees: nextEmployees };
+      const colName = settingsRow && 'settings_data' in settingsRow && !('data' in settingsRow) ? 'settings_data' : 'data';
+      const nowIso = new Date().toISOString();
+      if (settingsRow) {
+        const updObj: Json = { updated_at: nowIso };
+        updObj[colName] = nextData;
+        const updRes = await adminClient
+          .from('user_settings')
+          .update(updObj)
+          .eq('user_id', ownerId)
+          .eq('salon_id', salonId);
+        if (updRes.error) throw updRes.error;
+      } else {
+        const insObj: Json = { user_id: ownerId, salon_id: salonId, updated_at: nowIso };
+        insObj[colName] = nextData;
+        const insRes = await adminClient.from('user_settings').insert(insObj);
+        if (insRes.error) throw insRes.error;
+      }
+      return reply(200, { ok: true, employeeId: empId, phone });
+    }
+
+    if (reqAction === 'save_staff_service_order') {
+      const rawOrder = Array.isArray(reqBody?.serviceOrder) ? reqBody.serviceOrder : [];
+      const serviceOrder = rawOrder
+        .map((x) => String(x ?? '').trim())
+        .filter((x) => x.length > 0 && x.length <= 80)
+        .slice(0, 200);
+      const settingsRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      if (settingsRes.error) throw settingsRes.error;
+      const settingsRow = (settingsRes.data && settingsRes.data[0]) || null;
+      const existingData = rowJson(settingsRow as Json | null, ['data', 'settings_data', 'settings', 'payload']) ?? {};
+      const empArr = Array.isArray(existingData.employees) ? (existingData.employees as Json[]) : [];
+      const nextEmployees = empArr.map((e) => {
+        if (e && typeof e === 'object' && String(e.id ?? '') === empId) {
+          return { ...e, serviceOrder };
+        }
+        return e;
+      });
+      const nextData: Json = { ...existingData, employees: nextEmployees };
+      const colName = settingsRow && 'settings_data' in settingsRow && !('data' in settingsRow) ? 'settings_data' : 'data';
+      const nowIso = new Date().toISOString();
+      if (settingsRow) {
+        const updObj: Json = { updated_at: nowIso };
+        updObj[colName] = nextData;
+        const updRes = await adminClient
+          .from('user_settings')
+          .update(updObj)
+          .eq('user_id', ownerId)
+          .eq('salon_id', salonId);
+        if (updRes.error) throw updRes.error;
+      } else {
+        const insObj: Json = { user_id: ownerId, salon_id: salonId, updated_at: nowIso };
+        insObj[colName] = nextData;
+        const insRes = await adminClient.from('user_settings').insert(insObj);
+        if (insRes.error) throw insRes.error;
+      }
+      return reply(200, { ok: true, employeeId: empId, serviceOrder });
+    }
+
+    if (reqAction === 'save_staff_avatar') {
+      const rawUrl = String(reqBody?.avatarUrl ?? reqBody?.avatar_url ?? '').trim();
+      if (!rawUrl || rawUrl.length > 1000 || /^data:/i.test(rawUrl) || !/^https?:\/\/.+\/storage\/v1\/object\/public\/avatars\//i.test(rawUrl)) {
+        return reply(400, { error: 'URL ảnh đại diện không hợp lệ.' });
+      }
+      const nowIso = new Date().toISOString();
+      if (access.id) {
+        await adminClient
+          .from('staff_access')
+          .update({ avatar_url: rawUrl, updated_at: nowIso })
+          .eq('id', access.id);
+      }
+      const settingsRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      if (settingsRes.error) throw settingsRes.error;
+      const settingsRow = (settingsRes.data && settingsRes.data[0]) || null;
+      const existingData = rowJson(settingsRow as Json | null, ['data', 'settings_data', 'settings', 'payload']) ?? {};
+      const empArr = Array.isArray(existingData.employees) ? (existingData.employees as Json[]) : [];
+      const nextEmployees = empArr.map((e) => {
+        if (e && typeof e === 'object' && String(e.id ?? '') === empId) {
+          return { ...e, avatarUrl: rawUrl, avatar_url: rawUrl };
+        }
+        return e;
+      });
+      const nextData: Json = { ...existingData, employees: nextEmployees };
+      const colName = settingsRow && 'settings_data' in settingsRow && !('data' in settingsRow) ? 'settings_data' : 'data';
+      if (settingsRow) {
+        const updObj: Json = { updated_at: nowIso };
+        updObj[colName] = nextData;
+        const updRes = await adminClient
+          .from('user_settings')
+          .update(updObj)
+          .eq('user_id', ownerId)
+          .eq('salon_id', salonId);
+        if (updRes.error) throw updRes.error;
+      } else {
+        const insObj: Json = { user_id: ownerId, salon_id: salonId, updated_at: nowIso };
+        insObj[colName] = nextData;
+        const insRes = await adminClient.from('user_settings').insert(insObj);
+        if (insRes.error) throw insRes.error;
+      }
+      return reply(200, { ok: true, employeeId: empId, avatarUrl: rawUrl });
     }
 
     if (reqAction === 'manager_save_today_daily') {
@@ -844,6 +979,7 @@ Deno.serve(async (req: Request) => {
         salon_id: salonId,
         employee_id: empId,
         employee_name: resolvedEmployeeName,
+        avatar_url: String(access.avatar_url ?? '').trim(),
         is_manager: isManager,
         code_version: Number(access.code_version) || 1
       }

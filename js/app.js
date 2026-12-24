@@ -23,21 +23,54 @@
   // Temporary test flag for staff "Hủy chấm công hôm nay" button (set false to disable after testing)
   const ENABLE_CANCEL_CHECKIN_TEST = true;
 
-  function getActiveTabSalonSuffix() {
+  function getActiveTabScopeSuffix(authState) {
     try {
-      const sid = localStorage.getItem('active_salon_id') || '';
-      return sid ? '_' + sid : '';
+      const a = authState || (App.supabaseSync ? App.supabaseSync.authState : null);
+      const uid = (a && (a.effectiveOwnerId || (a.user && a.user.id))) || localStorage.getItem('active_salon_owner_id') || '';
+      const sid = (a && a.activeSalonId) || localStorage.getItem('active_salon_id') || '';
+      if (uid && sid) return '_' + uid + '_' + sid;
+      if (sid) return '_' + sid;
+      return '';
     } catch (e) {
       return '';
     }
   }
 
-  function loadSavedActiveTab() {
+  function getStaffPortalTabStorageKey(authState, empId) {
+    const a = authState || (App.supabaseSync ? App.supabaseSync.authState : null);
+    const sid = (a && a.activeSalonId) || 'default';
+    const eid = String(empId || (a && a.staffAccess && a.staffAccess.employee_id) || uiState.employeePortalEmpId || '').trim();
+    return 'so_luong_staff_portal_tab_v1_' + sid + (eid ? '_' + eid : '');
+  }
+
+  function loadSavedStaffPortalTab(authState, empId) {
     try {
-      const suffix = getActiveTabSalonSuffix();
+      const val = localStorage.getItem(getStaffPortalTabStorageKey(authState, empId)) || '';
+      if (val === 'daily_log' || val === 'payroll' || val === 'attendance') {
+        return val;
+      }
+    } catch (e) { /* ignore */ }
+    return 'daily_log';
+  }
+
+  function saveStaffPortalTab(tabName, authState, empId) {
+    if (tabName !== 'daily_log' && tabName !== 'payroll' && tabName !== 'attendance') return;
+    try {
+      localStorage.setItem(getStaffPortalTabStorageKey(authState, empId), tabName);
+    } catch (e) { /* ignore */ }
+  }
+
+  function loadSavedActiveTab(authState) {
+    try {
+      const suffix = getActiveTabScopeSuffix(authState);
       const scoped = suffix ? localStorage.getItem(ACTIVE_TAB_STORAGE_KEY + suffix) : '';
       if (scoped && VALID_TABS.indexOf(scoped) !== -1) {
         return scoped;
+      }
+      const sid = (authState && authState.activeSalonId) || localStorage.getItem('active_salon_id') || '';
+      const sidScoped = sid ? localStorage.getItem(ACTIVE_TAB_STORAGE_KEY + '_' + sid) : '';
+      if (sidScoped && VALID_TABS.indexOf(sidScoped) !== -1) {
+        return sidScoped;
       }
       const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
       if (saved && VALID_TABS.indexOf(saved) !== -1) {
@@ -49,13 +82,17 @@
     return 'overview';
   }
 
-  function saveActiveTab(tabName) {
+  function saveActiveTab(tabName, authState) {
     if (VALID_TABS.indexOf(tabName) === -1) return;
     try {
       localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tabName);
-      const suffix = getActiveTabSalonSuffix();
+      const suffix = getActiveTabScopeSuffix(authState);
       if (suffix) {
         localStorage.setItem(ACTIVE_TAB_STORAGE_KEY + suffix, tabName);
+      }
+      const sid = (authState && authState.activeSalonId) || localStorage.getItem('active_salon_id') || '';
+      if (sid) {
+        localStorage.setItem(ACTIVE_TAB_STORAGE_KEY + '_' + sid, tabName);
       }
     } catch (e) {
       // ignore storage write errors
@@ -99,6 +136,8 @@
     payrollColEditMode: false,
     overviewKpiEditMode: false,
     overviewKpiOrderSnapshot: null,
+    overviewTodayKpiEditMode: false,
+    overviewTodayKpiOrderSnapshot: null,
     salonKpiEditMode: false,
     salonKpiOrderSnapshot: null,
     salonExpenseEditMode: false,
@@ -135,8 +174,8 @@
     employeePortalEmpId: '',
     employeePortalMonth: '',
     empPortalLogDate: '',
-    empPortalLogPayMethod: 'cash',
-    empPortalLogTipPayMethod: 'cash',
+    empPortalLogPayMethod: '',
+    empPortalLogTipPayMethod: '',
     empPortalLogSaving: false,
     empPortalLogHistoryOpen: false,
     empPortalLogHistoryMonth: '',
@@ -224,10 +263,838 @@
     );
   }
 
+  function getSalonServiceCatalog() {
+    const raw = state && state.settings && Array.isArray(state.settings.serviceCatalog)
+      ? state.settings.serviceCatalog
+      : [];
+    const seen = new Set();
+    const out = [];
+    raw.forEach(function (item, idx) {
+      if (!item || typeof item !== 'object') return;
+      const name = String(item.name || '').trim();
+      if (!name) return;
+      let id = String(item.id || '').trim();
+      if (!id) id = 'svc_' + (idx + 1);
+      if (seen.has(id)) id = id + '_' + idx;
+      seen.add(id);
+      const priceNum = Math.max(0, Math.trunc(Number(item.defaultPrice) || 0));
+      out.push({ id: id, name: name, defaultPrice: priceNum });
+    });
+    return out;
+  }
+
+  function getOrderedServiceCatalogForEmployee(emp) {
+    const base = getSalonServiceCatalog();
+    if (!base.length) return [];
+    let orderArr = emp && Array.isArray(emp.serviceOrder) ? emp.serviceOrder : [];
+    if (!orderArr.length && emp && emp.id) {
+      try {
+        const cached = localStorage.getItem('so_luong_staff_svc_order_v1_' + emp.id);
+        const parsed = cached ? JSON.parse(cached) : null;
+        if (Array.isArray(parsed)) orderArr = parsed;
+      } catch (e) { /* ignore */ }
+    }
+    if (!orderArr.length) return base;
+    const rank = new Map();
+    orderArr.forEach(function (id, idx) {
+      const k = String(id || '').trim();
+      if (k && !rank.has(k)) rank.set(k, idx);
+    });
+    return base
+      .map(function (svc, origIdx) {
+        return { svc: svc, r: rank.has(svc.id) ? rank.get(svc.id) : 100000 + origIdx };
+      })
+      .sort(function (a, b) { return a.r - b.r; })
+      .map(function (x) { return x.svc; });
+  }
+
+  function attachLongPressListReorder(listEl, rowSelector, onReordered) {
+    if (!listEl || listEl._svcReorderBound) return;
+    listEl._svcReorderBound = true;
+    const LONG_PRESS_MS = 1000;
+    let dragState = null;
+
+    const updateOrderNumbers = function () {
+      const rows = Array.from(listEl.querySelectorAll(rowSelector));
+      rows.forEach(function (r, idx) {
+        const numEl = r.querySelector('.svc-order-num');
+        if (numEl) numEl.textContent = String(idx + 1);
+      });
+    };
+
+    const cleanup = function (commit) {
+      if (!dragState) return;
+      if (dragState.timer) clearTimeout(dragState.timer);
+      if (dragState.rowEl) {
+        dragState.rowEl.classList.remove('is-svc-dragging');
+        dragState.rowEl.classList.remove('is-svc-press-arming');
+      }
+      listEl.classList.remove('is-svc-reordering');
+      if (commit && dragState.active) {
+        updateOrderNumbers();
+        if (typeof onReordered === 'function') onReordered();
+      }
+      dragState = null;
+    };
+
+    listEl.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      const target = e.target;
+      if (!target || !target.closest) return;
+      if (target.closest('input, button, select, textarea') && !target.closest('.svc-drag-handle')) {
+        return;
+      }
+      const rowEl = target.closest(rowSelector);
+      if (!rowEl || !listEl.contains(rowEl)) return;
+      cleanup(false);
+      rowEl.classList.add('is-svc-press-arming');
+      const timer = setTimeout(function () {
+        if (!dragState || dragState.rowEl !== rowEl) return;
+        dragState.active = true;
+        rowEl.classList.remove('is-svc-press-arming');
+        rowEl.classList.add('is-svc-dragging');
+        listEl.classList.add('is-svc-reordering');
+        if (listEl.setPointerCapture) {
+          try { listEl.setPointerCapture(dragState.pointerId); } catch (err) { /* ignore */ }
+        }
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(25); } catch (err) { /* ignore */ }
+        }
+      }, LONG_PRESS_MS);
+      dragState = {
+        pointerId: e.pointerId,
+        rowEl: rowEl,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        timer: timer
+      };
+    });
+
+    listEl.addEventListener('pointermove', function (e) {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+      if (!dragState.active) {
+        if (Math.hypot(dx, dy) > 10) cleanup(false);
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      const rows = Array.from(listEl.querySelectorAll(rowSelector));
+      for (let i = 0; i < rows.length; i++) {
+        const other = rows[i];
+        if (other === dragState.rowEl) continue;
+        const r = other.getBoundingClientRect();
+        const midY = r.top + r.height / 2;
+        const curIdx = rows.indexOf(dragState.rowEl);
+        if (curIdx < i && e.clientY > midY) {
+          listEl.insertBefore(dragState.rowEl, other.nextSibling);
+          updateOrderNumbers();
+          break;
+        } else if (curIdx > i && e.clientY < midY) {
+          listEl.insertBefore(dragState.rowEl, other);
+          updateOrderNumbers();
+          break;
+        }
+      }
+    });
+
+    const onEnd = function (e) {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      cleanup(true);
+    };
+    listEl.addEventListener('pointerup', onEnd);
+    listEl.addEventListener('pointercancel', onEnd);
+  }
+
+  function openServiceCatalogSettingsModal() {
+    const isLockedInspectView = Boolean(getSuperAdminInspectFlags().isLockedReadOnly);
+    const existing = getSalonServiceCatalog();
+    const initialRows = existing.slice();
+    while (initialRows.length < 5) {
+      initialRows.push({
+        id: 'svc_' + Date.now() + '_' + (initialRows.length + 1),
+        name: '',
+        defaultPrice: 0
+      });
+    }
+
+    const buildRowHTML = function (svc, idx) {
+      const priceVal = svc.defaultPrice > 0 ? String(svc.defaultPrice) : '';
+      return (
+        '<div class="svc-catalog-row" data-svc-id="' + utils.escapeHTML(svc.id) + '">' +
+        '  <span class="svc-drag-handle" title="Nhấn giữ 1 giây để kéo đổi thứ tự" aria-hidden="true">⋮⋮</span>' +
+        '  <span class="svc-order-num">' + (idx + 1) + '</span>' +
+        '  <input type="text" class="input svc-name-inp" placeholder="Tên dịch vụ..." value="' + utils.escapeHTML(svc.name || '') + '"' + (isLockedInspectView ? ' disabled' : '') + ' />' +
+        '  <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" class="input svc-price-inp" placeholder="0 PLN" value="' + utils.escapeHTML(priceVal) + '"' + (isLockedInspectView ? ' disabled' : '') + ' />' +
+        '  <button type="button" class="btn btn-xs btn-outline svc-del-row-btn" title="Xóa dòng"' + (isLockedInspectView ? ' disabled' : '') + '>🗑️</button>' +
+        '</div>'
+      );
+    };
+
+    openModal({
+      title: '✂️ Cài đặt tên dịch vụ',
+      large: true,
+      bodyHTML:
+        '<div class="small text-muted mb-2">Nhấn giữ <strong>~1 giây</strong> vào dòng (hoặc biểu tượng ⋮⋮) để kéo sắp xếp thứ tự mặc định cho toàn hệ thống.</div>' +
+        '<div class="svc-catalog-head">' +
+        '  <span></span><span>#</span><span>Tên dịch vụ</span><span>Số tiền mặc định (PLN)</span><span></span>' +
+        '</div>' +
+        '<div id="svc-catalog-list" class="svc-catalog-list">' +
+        initialRows.map(buildRowHTML).join('') +
+        '</div>' +
+        (!isLockedInspectView
+          ? '<div class="mt-2">' +
+            '  <button type="button" id="btn-add-svc-row" class="btn btn-outline btn-sm">➕ Tạo thêm mới</button>' +
+            '</div>'
+          : ''),
+      buttons: isLockedInspectView
+        ? [{ label: 'Đóng', className: 'btn-outline' }]
+        : [
+            { label: 'Hủy', className: 'btn-outline' },
+            {
+              label: '💾 Lưu',
+              id: 'btn-save-svc-catalog',
+              className: 'btn-primary',
+              onClick: async function (close, bodyEl) {
+                const listEl = bodyEl.querySelector('#svc-catalog-list');
+                const rows = listEl ? Array.from(listEl.querySelectorAll('.svc-catalog-row')) : [];
+                const nextCatalog = [];
+                const usedIds = new Set();
+                rows.forEach(function (rowEl, idx) {
+                  const nameInp = rowEl.querySelector('.svc-name-inp');
+                  const priceInp = rowEl.querySelector('.svc-price-inp');
+                  const svcName = nameInp ? nameInp.value.trim() : '';
+                  if (!svcName) return;
+                  let svcId = String(rowEl.getAttribute('data-svc-id') || '').trim() || ('svc_' + Date.now() + '_' + (idx + 1));
+                  if (usedIds.has(svcId)) svcId = svcId + '_' + idx;
+                  usedIds.add(svcId);
+                  const rawDigits = priceInp ? String(priceInp.value || '').replace(/\D/g, '') : '';
+                  const defaultPrice = rawDigits ? Math.max(0, Math.trunc(Number(rawDigits) || 0)) : 0;
+                  nextCatalog.push({ id: svcId, name: svcName, defaultPrice: defaultPrice });
+                });
+
+                state.settings = state.settings || {};
+                state.settings.serviceCatalog = nextCatalog;
+                storage.saveStateRaw(state);
+                if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+                  App.supabaseSync.scheduleSyncFromLocalSave(state);
+                }
+                if (App.supabaseSync && typeof App.supabaseSync.flushPendingSync === 'function') {
+                  try { await App.supabaseSync.flushPendingSync(state); } catch (e) { /* ignore */ }
+                }
+                close();
+                utils.showToast('Đã lưu danh sách dịch vụ (' + nextCatalog.length + ' dịch vụ)!', 'success');
+                renderSettings();
+              }
+            }
+          ],
+      onMount: function (bodyEl) {
+        const listEl = bodyEl.querySelector('#svc-catalog-list');
+        const addBtn = bodyEl.querySelector('#btn-add-svc-row');
+        if (!listEl) return;
+
+        const bindRowEvents = function (rowEl) {
+          const priceInp = rowEl.querySelector('.svc-price-inp');
+          if (priceInp && !priceInp._digitsBound) {
+            priceInp._digitsBound = true;
+            priceInp.addEventListener('input', function () {
+              const clean = String(priceInp.value || '').replace(/\D/g, '').slice(0, 5);
+              if (priceInp.value !== clean) priceInp.value = clean;
+            });
+          }
+          const delBtn = rowEl.querySelector('.svc-del-row-btn');
+          if (delBtn && !delBtn._delBound) {
+            delBtn._delBound = true;
+            delBtn.addEventListener('click', function () {
+              rowEl.remove();
+              Array.from(listEl.querySelectorAll('.svc-catalog-row')).forEach(function (r, idx) {
+                const n = r.querySelector('.svc-order-num');
+                if (n) n.textContent = String(idx + 1);
+              });
+            });
+          }
+        };
+
+        Array.from(listEl.querySelectorAll('.svc-catalog-row')).forEach(bindRowEvents);
+
+        if (!isLockedInspectView) {
+          attachLongPressListReorder(listEl, '.svc-catalog-row');
+        }
+
+        if (addBtn) {
+          addBtn.addEventListener('click', function () {
+            const count = listEl.querySelectorAll('.svc-catalog-row').length;
+            const newSvc = {
+              id: 'svc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              name: '',
+              defaultPrice: 0
+            };
+            const wrap = document.createElement('div');
+            wrap.innerHTML = buildRowHTML(newSvc, count);
+            const newRow = wrap.firstElementChild;
+            if (newRow) {
+              listEl.appendChild(newRow);
+              bindRowEvents(newRow);
+              const inp = newRow.querySelector('.svc-name-inp');
+              if (inp) inp.focus();
+            }
+          });
+        }
+      }
+    });
+  }
+
+  function getSalonCustomerTypes() {
+    const raw = state && state.settings && Array.isArray(state.settings.customerTypes)
+      ? state.settings.customerTypes
+      : null;
+    if (!raw || !raw.length) {
+      return [
+        { id: 'cust_booksy', name: 'Booksy' },
+        { id: 'cust_phone', name: 'Gọi điện' }
+      ];
+    }
+    const seen = new Set();
+    const out = [];
+    raw.forEach(function (item, idx) {
+      const name = typeof item === 'string'
+        ? item.trim()
+        : (item && typeof item === 'object' ? String(item.name || '').trim() : '');
+      if (!name) return;
+      let id = item && typeof item === 'object' && item.id ? String(item.id).trim() : ('cust_' + (idx + 1));
+      if (seen.has(id)) id = id + '_' + idx;
+      seen.add(id);
+      out.push({ id: id, name: name });
+    });
+    return out.length
+      ? out
+      : [
+          { id: 'cust_booksy', name: 'Booksy' },
+          { id: 'cust_phone', name: 'Gọi điện' }
+        ];
+  }
+
+  function buildCustomerTypeOptionsHTML(selectedVal) {
+    const sel = String(selectedVal || '').trim();
+    const list = getSalonCustomerTypes();
+    let hasSel = !sel;
+    const opts = list
+      .map(function (c) {
+        if (sel && c.name === sel) hasSel = true;
+        return (
+          '<option value="' +
+          utils.escapeHTML(c.name) +
+          '"' +
+          (sel === c.name ? ' selected' : '') +
+          '>' +
+          utils.escapeHTML(c.name) +
+          '</option>'
+        );
+      })
+      .join('');
+    const legacyOpt =
+      sel && !hasSel
+        ? '<option value="' + utils.escapeHTML(sel) + '" selected>' + utils.escapeHTML(sel) + '</option>'
+        : '';
+    return '<option value="">-- Chọn khách hàng --</option>' + opts + legacyOpt;
+  }
+
+  function openCustomerTypesModal() {
+    const isLockedInspectView = Boolean(getSuperAdminInspectFlags().isLockedReadOnly);
+    const existing = getSalonCustomerTypes();
+    const initialRows = existing.slice();
+    while (initialRows.length < 5) {
+      initialRows.push({
+        id: 'cust_' + Date.now() + '_' + (initialRows.length + 1),
+        name: ''
+      });
+    }
+
+    const buildRowHTML = function (c, idx) {
+      const hasVal = Boolean(c.name && String(c.name).trim());
+      return (
+        '<div class="cust-type-row" data-cust-id="' + utils.escapeHTML(c.id) + '">' +
+        '  <span class="svc-drag-handle" title="Nhấn giữ 1 giây để kéo đổi thứ tự" aria-hidden="true">⋮⋮</span>' +
+        '  <span class="svc-order-num">' + (idx + 1) + '</span>' +
+        '  <input type="text" class="input cust-type-inp" placeholder="Nhập loại khách hàng..." value="' + utils.escapeHTML(c.name || '') + '"' + (hasVal || isLockedInspectView ? ' readonly' : '') + (isLockedInspectView ? ' disabled' : '') + ' />' +
+        (!isLockedInspectView
+          ? '  <button type="button" class="btn btn-xs btn-outline cust-edit-row-btn" title="Sửa tên">✏️ Sửa</button>' +
+            '  <button type="button" class="btn btn-xs btn-outline svc-del-row-btn" title="Xóa dòng">🗑️</button>'
+          : '') +
+        '</div>'
+      );
+    };
+
+    openModal({
+      title: '👥 Cài đặt khách hàng',
+      large: true,
+      bodyHTML:
+        '<div class="small text-muted mb-2">Nhấn giữ <strong>~1 giây</strong> vào dòng (hoặc biểu tượng ⋮⋮) để kéo đổi chỗ thứ tự hiển thị. Bấm <strong>Sửa</strong> để đổi tên loại khách hàng.</div>' +
+        '<div id="cust-types-list" class="svc-catalog-list">' +
+        initialRows.map(buildRowHTML).join('') +
+        '</div>' +
+        (!isLockedInspectView
+          ? '<div class="mt-2">' +
+            '  <button type="button" id="btn-add-cust-row" class="btn btn-outline btn-sm">➕ Thêm dòng</button>' +
+            '</div>'
+          : ''),
+      buttons: isLockedInspectView
+        ? [{ label: 'Đóng', className: 'btn-outline' }]
+        : [
+            { label: 'Hủy', className: 'btn-outline' },
+            {
+              label: '💾 Lưu',
+              id: 'btn-save-cust-types',
+              className: 'btn-primary',
+              onClick: async function (close, bodyEl) {
+                const listEl = bodyEl.querySelector('#cust-types-list');
+                const rows = listEl ? Array.from(listEl.querySelectorAll('.cust-type-row')) : [];
+                const nextTypes = [];
+                const usedIds = new Set();
+                rows.forEach(function (rowEl, idx) {
+                  const inp = rowEl.querySelector('.cust-type-inp');
+                  const cName = inp ? inp.value.trim() : '';
+                  if (!cName) return;
+                  let cId = String(rowEl.getAttribute('data-cust-id') || '').trim() || ('cust_' + Date.now() + '_' + (idx + 1));
+                  if (usedIds.has(cId)) cId = cId + '_' + idx;
+                  usedIds.add(cId);
+                  nextTypes.push({ id: cId, name: cName });
+                });
+                if (!nextTypes.length) {
+                  utils.showToast('Cần ít nhất 1 loại khách hàng.', 'warning');
+                  return;
+                }
+
+                state.settings = state.settings || {};
+                state.settings.customerTypes = nextTypes;
+                storage.saveStateRaw(state);
+                if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+                  App.supabaseSync.scheduleSyncFromLocalSave(state);
+                }
+                if (App.supabaseSync && typeof App.supabaseSync.flushPendingSync === 'function') {
+                  try { await App.supabaseSync.flushPendingSync(state); } catch (e) { /* ignore */ }
+                }
+                close();
+                utils.showToast('Đã lưu danh sách khách hàng (' + nextTypes.length + ' loại)!', 'success');
+                renderSettings();
+              }
+            }
+          ],
+      onMount: function (bodyEl) {
+        const listEl = bodyEl.querySelector('#cust-types-list');
+        const addBtn = bodyEl.querySelector('#btn-add-cust-row');
+        if (!listEl) return;
+
+        const bindRowEvents = function (rowEl) {
+          const inp = rowEl.querySelector('.cust-type-inp');
+          const editBtn = rowEl.querySelector('.cust-edit-row-btn');
+          if (editBtn && inp && !editBtn._editBound) {
+            editBtn._editBound = true;
+            editBtn.addEventListener('click', function () {
+              inp.removeAttribute('readonly');
+              inp.focus();
+              if (typeof inp.select === 'function') inp.select();
+            });
+          }
+          const delBtn = rowEl.querySelector('.svc-del-row-btn');
+          if (delBtn && !delBtn._delBound) {
+            delBtn._delBound = true;
+            delBtn.addEventListener('click', function () {
+              rowEl.remove();
+              Array.from(listEl.querySelectorAll('.cust-type-row')).forEach(function (r, idx) {
+                const n = r.querySelector('.svc-order-num');
+                if (n) n.textContent = String(idx + 1);
+              });
+            });
+          }
+        };
+
+        Array.from(listEl.querySelectorAll('.cust-type-row')).forEach(bindRowEvents);
+
+        if (!isLockedInspectView) {
+          attachLongPressListReorder(listEl, '.cust-type-row');
+        }
+
+        if (addBtn) {
+          addBtn.addEventListener('click', function () {
+            const count = listEl.querySelectorAll('.cust-type-row').length;
+            const newCust = {
+              id: 'cust_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              name: ''
+            };
+            const wrap = document.createElement('div');
+            wrap.innerHTML = buildRowHTML(newCust, count);
+            const newRow = wrap.firstElementChild;
+            if (newRow) {
+              listEl.appendChild(newRow);
+              bindRowEvents(newRow);
+              const inp = newRow.querySelector('.cust-type-inp');
+              if (inp) inp.focus();
+            }
+          });
+        }
+      }
+    });
+  }
+
+  function openEmployeeServiceOrderModal(emp) {
+    if (!emp) return;
+    const ordered = getOrderedServiceCatalogForEmployee(emp);
+    if (!ordered.length) {
+      utils.showToast('Chủ salon chưa cài đặt danh sách dịch vụ nào.', 'info');
+      return;
+    }
+
+    openModal({
+      title: '⚙️ Sắp xếp thứ tự dịch vụ',
+      bodyHTML:
+        '<div class="small text-muted mb-2">Nhấn giữ <strong>~1 giây</strong> vào một dịch vụ rồi kéo lên/xuống để sắp xếp thứ tự hiển thị riêng cho bạn. Thứ tự của Chủ salon và nhân viên khác không bị ảnh hưởng.</div>' +
+        '<div id="emp-svc-order-list" class="svc-catalog-list">' +
+        ordered
+          .map(function (svc, idx) {
+            return (
+              '<div class="svc-order-row" data-svc-id="' + utils.escapeHTML(svc.id) + '">' +
+              '  <span class="svc-drag-handle" title="Nhấn giữ 1 giây để kéo" aria-hidden="true">⋮⋮</span>' +
+              '  <span class="svc-order-num">' + (idx + 1) + '</span>' +
+              '  <span class="svc-order-name">' + utils.escapeHTML(svc.name) + '</span>' +
+              (svc.defaultPrice > 0
+                ? '<span class="svc-order-price money">' + utils.formatPLN(svc.defaultPrice, true) + '</span>'
+                : '<span class="small text-muted">—</span>') +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu thứ tự',
+          id: 'btn-save-emp-svc-order',
+          className: 'btn-primary',
+          onClick: async function (close, bodyEl) {
+            const listEl = bodyEl.querySelector('#emp-svc-order-list');
+            const rows = listEl ? Array.from(listEl.querySelectorAll('.svc-order-row')) : [];
+            const nextOrder = rows
+              .map(function (r) { return String(r.getAttribute('data-svc-id') || '').trim(); })
+              .filter(Boolean);
+            const saveBtn = document.getElementById('btn-save-emp-svc-order');
+            const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+            if (supaAuth && supaAuth.mode === 'staff') {
+              if (!App.supabaseSync || typeof App.supabaseSync.saveStaffServiceOrder !== 'function') {
+                utils.showToast('Chưa sẵn sàng kết nối đồng bộ.', 'error');
+                return;
+              }
+              if (saveBtn) saveBtn.disabled = true;
+              const res = await App.supabaseSync.saveStaffServiceOrder(nextOrder);
+              if (saveBtn) saveBtn.disabled = false;
+              if (!res || !res.ok) {
+                utils.showToast((res && res.error) || 'Không lưu được thứ tự dịch vụ.', 'error');
+                return;
+              }
+              emp.serviceOrder = res.serviceOrder || nextOrder;
+            } else {
+              emp.serviceOrder = nextOrder;
+              storage.saveStateRaw(state);
+            }
+            try {
+              localStorage.setItem('so_luong_staff_svc_order_v1_' + emp.id, JSON.stringify(emp.serviceOrder));
+            } catch (e) { /* ignore */ }
+            close();
+            utils.showToast('Đã lưu thứ tự dịch vụ riêng của bạn!', 'success');
+            renderEmployeePortal();
+          }
+        }
+      ],
+      onMount: function (bodyEl) {
+        const listEl = bodyEl.querySelector('#emp-svc-order-list');
+        if (listEl) attachLongPressListReorder(listEl, '.svc-order-row');
+      }
+    });
+  }
+
   function isEmployeeManager(empId) {
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     if (!supaAuth || !empId) return false;
     return Boolean(supaAuth.ownerManagerByEmpId && supaAuth.ownerManagerByEmpId[empId] === true);
+  }
+
+  function getEmployeeAvatarUrl(emp) {
+    const empObj = emp && typeof emp === 'object' ? emp : null;
+    const empId = empObj ? String(empObj.id || '').trim() : '';
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    const fromMap =
+      empId && supaAuth && supaAuth.ownerStaffAvatarByEmpId
+        ? String(supaAuth.ownerStaffAvatarByEmpId[empId] || '').trim()
+        : '';
+    const fromEmp = empObj ? String(empObj.avatarUrl || empObj.avatar_url || '').trim() : '';
+    const candidate = fromMap || fromEmp;
+    if (!candidate || /^data:/i.test(candidate) || !/^https?:\/\//i.test(candidate)) return '';
+    return candidate;
+  }
+
+  function getEmployeeInitial(name) {
+    const s = String(name || '').trim();
+    if (!s) return '?';
+    const parts = s.split(/\s+/);
+    const last = parts[parts.length - 1] || s;
+    return last.charAt(0).toUpperCase();
+  }
+
+  function renderEmployeeAvatarHTML(emp, sizeClass, opts) {
+    const empObj = emp && typeof emp === 'object' ? emp : {};
+    const empName = String(empObj.name || 'Nhân viên').trim() || 'Nhân viên';
+    const avatarUrl = getEmployeeAvatarUrl(empObj);
+    const initial = getEmployeeInitial(empName);
+    const cls = sizeClass ? ' ' + sizeClass : '';
+    const editable = Boolean(opts && opts.editable);
+    const innerHTML =
+      '<span class="emp-avatar-circle' + cls + '">' +
+      (avatarUrl
+        ? '<img src="' +
+          utils.escapeHTML(avatarUrl) +
+          '" alt="' +
+          utils.escapeHTML(empName) +
+          '" class="emp-avatar-img" loading="lazy" decoding="async" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'inline-flex\';" />' +
+          '<span class="emp-avatar-initial" style="display:none">' +
+          utils.escapeHTML(initial) +
+          '</span>'
+        : '<span class="emp-avatar-initial">' + utils.escapeHTML(initial) + '</span>') +
+      '</span>';
+    if (!editable) return innerHTML;
+    return (
+      '<div class="emp-avatar-wrap">' +
+      innerHTML +
+      '  <button type="button" class="emp-avatar-cam-btn" data-action="pick-staff-avatar" title="Đổi ảnh đại diện" aria-label="Đổi ảnh đại diện">' +
+      '    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
+      '  </button>' +
+      '  <input id="staff-avatar-file-input" type="file" accept="image/*" class="hidden" />' +
+      '</div>'
+    );
+  }
+
+  function openAvatarCropperModal(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file) {
+        reject(new Error('Chưa chọn tệp ảnh.'));
+        return;
+      }
+      if (file.type && !/^image\//i.test(file.type)) {
+        reject(new Error('Vui lòng chọn tệp hình ảnh hợp lệ.'));
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        reject(new Error('Ảnh vượt quá giới hạn 5 MB. Vui lòng chọn ảnh nhỏ hơn.'));
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () {
+        const VIEWPORT = 260;
+        const CROP_SIZE = 220;
+        const natW = img.naturalWidth || img.width || 300;
+        const natH = img.naturalHeight || img.height || 300;
+        const baseScale = Math.max(CROP_SIZE / natW, CROP_SIZE / natH);
+        let zoom = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+        let resolved = false;
+
+        const cleanup = function () {
+          try { URL.revokeObjectURL(objectUrl); } catch (e) { /* ignore */ }
+        };
+
+        openModal({
+          title: '✂️ Căn chỉnh ảnh đại diện',
+          preventDismiss: false,
+          bodyHTML:
+            '<div class="emp-cropper-wrap">' +
+            '  <div class="emp-cropper-stage" id="emp-cropper-stage">' +
+            '    <img id="emp-cropper-img" class="emp-cropper-img" alt="Xem trước ảnh đại diện" draggable="false" />' +
+            '    <div class="emp-cropper-mask" aria-hidden="true"></div>' +
+            '  </div>' +
+            '  <div class="emp-cropper-controls">' +
+            '    <span class="emp-cropper-zoom-label" aria-hidden="true">➖</span>' +
+            '    <input id="emp-cropper-zoom" class="emp-cropper-slider" type="range" min="1" max="3" step="0.01" value="1" aria-label="Phóng to thu nhỏ ảnh" />' +
+            '    <span class="emp-cropper-zoom-label" aria-hidden="true">➕</span>' +
+            '  </div>' +
+            '  <div class="small text-muted text-center">Kéo ảnh để căn giữa · Kéo thanh trượt hoặc chụm 2 ngón để phóng to/thu nhỏ</div>' +
+            '</div>',
+          buttons: [
+            {
+              label: 'Hủy',
+              className: 'btn-outline',
+              onClick: function (close) {
+                resolved = true;
+                cleanup();
+                close();
+                resolve(null);
+              }
+            },
+            {
+              label: 'Lưu ảnh',
+              id: 'btn-save-cropped-avatar',
+              className: 'btn-primary',
+              onClick: function (close) {
+                const saveBtn = document.getElementById('btn-save-cropped-avatar');
+                if (saveBtn) saveBtn.disabled = true;
+                const scale = baseScale * zoom;
+                const dispW = natW * scale;
+                const dispH = natH * scale;
+                const imgLeft = VIEWPORT / 2 - dispW / 2 + offsetX;
+                const imgTop = VIEWPORT / 2 - dispH / 2 + offsetY;
+                const circleLeft = (VIEWPORT - CROP_SIZE) / 2;
+                const circleTop = (VIEWPORT - CROP_SIZE) / 2;
+                const sx = Math.max(0, (circleLeft - imgLeft) / scale);
+                const sy = Math.max(0, (circleTop - imgTop) / scale);
+                const sw = Math.min(natW - sx, CROP_SIZE / scale);
+                const sh = Math.min(natH - sy, CROP_SIZE / scale);
+
+                const target = 300;
+                const canvas = document.createElement('canvas');
+                canvas.width = target;
+                canvas.height = target;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                  cleanup();
+                  close();
+                  reject(new Error('Trình duyệt không hỗ trợ xử lý ảnh.'));
+                  return;
+                }
+                ctx.drawImage(img, sx, sy, sw, sh, 0, 0, target, target);
+                const finishBlob = function (blob) {
+                  resolved = true;
+                  cleanup();
+                  close();
+                  if (blob) resolve(blob);
+                  else reject(new Error('Không nén được ảnh.'));
+                };
+                canvas.toBlob(
+                  function (webpBlob) {
+                    if (webpBlob) {
+                      finishBlob(webpBlob);
+                      return;
+                    }
+                    canvas.toBlob(finishBlob, 'image/jpeg', 0.8);
+                  },
+                  'image/webp',
+                  0.8
+                );
+              }
+            }
+          ],
+          onMount: function (bodyEl) {
+            const stage = bodyEl.querySelector('#emp-cropper-stage');
+            const previewImg = bodyEl.querySelector('#emp-cropper-img');
+            const zoomSlider = bodyEl.querySelector('#emp-cropper-zoom');
+            if (!stage || !previewImg || !zoomSlider) return;
+
+            previewImg.src = objectUrl;
+
+            const clampAndRender = function () {
+              zoom = Math.max(1, Math.min(3, zoom));
+              const scale = baseScale * zoom;
+              const dispW = natW * scale;
+              const dispH = natH * scale;
+              const maxOX = Math.max(0, (dispW - CROP_SIZE) / 2);
+              const maxOY = Math.max(0, (dispH - CROP_SIZE) / 2);
+              offsetX = Math.max(-maxOX, Math.min(maxOX, offsetX));
+              offsetY = Math.max(-maxOY, Math.min(maxOY, offsetY));
+              const imgLeft = VIEWPORT / 2 - dispW / 2 + offsetX;
+              const imgTop = VIEWPORT / 2 - dispH / 2 + offsetY;
+              previewImg.style.width = dispW + 'px';
+              previewImg.style.height = dispH + 'px';
+              previewImg.style.transform = 'translate3d(' + imgLeft + 'px, ' + imgTop + 'px, 0)';
+              zoomSlider.value = String(zoom.toFixed(2));
+            };
+
+            clampAndRender();
+
+            zoomSlider.addEventListener('input', function () {
+              zoom = parseFloat(zoomSlider.value) || 1;
+              clampAndRender();
+            });
+
+            stage.addEventListener(
+              'wheel',
+              function (e) {
+                e.preventDefault();
+                zoom = zoom - e.deltaY * 0.0015;
+                clampAndRender();
+              },
+              { passive: false }
+            );
+
+            const pointers = new Map();
+            let lastPinchDist = 0;
+
+            const getPinchDist = function () {
+              const pts = Array.from(pointers.values());
+              if (pts.length < 2) return 0;
+              const dx = pts[0].x - pts[1].x;
+              const dy = pts[0].y - pts[1].y;
+              return Math.hypot(dx, dy);
+            };
+
+            stage.addEventListener('pointerdown', function (e) {
+              e.preventDefault();
+              if (stage.setPointerCapture) {
+                try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+              }
+              pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              if (pointers.size === 2) {
+                lastPinchDist = getPinchDist();
+              }
+            });
+
+            stage.addEventListener('pointermove', function (e) {
+              if (!pointers.has(e.pointerId)) return;
+              const prev = pointers.get(e.pointerId);
+              pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              if (pointers.size === 1) {
+                offsetX += e.clientX - prev.x;
+                offsetY += e.clientY - prev.y;
+                clampAndRender();
+              } else if (pointers.size === 2) {
+                const dist = getPinchDist();
+                if (lastPinchDist > 0 && dist > 0) {
+                  zoom = zoom * (dist / lastPinchDist);
+                  clampAndRender();
+                }
+                lastPinchDist = dist;
+              }
+            });
+
+            const onPointerEnd = function (e) {
+              pointers.delete(e.pointerId);
+              if (pointers.size < 2) lastPinchDist = 0;
+            };
+            stage.addEventListener('pointerup', onPointerEnd);
+            stage.addEventListener('pointercancel', onPointerEnd);
+
+            const closeX = document.getElementById('modal-close-x');
+            if (closeX) {
+              closeX.addEventListener(
+                'click',
+                function () {
+                  if (!resolved) {
+                    resolved = true;
+                    cleanup();
+                    resolve(null);
+                  }
+                },
+                { once: true }
+              );
+            }
+          }
+        });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Không đọc được tệp ảnh đã chọn.'));
+      };
+      img.src = objectUrl;
+    });
   }
 
   function isValidSalonLogoSrc(val) {
@@ -1488,7 +2355,11 @@
     }
     const mineCount = Array.isArray(sum.mine) ? sum.mine.length : 0;
     const doSignOut = async function () {
-      uiState.employeePortalMode = false;
+      if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
       if (isAdminLogout) {
         uiState.adminReorderMode = false;
         uiState.adminActiveModal = '';
@@ -2694,12 +3565,14 @@
       })
       .join('');
 
+    const extraFooterHTML = opts && typeof opts.footerHTML === 'string' ? opts.footerHTML : '';
     return (
       '<div id="overview-salary-race-card" class="salary-race-card mb-3 is-anim-forced">' +
       '  <h3 class="salary-race-title">Linh thú săn lương</h3>' +
       '  <div class="salary-race-list">' +
       rowsHTML +
       '  </div>' +
+      (extraFooterHTML ? '<div class="salary-race-footer-slot">' + extraFooterHTML + '</div>' : '') +
       '</div>'
     );
   }
@@ -2790,14 +3663,23 @@
 
     const todaySummary = getOverviewTodayFinanceSummary();
 
-    const kpiCardsMap = {
+    const todayKpiCardsMap = {
       todayRevenue: kpiCard(
         'Doanh thu ngày hiện tại',
         utils.formatPLN(todaySummary.todayRevenue),
         'Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · TM + Thẻ',
         'highlight kpi-value-black',
         'todayRevenue'
-      ),
+      )
+    };
+    const todayKpiOrder = getOverviewTodayKPIOrder();
+    const hasCustomTodayKPIOrder = isOverviewTodayKPIOrderCustomized(todayKpiOrder);
+    const isOverviewTodayKpiEdit = Boolean(uiState.overviewTodayKpiEditMode);
+    const orderedTodayKPICardsHTML = todayKpiOrder
+      .map(function (key) { return todayKpiCardsMap[key] || ''; })
+      .join('');
+
+    const kpiCardsMap = {
       totalCashRemaining: kpiCard(
         'Tổng tiền mặt còn lại',
         todaySummary.totalCashRemaining < 0
@@ -2881,6 +3763,32 @@
       .join('');
 
     rootEl.innerHTML =
+      '<div class="page-header">' +
+      '  <div>' +
+      '    <h2 class="page-title">Tổng quan ngày hôm nay</h2>' +
+      '  </div>' +
+      '</div>' +
+
+      '<div class="overview-kpi-toolbar">' +
+      '  <span class="small ' + (isOverviewTodayKpiEdit ? 'text-primary fw-600' : 'text-light') + '">' +
+      (isOverviewTodayKpiEdit
+        ? 'Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả'
+        : 'Chạm xem chi tiết') +
+      '</span>' +
+      '  <div class="btn-group">' +
+      '    <button type="button" id="overview-today-kpi-reset-btn" class="btn btn-xs btn-outline' +
+      (hasCustomTodayKPIOrder ? '' : ' hidden') +
+      '" data-action="reset-overview-today-kpi-order">↺ Đặt lại</button>' +
+      (isOverviewTodayKpiEdit
+        ? '<button type="button" class="btn btn-xs btn-outline" data-action="cancel-overview-today-kpi-edit">Hủy</button>' +
+          '<button type="button" class="btn btn-xs btn-primary is-kpi-edit-btn-active" data-action="toggle-overview-today-kpi-edit">✓ Lưu vị trí</button>'
+        : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-overview-today-kpi-edit">↕️ Sửa vị trí</button>') +
+      '  </div>' +
+      '</div>' +
+      '<div id="overview-today-kpi-grid" class="grid kpi-grid mb-3' + (isOverviewTodayKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
+      orderedTodayKPICardsHTML +
+      '</div>' +
+
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Tổng quan hoạt động tháng hiện tại</h2>' +
@@ -3032,8 +3940,12 @@
           '" data-action="select-emp-info-profile" data-emp-id="' +
           utils.escapeHTML(e.id) +
           '">' +
-          '<span>' + utils.escapeHTML(e.name) + '</span>' +
-          (e.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') +
+          '  <span class="emp-info-avatar-wrap">' +
+          renderEmployeeAvatarHTML(e, 'emp-avatar-brand') +
+          (isEmployeeManager(e.id) ? '<span class="emp-manager-badge emp-info-crown-corner" title="Quản lý" aria-label="Quản lý">👑</span>' : '') +
+          '  </span>' +
+          '  <span class="emp-info-pill-name">' + utils.escapeHTML(e.name) + '</span>' +
+          (e.isHidden ? '<span class="badge-resigned">Đã nghỉ việc</span>' : '') +
           (hasUnlockReq ? '<span class="emp-info-pill-sub">chờ xác nhận</span>' : '') +
           '</button>'
         );
@@ -3247,23 +4159,21 @@
       App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffCodeByEmpId
         ? App.supabaseSync.authState.ownerStaffCodeByEmpId
         : {};
-    const existing10Code = [supaCodeMap[emp.id], emp.loginCode, emp.accessCode].find(function (c) {
-      return /^\d{10}$/.test(String(c || '').trim());
-    });
-    const autoCode = existing10Code
-      ? String(existing10Code).trim()
-      : (App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
-          ? App.supabaseSync.generate10DigitCode()
-          : String(Math.floor(1000000000 + Math.random() * 9000000000)));
-    if (!emp.loginCode) emp.loginCode = autoCode;
-    if (!emp.accessCode) emp.accessCode = autoCode;
-    const supaStaffMap =
-      App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.ownerStaffByEmpId
-        ? App.supabaseSync.authState.ownerStaffByEmpId
-        : {};
-    const empAccessEmail = String(emp.email || supaStaffMap[emp.id] || '').trim();
-    const isInternalStaffEmail = /@staff\.local$/i.test(empAccessEmail);
-    const hasAccessEmail = Boolean((empAccessEmail && empAccessEmail.indexOf('@') !== -1) || /^\d{10}$/.test(autoCode));
+    const supaEmpCode = String(supaCodeMap[emp.id] || '').replace(/\s+/g, '').toUpperCase();
+    const isSupaEmpCodeValid = /^[A-Z]{10}$/.test(supaEmpCode) || /^\d{10}$/.test(supaEmpCode);
+    const localCodeCandidate = emp.accessCode === ''
+      ? ''
+      : [emp.loginCode, emp.accessCode].find(function (c) {
+          const clean = String(c || '').replace(/\s+/g, '').toUpperCase();
+          return /^[A-Z]{10}$/.test(clean) || /^\d{10}$/.test(clean);
+        });
+    const displayLoginCode = isSupaEmpCodeValid
+      ? supaEmpCode
+      : (localCodeCandidate ? String(localCodeCandidate).replace(/\s+/g, '').toUpperCase() : '');
+    if (isSupaEmpCodeValid) {
+      emp.loginCode = supaEmpCode;
+      emp.accessCode = supaEmpCode;
+    }
     const unlockReqEntries = (Array.isArray(state && state.staffDayEntries) ? state.staffDayEntries : [])
       .filter(function (r) { return r && r.employeeId === emp.id && isStaffDayUnlockRequested(r); })
       .sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
@@ -3277,7 +4187,10 @@
       unlockBannerHTML +
       '  <div class="grid grid-2">' +
       '    <div class="payslip-summary-box">' +
-      '      <div class="fw-bold mb-1">1. Kỳ lương hiện tại — ' + utils.escapeHTML(emp.name) + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
+      '      <div class="fw-bold mb-1 emp-inline-heading">1. Kỳ lương hiện tại — ' + renderEmployeeAvatarHTML(emp, 'emp-avatar-xs') + ' ' + utils.escapeHTML(emp.name) + (isEmployeeManager(emp.id) ? ' <span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
+      (emp.realName && String(emp.realName).trim()
+        ? '<div class="summary-line"><span>Tên thật</span><strong>' + utils.escapeHTML(String(emp.realName).trim()) + '</strong></div>'
+        : '') +
       buildPeriodDetailLinesHTML(activeSum) +
       '    </div>' +
       '    <div class="payslip-summary-box">' +
@@ -3345,33 +4258,16 @@
       })() +
       '  </div>' +
       '  <div class="payslip-summary-box mt-2">' +
-      '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-info-access">' +
-      '      <span class="fw-bold">7. Tài khoản xem lương của nhân viên (' + utils.escapeHTML(emp.name) + ')</span>' +
-      '      <span class="small text-muted">' + (uiState.empInfoAccessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
-      '    </button>' +
-      (uiState.empInfoAccessOpen
-        ? '    <div class="mt-2">' +
-          '      <div class="small text-muted mb-2">Nhân viên chỉ cần nhập Mã đăng nhập 10 chữ cái (A-Z) để xem bảng lương cá nhân (Chỉ xem).</div>' +
-          '      <div class="emp-access-grid">' +
-          '        <div class="form-group mb-0">' +
-          '          <label class="form-label" for="emp-access-code-input">Mã đăng nhập (10 chữ cái A-Z)</label>' +
-          '          <div class="emp-code-inline-row">' +
-          '            <input id="emp-access-code-input" type="text" inputmode="text" maxlength="10" autocapitalize="characters" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" />' +
-          '            <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Đổi / Cấp lại mã</button>' +
-          '          </div>' +
-          '        </div>' +
-          '        <div class="btn-group emp-access-actions emp-access-actions-3row">' +
-          '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Copy mã</button>' +
-          '          <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">Lưu và cấp mã</button>' +
-          '          <button type="button" id="btn-delete-emp-access" class="btn btn-sm emp-access-btn-wide ' + (hasAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '"' + (hasAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
-          '        </div>' +
-          '      </div>' +
-          '      <div class="emp-settings-detail-footer">' +
-          '        <button type="button" class="btn btn-outline btn-sm" data-action="toggle-emp-info-access">▲ Thu gọn</button>' +
-          '        <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-access" data-emp-id="' + utils.escapeHTML(emp.id) + '">💾 Lưu</button>' +
-          '      </div>' +
-          '    </div>'
-        : '') +
+      '    <div class="fw-bold mb-1">7. Mã đăng nhập nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
+      '    <div class="emp-info-login-code-row">' +
+      '      <span class="small text-muted">Mã đăng nhập hiện tại</span>' +
+      (displayLoginCode
+        ? '      <div class="emp-info-login-code-actions">' +
+          '        <code id="emp-info-login-code-value" class="emp-info-login-code-value">' + utils.escapeHTML(displayLoginCode) + '</code>' +
+          '        <button type="button" class="btn btn-outline btn-xs" data-action="copy-emp-info-login-code" data-code="' + utils.escapeHTML(displayLoginCode) + '">📋 Copy</button>' +
+          '      </div>'
+        : '      <span class="small text-muted emp-info-no-code">Chưa có mã</span>') +
+      '    </div>' +
       '  </div>' +
       buildEmployeePenaltyHistoryHTML(emp.id) +
       '</div>'
@@ -3452,6 +4348,17 @@
         }
       ]
     });
+    if (
+      !isMgr &&
+      App.supabaseSync &&
+      App.supabaseSync.authState &&
+      App.supabaseSync.authState.mode === 'owner' &&
+      typeof App.supabaseSync.loadOwnerStaffAccounts === 'function'
+    ) {
+      App.supabaseSync.loadOwnerStaffAccounts().then(function () {
+        refreshEmployeeInfoDetailModalIfOpen();
+      });
+    }
   }
 
   function getEmployeeStarCounts(employeeId, startDate, endDate) {
@@ -3649,8 +4556,9 @@
               ' data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
               '    <div class="emp-settings-card-top">' +
               '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
+              renderEmployeeAvatarHTML(emp, 'emp-avatar-xs') +
               '      <span class="emp-settings-card-name">' + utils.escapeHTML(emp.name || 'Nhân viên') + '</span>' +
-              (isMgrEmp ? '<span class="emp-manager-badge">👑 Quản lý</span>' : '') +
+              (isMgrEmp ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') +
               (isReorderMode ? '<span class="emp-drag-handle" title="Nhấn giữ 1s để kéo đổi vị trí">⋮⋮</span>' : '') +
               '    </div>' +
               '    <div class="emp-settings-card-sub money">' + utils.formatPLN(baseSal, true) + '</div>' +
@@ -3670,17 +4578,25 @@
           : {};
       const empAccessEmail = String(selEmp.email || supaStaffMap[selEmp.id] || '').trim();
       const isInternalStaffEmail = /@staff\.local$/i.test(empAccessEmail);
-      const existing10Cfg = [supaCodeMapList[selEmp.id], selEmp.loginCode, selEmp.accessCode].find(function (c) {
-        return /^\d{10}$/.test(String(c || '').trim());
+      const supaCfgCode = String(supaCodeMapList[selEmp.id] || '').replace(/\s+/g, '').toUpperCase();
+      const isSupaCfgCodeValid = /^[A-Z]{10}$/.test(supaCfgCode) || /^\d{10}$/.test(supaCfgCode);
+      const existing10Cfg = [supaCfgCode, selEmp.loginCode, selEmp.accessCode].find(function (c) {
+        const clean = String(c || '').replace(/\s+/g, '').toUpperCase();
+        return /^[A-Z]{10}$/.test(clean) || /^\d{10}$/.test(clean);
       });
       const autoCode = existing10Cfg
-        ? String(existing10Cfg).trim()
+        ? String(existing10Cfg).replace(/\s+/g, '').toUpperCase()
         : (App.supabaseSync && typeof App.supabaseSync.generate10DigitCode === 'function'
             ? App.supabaseSync.generate10DigitCode()
             : String(Math.floor(1000000000 + Math.random() * 9000000000)));
-      const hasCfgAccessEmail = Boolean((empAccessEmail && empAccessEmail.indexOf('@') !== -1) || /^\d{10}$/.test(autoCode));
-      if (!selEmp.loginCode) selEmp.loginCode = autoCode;
-      if (!selEmp.accessCode) selEmp.accessCode = autoCode;
+      const hasCfgAccessEmail = Boolean((empAccessEmail && empAccessEmail.indexOf('@') !== -1) || /^[A-Z]{10}$/.test(autoCode) || /^\d{10}$/.test(autoCode));
+      if (isSupaCfgCodeValid) {
+        selEmp.loginCode = supaCfgCode;
+        selEmp.accessCode = supaCfgCode;
+      } else {
+        if (!selEmp.loginCode) selEmp.loginCode = autoCode;
+        if (!selEmp.accessCode) selEmp.accessCode = autoCode;
+      }
       const baseSal = Math.max(0, Math.trunc(Number(selEmp.baseSalary) || 0));
       const noteText = typeof selEmp.note === 'string' ? selEmp.note.trim() : '';
       const allowedSundaysOffVal =
@@ -3700,6 +4616,7 @@
           ? uiState.empCfgDraft
           : null;
       const empCfgNameVal = draft && draft.name !== undefined ? draft.name : (selEmp.name || '');
+      const empCfgRealNameVal = draft && draft.realName !== undefined ? draft.realName : (selEmp.realName || '');
       const empCfgPhoneVal = draft && draft.phone !== undefined ? draft.phone : (selEmp.phone || '');
       const empCfgBaseSalVal = draft && draft.baseSalary !== undefined ? draft.baseSalary : utils.formatPLN(baseSal);
       const empCfgPeriodStartISO =
@@ -3734,8 +4651,12 @@
         '  </div>' +
         '  <div class="emp-settings-detail-grid">' +
         '    <div class="form-group mb-0">' +
-        '      <label class="form-label" for="emp-cfg-name">Tên nhân viên *</label>' +
+        '      <label class="form-label" for="emp-cfg-name">Tên nhân viên ở Booksy *</label>' +
         '      <input id="emp-cfg-name" class="input" type="text" value="' + utils.escapeHTML(empCfgNameVal) + '" />' +
+        '    </div>' +
+        '    <div class="form-group mb-0">' +
+        '      <label class="form-label" for="emp-cfg-real-name">Tên thật nhân viên</label>' +
+        '      <input id="emp-cfg-real-name" class="input" type="text" placeholder="Họ tên thật (nội bộ)..." value="' + utils.escapeHTML(empCfgRealNameVal) + '" />' +
         '    </div>' +
         '    <div class="form-group mb-0">' +
         '      <label class="form-label" for="emp-cfg-phone">Điện thoại (Đt)</label>' +
@@ -3958,7 +4879,7 @@
             '</div>';
           return (
             '<tr>' +
-            '  <td class="fw-bold">' + utils.escapeHTML(s.employeeName) + (isEmployeeManager(s.employeeId) ? ' <span class="emp-manager-badge">👑 Quản lý</span>' : '') + '</td>' +
+            '  <td class="fw-bold"><span class="emp-table-name-cell">' + renderEmployeeAvatarHTML({ id: s.employeeId, name: s.employeeName }, 'emp-avatar-xs') + '<span>' + utils.escapeHTML(s.employeeName) + '</span>' + (isEmployeeManager(s.employeeId) ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') + '</span></td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
@@ -4162,9 +5083,12 @@
     applyInspectLockToDom();
   }
 
+  const OVERVIEW_TODAY_KPI_ORDER_KEY = 'salon_overview_today_kpi_order_v1';
+  const DEFAULT_OVERVIEW_TODAY_KPI_ORDER = [
+    'todayRevenue'
+  ];
   const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
   const DEFAULT_OVERVIEW_KPI_ORDER = [
-    'todayRevenue',
     'totalCashRemaining',
     'revenue',
     'bonus',
@@ -4227,6 +5151,18 @@
       if (order[i] !== defaultOrder[i]) return true;
     }
     return false;
+  }
+
+  function getOverviewTodayKPIOrder() {
+    return getSavedKPIOrder(OVERVIEW_TODAY_KPI_ORDER_KEY, DEFAULT_OVERVIEW_TODAY_KPI_ORDER);
+  }
+
+  function saveOverviewTodayKPIOrder(order) {
+    saveKPIOrder(OVERVIEW_TODAY_KPI_ORDER_KEY, order);
+  }
+
+  function isOverviewTodayKPIOrderCustomized(order) {
+    return isKPIOrderCustomized(order, DEFAULT_OVERVIEW_TODAY_KPI_ORDER);
   }
 
   function getOverviewKPIOrder() {
@@ -10577,6 +11513,31 @@
           '    <button type="button" class="btn btn-outline btn-xs" data-action="open-salon-settings-modal">' +
           (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
           '</button>' +
+          '  </div>' +
+          '</div>' +
+          '<div class="card mb-3">' +
+          '  <div class="card-header" style="margin-bottom:10px">' +
+          '    <h3 class="card-title">🛎️ Cài đặt dịch vụ</h3>' +
+          '  </div>' +
+          '  <div class="svc-settings-group">' +
+          '    <div class="icon-pack-accordion-btn" style="cursor:default">' +
+          '      <span class="icon-pack-acc-left">' +
+          '        <span class="fw-bold">✂️ Cài đặt tên dịch vụ</span>' +
+          '        <span class="badge badge-neutral">' + getSalonServiceCatalog().length + ' dịch vụ</span>' +
+          '      </span>' +
+          '      <button type="button" class="btn btn-outline btn-xs" data-action="open-service-catalog-modal">' +
+          (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
+          '</button>' +
+          '    </div>' +
+          '    <div class="icon-pack-accordion-btn" style="cursor:default">' +
+          '      <span class="icon-pack-acc-left">' +
+          '        <span class="fw-bold">👥 Cài đặt khách hàng</span>' +
+          '        <span class="badge badge-neutral">' + getSalonCustomerTypes().length + ' loại</span>' +
+          '      </span>' +
+          '      <button type="button" class="btn btn-outline btn-xs" data-action="open-customer-types-modal">' +
+          (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
+          '</button>' +
+          '    </div>' +
           '  </div>' +
           '</div>' +
           '<div class="card mb-3">' +
@@ -18443,6 +19404,7 @@
     const draft = {
       empId: targetId,
       name: readVal('emp-cfg-name'),
+      realName: readVal('emp-cfg-real-name'),
       phone: readVal('emp-cfg-phone'),
       baseSalary: readVal('emp-cfg-base-salary'),
       periodStart: readVal('emp-cfg-period-start'),
@@ -18473,6 +19435,7 @@
     const emp = getEmployee(empId);
     if (!emp) return;
     const nameEl = document.getElementById('emp-cfg-name');
+    const realNameEl = document.getElementById('emp-cfg-real-name');
     const phoneEl = document.getElementById('emp-cfg-phone');
     const baseEl = document.getElementById('emp-cfg-base-salary');
     const startEl = document.getElementById('emp-cfg-period-start');
@@ -18486,6 +19449,7 @@
     const codeEl = document.getElementById('emp-cfg-access-code');
 
     const name = nameEl ? nameEl.value.trim() : '';
+    const realName = realNameEl ? realNameEl.value.trim() : '';
     const phone = phoneEl ? phoneEl.value.trim() : '';
     const baseRaw = baseEl ? baseEl.value.trim() : '';
     const baseSalary = baseRaw === '' ? 0 : utils.parsePLN(baseRaw, false);
@@ -18560,6 +19524,7 @@
       oldValue: Object.assign({}, emp),
       newValue: Object.assign({}, emp, {
         name: name,
+        realName: realName,
         phone: phone,
         baseSalary: baseSalary,
         periodStart: periodStart,
@@ -18581,6 +19546,7 @@
         const target = (st.employees || []).find(function (x) { return x && x.id === emp.id; });
         if (!target) return;
         target.name = name;
+        target.realName = realName;
         target.phone = phone;
         target.baseSalary = baseSalary;
         target.periodStart = periodStart;
@@ -18610,7 +19576,7 @@
     );
     const authChanged = !hasExistingStaffAccount || finalCode !== prevCode || effectiveEmail !== prevEmail;
 
-    if (authChanged && (effectiveEmail || /^\d{10}$/.test(finalCode)) && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
+    if (authChanged && (effectiveEmail || /^[A-Z]{10}$/.test(finalCode) || /^\d{10}$/.test(finalCode)) && App.supabaseSync && App.supabaseSync.authState && App.supabaseSync.authState.mode === 'owner') {
       if (triggerBtn) triggerBtn.disabled = true;
       const res = await App.supabaseSync.provisionStaffAccess(getEmployee(emp.id) || emp, { loginCode: finalCode });
       if (triggerBtn) triggerBtn.disabled = false;
@@ -18877,8 +19843,8 @@
         const refreshCodeFromServer = async function () {
           if (!codeEl) return;
           if (App.supabaseSync && typeof App.supabaseSync.generateUniqueStaffCode10 === 'function') {
-            const c = await App.supabaseSync.generateUniqueStaffCode10();
-            if (/^\d{10}$/.test(c)) codeEl.value = c;
+            const c = String(await App.supabaseSync.generateUniqueStaffCode10() || '').replace(/\s+/g, '').toUpperCase();
+            if (/^[A-Z]{10}$/.test(c) || /^\d{10}$/.test(c)) codeEl.value = c;
           } else {
             codeEl.value = String(Math.floor(1000000000 + Math.random() * 9000000000));
           }
@@ -19045,8 +20011,8 @@
     const em = String(empSnap.email || '').trim().toLowerCase();
     if (em && em.indexOf('@') !== -1) emails.add(em);
     [empSnap.loginCode, empSnap.accessCode].forEach(function (c) {
-      const clean = String(c || '').trim();
-      if (/^\d{10}$/.test(clean)) emails.add(clean + '@staff.local');
+      const clean = String(c || '').replace(/\s+/g, '').toUpperCase();
+      if (/^[A-Z]{10}$/.test(clean) || /^\d{10}$/.test(clean)) emails.add(clean.toLowerCase() + '@staff.local');
     });
     const list = Array.from(emails);
     if (!list.length && !empSnap.id) return;
@@ -19530,14 +20496,19 @@
         uiState.employeePortalMode = true;
         uiState.activeTab = 'employee-portal';
       } else {
+        if (uiState) {
         uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
         uiState.activeTab = mgrTarget;
         if (mgrTarget === 'daily') uiState.dailyDate = utils.todayISO();
       }
       try {
         const supaA = App.supabaseSync ? App.supabaseSync.authState : null;
         const sid = (supaA && supaA.activeSalonId) || 'default';
-        localStorage.setItem('so_luong_mgr_tab_' + sid, mgrTarget);
+        const eid = (supaA && supaA.staffAccess && supaA.staffAccess.employee_id) || uiState.employeePortalEmpId || '';
+        localStorage.setItem('so_luong_mgr_tab_' + sid + (eid ? '_' + eid : ''), mgrTarget);
       } catch (e) { /* ignore */ }
       document.querySelectorAll('.nav-btn').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-tab') === mgrTarget);
@@ -19896,13 +20867,20 @@
       const empStartWorkText = emp.startWorkDate ? utils.formatDateVN(emp.startWorkDate) : 'Chưa cập nhật';
       const empPhoneText = emp.phone && String(emp.phone).trim() ? String(emp.phone).trim() : 'Chưa cập nhật';
 
+      const rawStartWorkISO = String((emp && (emp.startWorkDate || emp.startDate)) || '').trim();
+      const hasValidStartWork = Boolean(rawStartWorkISO && utils.parseISODate(rawStartWorkISO));
+      const startWorkYM = hasValidStartWork ? rawStartWorkISO.slice(0, 7) : '';
+      const startWorkYear = hasValidStartWork ? parseInt(startWorkYM.slice(0, 4), 10) : 0;
+      const isBeforeStartWork = Boolean(hasValidStartWork && monthInfo.ym < startWorkYM);
+
       const monthPickerYear = parseInt((monthInfo.ym || utils.todayISO().slice(0, 7)).slice(0, 4), 10) || new Date().getFullYear();
       const monthPickerOpen = Boolean(uiState.employeePortalMonthPickerOpen);
       const dailyExpanded = Boolean(uiState.employeePortalDailyExpanded);
+      const isPrevYearDisabled = Boolean(hasValidStartWork && (monthPickerYear - 1) < startWorkYear);
       const monthGridHTML = monthPickerOpen
         ? '<div class="emp-portal-month-picker-box">' +
           '  <div class="emp-portal-month-picker-year-row">' +
-          '    <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-picker-year" data-year="' + (monthPickerYear - 1) + '">◀ ' + (monthPickerYear - 1) + '</button>' +
+          '    <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-picker-year" data-year="' + (monthPickerYear - 1) + '"' + (isPrevYearDisabled ? ' disabled title="Không có dữ liệu trước ngày bắt đầu làm việc"' : '') + '>◀ ' + (monthPickerYear - 1) + '</button>' +
           '    <span class="fw-bold">Năm ' + monthPickerYear + '</span>' +
           '    <button type="button" class="btn btn-xs btn-outline" data-action="emp-portal-picker-year" data-year="' + (monthPickerYear + 1) + '">' + (monthPickerYear + 1) + ' ▶</button>' +
           '  </div>' +
@@ -19911,10 +20889,13 @@
             .map(function (mNum) {
               const ymVal = monthPickerYear + '-' + (mNum < 10 ? '0' + mNum : String(mNum));
               const isSelMonth = ymVal === monthInfo.ym;
+              const isDisabledMonth = Boolean(hasValidStartWork && ymVal < startWorkYM);
               return (
                 '<button type="button" class="btn btn-xs ' +
                 (isSelMonth ? 'btn-primary' : 'btn-outline') +
-                ' emp-portal-month-cell" data-action="select-emp-portal-month" data-ym="' + ymVal + '">Tháng ' + mNum + '</button>'
+                ' emp-portal-month-cell" data-action="select-emp-portal-month" data-ym="' + ymVal + '"' +
+                (isDisabledMonth ? ' disabled title="Không có dữ liệu trước ngày bắt đầu làm việc"' : '') +
+                '>Tháng ' + mNum + '</button>'
               );
             })
             .join('') +
@@ -19922,16 +20903,11 @@
           '</div>'
         : '';
 
-      const rawStartWorkISO = String((emp && (emp.startWorkDate || emp.startDate)) || '').trim();
-      const hasValidStartWork = Boolean(rawStartWorkISO && utils.parseISODate(rawStartWorkISO));
-      const isBeforeStartWork = Boolean(hasValidStartWork && monthInfo.ym < rawStartWorkISO.slice(0, 7));
-      const portalSalonName =
-        (typeof getAppName === 'function' && String(getAppName() || '').trim()) || 'Salon';
-
       const portalPayrollContentHTML = isBeforeStartWork
         ? '<div class="card">' +
           '  <div class="empty-state" style="padding:22px 14px">' +
-          '    Hành trình của bạn tại <strong>' + utils.escapeHTML(portalSalonName) + '</strong> chưa bắt đầu trong tháng này nên chưa có dữ liệu lương.' +
+          '    <div class="fw-bold mb-1">Không có dữ liệu</div>' +
+          '    <div class="small text-muted">Kỳ lương này trước ngày bắt đầu làm việc (' + utils.formatDateVN(rawStartWorkISO) + ').</div>' +
           '  </div>' +
           '</div>'
         : '<div class="emp-portal-net-card">' +
@@ -19967,24 +20943,7 @@
           '    <div class="emp-portal-stat-value">' + utils.escapeHTML(adjDisplay) + '</div>' +
           '    <div class="emp-portal-stat-sub">' + adjustmentRowsHTML + '</div>' +
           '  </div>' +
-          '  <div class="emp-portal-stat emp-portal-stat-full">' +
-          '    <div class="emp-portal-stat-label">⭐ Đánh giá khách hàng trong kỳ (1–5 sao)</div>' +
-          '    <div class="emp-portal-stat-stars">' + portalStarsHTML + '</div>' +
-          '    <div class="emp-portal-stat-sub">' + (portalStars.total > 0 ? 'Tổng cộng ' + portalStars.total + ' lượt đánh giá' : 'Chưa có đánh giá trong kỳ') + '</div>' +
-          '  </div>' +
           '</div>' +
-          (function () {
-            const portalActiveSummary = calc.getActivePeriodSummary(emp, state);
-            const ownRaceHTML = buildOverviewSalaryRaceHTML([portalActiveSummary]);
-            const canPickOwnMascot = Boolean(
-              (supaAuth && supaAuth.mode === 'staff' && !supaAuth.isLocked) ||
-                (supaAuth &&
-                  supaAuth.staffAccess &&
-                  String(supaAuth.staffAccess.employee_id || '') === String(emp.id || ''))
-            );
-            const mascotCardHTML = canPickOwnMascot ? buildEmployeePortalMascotCardHTML(emp) : '';
-            return ownRaceHTML + mascotCardHTML;
-          })() +
 
           '<div class="card">' +
           '  <div class="card-header"' + (dailyExpanded ? '' : ' style="margin-bottom:0"') + '>' +
@@ -20128,38 +21087,177 @@
           ? empAttendanceHTML
           : portalTab === 'daily_log'
           ? empDailyLogHTML
-          : '<div class="card mb-3">' +
-            '  <div class="emp-portal-controls">' +
-            empSelectControlHTML +
-            '    <div class="form-group">' +
-            '      <label class="form-label">Kỳ lương theo tháng</label>' +
-            '      <button type="button" class="emp-portal-month-picker-btn" data-action="toggle-emp-portal-month-picker">' +
-            '        <span>📅 ' + utils.escapeHTML(monthInfo.label) + '</span>' +
-            '        <span class="small text-muted">' + (monthPickerOpen ? '▲' : '▼') + '</span>' +
-            '      </button>' +
-            '    </div>' +
-            '  </div>' +
-            monthGridHTML +
-            '</div>' +
+          : (function () {
+              const portalControlsCardHTML =
+                '<div class="card mt-3">' +
+                '  <div class="emp-portal-controls">' +
+                empSelectControlHTML +
+                '    <div class="form-group">' +
+                '      <label class="form-label">Kỳ lương theo tháng</label>' +
+                '      <button type="button" class="emp-portal-month-picker-btn" data-action="toggle-emp-portal-month-picker">' +
+                '        <span>📅 ' + utils.escapeHTML(monthInfo.label) + '</span>' +
+                '        <span class="small text-muted">' + (monthPickerOpen ? '▲' : '▼') + '</span>' +
+                '      </button>' +
+                '    </div>' +
+                '  </div>' +
+                monthGridHTML +
+                '</div>';
 
-            '<div class="card mb-3">' +
-            '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
-            '  <div class="emp-portal-profile-grid">' +
-            '    <div class="summary-line"><span>Tên nhân viên</span><strong>' + utils.escapeHTML(resolvedEmpName) + '</strong></div>' +
-            '    <div class="summary-line"><span>Điện thoại</span><strong>' + utils.escapeHTML(empPhoneText) + '</strong></div>' +
-            '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
-            '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
-            '    <div class="summary-line"><span>Ngày bắt đầu làm việc</span><strong>' + utils.escapeHTML(empStartWorkText) + '</strong></div>' +
-            '  </div>' +
-            '  <div class="payslip-summary-box mt-2">' +
-            '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
-            buildEmployeeMonthlyBadStarsHTML(emp.id) +
-            '  </div>' +
-            '</div>' +
+              return (
+                (function () {
+                  if (isBeforeStartWork) return '';
+                  const portalActiveSummary = calc.getActivePeriodSummary(emp, state);
+                  const canPickOwnMascot = Boolean(
+                    (supaAuth && supaAuth.mode === 'staff' && !supaAuth.isLocked) ||
+                      (supaAuth &&
+                        supaAuth.staffAccess &&
+                        String(supaAuth.staffAccess.employee_id || '') === String(emp.id || ''))
+                  );
+                  const mascotCardHTML = canPickOwnMascot ? buildEmployeePortalMascotCardHTML(emp) : '';
+                  return buildOverviewSalaryRaceHTML([portalActiveSummary], { footerHTML: mascotCardHTML });
+                })() +
 
-            portalPayrollContentHTML);
+                '<div class="card mb-3">' +
+                '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
+                '  <div class="emp-portal-avatar-header">' +
+                renderEmployeeAvatarHTML(emp, 'emp-avatar-lg', {
+                  editable: Boolean(supaAuthAtt && supaAuthAtt.mode === 'staff')
+                }) +
+                '    <div class="emp-portal-avatar-meta">' +
+                '      <div class="emp-portal-avatar-name">' +
+                '        <span>' + utils.escapeHTML(String(emp.realName || '').trim() ? (resolvedEmpName + ' - ' + String(emp.realName || '').trim()) : resolvedEmpName) + '</span>' +
+                ((isEmployeeManager(emp.id) || isStaffManagerMode()) ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') +
+                '      </div>' +
+                (supaAuthAtt && supaAuthAtt.mode === 'staff'
+                  ? '<div class="small text-muted">Bấm biểu tượng máy ảnh để đổi ảnh đại diện</div>'
+                  : '') +
+                '    </div>' +
+                '  </div>' +
+                '  <div class="emp-portal-profile-grid">' +
+                '    <div class="summary-line"><span>Điện thoại</span><span class="emp-portal-phone-val"><strong>' + utils.escapeHTML(empPhoneText) + '</strong>' + (supaAuthAtt && supaAuthAtt.mode === 'staff' ? ' <button type="button" class="btn btn-xs btn-outline" data-action="edit-portal-phone">✏️ Cập nhật</button>' : '') + '</span></div>' +
+                '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
+                '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
+                (emp.startWorkDate
+                  ? '    <div class="summary-line"><span>Ngày bắt đầu làm việc</span><strong>' + utils.escapeHTML(empStartWorkText) + '</strong></div>'
+                  : '') +
+                '  </div>' +
+                '  <div class="payslip-summary-box mt-2">' +
+                '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
+                buildEmployeeMonthlyBadStarsHTML(emp.id) +
+                '  </div>' +
+                '  <div class="payslip-summary-box mt-2">' +
+                '    <div class="fw-bold mb-1">⭐ Đánh giá khách hàng trong kỳ (1–5 sao)</div>' +
+                '    <div class="emp-portal-stat-stars">' + portalStarsHTML + '</div>' +
+                '    <div class="emp-portal-stat-sub">' + (portalStars.total > 0 ? 'Tổng cộng ' + portalStars.total + ' lượt đánh giá' : 'Chưa có đánh giá trong kỳ') + '</div>' +
+                '  </div>' +
+                '</div>' +
+
+                portalPayrollContentHTML +
+                portalControlsCardHTML
+              );
+            })());
+      const avatarInp = portalEl.querySelector('#staff-avatar-file-input');
+      if (avatarInp && !avatarInp._avatarBound) {
+        avatarInp._avatarBound = true;
+        avatarInp.addEventListener('change', async function () {
+          const file = avatarInp.files && avatarInp.files[0];
+          avatarInp.value = '';
+          if (!file) return;
+          if (!App.supabaseSync || typeof App.supabaseSync.uploadStaffAvatar !== 'function') {
+            utils.showToast('Chưa sẵn sàng kết nối tải ảnh lên.', 'error');
+            return;
+          }
+          const camBtn = portalEl.querySelector('[data-action="pick-staff-avatar"]');
+          try {
+            const blob = await openAvatarCropperModal(file);
+            if (!blob) return;
+            if (camBtn) camBtn.disabled = true;
+            utils.showToast('Đang tải ảnh đại diện...', 'info');
+            const res = await App.supabaseSync.uploadStaffAvatar(blob, emp.id);
+            if (!res || !res.ok) {
+              utils.showToast((res && res.error) || 'Không thể cập nhật ảnh đại diện.', 'error');
+              return;
+            }
+            emp.avatarUrl = res.avatarUrl;
+            emp.avatar_url = res.avatarUrl;
+            utils.showToast('Đã cập nhật ảnh đại diện!', 'success');
+            renderEmployeePortal();
+          } catch (err) {
+            utils.showToast((err && err.message) || 'Không thể xử lý ảnh đại diện.', 'error');
+          } finally {
+            if (camBtn) camBtn.disabled = false;
+          }
+        });
+      }
       portalEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
       portalEl.querySelectorAll('.staff-int-money-4').forEach(attachStaffInt4Behavior);
+      const svcInp = portalEl.querySelector('#emp-log-service');
+      const svcDrop = portalEl.querySelector('#emp-log-service-dropdown');
+      const svcAmtInp = portalEl.querySelector('#emp-log-amount');
+      if (svcInp && svcDrop && !svcInp._svcComboBound) {
+        svcInp._svcComboBound = true;
+        let hideTimer = null;
+        const renderSvcDropdown = function () {
+          const allSvcs = getOrderedServiceCatalogForEmployee(emp);
+          if (!allSvcs.length) {
+            svcDrop.innerHTML = '';
+            svcDrop.classList.add('hidden');
+            return;
+          }
+          const q = String(svcInp.value || '').trim().toLowerCase();
+          const filtered = q
+            ? allSvcs.filter(function (s) { return s.name.toLowerCase().indexOf(q) !== -1; })
+            : allSvcs;
+          if (!filtered.length) {
+            svcDrop.innerHTML = '';
+            svcDrop.classList.add('hidden');
+            return;
+          }
+          svcDrop.innerHTML = filtered
+            .map(function (s) {
+              return (
+                '<button type="button" class="staff-svc-opt" data-svc-name="' + utils.escapeHTML(s.name) + '" data-svc-price="' + s.defaultPrice + '">' +
+                '  <span>' + utils.escapeHTML(s.name) + '</span>' +
+                (s.defaultPrice > 0
+                  ? '<span class="staff-svc-opt-price">' + utils.formatPLN(s.defaultPrice, true) + '</span>'
+                  : '') +
+                '</button>'
+              );
+            })
+            .join('');
+          svcDrop.classList.remove('hidden');
+        };
+        svcInp.addEventListener('focus', function () {
+          if (hideTimer) clearTimeout(hideTimer);
+          renderSvcDropdown();
+        });
+        svcInp.addEventListener('click', function () {
+          if (hideTimer) clearTimeout(hideTimer);
+          renderSvcDropdown();
+        });
+        svcInp.addEventListener('input', renderSvcDropdown);
+        svcInp.addEventListener('blur', function () {
+          hideTimer = setTimeout(function () {
+            svcDrop.classList.add('hidden');
+          }, 160);
+        });
+        svcDrop.addEventListener('mousedown', function (e) {
+          const opt = e.target && e.target.closest ? e.target.closest('.staff-svc-opt') : null;
+          if (opt) e.preventDefault();
+        });
+        svcDrop.addEventListener('click', function (e) {
+          const opt = e.target && e.target.closest ? e.target.closest('.staff-svc-opt') : null;
+          if (!opt) return;
+          if (hideTimer) clearTimeout(hideTimer);
+          const sName = opt.getAttribute('data-svc-name') || '';
+          const sPrice = parseInt(opt.getAttribute('data-svc-price') || '0', 10) || 0;
+          svcInp.value = sName;
+          if (svcAmtInp) {
+            svcAmtInp.value = sPrice > 0 ? String(sPrice) : '';
+          }
+          svcDrop.classList.add('hidden');
+        });
+      }
       const custSel = portalEl.querySelector('#emp-log-customer-type');
       const custErr = portalEl.querySelector('#emp-log-customer-err');
       if (custSel && custErr) {
@@ -20704,8 +21802,16 @@
     const lockedPeriod = calc.getLockedPeriodForDate(emp.id, dateISO, state.closedPeriods);
     const isReadOnly = Boolean(isClosed || lockedPeriod || isBeforeStartWork);
     const canSaveToday = Boolean(!isBeforeStartWork && !isClosed && !lockedPeriod);
-    const payMethod = uiState.empPortalLogPayMethod === 'card' ? 'card' : 'cash';
-    const tipPayMethod = uiState.empPortalLogTipPayMethod === 'card' ? 'card' : 'cash';
+    const payMethod = uiState.empPortalLogPayMethod === 'card'
+      ? 'card'
+      : uiState.empPortalLogPayMethod === 'cash'
+      ? 'cash'
+      : '';
+    const tipPayMethod = uiState.empPortalLogTipPayMethod === 'card'
+      ? 'card'
+      : uiState.empPortalLogTipPayMethod === 'cash'
+      ? 'cash'
+      : '';
     const datePickerOpen = Boolean(uiState.empPortalLogDatePickerOpen);
     const historyOpen = Boolean(uiState.empPortalLogHistoryOpen);
 
@@ -20775,10 +21881,16 @@
         : '') +
       (canSaveToday
         ? '<div class="payslip-summary-box mb-3">' +
-          '  <div class="fw-bold small mb-2">📝 Ghi phiếu dịch vụ mới</div>' +
+          '  <div class="staff-log-new-head mb-2">' +
+          '    <div class="fw-bold small">📝 Ghi phiếu dịch vụ mới</div>' +
+          '    <button type="button" class="btn btn-xs btn-outline svc-gear-btn" data-action="open-emp-service-order-modal" title="Sắp xếp thứ tự dịch vụ" aria-label="Sắp xếp thứ tự dịch vụ"' + (getSalonServiceCatalog().length <= 1 ? ' disabled' : '') + '>⚙️</button>' +
+          '  </div>' +
           '  <div class="form-group mb-2">' +
           '    <label class="form-label" for="emp-log-service">Dịch vụ *</label>' +
-          '    <input id="emp-log-service" class="input" type="text" placeholder="Nhập tên dịch vụ đã làm..." />' +
+          '    <div class="staff-svc-combo-wrap">' +
+          '      <input id="emp-log-service" class="input" type="text" autocomplete="off" placeholder="' + (getSalonServiceCatalog().length ? 'Chọn hoặc nhập tên dịch vụ đã làm...' : 'Nhập tên dịch vụ đã làm...') + '" />' +
+          '      <div id="emp-log-service-dropdown" class="staff-svc-dropdown hidden"></div>' +
+          '    </div>' +
           '  </div>' +
           '  <div class="form-group mb-2">' +
           '    <label class="form-label" for="emp-log-amount">Số tiền (PLN) *</label>' +
@@ -20794,10 +21906,7 @@
           '    <label class="form-label" for="emp-log-customer-type">Khách hàng *</label>' +
           '    <div class="staff-log-customer-row">' +
           '      <select id="emp-log-customer-type" class="input">' +
-          '        <option value="">-- Chọn khách hàng --</option>' +
-          '        <option value="Booksy">Booksy</option>' +
-          '        <option value="Vãng lai">Vãng lai</option>' +
-          '        <option value="Gọi điện">Gọi điện</option>' +
+          buildCustomerTypeOptionsHTML('') +
           '      </select>' +
           '      <span id="emp-log-customer-err" class="staff-log-inline-err hidden">Vui lòng chọn khách hàng!</span>' +
           '    </div>' +
@@ -23298,7 +24407,8 @@
       if (
         e.target &&
         e.target.closest &&
-        ((uiState.overviewKpiEditMode && e.target.closest('#overview-kpi-grid .kpi-card[data-kpi-key]')) ||
+        ((uiState.overviewTodayKpiEditMode && e.target.closest('#overview-today-kpi-grid .kpi-card[data-kpi-key]')) ||
+          (uiState.overviewKpiEditMode && e.target.closest('#overview-kpi-grid .kpi-card[data-kpi-key]')) ||
           (uiState.salonKpiEditMode && e.target.closest('#salon-kpi-grid .kpi-card[data-salon-kpi-key]')) ||
           e.target.closest('#payroll-current-table-wrap [data-payroll-col]'))
       ) {
@@ -23737,6 +24847,16 @@
     }
 
     setupGridKPIDragReorder({
+      gridId: 'overview-today-kpi-grid',
+      cardAttr: 'data-kpi-key',
+      resetBtnId: 'overview-today-kpi-reset-btn',
+      isEditModeFn: function () { return Boolean(uiState.overviewTodayKpiEditMode); },
+      getOrderFn: getOverviewTodayKPIOrder,
+      saveOrderFn: saveOverviewTodayKPIOrder,
+      isCustomizedFn: isOverviewTodayKPIOrderCustomized
+    });
+
+    setupGridKPIDragReorder({
       gridId: 'overview-kpi-grid',
       cardAttr: 'data-kpi-key',
       resetBtnId: 'overview-kpi-reset-btn',
@@ -23912,6 +25032,15 @@
         return;
       }
 
+      const todayKpiCardEl = e.target.closest('#overview-today-kpi-grid .kpi-card[data-kpi-key]');
+      if (todayKpiCardEl) {
+        if (uiState.overviewTodayKpiEditMode) return;
+        if (Date.now() - lastKPIDragEndTs < 450) return;
+        const kpiKey = todayKpiCardEl.getAttribute('data-kpi-key');
+        if (kpiKey) openOverviewKPIDetailModal(kpiKey);
+        return;
+      }
+
       const kpiCardEl = e.target.closest('#overview-kpi-grid .kpi-card[data-kpi-key]');
       if (kpiCardEl) {
         if (uiState.overviewKpiEditMode) return;
@@ -24018,6 +25147,14 @@
                     } else if (upRes && upRes.error) {
                       utils.showToast('Chưa upload được logo lên Storage (' + upRes.error + '), đang lưu tạm dạng base64.', 'warning', 5000);
                     }
+                  } else if (
+                    !finalLogoValue &&
+                    App.supabaseSync &&
+                    typeof App.supabaseSync.deleteSalonLogo === 'function'
+                  ) {
+                    try {
+                      await App.supabaseSync.deleteSalonLogo(sid);
+                    } catch (delLogoErr) { /* ignore */ }
                   }
                   console.info('[LOGO_TRACE][saveSalonSettings]', {
                     sid: sid,
@@ -24794,8 +25931,18 @@
         if (action === 'emp-portal-picker-year') {
           const yr = parseInt(actEl.getAttribute('data-year'), 10);
           if (Number.isFinite(yr)) {
+            const emp = getEmployee(uiState.employeePortalEmpId);
+            const rawStart = String((emp && (emp.startWorkDate || emp.startDate)) || '').trim();
+            if (rawStart && utils.parseISODate(rawStart) && yr < parseInt(rawStart.slice(0, 4), 10)) {
+              utils.showToast('Không có dữ liệu trước ngày bắt đầu làm việc.', 'info');
+              return;
+            }
             const curM = (uiState.employeePortalMonth || utils.todayISO().slice(0, 7)).slice(5, 7) || '01';
-            uiState.employeePortalMonth = yr + '-' + curM;
+            let nextYM = yr + '-' + curM;
+            if (rawStart && utils.parseISODate(rawStart) && nextYM < rawStart.slice(0, 7)) {
+              nextYM = rawStart.slice(0, 7);
+            }
+            uiState.employeePortalMonth = nextYM;
             renderEmployeePortal();
           }
           return;
@@ -24803,6 +25950,12 @@
         if (action === 'select-emp-portal-month') {
           const ym = actEl.getAttribute('data-ym');
           if (ym && /^\d{4}-\d{2}$/.test(ym)) {
+            const emp = getEmployee(uiState.employeePortalEmpId);
+            const rawStart = String((emp && (emp.startWorkDate || emp.startDate)) || '').trim();
+            if (rawStart && utils.parseISODate(rawStart) && ym < rawStart.slice(0, 7)) {
+              utils.showToast('Không có dữ liệu trước ngày bắt đầu làm việc.', 'info');
+              return;
+            }
             uiState.employeePortalMonth = ym;
             uiState.employeePortalMonthPickerOpen = false;
             renderEmployeePortal();
@@ -24846,7 +25999,11 @@
               return;
             }
             try { localStorage.setItem(KIOSK_MODE_ACTIVE_KEY, '1'); } catch (e) { /* ignore */ }
-            uiState.employeePortalMode = false;
+            if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
             uiState.kioskModeActive = true;
             uiState.kioskManualQrUnlocked = false;
             uiState.kioskRevealedEmpId = '';
@@ -24859,7 +26016,11 @@
           if (hasValidPin && !mustRecreatePin) {
             setKioskExitPin(cfg.kiosk_pin);
             try { localStorage.setItem(KIOSK_MODE_ACTIVE_KEY, '1'); } catch (e) { /* ignore */ }
-            uiState.employeePortalMode = false;
+            if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
             uiState.kioskModeActive = true;
             uiState.kioskManualQrUnlocked = false;
             uiState.kioskRevealedEmpId = '';
@@ -25470,6 +26631,7 @@
               ? 'daily_log'
               : 'payroll';
           uiState.empPortalTab = nextTab;
+          saveStaffPortalTab(nextTab);
           renderEmployeePortal();
           return;
         }
@@ -25506,6 +26668,78 @@
           uiState.empPortalLogCalendarMonth = todayISO.slice(0, 7);
           uiState.empPortalLogDatePickerOpen = false;
           renderEmployeePortal();
+          return;
+        }
+        if (action === 'open-service-catalog-modal') {
+          openServiceCatalogSettingsModal();
+          return;
+        }
+        if (action === 'open-customer-types-modal') {
+          openCustomerTypesModal();
+          return;
+        }
+        if (action === 'open-emp-service-order-modal') {
+          const emp = getEmployee(uiState.employeePortalEmpId);
+          if (emp) openEmployeeServiceOrderModal(emp);
+          return;
+        }
+        if (action === 'edit-portal-phone') {
+          const emp = getEmployee(uiState.employeePortalEmpId);
+          if (!emp) return;
+          openModal({
+            title: '📱 Cập nhật số điện thoại',
+            bodyHTML:
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="portal-phone-input">Số điện thoại</label>' +
+              '  <input id="portal-phone-input" class="input" type="tel" maxlength="30" placeholder="Nhập số điện thoại..." value="' + utils.escapeHTML(String(emp.phone || '').trim()) + '" />' +
+              '</div>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: 'Lưu',
+                id: 'btn-save-portal-phone',
+                className: 'btn-primary',
+                onClick: async function (close, bodyEl) {
+                  const inp = bodyEl.querySelector('#portal-phone-input');
+                  const saveBtn = document.getElementById('btn-save-portal-phone');
+                  const nextPhone = inp ? inp.value.trim().slice(0, 30) : '';
+                  const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+                  if (supaAuth && supaAuth.mode === 'staff') {
+                    if (!App.supabaseSync || typeof App.supabaseSync.saveStaffPhone !== 'function') {
+                      utils.showToast('Chưa sẵn sàng kết nối đồng bộ.', 'error');
+                      return;
+                    }
+                    if (saveBtn) saveBtn.disabled = true;
+                    const res = await App.supabaseSync.saveStaffPhone(nextPhone);
+                    if (saveBtn) saveBtn.disabled = false;
+                    if (!res || !res.ok) {
+                      utils.showToast((res && res.error) || 'Không lưu được số điện thoại.', 'error');
+                      return;
+                    }
+                    emp.phone = res.phone !== undefined ? res.phone : nextPhone;
+                  } else {
+                    emp.phone = nextPhone;
+                    storage.saveStateRaw(state);
+                    if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+                      App.supabaseSync.scheduleSyncFromLocalSave(state);
+                    }
+                  }
+                  close();
+                  utils.showToast('Đã cập nhật số điện thoại!', 'success');
+                  renderEmployeePortal();
+                }
+              }
+            ],
+            onMount: function (bodyEl) {
+              const inp = bodyEl.querySelector('#portal-phone-input');
+              if (inp) inp.focus();
+            }
+          });
+          return;
+        }
+        if (action === 'pick-staff-avatar') {
+          const inp = document.getElementById('staff-avatar-file-input');
+          if (inp) inp.click();
           return;
         }
         if (action === 'toggle-emp-info-access') {
@@ -25673,6 +26907,15 @@
             if (amtInp) amtInp.focus();
             return;
           }
+          const payMethodVal = uiState.empPortalLogPayMethod === 'card'
+            ? 'card'
+            : uiState.empPortalLogPayMethod === 'cash'
+            ? 'cash'
+            : '';
+          if (!payMethodVal) {
+            utils.showToast('Vui lòng chọn phương thức thanh toán cho dịch vụ (TM hoặc Thẻ).', 'warning');
+            return;
+          }
           if (!customerType) {
             if (custErr) custErr.classList.remove('hidden');
             if (custSel) custSel.focus();
@@ -25682,6 +26925,15 @@
           if (isNaN(tipVal) || tipVal < 0) {
             utils.showToast('Tiền Tip phải là số không âm.', 'warning');
             if (tipInp) tipInp.focus();
+            return;
+          }
+          const tipPayMethodVal = uiState.empPortalLogTipPayMethod === 'card'
+            ? 'card'
+            : uiState.empPortalLogTipPayMethod === 'cash'
+            ? 'cash'
+            : '';
+          if (tipVal > 0 && !tipPayMethodVal) {
+            utils.showToast('Vui lòng chọn phương thức thanh toán cho tiền Tip (TM hoặc Thẻ).', 'warning');
             return;
           }
           const prevRec = getStaffDayRecord(emp.id, dateISO) || {
@@ -25705,11 +26957,11 @@
                 id: utils.genId('sdi'),
                 service: service,
                 amount: Math.trunc(amt),
-                paymentMethod: uiState.empPortalLogPayMethod === 'card' ? 'card' : 'cash',
+                paymentMethod: payMethodVal,
                 customerType: customerType,
                 customerNote: customerNote,
                 tip: Math.trunc(tipVal),
-                tipPaymentMethod: uiState.empPortalLogTipPayMethod === 'card' ? 'card' : 'cash',
+                tipPaymentMethod: tipPayMethodVal || 'cash',
                 createdAt: getNowHHMM(),
                 editCount: 0,
                 maxEdits: 10,
@@ -25722,8 +26974,8 @@
           });
           const okSaved = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, 'Đã xác nhận phiếu & đồng bộ!');
           if (okSaved) {
-            uiState.empPortalLogPayMethod = 'cash';
-            uiState.empPortalLogTipPayMethod = 'cash';
+            uiState.empPortalLogPayMethod = '';
+            uiState.empPortalLogTipPayMethod = '';
             uiState.empPortalLogCustomerNoteDraft = '';
             renderEmployeePortal();
           }
@@ -25778,10 +27030,7 @@
               '<div class="form-group mb-2">' +
               '  <label class="form-label" for="edit-log-customer-type">Khách hàng *</label>' +
               '  <select id="edit-log-customer-type" class="input">' +
-              '    <option value="">-- Chọn khách hàng --</option>' +
-              '    <option value="Booksy"' + (curCust === 'Booksy' ? ' selected' : '') + '>Booksy</option>' +
-              '    <option value="Vãng lai"' + (curCust === 'Vãng lai' ? ' selected' : '') + '>Vãng lai</option>' +
-              '    <option value="Gọi điện"' + (curCust === 'Gọi điện' ? ' selected' : '') + '>Gọi điện</option>' +
+              buildCustomerTypeOptionsHTML(curCust) +
               '  </select>' +
               '</div>' +
               '<div class="grid grid-2 mb-2" style="gap:8px">' +
@@ -26481,10 +27730,7 @@
               '<div class="form-group mb-2">' +
               '  <label class="form-label" for="edit-log-customer-type">Khách hàng *</label>' +
               '  <select id="edit-log-customer-type" class="input">' +
-              '    <option value="">-- Chọn khách hàng --</option>' +
-              '    <option value="Booksy"' + (curCust === 'Booksy' ? ' selected' : '') + '>Booksy</option>' +
-              '    <option value="Vãng lai"' + (curCust === 'Vãng lai' ? ' selected' : '') + '>Vãng lai</option>' +
-              '    <option value="Gọi điện"' + (curCust === 'Gọi điện' ? ' selected' : '') + '>Gọi điện</option>' +
+              buildCustomerTypeOptionsHTML(curCust) +
               '  </select>' +
               '</div>' +
               '<div class="grid grid-2 mb-2" style="gap:8px">' +
@@ -27371,7 +28617,11 @@
         if (action === 'exit-employee-portal') {
           const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
           if (supaAuth && supaAuth.mode === 'staff') return;
-          uiState.employeePortalMode = false;
+          if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
           renderAll();
           return;
         }
@@ -28889,6 +30139,15 @@
           });
           return;
         }
+        if (action === 'copy-emp-info-login-code') {
+          const codeEl = document.getElementById('emp-info-login-code-value');
+          const txt = String(actEl.getAttribute('data-code') || (codeEl ? codeEl.textContent : '') || '').trim();
+          if (!txt) return;
+          utils.copyText(txt).then(function (ok) {
+            if (ok) utils.showToast('Đã sao chép mã đăng nhập!', 'success');
+          });
+          return;
+        }
         if (action === 'copy-emp-access') {
           const codeInp = document.getElementById('emp-access-code-input');
           const txt = codeInp ? codeInp.value.trim() : '';
@@ -29203,6 +30462,50 @@
           try { localStorage.removeItem(PAYROLL_COL_ORDER_KEY); } catch (err) { /* ignore */ }
           renderPayroll();
           utils.showToast('Đã đặt lại thứ tự cột mặc định của Bảng lương.', 'info');
+          return;
+        }
+        if (action === 'toggle-overview-today-kpi-edit') {
+          if (uiState.overviewTodayKpiEditMode) {
+            const gridEl = document.getElementById('overview-today-kpi-grid');
+            if (gridEl) {
+              const domKeys = Array.from(gridEl.querySelectorAll('.kpi-card[data-kpi-key]'))
+                .map(function (el) { return el.getAttribute('data-kpi-key'); })
+                .filter(Boolean);
+              const current = getOverviewTodayKPIOrder();
+              const merged = [];
+              domKeys.forEach(function (k) { if (merged.indexOf(k) === -1) merged.push(k); });
+              current.forEach(function (k) { if (merged.indexOf(k) === -1) merged.push(k); });
+              saveOverviewTodayKPIOrder(merged);
+            }
+            uiState.overviewTodayKpiOrderSnapshot = null;
+            uiState.overviewTodayKpiEditMode = false;
+            renderOverview();
+            utils.showToast('Đã lưu vị trí các ô Tổng quan ngày hôm nay!', 'success');
+          } else {
+            uiState.overviewTodayKpiOrderSnapshot = getOverviewTodayKPIOrder().slice();
+            uiState.overviewTodayKpiEditMode = true;
+            renderOverview();
+          }
+          return;
+        }
+        if (action === 'cancel-overview-today-kpi-edit') {
+          if (Array.isArray(uiState.overviewTodayKpiOrderSnapshot)) {
+            saveOverviewTodayKPIOrder(uiState.overviewTodayKpiOrderSnapshot.slice());
+          }
+          uiState.overviewTodayKpiOrderSnapshot = null;
+          uiState.overviewTodayKpiEditMode = false;
+          renderOverview();
+          utils.showToast('Đã hủy thay đổi vị trí Tổng quan ngày hôm nay.', 'info');
+          return;
+        }
+        if (action === 'reset-overview-today-kpi-order') {
+          delete kpiOrderCaches[OVERVIEW_TODAY_KPI_ORDER_KEY];
+          try { localStorage.removeItem(OVERVIEW_TODAY_KPI_ORDER_KEY); } catch (err) { /* ignore */ }
+          if (uiState.overviewTodayKpiEditMode) {
+            uiState.overviewTodayKpiOrderSnapshot = getOverviewTodayKPIOrder().slice();
+          }
+          renderOverview();
+          utils.showToast('Đã đặt lại thứ tự mặc định của các ô Tổng quan ngày hôm nay.', 'info');
           return;
         }
         if (action === 'toggle-overview-kpi-edit') {
@@ -30307,7 +31610,11 @@
                           try { localStorage.removeItem('so_luong_staff_mascots_cache_v1'); } catch (errClr) { /* ignore */ }
                           uiState.empCfgDraft = null;
                           uiState.employeesConfigSelectedId = '';
-                          uiState.employeePortalMode = false;
+                          if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
                           uiState.empPortalMascotDraft = null;
                           uiState.payrollViewPeriod = {};
                           uiState.payslipCustomPeriod = null;
@@ -30955,6 +32262,15 @@
         );
       })() +
       '</div>';
+    const staffRememberEl = gateEl.querySelector('#auth-staff-remember');
+    if (staffRememberEl && !staffRememberEl._remBound) {
+      staffRememberEl._remBound = true;
+      staffRememberEl.addEventListener('change', function () {
+        if (!staffRememberEl.checked) {
+          saveLoginCreds(STAFF_CREDS_STORAGE_KEY, '', '', false);
+        }
+      });
+    }
   }
 
   let lastHandledAuthMode = '';
@@ -30965,7 +32281,11 @@
     lastHandledAuthMode = nextMode;
 
     if (!authState || nextMode === 'anonymous' || nextMode === 'pending' || nextMode === 'locked' || nextMode === 'offline') {
-      uiState.employeePortalMode = false;
+      if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
       uiState.employeePortalEmpId = '';
       uiState.geminiKeyError = false;
       uiState.geminiKeyEditing = false;
@@ -30974,26 +32294,35 @@
     renderAuthGateScreen(authState);
     if (!authState) return;
     if (nextMode === 'staff') {
-      uiState.employeePortalEmpId = (authState.staffAccess && authState.staffAccess.employee_id) || '';
+      const staffEmpId = (authState.staffAccess && authState.staffAccess.employee_id) || '';
+      uiState.employeePortalEmpId = staffEmpId;
       const isMgr = Boolean(
         authState.staffAccess &&
         (authState.staffAccess.is_manager === true ||
           String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
       );
+      if (isFreshLogin) {
+        uiState.empPortalTab = 'daily_log';
+        saveStaffPortalTab('daily_log', authState, staffEmpId);
+      } else {
+        uiState.empPortalTab = loadSavedStaffPortalTab(authState, staffEmpId);
+      }
       if (isMgr) {
         const mgrAllowed = ['employee-portal', 'daily', 'salon', 'employees', 'attendance'];
+        const sid = authState.activeSalonId || 'default';
+        const mgrKey = 'so_luong_mgr_tab_' + sid + (staffEmpId ? '_' + staffEmpId : '');
         let savedMgrTab = '';
         try {
-          const sid = authState.activeSalonId || 'default';
-          savedMgrTab = localStorage.getItem('so_luong_mgr_tab_' + sid) || '';
+          savedMgrTab = localStorage.getItem(mgrKey) || localStorage.getItem('so_luong_mgr_tab_' + sid) || '';
         } catch (e) { /* ignore */ }
         if (isFreshLogin) {
-          const targetTab = mgrAllowed.indexOf(savedMgrTab) !== -1 ? savedMgrTab : 'employee-portal';
-          uiState.activeTab = targetTab;
-          uiState.employeePortalMode = targetTab === 'employee-portal';
-        } else if (mgrAllowed.indexOf(uiState.activeTab) === -1) {
-          uiState.employeePortalMode = true;
           uiState.activeTab = 'employee-portal';
+          uiState.employeePortalMode = true;
+          try { localStorage.setItem(mgrKey, 'employee-portal'); } catch (e) { /* ignore */ }
+        } else {
+          const restoredMgrTab = mgrAllowed.indexOf(savedMgrTab) !== -1 ? savedMgrTab : 'employee-portal';
+          uiState.activeTab = restoredMgrTab;
+          uiState.employeePortalMode = restoredMgrTab === 'employee-portal';
         }
         document.querySelectorAll('.nav-btn').forEach(function (b) {
           b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);
@@ -31009,19 +32338,32 @@
       return;
     }
     if (nextMode === 'owner') {
-      uiState.employeePortalMode = false;
+      if (uiState) {
+        uiState.employeePortalMode = false;
+        uiState.overviewTodayKpiEditMode = false;
+        uiState.overviewTodayKpiOrderSnapshot = null;
+      }
       uiState.employeePortalEmpId = '';
       if (isFreshLogin && !isKioskModeActive()) {
-        if (authState.isAdmin || authState.isMultiSalonOwner) {
+        if (authState.isAdmin) {
           if (authState.adminView !== 'dashboard' && App.supabaseSync && typeof App.supabaseSync.exitAdminSalon === 'function') {
             App.supabaseSync.exitAdminSalon();
             return;
           }
         } else {
           uiState.activeTab = 'overview';
-          saveActiveTab('overview');
+          saveActiveTab('overview', authState);
         }
+      } else if (!isKioskModeActive()) {
+        const restoredOwnerTab = loadSavedActiveTab(authState);
+        uiState.activeTab = VALID_TABS.indexOf(restoredOwnerTab) !== -1 ? restoredOwnerTab : 'overview';
       }
+      document.querySelectorAll('.nav-btn').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);
+      });
+      document.querySelectorAll('.tab-view').forEach(function (v) {
+        v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
+      });
       if (authState.isAdmin && authState.adminView === 'dashboard' && App.supabaseSync) {
         App.supabaseSync.loadAdminProfiles().then(function () {
           if (isAdminDashboardActive()) renderAdminDashboard();
@@ -31038,7 +32380,7 @@
   function lastAuthTransition(prevMode, nextMode) {
     return (
       (prevMode === 'anonymous' || prevMode === 'pending' || prevMode === 'locked' || prevMode === 'offline') &&
-      nextMode === 'owner'
+      (nextMode === 'owner' || nextMode === 'staff')
     );
   }
 

@@ -128,6 +128,8 @@
             k === 'admin_account_tiles_order_v1' ||
             (!o.clearLastUid && k === ADMIN_VIEW_KEY) ||
             (!o.clearLastUid && /^so_luong_5nv_active_tab_v1/i.test(k)) ||
+            (!o.clearLastUid && /^so_luong_mgr_tab_/i.test(k)) ||
+            (!o.clearLastUid && /^so_luong_staff_portal_tab_v1_/i.test(k)) ||
             (!o.clearSalonNames && (k === SALON_NAME_CACHE_KEY || k === 'so_luong_salon_logos_cache_v1')) ||
             (!o.clearSavedCreds &&
               (k === 'soluong_saved_staff_creds_v1' || k === 'soluong_saved_owner_creds_v1')) ||
@@ -227,6 +229,7 @@
     adminLoading: false,
     ownerStaffByEmpId: {},
     ownerStaffCodeByEmpId: {},
+    ownerStaffAvatarByEmpId: {},
     ownerManagerByEmpId: {},
     ownerAllStaffEmails: new Set(),
     ownerStaffList: [],
@@ -1773,6 +1776,7 @@
       authState.ownerStaffList = [];
       authState.ownerStaffByEmpId = {};
       authState.ownerStaffCodeByEmpId = {};
+      authState.ownerStaffAvatarByEmpId = {};
       if (Array.isArray(authState.adminStaffAccounts)) {
         authState.adminStaffAccounts = authState.adminStaffAccounts.filter(function (row) {
           if (!row) return false;
@@ -2521,6 +2525,140 @@
     }
   }
 
+  async function saveStaffPhone(phone) {
+    const fnName = 'staff-payroll-data';
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    const cleanPhone = String(phone || '').trim().slice(0, 30);
+    try {
+      const res = await client.functions.invoke(fnName, {
+        body: {
+          action: 'save_staff_phone',
+          phone: cleanPhone
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không lưu được số điện thoại.' };
+      }
+      return { ok: true, phone: data.phone !== undefined ? data.phone : cleanPhone };
+    } catch (err) {
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  async function saveStaffServiceOrder(serviceOrder) {
+    const fnName = 'staff-payroll-data';
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    const cleanOrder = Array.isArray(serviceOrder)
+      ? serviceOrder.map(function (x) { return String(x || '').trim(); }).filter(Boolean)
+      : [];
+    try {
+      const res = await client.functions.invoke(fnName, {
+        body: {
+          action: 'save_staff_service_order',
+          serviceOrder: cleanOrder
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không lưu được thứ tự dịch vụ.' };
+      }
+      return { ok: true, serviceOrder: Array.isArray(data.serviceOrder) ? data.serviceOrder : cleanOrder };
+    } catch (err) {
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  async function saveStaffAvatar(avatarUrl) {
+    const fnName = 'staff-payroll-data';
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    const cleanUrl = String(avatarUrl || '').trim();
+    if (!cleanUrl || /^data:/i.test(cleanUrl)) {
+      return { ok: false, error: 'URL ảnh đại diện không hợp lệ.' };
+    }
+    try {
+      const res = await client.functions.invoke(fnName, {
+        body: {
+          action: 'save_staff_avatar',
+          avatarUrl: cleanUrl
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không lưu được ảnh đại diện.' };
+      }
+      return { ok: true, avatarUrl: data.avatarUrl || cleanUrl };
+    } catch (err) {
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  async function uploadStaffAvatar(blob, empId) {
+    try {
+      const client = getClient();
+      const ownerId = getEffectiveOwnerId();
+      const targetEmpId = String(empId || authState.staffEmployeeId || '').trim();
+      if (!client || !ownerId || !targetEmpId) {
+        return { ok: false, error: 'Chưa xác định được tài khoản nhân viên để tải ảnh lên.' };
+      }
+      if (!blob || !(blob instanceof Blob)) {
+        return { ok: false, error: 'Dữ liệu ảnh không hợp lệ.' };
+      }
+      const filePath = ownerId + '/' + targetEmpId + '.webp';
+      const upRes = await client.storage
+        .from('avatars')
+        .upload(filePath, blob, {
+          upsert: true,
+          contentType: 'image/webp',
+          cacheControl: '3600'
+        });
+      if (upRes && upRes.error) {
+        return { ok: false, error: upRes.error.message || 'Lỗi upload ảnh lên Supabase Storage.' };
+      }
+      const pubRes = client.storage.from('avatars').getPublicUrl(filePath);
+      const baseUrl = pubRes && pubRes.data && pubRes.data.publicUrl ? String(pubRes.data.publicUrl).trim() : '';
+      if (!baseUrl) {
+        return { ok: false, error: 'Không lấy được Public URL từ Supabase Storage.' };
+      }
+      const finalUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?t=' : '&t=') + Date.now();
+      if (authState.mode === 'staff') {
+        const saveRes = await saveStaffAvatar(finalUrl);
+        if (!saveRes || !saveRes.ok) {
+          return { ok: false, error: (saveRes && saveRes.error) || 'Đã tải ảnh lên nhưng chưa lưu được URL.' };
+        }
+      }
+      authState.ownerStaffAvatarByEmpId = authState.ownerStaffAvatarByEmpId || {};
+      authState.ownerStaffAvatarByEmpId[targetEmpId] = finalUrl;
+      return { ok: true, avatarUrl: finalUrl, path: filePath };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Lỗi tải ảnh đại diện.' };
+    }
+  }
+
   async function saveStaffDayEntry(dayRecord) {
     const fnName = 'staff-payroll-data';
     const client = getClient();
@@ -2628,7 +2766,7 @@
     const eId = emp.id !== undefined && emp.id !== null ? String(emp.id) : '';
     if (ownEmpId && eId === String(ownEmpId)) return emp;
     const safe = {};
-    ['id', 'name', 'isHidden', 'periodStart', 'periodEnd', 'createdAt', 'updatedAt', 'mascot', 'avatar'].forEach(function (k) {
+    ['id', 'name', 'isHidden', 'periodStart', 'periodEnd', 'createdAt', 'updatedAt', 'mascot', 'avatar', 'avatarUrl', 'avatar_url'].forEach(function (k) {
       if (k in emp && emp[k] !== undefined) safe[k] = emp[k];
     });
     return safe;
@@ -2786,6 +2924,14 @@
         matchedServerEmp.name = latestEmpName;
       }
       if (matchedServerEmp) {
+        const accessAvatar = String((data.access && data.access.avatar_url) || '').trim();
+        const empAvatar = String(matchedServerEmp.avatarUrl || matchedServerEmp.avatar_url || accessAvatar || '').trim();
+        if (empAvatar && !/^data:/i.test(empAvatar)) {
+          matchedServerEmp.avatarUrl = empAvatar;
+          matchedServerEmp.avatar_url = empAvatar;
+          authState.ownerStaffAvatarByEmpId = authState.ownerStaffAvatarByEmpId || {};
+          authState.ownerStaffAvatarByEmpId[matchedServerEmp.id] = empAvatar;
+        }
         try {
           const rawMascotCache = localStorage.getItem('so_luong_staff_mascots_cache_v1');
           const mascotCache = rawMascotCache ? JSON.parse(rawMascotCache) : null;
@@ -3480,16 +3626,33 @@
     // 10-letter (A-Z) single-code login flow (also supports legacy 10-digit until rotated)
     if ((/^[A-Z]{10}$/.test(rawIdentifier) || /^\d{10}$/.test(rawIdentifier)) && rawIdentifier.indexOf('@') === -1) {
       try {
-        const fnRes = await client.functions.invoke('staff-code-login', {
+        const anonKey = App.supabaseConfig && App.supabaseConfig.SUPABASE_ANON_KEY ? App.supabaseConfig.SUPABASE_ANON_KEY : '';
+        const invokeOpts = {
           body: { loginCode: rawIdentifier }
-        });
+        };
+        if (anonKey) {
+          invokeOpts.headers = {
+            Authorization: 'Bearer ' + anonKey,
+            apikey: anonKey
+          };
+        }
+        const fnRes = await client.functions.invoke('staff-code-login', invokeOpts);
         if (fnRes && fnRes.error) {
           const msg = await formatEdgeFunctionError('staff-code-login', fnRes.error);
+          console.warn('[StaffLogin] staff-code-login failed', {
+            codeLength: rawIdentifier.length,
+            codePrefix: rawIdentifier.slice(0, 2) + '***',
+            error: msg
+          });
           return { error: { message: msg || 'Mã đăng nhập không đúng hoặc đã bị vô hiệu hóa.' } };
         }
         const data = fnRes && fnRes.data ? fnRes.data : {};
         if (data.error) {
-          return { error: { message: data.error } };
+          console.warn('[StaffLogin] staff-code-login returned error', {
+            reason: data.reason || null,
+            error: data.error
+          });
+          return { error: { message: data.error, reason: data.reason || '' } };
         }
         if (!data.session || !data.session.access_token || !data.session.refresh_token) {
           return { error: { message: 'Không nhận được phiên đăng nhập hợp lệ từ máy chủ.' } };
@@ -4584,7 +4747,7 @@
     authState.salonNetIncomes = {};
     authState.ownerSalonMetaMap = {};
     authState.inspectingOwner = null;
-    clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true, clearSavedCreds: true });
+    clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true, clearSavedCreds: false });
     if (storage && typeof storage.clearAIConfig === 'function') {
       storage.clearAIConfig();
     }
@@ -4597,8 +4760,7 @@
         if (
           /^sb-.*-auth-token/i.test(k) ||
           /^supabase\.auth\./i.test(k) ||
-          k === ROLE_CACHE_KEY ||
-          k === 'soluong_saved_staff_creds_v1'
+          k === ROLE_CACHE_KEY
         ) {
           localStorage.removeItem(k);
         }
@@ -4608,6 +4770,30 @@
     authState.cloudLoadFailed = false;
     if (typeof authState.onAuthChanged === 'function') {
       authState.onAuthChanged(authState);
+    }
+  }
+
+  async function deleteSalonLogo(salonId, excludeExt) {
+    try {
+      if (isReadOnlyInspect()) {
+        return { ok: false, error: 'Đang ở chế độ Chỉ xem.' };
+      }
+      const client = getClient();
+      const userId = getEffectiveOwnerId();
+      const sid = String(salonId || getEffectiveSalonId() || DEFAULT_SALON_ID).trim() || DEFAULT_SALON_ID;
+      if (!client || !userId || authState.mode !== 'owner') {
+        return { ok: false, error: 'Chưa đăng nhập tài khoản Chủ salon.' };
+      }
+      const skipExt = String(excludeExt || '').trim().toLowerCase();
+      const paths = ['png', 'jpg', 'jpeg', 'webp']
+        .filter(function (e) { return e !== skipExt; })
+        .map(function (e) { return userId + '/' + sid + '.' + e; });
+      if (paths.length) {
+        await client.storage.from('salon-logos').remove(paths);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Không thể xóa logo cũ trên Storage.' };
     }
   }
 
@@ -4650,12 +4836,13 @@
       if (upRes && upRes.error) {
         return { ok: false, error: upRes.error.message || 'Lỗi upload lên Supabase Storage (salon-logos).' };
       }
+      await deleteSalonLogo(sid, ext);
       const pubRes = client.storage.from('salon-logos').getPublicUrl(filePath);
       const baseUrl = pubRes && pubRes.data && pubRes.data.publicUrl ? String(pubRes.data.publicUrl).trim() : '';
       if (!baseUrl) {
         return { ok: false, error: 'Không lấy được Public URL từ Supabase Storage.' };
       }
-      const finalUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?v=' : '&v=') + Date.now();
+      const finalUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?t=' : '&t=') + Date.now();
       return { ok: true, url: finalUrl, path: filePath };
     } catch (err) {
       return { ok: false, error: (err && err.message) || 'Lỗi upload logo lên Supabase Storage.' };
@@ -5076,6 +5263,7 @@
     if (!client || !ownerId || authState.mode !== 'owner') {
       authState.ownerStaffByEmpId = {};
       authState.ownerStaffCodeByEmpId = {};
+      authState.ownerStaffAvatarByEmpId = {};
       authState.ownerManagerByEmpId = {};
       authState.ownerAllStaffEmails = new Set();
       authState.ownerStaffList = [];
@@ -5084,10 +5272,10 @@
     try {
       let res = await client
         .from('staff_access')
-        .select('id, employee_id, staff_id, email, staff_email, login_code, is_active, deleted_at, salon_id, salon_owner_id, is_manager, role, updated_at')
+        .select('id, employee_id, staff_id, email, staff_email, login_code, avatar_url, is_active, deleted_at, salon_id, salon_owner_id, is_manager, role, updated_at')
         .eq('salon_owner_id', ownerId)
         .order('updated_at', { ascending: false });
-      if (res && res.error && /login_code|is_active|deleted_at|is_manager|role/i.test(res.error.message || '')) {
+      if (res && res.error && /login_code|avatar_url|is_active|deleted_at|is_manager|role/i.test(res.error.message || '')) {
         res = await client
           .from('staff_access')
           .select('id, employee_id, staff_id, email, staff_email, salon_id, salon_owner_id, updated_at')
@@ -5096,6 +5284,7 @@
       }
       const map = {};
       const codeMap = {};
+      const avatarMap = {};
       const mgrMap = {};
       const allEmailSet = new Set();
       const list = [];
@@ -5104,7 +5293,10 @@
           if (!row) return;
           if (row.is_active === false || row.deleted_at) return;
           const em = normalizeEmail(row.email || row.staff_email);
-          const lCode = /^\d{10}$/.test(String(row.login_code || '').trim()) ? String(row.login_code).trim() : '';
+          const rawCode = String(row.login_code || '').replace(/\s+/g, '').toUpperCase();
+          const lCode = (/^[A-Z]{10}$/.test(rawCode) || /^\d{10}$/.test(rawCode)) ? rawCode : '';
+          const rawAvatar = String(row.avatar_url || '').trim();
+          const safeAvatar = (rawAvatar && !/^data:/i.test(rawAvatar) && /^https?:\/\//i.test(rawAvatar)) ? rawAvatar : '';
           if (!em && !lCode) return;
           if (em) allEmailSet.add(em);
           const rowSid = row.salon_id || DEFAULT_SALON_ID;
@@ -5116,6 +5308,7 @@
           if (empId) {
             if (em) map[empId] = em;
             if (lCode) codeMap[empId] = lCode;
+            if (safeAvatar) avatarMap[empId] = safeAvatar;
             mgrMap[empId] = isMgr;
           }
           list.push({
@@ -5124,6 +5317,7 @@
             email: em,
             staff_email: normalizeEmail(row.staff_email || row.email),
             login_code: lCode,
+            avatar_url: safeAvatar,
             salon_id: rowSid,
             salon_owner_id: row.salon_owner_id || ownerId,
             is_manager: isMgr,
@@ -5134,6 +5328,7 @@
       }
       authState.ownerStaffByEmpId = map;
       authState.ownerStaffCodeByEmpId = codeMap;
+      authState.ownerStaffAvatarByEmpId = avatarMap;
       authState.ownerManagerByEmpId = mgrMap;
       authState.ownerAllStaffEmails = allEmailSet;
       authState.ownerStaffList = list;
@@ -6330,7 +6525,7 @@
     const rawEmpEmail = normalizeEmail(emp.email);
     const isInternalEmail = !rawEmpEmail || /@staff\.local$/i.test(rawEmpEmail);
     const email = is10Digit
-      ? (isInternalEmail ? (rawLoginCode + '@staff.local') : rawEmpEmail)
+      ? (isInternalEmail ? (rawLoginCode.toLowerCase() + '@staff.local') : rawEmpEmail)
       : rawEmpEmail;
 
     if (!email || email.indexOf('@') === -1) {
@@ -6722,6 +6917,10 @@
     checkOwnerLockStatus: checkOwnerLockStatus,
     saveStaffDayEntry: saveStaffDayEntry,
     saveStaffMascot: saveStaffMascot,
+    saveStaffPhone: saveStaffPhone,
+    saveStaffServiceOrder: saveStaffServiceOrder,
+    saveStaffAvatar: saveStaffAvatar,
+    uploadStaffAvatar: uploadStaffAvatar,
     requestUnlockStaffDay: requestUnlockStaffDay,
     exitAdminSalon: exitAdminSalon,
     createAdminSalon: createAdminSalon,
@@ -6751,6 +6950,7 @@
     syncRenamedSalonName: syncRenamedSalonName,
     saveUserGeminiConfig: saveUserGeminiConfig,
     uploadSalonLogo: uploadSalonLogo,
+    deleteSalonLogo: deleteSalonLogo,
     saveUserSettingsNow: saveUserSettingsNow,
     fetchCurrentSalonKioskConfig: fetchCurrentSalonKioskConfig,
     getManagerKioskStatus: getManagerKioskStatus,
