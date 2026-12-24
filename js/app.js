@@ -903,7 +903,14 @@
   function renderEmployeeRoleBadgeHTML(empOrId, extraClass) {
     const cls = extraClass ? ' ' + extraClass : '';
     if (isEmployeeOwner(empOrId)) {
-      return '<span class="emp-owner-badge' + cls + '" title="Chủ salon" aria-label="Chủ salon">🛡️</span>';
+      return (
+        '<span class="emp-owner-badge' + cls + '" title="Chủ salon" aria-label="Chủ salon">' +
+        '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">' +
+        '<path d="M12 2L4 5.5v5.6c0 5.1 3.4 9.8 8 10.9 4.6-1.1 8-5.8 8-10.9V5.5L12 2zm0 2.2l6 2.6v4.3c0 4.1-2.6 7.9-6 8.9-3.4-1-6-4.8-6-8.9V6.8l6-2.6z"/>' +
+        '<path d="M12 5.4L7.5 7.4v3.7c0 3.3 1.9 6.3 4.5 7.3 2.6-1 4.5-4 4.5-7.3V7.4L12 5.4z" opacity="0.28"/>' +
+        '</svg>' +
+        '</span>'
+      );
     }
     const empId = typeof empOrId === 'string' ? empOrId : (empOrId && empOrId.id) || '';
     if (isEmployeeManager(empId)) {
@@ -1730,7 +1737,7 @@
     if (App.supabaseSync && typeof App.supabaseSync.saveCurrentSalonKioskConfig === 'function') {
       return await App.supabaseSync.saveCurrentSalonKioskConfig(patch, state);
     }
-    storage.saveState(state);
+    storage.saveStateRaw(state);
     return { ok: true };
   }
 
@@ -20762,6 +20769,9 @@
       let emp = isStaffOnly
         ? selectableEmps.find(matchStaffEmp) || allEmps.find(matchStaffEmp)
         : selectableEmps.find(function (e) { return e && e.id === uiState.employeePortalEmpId; });
+      if (!emp && isOwnerSelfMode) {
+        emp = getOwnerEmployee(false) || ensureOwnerWorkingEmployee();
+      }
       if (!emp && !isStaffOnly) {
         emp = selectableEmps[0];
       }
@@ -20948,10 +20958,7 @@
         : '<div class="small text-muted text-center" style="padding:14px 8px">Chưa có dữ liệu ngày làm việc trong ' + utils.escapeHTML(monthInfo.label) + '.</div>';
 
       const empSelectControlHTML = (isStaffOnly || isOwnerSelfMode)
-        ? '<div class="form-group">' +
-          '  <label class="form-label">Nhân viên</label>' +
-          '  <div class="fw-bold" style="padding:7px 0">' + utils.escapeHTML(emp.name) + '</div>' +
-          '</div>'
+        ? ''
         : '<div class="form-group">' +
           '  <label class="form-label" for="emp-portal-select-emp">Nhân viên</label>' +
           '  <select id="emp-portal-select-emp" class="select">' +
@@ -21243,6 +21250,9 @@
                 '      <div class="emp-portal-avatar-name">' +
                 '        <span>' + utils.escapeHTML(String(emp.realName || '').trim() ? (resolvedEmpName + ' - ' + String(emp.realName || '').trim()) : resolvedEmpName) + '</span>' +
                 (renderEmployeeRoleBadgeHTML(emp) || (isStaffManagerMode() ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '')) +
+                ((supaAuthAtt && supaAuthAtt.mode === 'staff') || isOwnerSelfMode
+                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="edit-portal-real-name" title="Sửa tên thật" aria-label="Sửa tên thật">✏️</button>'
+                  : '') +
                 '      </div>' +
                 ((supaAuthAtt && supaAuthAtt.mode === 'staff') || isOwnerSelfMode
                   ? '<div class="small text-muted">Bấm biểu tượng máy ảnh để đổi ảnh đại diện</div>'
@@ -21648,7 +21658,10 @@
     }
 
     applyLocal();
-    storage.saveState(state);
+    const saveRes = storage.saveStateRaw(state);
+    if (saveRes && saveRes.ok === false) {
+      return false;
+    }
     if (successMsg) utils.showToast(successMsg, 'success');
     renderEmployeePortal();
     return true;
@@ -22015,7 +22028,7 @@
           '    </div>' +
           '  </div>' +
           '  <div class="form-group mb-2">' +
-          '    <label class="form-label" for="emp-log-amount">Số tiền (PLN) *</label>' +
+          '    <label class="form-label" for="emp-log-amount">Số tiền *</label>' +
           '    <div class="staff-log-inline-row">' +
           '      <input id="emp-log-amount" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0" />' +
           '      <div class="staff-log-pay-toggle">' +
@@ -22034,7 +22047,7 @@
           '    </div>' +
           '  </div>' +
           '  <div class="form-group mb-2">' +
-          '    <label class="form-label" for="emp-log-tip">Tiền tip (PLN)</label>' +
+          '    <label class="form-label" for="emp-log-tip">Tiền tip</label>' +
           '    <div class="staff-log-inline-row">' +
           '      <input id="emp-log-tip" class="input staff-int-money-4" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0" />' +
           '      <div class="staff-log-pay-toggle">' +
@@ -22067,11 +22080,6 @@
           (dailyListOpen ? itemsHTML : '')
         );
       })() +
-      (canSaveToday
-        ? '<div style="display:flex;justify-content:flex-end;margin-top:10px">' +
-          '  <button type="button" class="btn btn-outline btn-sm" data-action="emp-log-save-now"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>💾 Lưu</button>' +
-          '</div>'
-        : '') +
       (historyOpen ? renderStaffLogHistoryCalendarHTML(emp.id, todayISO) : '') +
       '</div>' +
 
@@ -22281,7 +22289,10 @@
     );
   }
 
-  function formatDashboardNetHTML(amount) {
+  function formatDashboardNetHTML(amount, isLoading) {
+    if (isLoading) {
+      return '<div class="admin-salon-tile-net text-muted" style="font-size:12px;font-weight:500">Đang tải...</div>';
+    }
     const val = Math.trunc(Number(amount) || 0);
     const cls = val < 0 ? 'is-net-negative' : 'is-net-positive';
     const text = utils.formatSignedPLN(val);
@@ -23013,10 +23024,13 @@
           .join('')
       : '';
 
+    const netLoading = Boolean(supaAuth && supaAuth.salonNetIncomesLoading);
+    const profilesLoading = Boolean(supaAuth && supaAuth.adminLoading && !adminProfiles.length && !superAdmins.length);
+
     const totalTileHTML = salons.length
       ? '<button type="button" class="admin-salon-tile admin-total-salons-tile" data-action="admin-open-total-salons-modal">' +
         '  <div class="admin-salon-tile-name">Tổng các salon</div>' +
-        formatDashboardNetHTML(totalNetAllSalons) +
+        formatDashboardNetHTML(totalNetAllSalons, netLoading && totalNetAllSalons === 0) +
         '</button>'
       : '';
 
@@ -23060,7 +23074,7 @@
                 '<div class="admin-salon-tile is-editing" data-drag-group="salon" data-drag-key="' + utils.escapeHTML(sid) + '">' +
                 watermarkHTML +
                 '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
-                formatDashboardNetHTML(netVal) +
+                formatDashboardNetHTML(netVal, netLoading && !(sid in netMap)) +
                 '</div>'
               );
             }
@@ -23068,7 +23082,7 @@
               '<button type="button" class="admin-salon-tile" data-action="admin-open-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-salon-name="' + utils.escapeHTML(sname) + '">' +
               watermarkHTML +
               '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
-              formatDashboardNetHTML(netVal) +
+              formatDashboardNetHTML(netVal, netLoading && !(sid in netMap)) +
               '</button>'
             );
           })
@@ -23086,15 +23100,16 @@
       owners: {
         action: 'admin-open-owners-modal',
         label: 'Quản lý chủ salon',
-        sub:
-          adminProfiles.length +
-          ' tài khoản' +
-          (lockedOwners.length ? ' · 🔒 ' + lockedOwners.length + ' bị khóa' : '')
+        sub: profilesLoading
+          ? 'Đang tải...'
+          : adminProfiles.length +
+            ' tài khoản' +
+            (lockedOwners.length ? ' · 🔒 ' + lockedOwners.length + ' bị khóa' : '')
       },
       super_admins: {
         action: 'admin-open-super-admins-modal',
         label: 'Super Admin',
-        sub: superAdmins.length + '/5 tài khoản'
+        sub: profilesLoading ? 'Đang tải...' : superAdmins.length + '/5 tài khoản'
       }
     };
 
@@ -26824,6 +26839,76 @@
           if (emp) openEmployeeServiceOrderModal(emp);
           return;
         }
+        if (action === 'edit-portal-real-name') {
+          const emp = getEmployee(uiState.employeePortalEmpId);
+          if (!emp) return;
+          openModal({
+            title: '✏️ Cập nhật tên thật',
+            bodyHTML:
+              '<div class="form-group mb-2">' +
+              '  <label class="form-label">Tên trên Booksy (chỉ xem)</label>' +
+              '  <input class="input" type="text" value="' + utils.escapeHTML(String(emp.name || '').trim()) + '" disabled />' +
+              '</div>' +
+              '<div class="form-group mb-0">' +
+              '  <label class="form-label" for="portal-real-name-input">Tên thật</label>' +
+              '  <input id="portal-real-name-input" class="input" type="text" maxlength="80" placeholder="Nhập tên thật (để trống nếu không dùng)..." value="' + utils.escapeHTML(String(emp.realName || '').trim()) + '" />' +
+              '</div>',
+            buttons: [
+              { label: 'Hủy', className: 'btn-outline' },
+              {
+                label: 'Lưu',
+                id: 'btn-save-portal-real-name',
+                className: 'btn-primary',
+                onClick: async function (close, bodyEl) {
+                  const inp = bodyEl.querySelector('#portal-real-name-input');
+                  const saveBtn = document.getElementById('btn-save-portal-real-name');
+                  const nextRealName = inp ? inp.value.trim().slice(0, 80) : '';
+                  const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+                  if (supaAuth && supaAuth.mode === 'staff') {
+                    if (!App.supabaseSync || typeof App.supabaseSync.saveStaffRealName !== 'function') {
+                      utils.showToast('Chưa sẵn sàng kết nối đồng bộ.', 'error');
+                      return;
+                    }
+                    if (saveBtn) saveBtn.disabled = true;
+                    const res = await App.supabaseSync.saveStaffRealName(nextRealName);
+                    if (saveBtn) saveBtn.disabled = false;
+                    if (!res || !res.ok) {
+                      utils.showToast((res && res.error) || 'Không lưu được tên thật.', 'error');
+                      return;
+                    }
+                    emp.realName = res.realName !== undefined ? res.realName : nextRealName;
+                    storage.saveStateRaw(state);
+                  } else {
+                    emp.realName = nextRealName;
+                    storage.saveStateRaw(state);
+                    if (App.supabaseSync && typeof App.supabaseSync.saveUserSettingsNow === 'function') {
+                      if (saveBtn) saveBtn.disabled = true;
+                      const syncRes = await App.supabaseSync.saveUserSettingsNow(state);
+                      if (saveBtn) saveBtn.disabled = false;
+                      if (!syncRes || !syncRes.ok) {
+                        utils.showToast((syncRes && syncRes.error) || 'Không đồng bộ được tên thật lên Supabase.', 'error', 5000);
+                        return;
+                      }
+                    } else if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+                      App.supabaseSync.scheduleSyncFromLocalSave(state);
+                    }
+                  }
+                  close();
+                  utils.showToast('Đã cập nhật tên thật!', 'success');
+                  renderEmployeePortal();
+                }
+              }
+            ],
+            onMount: function (bodyEl) {
+              const inp = bodyEl.querySelector('#portal-real-name-input');
+              if (inp) {
+                inp.focus();
+                inp.select();
+              }
+            }
+          });
+          return;
+        }
         if (action === 'edit-portal-phone') {
           const emp = getEmployee(uiState.employeePortalEmpId);
           if (!emp) return;
@@ -26913,11 +26998,7 @@
           }
           rec.unlockRequested = true;
           rec.unlockRequestedAt = new Date().toISOString();
-          if (supaAuth && supaAuth.mode === 'staff') {
-            storage.saveStateRaw(state);
-          } else {
-            storage.saveState(state);
-          }
+          storage.saveStateRaw(state);
           renderEmployeePortal();
           utils.showToast('Liên lạc chủ salon để mở.', 'info', 5000);
           openModal({
@@ -27408,22 +27489,6 @@
           const noteVal = noteInp ? String(noteInp.value || '').trim() : '';
           const nextRec = Object.assign({}, rec, { note: noteVal });
           await saveStaffDayRecordAndSync(emp, dateISO, nextRec, 'Đã lưu ghi chú hôm nay lên máy chủ!');
-          return;
-        }
-        if (action === 'emp-log-save-now') {
-          const emp = getEmployee(uiState.employeePortalEmpId);
-          if (!emp) return;
-          const dateISO = uiState.empPortalLogDate || utils.todayISO();
-          const rec = getStaffDayRecord(emp.id, dateISO);
-          if (!rec) {
-            utils.showToast('Chưa có phiếu nào hôm nay để lưu.', 'info');
-            return;
-          }
-          if (rec.isClosed) {
-            utils.showToast('Sổ ngày hôm nay đã chốt, không thể cập nhật hay thay đổi thông tin.', 'warning');
-            return;
-          }
-          await saveStaffDayRecordAndSync(emp, dateISO, rec, 'Đã lưu & đồng bộ lên Chủ salon!');
           return;
         }
         if (action === 'emp-log-close-day') {
@@ -28738,7 +28803,7 @@
               return;
             }
           } else if (supaAuth && supaAuth.mode === 'owner') {
-            storage.saveState(state);
+            storage.saveStateRaw(state);
           }
 
           delete uiState.empPortalMascotDraft;
@@ -29120,7 +29185,7 @@
                     }
                   }
                   if (deletedCount > 0) {
-                    storage.saveState(state);
+                    storage.saveStateRaw(state);
                     await App.supabaseSync.loadOwnerStaffAccounts();
                     renderSettings();
                   }
@@ -32536,9 +32601,14 @@
         v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
       });
       if (authState.isAdmin && authState.adminView === 'dashboard' && App.supabaseSync) {
-        App.supabaseSync.loadAdminProfiles().then(function () {
-          if (isAdminDashboardActive()) renderAdminDashboard();
-        });
+        const recentlyLoaded =
+          authState.adminLoading ||
+          (authState.adminProfilesLoadedAt && Date.now() - authState.adminProfilesLoadedAt < 5000);
+        if (!recentlyLoaded) {
+          App.supabaseSync.loadAdminProfiles().then(function () {
+            if (isAdminDashboardActive()) renderAdminDashboard();
+          });
+        }
       }
       renderAll();
       return;

@@ -2555,6 +2555,41 @@
     }
   }
 
+  async function saveStaffRealName(realName) {
+    const fnName = 'staff-payroll-data';
+    const client = getClient();
+    if (!client || authState.mode !== 'staff') {
+      return { ok: false, error: 'Chế độ offline hoặc không phải tài khoản nhân viên.' };
+    }
+    const cleanRealName = String(realName || '').trim().slice(0, 80);
+    try {
+      const res = await client.functions.invoke(fnName, {
+        body: {
+          action: 'save_staff_real_name',
+          realName: cleanRealName
+        }
+      });
+      if (res.error) {
+        const msg = await formatEdgeFunctionError(fnName, res.error);
+        return { ok: false, error: msg };
+      }
+      const data = res.data;
+      if (!data || data.error || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'Không lưu được tên thật.' };
+      }
+      if (!('realName' in data)) {
+        return {
+          ok: false,
+          error: 'Edge Function staff-payroll-data trên Supabase chưa được deploy bản mới (chưa lưu tên thật vào DB).'
+        };
+      }
+      return { ok: true, realName: data.realName !== undefined ? data.realName : cleanRealName };
+    } catch (err) {
+      const msg = await formatEdgeFunctionError(fnName, err);
+      return { ok: false, error: msg };
+    }
+  }
+
   async function saveStaffServiceOrder(serviceOrder) {
     const fnName = 'staff-payroll-data';
     const client = getClient();
@@ -3444,17 +3479,19 @@
           clearInspectSession(session.user.id);
         }
         if (savedInspect && savedInspect.ownerId) {
-          await loadAdminProfiles();
-          await inspectOwnerSalon(
-            savedInspect.ownerId,
-            savedInspect.ownerEmail,
-            savedInspect.salonId,
-            savedInspect.salonName,
-            {
-              openDirectSalon: !savedInspect.isMultiSalon || Boolean(savedInspect.salonId),
-              preservedUnlocked: Boolean(savedInspect.unlocked)
-            }
-          );
+          await Promise.all([
+            loadAdminProfiles(),
+            inspectOwnerSalon(
+              savedInspect.ownerId,
+              savedInspect.ownerEmail,
+              savedInspect.salonId,
+              savedInspect.salonName,
+              {
+                openDirectSalon: !savedInspect.isMultiSalon || Boolean(savedInspect.salonId),
+                preservedUnlocked: Boolean(savedInspect.unlocked)
+              }
+            )
+          ]);
           return;
         }
         const savedSalonId = shouldGoDashboard ? '' : getActiveSalonId();
@@ -3468,10 +3505,25 @@
           setSavedAdminView('dashboard');
           authState.activeSalonId = '';
           authState.adminView = 'dashboard';
+          authState.adminLoading = true;
+          authState.salonNetIncomesLoading = true;
           clearLocalAccountData({ resetInMemoryState: true, nextOwnerId: currentUid });
-          await loadAdminProfiles();
-          await loadSalonNetIncomes(sharedAdminId, authState.adminSalons);
           if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+
+          Promise.all([
+            loadAdminProfiles().then(function () {
+              if (authState.isAdmin && authState.adminView === 'dashboard' && typeof authState.onAuthChanged === 'function') {
+                authState.onAuthChanged(authState);
+              }
+            }),
+            loadSalonNetIncomes(sharedAdminId, authState.adminSalons).then(function () {
+              if (authState.isAdmin && authState.adminView === 'dashboard' && typeof authState.onAuthChanged === 'function') {
+                authState.onAuthChanged(authState);
+              }
+            })
+          ]).catch(function (err) {
+            console.error('Admin dashboard parallel load error:', err);
+          });
         }
         return;
       }
@@ -5352,14 +5404,19 @@
     if (!client || !authState.isAdmin) return [];
     authState.adminLoading = true;
     try {
-      try {
-        const cleanupRes = await client.functions.invoke('manage-staff-auth', {
-          body: { action: 'cleanup_orphaned_staff' }
-        });
-        if (cleanupRes && cleanupRes.error) {
-          await formatEdgeFunctionError('manage-staff-auth', cleanupRes.error);
-        }
-      } catch (cleanupErr) { /* ignore if Edge Function not yet redeployed */ }
+      if (!authState.orphanedStaffCleaned) {
+        authState.orphanedStaffCleaned = true;
+        client.functions
+          .invoke('manage-staff-auth', {
+            body: { action: 'cleanup_orphaned_staff' }
+          })
+          .then(function (cleanupRes) {
+            if (cleanupRes && cleanupRes.error) {
+              return formatEdgeFunctionError('manage-staff-auth', cleanupRes.error);
+            }
+          })
+          .catch(function () { /* ignore if Edge Function not yet redeployed */ });
+      }
 
       const results = await Promise.all([
         client
@@ -5569,6 +5626,7 @@
           return true;
         });
       }
+      authState.adminProfilesLoadedAt = Date.now();
       return authState.adminProfiles;
     } finally {
       authState.adminLoading = false;
@@ -6926,6 +6984,7 @@
     saveStaffDayEntry: saveStaffDayEntry,
     saveStaffMascot: saveStaffMascot,
     saveStaffPhone: saveStaffPhone,
+    saveStaffRealName: saveStaffRealName,
     saveStaffServiceOrder: saveStaffServiceOrder,
     saveStaffAvatar: saveStaffAvatar,
     uploadStaffAvatar: uploadStaffAvatar,

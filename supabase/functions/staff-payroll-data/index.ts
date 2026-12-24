@@ -67,6 +67,7 @@ function sanitizeEmployeeForManager(emp: unknown, ownEmpId: string): unknown {
   const allowedKeys = [
     'id',
     'name',
+    'realName',
     'isHidden',
     'periodStart',
     'periodEnd',
@@ -361,6 +362,46 @@ Deno.serve(async (req: Request) => {
         if (insRes.error) throw insRes.error;
       }
       return reply(200, { ok: true, employeeId: empId, phone });
+    }
+
+    if (reqAction === 'save_staff_real_name') {
+      const realName = String(reqBody?.realName ?? '').trim().slice(0, 80);
+      const settingsRes = await adminClient
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', ownerId)
+        .eq('salon_id', salonId)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      if (settingsRes.error) throw settingsRes.error;
+      const settingsRow = (settingsRes.data && settingsRes.data[0]) || null;
+      const existingData = rowJson(settingsRow as Json | null, ['data', 'settings_data', 'settings', 'payload']) ?? {};
+      const empArr = Array.isArray(existingData.employees) ? (existingData.employees as Json[]) : [];
+      const nextEmployees = empArr.map((e) => {
+        if (e && typeof e === 'object' && String(e.id ?? '') === empId) {
+          return { ...e, realName };
+        }
+        return e;
+      });
+      const nextData: Json = { ...existingData, employees: nextEmployees };
+      const colName = settingsRow && 'settings_data' in settingsRow && !('data' in settingsRow) ? 'settings_data' : 'data';
+      const nowIso = new Date().toISOString();
+      if (settingsRow) {
+        const updObj: Json = { updated_at: nowIso };
+        updObj[colName] = nextData;
+        const updRes = await adminClient
+          .from('user_settings')
+          .update(updObj)
+          .eq('user_id', ownerId)
+          .eq('salon_id', salonId);
+        if (updRes.error) throw updRes.error;
+      } else {
+        const insObj: Json = { user_id: ownerId, salon_id: salonId, updated_at: nowIso };
+        insObj[colName] = nextData;
+        const insRes = await adminClient.from('user_settings').insert(insObj);
+        if (insRes.error) throw insRes.error;
+      }
+      return reply(200, { ok: true, employeeId: empId, realName });
     }
 
     if (reqAction === 'save_staff_service_order') {
