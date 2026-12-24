@@ -7235,6 +7235,31 @@ body.is-staff-manager [data-action="kiosk-open-setup"] {
   vertical-align: middle;
 }
 
+.emp-owner-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.salon-owner-work-toggle-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--bg-soft, #f8fafc);
+}
+
 .emp-avatar-wrap {
   position: relative;
   display: inline-flex;

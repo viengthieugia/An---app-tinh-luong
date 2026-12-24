@@ -796,6 +796,9 @@
             } else {
               emp.serviceOrder = nextOrder;
               storage.saveStateRaw(state);
+              if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+                App.supabaseSync.scheduleSyncFromLocalSave(state);
+              }
             }
             try {
               localStorage.setItem('so_luong_staff_svc_order_v1_' + emp.id, JSON.stringify(emp.serviceOrder));
@@ -817,6 +820,96 @@
     const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
     if (!supaAuth || !empId) return false;
     return Boolean(supaAuth.ownerManagerByEmpId && supaAuth.ownerManagerByEmpId[empId] === true);
+  }
+
+  function isEmployeeOwner(empOrId) {
+    const emp = typeof empOrId === 'string' ? getEmployee(empOrId) : empOrId;
+    return Boolean(emp && (emp.is_owner === true || emp.isOwner === true));
+  }
+
+  function getOwnerEmployee(includeHidden) {
+    const list = Array.isArray(state && state.employees) ? state.employees : [];
+    return (
+      list.find(function (e) {
+        return e && (e.is_owner === true || e.isOwner === true) && (includeHidden || !e.isHidden);
+      }) || null
+    );
+  }
+
+  function ensureOwnerWorkingEmployee() {
+    const existing = getOwnerEmployee(true);
+    if (existing) {
+      existing.is_owner = true;
+      existing.isOwner = true;
+      existing.isHidden = false;
+      return existing;
+    }
+    const todayISO = utils.todayISO();
+    const curRange =
+      typeof calc.getMonthCycleRange === 'function'
+        ? calc.getMonthCycleRange(todayISO.slice(0, 7), 1)
+        : { startDate: todayISO.slice(0, 7) + '-01', endDate: todayISO };
+    const sid = typeof getActiveSalonIdForLogo === 'function' ? getActiveSalonIdForLogo() : 'default';
+    const newOwnerEmp = {
+      id: 'emp_owner_' + (sid || 'default'),
+      name: 'Chủ salon',
+      realName: '',
+      phone: '',
+      baseSalary: 0,
+      commissionRate: 0,
+      commissionRules: [],
+      periodStart: curRange.startDate || todayISO.slice(0, 7) + '-01',
+      periodEnd: curRange.endDate || todayISO,
+      startWorkDate: '',
+      payCycle: 'monthly',
+      payPeriodType: 'monthly',
+      allowedSundaysOff: 2,
+      cycleDay: 1,
+      is_owner: true,
+      isOwner: true,
+      isHidden: false,
+      createdAt: new Date().toISOString()
+    };
+    state.employees = Array.isArray(state.employees) ? state.employees : [];
+    state.employees.unshift(newOwnerEmp);
+    return newOwnerEmp;
+  }
+
+  function isOwnerWorksDirectlyEnabled() {
+    return Boolean(state && state.settings && state.settings.ownerWorksDirectly === true);
+  }
+
+  function getOwnerWorkModeStorageKey(authState) {
+    const suffix = getActiveTabScopeSuffix(authState);
+    return 'so_luong_owner_work_mode_v1' + (suffix || '_default');
+  }
+
+  function saveOwnerWorkMode(active, authState) {
+    try {
+      const key = getOwnerWorkModeStorageKey(authState);
+      if (active) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
+    } catch (e) { /* ignore */ }
+  }
+
+  function loadSavedOwnerWorkMode(authState) {
+    try {
+      return localStorage.getItem(getOwnerWorkModeStorageKey(authState)) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function renderEmployeeRoleBadgeHTML(empOrId, extraClass) {
+    const cls = extraClass ? ' ' + extraClass : '';
+    if (isEmployeeOwner(empOrId)) {
+      return '<span class="emp-owner-badge' + cls + '" title="Chủ salon" aria-label="Chủ salon">🛡️</span>';
+    }
+    const empId = typeof empOrId === 'string' ? empOrId : (empOrId && empOrId.id) || '';
+    if (isEmployeeManager(empId)) {
+      return '<span class="emp-manager-badge' + cls + '" title="Quản lý" aria-label="Quản lý">👑</span>';
+    }
+    return '';
   }
 
   function getEmployeeAvatarUrl(emp) {
@@ -2439,6 +2532,18 @@
       const isStaffView = Boolean((supaAuth && supaAuth.mode === 'staff') || uiState.employeePortalMode);
       editAppNameBtn.classList.toggle('hidden', isStaffView);
     }
+    const ownerWorkBtn = document.getElementById('btn-owner-work-mode');
+    if (ownerWorkBtn) {
+      const showOwnerWorkBtn = Boolean(
+        supaAuth &&
+        supaAuth.mode === 'owner' &&
+        !isAdminDashboardActive() &&
+        !isKioskModeActive() &&
+        isOwnerWorksDirectlyEnabled() &&
+        !uiState.employeePortalMode
+      );
+      ownerWorkBtn.classList.toggle('hidden', !showOwnerWorkBtn);
+    }
     const isInspectingSalon = Boolean(
       supaAuth &&
       supaAuth.isAdmin &&
@@ -2528,7 +2633,7 @@
       (supaAuth.mode === 'owner' || supaAuth.mode === 'staff' || supaAuth.mode === 'pending' || supaAuth.mode === 'locked')
     );
     if (adminHomeBtn) {
-      adminHomeBtn.classList.toggle('hidden', !isAdminSalon || isKioskModeActive());
+      adminHomeBtn.classList.toggle('hidden', !isAdminSalon || isKioskModeActive() || Boolean(uiState && uiState.employeePortalMode));
     }
     if (logoutBtn) {
       logoutBtn.classList.toggle('hidden', !showHeaderLogout || isKioskModeActive());
@@ -3942,7 +4047,7 @@
           '">' +
           '  <span class="emp-info-avatar-wrap">' +
           renderEmployeeAvatarHTML(e, 'emp-avatar-brand') +
-          (isEmployeeManager(e.id) ? '<span class="emp-manager-badge emp-info-crown-corner" title="Quản lý" aria-label="Quản lý">👑</span>' : '') +
+          renderEmployeeRoleBadgeHTML(e, 'emp-info-crown-corner') +
           '  </span>' +
           '  <span class="emp-info-pill-name">' + utils.escapeHTML(e.name) + '</span>' +
           (e.isHidden ? '<span class="badge-resigned">Đã nghỉ việc</span>' : '') +
@@ -4187,7 +4292,7 @@
       unlockBannerHTML +
       '  <div class="grid grid-2">' +
       '    <div class="payslip-summary-box">' +
-      '      <div class="fw-bold mb-1 emp-inline-heading">1. Kỳ lương hiện tại — ' + renderEmployeeAvatarHTML(emp, 'emp-avatar-xs') + ' ' + utils.escapeHTML(emp.name) + (isEmployeeManager(emp.id) ? ' <span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
+      '      <div class="fw-bold mb-1 emp-inline-heading">1. Kỳ lương hiện tại — ' + renderEmployeeAvatarHTML(emp, 'emp-avatar-xs') + ' ' + utils.escapeHTML(emp.name) + (renderEmployeeRoleBadgeHTML(emp) ? ' ' + renderEmployeeRoleBadgeHTML(emp) : '') + (emp.isHidden ? ' <span class="badge-resigned">Đã nghỉ việc</span>' : '') + '</div>' +
       (emp.realName && String(emp.realName).trim()
         ? '<div class="summary-line"><span>Tên thật</span><strong>' + utils.escapeHTML(String(emp.realName).trim()) + '</strong></div>'
         : '') +
@@ -4257,18 +4362,20 @@
           .join('');
       })() +
       '  </div>' +
-      '  <div class="payslip-summary-box mt-2">' +
-      '    <div class="fw-bold mb-1">7. Mã đăng nhập nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
-      '    <div class="emp-info-login-code-row">' +
-      '      <span class="small text-muted">Mã đăng nhập hiện tại</span>' +
-      (displayLoginCode
-        ? '      <div class="emp-info-login-code-actions">' +
-          '        <code id="emp-info-login-code-value" class="emp-info-login-code-value">' + utils.escapeHTML(displayLoginCode) + '</code>' +
-          '        <button type="button" class="btn btn-outline btn-xs" data-action="copy-emp-info-login-code" data-code="' + utils.escapeHTML(displayLoginCode) + '">📋 Copy</button>' +
-          '      </div>'
-        : '      <span class="small text-muted emp-info-no-code">Chưa có mã</span>') +
-      '    </div>' +
-      '  </div>' +
+      (isEmployeeOwner(emp)
+        ? ''
+        : '  <div class="payslip-summary-box mt-2">' +
+          '    <div class="fw-bold mb-1">7. Mã đăng nhập nhân viên (' + utils.escapeHTML(emp.name) + ')</div>' +
+          '    <div class="emp-info-login-code-row">' +
+          '      <span class="small text-muted">Mã đăng nhập hiện tại</span>' +
+          (displayLoginCode
+            ? '      <div class="emp-info-login-code-actions">' +
+              '        <code id="emp-info-login-code-value" class="emp-info-login-code-value">' + utils.escapeHTML(displayLoginCode) + '</code>' +
+              '        <button type="button" class="btn btn-outline btn-xs" data-action="copy-emp-info-login-code" data-code="' + utils.escapeHTML(displayLoginCode) + '">📋 Copy</button>' +
+              '      </div>'
+            : '      <span class="small text-muted emp-info-no-code">Chưa có mã</span>') +
+          '    </div>' +
+          '  </div>') +
       buildEmployeePenaltyHistoryHTML(emp.id) +
       '</div>'
     );
@@ -4558,7 +4665,7 @@
               '      <span class="emp-order-num">' + (idx + 1) + '</span>' +
               renderEmployeeAvatarHTML(emp, 'emp-avatar-xs') +
               '      <span class="emp-settings-card-name">' + utils.escapeHTML(emp.name || 'Nhân viên') + '</span>' +
-              (isMgrEmp ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') +
+              (renderEmployeeRoleBadgeHTML(emp) || '') +
               (isReorderMode ? '<span class="emp-drag-handle" title="Nhấn giữ 1s để kéo đổi vị trí">⋮⋮</span>' : '') +
               '    </div>' +
               '    <div class="emp-settings-card-sub money">' + utils.formatPLN(baseSal, true) + '</div>' +
@@ -4734,44 +4841,46 @@
           : '<span class="text-muted">Chưa có ghi chú — bấm để nhập/chỉnh sửa</span>') +
         '    </button>' +
         '  </div>' +
-        '  <div class="payslip-summary-box mt-2">' +
-        '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-access">' +
-        '      <span class="fw-bold">🔑 Mã đăng nhập (10 chữ cái A-Z)</span>' +
-        '      <span class="small text-muted">' + (accessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
-        '    </button>' +
-        (accessOpen
-          ? '    <div class="emp-access-grid mt-2">' +
-            '      <div class="form-group mb-0">' +
-            '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (10 chữ cái A-Z)</label>' +
-            '        <div class="emp-code-inline-row">' +
-            '          <input id="emp-cfg-access-code" type="text" inputmode="text" maxlength="10" autocapitalize="characters" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" />' +
-            '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi / Cấp lại mã</button>' +
-            '        </div>' +
+        (isEmployeeOwner(selEmp)
+          ? ''
+          : '  <div class="payslip-summary-box mt-2">' +
+            '    <button type="button" class="emp-cfg-accordion-btn" data-action="toggle-emp-cfg-access">' +
+            '      <span class="fw-bold">🔑 Mã đăng nhập (10 chữ cái A-Z)</span>' +
+            '      <span class="small text-muted">' + (accessOpen ? '▲ Thu gọn' : '▼ Mở rộng') + '</span>' +
+            '    </button>' +
+            (accessOpen
+              ? '    <div class="emp-access-grid mt-2">' +
+                '      <div class="form-group mb-0">' +
+                '        <label class="form-label" for="emp-cfg-access-code">Mã đăng nhập (10 chữ cái A-Z)</label>' +
+                '        <div class="emp-code-inline-row">' +
+                '          <input id="emp-cfg-access-code" type="text" inputmode="text" maxlength="10" autocapitalize="characters" class="input emp-access-code-half" readonly value="' + utils.escapeHTML(autoCode) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" />' +
+                '          <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="rotate-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Đổi / Cấp lại mã</button>' +
+                '        </div>' +
+                '      </div>' +
+                '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
+                '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Copy mã</button>' +
+                '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
+                '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
+                '      </div>' +
+                '    </div>'
+              : '') +
+            '  </div>' +
+            '  <div class="payslip-summary-box mt-2">' +
+            '    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+            '      <div>' +
+            '        <div class="fw-bold">👑 Quyền Quản lý</div>' +
+            '        <div class="small text-muted">Chỉ áp dụng cho salon hiện tại</div>' +
             '      </div>' +
-            '      <div class="btn-group emp-access-actions emp-access-actions-3row">' +
-            '        <button type="button" class="btn btn-outline btn-sm emp-access-btn-compact" data-action="copy-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Copy mã</button>' +
-            '        <button type="button" class="btn btn-primary btn-sm emp-access-btn-wide" data-action="save-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">Lưu và cấp mã</button>' +
-            '        <button type="button" id="btn-delete-emp-cfg-access" class="btn btn-sm emp-access-btn-wide ' + (hasCfgAccessEmail ? 'btn-danger' : 'btn-outline emp-btn-disabled-grey') + '" data-action="delete-emp-cfg-access" data-emp-id="' + utils.escapeHTML(selEmp.id) + '"' + (hasCfgAccessEmail ? '' : ' disabled') + '>Xóa tài khoản</button>' +
-            '      </div>' +
-            '    </div>'
-          : '') +
-        '  </div>' +
-        '  <div class="payslip-summary-box mt-2">' +
-        '    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '      <div>' +
-        '        <div class="fw-bold">👑 Quyền Quản lý</div>' +
-        '        <div class="small text-muted">Chỉ áp dụng cho salon hiện tại</div>' +
-        '      </div>' +
-        (hasCfgAccessEmail
-          ? (isEmployeeManager(selEmp.id)
-              ? '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-                '  <span class="emp-manager-badge">👑 Đang là Quản lý</span>' +
-                '  <button type="button" class="btn btn-sm btn-danger" data-action="revoke-emp-manager" data-emp-id="' + utils.escapeHTML(selEmp.id) + '" data-emp-name="' + utils.escapeHTML(selEmp.name || '') + '">Hủy tư cách quản lý</button>' +
-                '</div>'
-              : '<button type="button" class="btn btn-sm btn-primary" data-action="grant-emp-manager" data-emp-id="' + utils.escapeHTML(selEmp.id) + '" data-emp-name="' + utils.escapeHTML(selEmp.name || '') + '">👑 Chọn làm quản lý</button>')
-          : '<span class="small text-muted">Lưu Email &amp; Mã đăng nhập trước</span>') +
-        '    </div>' +
-        '  </div>' +
+            (hasCfgAccessEmail
+              ? (isEmployeeManager(selEmp.id)
+                  ? '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                    '  <span class="emp-manager-badge">👑 Đang là Quản lý</span>' +
+                    '  <button type="button" class="btn btn-sm btn-danger" data-action="revoke-emp-manager" data-emp-id="' + utils.escapeHTML(selEmp.id) + '" data-emp-name="' + utils.escapeHTML(selEmp.name || '') + '">Hủy tư cách quản lý</button>' +
+                    '</div>'
+                  : '<button type="button" class="btn btn-sm btn-primary" data-action="grant-emp-manager" data-emp-id="' + utils.escapeHTML(selEmp.id) + '" data-emp-name="' + utils.escapeHTML(selEmp.name || '') + '">👑 Chọn làm quản lý</button>')
+              : '<span class="small text-muted">Lưu Email &amp; Mã đăng nhập trước</span>') +
+            '    </div>' +
+            '  </div>') +
         '  <div class="emp-settings-detail-footer">' +
         '    <button type="button" class="btn btn-outline btn-sm" data-action="collapse-emp-settings-detail">▲ Thu gọn</button>' +
         '    <button type="button" class="btn btn-primary btn-sm" data-action="save-emp-settings-detail" data-emp-id="' + utils.escapeHTML(selEmp.id) + '">💾 Lưu</button>' +
@@ -4879,7 +4988,7 @@
             '</div>';
           return (
             '<tr>' +
-            '  <td class="fw-bold"><span class="emp-table-name-cell">' + renderEmployeeAvatarHTML({ id: s.employeeId, name: s.employeeName }, 'emp-avatar-xs') + '<span>' + utils.escapeHTML(s.employeeName) + '</span>' + (isEmployeeManager(s.employeeId) ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') + '</span></td>' +
+            '  <td class="fw-bold"><span class="emp-table-name-cell">' + renderEmployeeAvatarHTML({ id: s.employeeId, name: s.employeeName }, 'emp-avatar-xs') + '<span>' + utils.escapeHTML(s.employeeName) + '</span>' + renderEmployeeRoleBadgeHTML(s.employeeId) + '</span></td>' +
             '  <td class="text-right money text-primary fw-600">' + utils.formatPLN(s.revenueSalary, true) + '</td>' +
             '  <td class="text-right money fw-bold">' + utils.formatPLN(s.totalRevenue, true) + '</td>' +
             '  <td class="text-right money">' + utils.formatPLN(s.baseSalary, true) + '</td>' +
@@ -20626,8 +20735,11 @@
         .trim()
         .toLowerCase();
 
+      const isOwnerSelfMode = Boolean(!isStaffOnly && supaAuth && supaAuth.mode === 'owner' && uiState.employeePortalMode && isOwnerWorksDirectlyEnabled());
       const topActionBtnHTML = isStaffOnly
         ? ''
+        : isOwnerSelfMode
+        ? '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại Quản lý</button>'
         : '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>';
 
       if (!selectableEmps.length) {
@@ -20835,7 +20947,7 @@
           '</div>'
         : '<div class="small text-muted text-center" style="padding:14px 8px">Chưa có dữ liệu ngày làm việc trong ' + utils.escapeHTML(monthInfo.label) + '.</div>';
 
-      const empSelectControlHTML = isStaffOnly
+      const empSelectControlHTML = (isStaffOnly || isOwnerSelfMode)
         ? '<div class="form-group">' +
           '  <label class="form-label">Nhân viên</label>' +
           '  <div class="fw-bold" style="padding:7px 0">' + utils.escapeHTML(emp.name) + '</div>' +
@@ -20998,12 +21110,13 @@
       const supaSync = App.supabaseSync || null;
       const supaAuthAtt = supaSync && supaSync.authState ? supaSync.authState : null;
       if (portalTab === 'attendance' && supaSync && typeof supaSync.loadAttendanceLogs === 'function') {
-        const loadKey = String(emp.id || '') + ':' + String((supaAuthAtt && supaAuthAtt.activeSalonId) || '');
+        const loadKey = String(emp.id || '') + ':' + String((supaAuthAtt && supaAuthAtt.activeSalonId) || '') + (isOwnerSelfMode ? ':owner_self' : '');
         if (uiState.empAttLoadedKey !== loadKey && !uiState.empAttLoading) {
           uiState.empAttLoadedKey = loadKey;
           uiState.empAttLoading = true;
           uiState.empAttError = '';
-          Promise.resolve(supaSync.loadAttendanceLogs({})).then(function (res) {
+          const attLoadOpts = isOwnerSelfMode ? { employeeId: emp.id } : {};
+          Promise.resolve(supaSync.loadAttendanceLogs(attLoadOpts)).then(function (res) {
             uiState.empAttLoading = false;
             if (!res || !res.ok) {
               uiState.empAttError = (res && res.error) || 'Không tải được lịch sử chấm công từ cloud.';
@@ -21020,7 +21133,9 @@
           });
         }
       }
-      const rawAttLogs = (supaAuthAtt && Array.isArray(supaAuthAtt.attendanceLogs) && supaAuthAtt.attendanceLogs.length)
+      const rawAttLogs = (isOwnerSelfMode && supaAuthAtt && Array.isArray(supaAuthAtt.ownerSelfAttendanceLogs))
+        ? supaAuthAtt.ownerSelfAttendanceLogs
+        : (supaAuthAtt && Array.isArray(supaAuthAtt.attendanceLogs) && supaAuthAtt.attendanceLogs.length)
         ? supaAuthAtt.attendanceLogs
         : (Array.isArray(state && state.attendanceLogs) ? state.attendanceLogs : []);
       const myAttLogs = rawAttLogs
@@ -21078,7 +21193,7 @@
         '<div class="emp-portal-topbar">' +
         '  <div class="emp-portal-title-wrap">' +
         '    <h2 class="page-title">📝 Ghi sổ trong ngày</h2>' +
-        '    <p class="page-desc">' + (isStaffManagerMode() ? 'Tài khoản quản lý' : 'Tài khoản nhân viên') + ' · ' + utils.escapeHTML(resolvedEmpName) + '</p>' +
+        '    <p class="page-desc">' + (isOwnerSelfMode ? 'Chế độ Ghi sổ (Chủ salon)' : isStaffManagerMode() ? 'Tài khoản quản lý' : 'Tài khoản nhân viên') + ' · ' + utils.escapeHTML(resolvedEmpName) + '</p>' +
         '  </div>' +
         topActionBtnHTML +
         '</div>' +
@@ -21108,6 +21223,7 @@
                   if (isBeforeStartWork) return '';
                   const portalActiveSummary = calc.getActivePeriodSummary(emp, state);
                   const canPickOwnMascot = Boolean(
+                    isOwnerSelfMode ||
                     (supaAuth && supaAuth.mode === 'staff' && !supaAuth.isLocked) ||
                       (supaAuth &&
                         supaAuth.staffAccess &&
@@ -21121,20 +21237,20 @@
                 '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên</h3></div>' +
                 '  <div class="emp-portal-avatar-header">' +
                 renderEmployeeAvatarHTML(emp, 'emp-avatar-lg', {
-                  editable: Boolean(supaAuthAtt && supaAuthAtt.mode === 'staff')
+                  editable: Boolean((supaAuthAtt && supaAuthAtt.mode === 'staff') || isOwnerSelfMode)
                 }) +
                 '    <div class="emp-portal-avatar-meta">' +
                 '      <div class="emp-portal-avatar-name">' +
                 '        <span>' + utils.escapeHTML(String(emp.realName || '').trim() ? (resolvedEmpName + ' - ' + String(emp.realName || '').trim()) : resolvedEmpName) + '</span>' +
-                ((isEmployeeManager(emp.id) || isStaffManagerMode()) ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '') +
+                (renderEmployeeRoleBadgeHTML(emp) || (isStaffManagerMode() ? '<span class="emp-manager-badge" title="Quản lý" aria-label="Quản lý">👑</span>' : '')) +
                 '      </div>' +
-                (supaAuthAtt && supaAuthAtt.mode === 'staff'
+                ((supaAuthAtt && supaAuthAtt.mode === 'staff') || isOwnerSelfMode
                   ? '<div class="small text-muted">Bấm biểu tượng máy ảnh để đổi ảnh đại diện</div>'
                   : '') +
                 '    </div>' +
                 '  </div>' +
                 '  <div class="emp-portal-profile-grid">' +
-                '    <div class="summary-line"><span>Điện thoại</span><span class="emp-portal-phone-val"><strong>' + utils.escapeHTML(empPhoneText) + '</strong>' + (supaAuthAtt && supaAuthAtt.mode === 'staff' ? ' <button type="button" class="btn btn-xs btn-outline" data-action="edit-portal-phone">✏️ Cập nhật</button>' : '') + '</span></div>' +
+                '    <div class="summary-line"><span>Điện thoại</span><span class="emp-portal-phone-val"><strong>' + utils.escapeHTML(empPhoneText) + '</strong>' + ((supaAuthAtt && supaAuthAtt.mode === 'staff') || isOwnerSelfMode ? ' <button type="button" class="btn btn-xs btn-outline" data-action="edit-portal-phone">✏️ Cập nhật</button>' : '') + '</span></div>' +
                 '    <div class="summary-line"><span>Lương cứng</span><strong class="money">' + utils.formatPLN(empBaseSalary, true) + '</strong></div>' +
                 '    <div class="summary-line"><span>Từ ngày – Đến ngày</span><strong>' + utils.escapeHTML(empPeriodText) + '</strong></div>' +
                 (emp.startWorkDate
@@ -21180,6 +21296,12 @@
             }
             emp.avatarUrl = res.avatarUrl;
             emp.avatar_url = res.avatarUrl;
+            if (isOwnerSelfMode) {
+              storage.saveStateRaw(state);
+              if (App.supabaseSync && typeof App.supabaseSync.scheduleSyncFromLocalSave === 'function') {
+                App.supabaseSync.scheduleSyncFromLocalSave(state);
+              }
+            }
             utils.showToast('Đã cập nhật ảnh đại diện!', 'success');
             renderEmployeePortal();
           } catch (err) {
@@ -25172,6 +25294,18 @@
                   state.settings.salonPostalCity = [postalCodeVal, cityVal].filter(Boolean).join(' ');
                   state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
                   state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
+                  const ownerWorksEl = bodyEl.querySelector('#salon-cfg-owner-works');
+                  const nextOwnerWorks = Boolean(ownerWorksEl && ownerWorksEl.checked);
+                  state.settings.ownerWorksDirectly = nextOwnerWorks;
+                  if (nextOwnerWorks) {
+                    ensureOwnerWorkingEmployee();
+                  } else {
+                    if (uiState && uiState.employeePortalMode && isEmployeeOwner(uiState.employeePortalEmpId)) {
+                      uiState.employeePortalMode = false;
+                      uiState.employeePortalEmpId = '';
+                      saveOwnerWorkMode(false);
+                    }
+                  }
                   setCachedSalonLogo(sid, state.settings.salonLogo);
                   if (App.supabaseSync && App.supabaseSync.authState) {
                     App.supabaseSync.authState.salonLogosById = App.supabaseSync.authState.salonLogosById || {};
@@ -25255,6 +25389,13 @@
                 '    <label class="form-label" for="salon-cfg-phone">Số điện thoại</label>' +
                 '    <input id="salon-cfg-phone" class="input" type="tel" value="' + utils.escapeHTML(curPhone) + '" placeholder="Nhập số điện thoại..."' + roAttrs + ' />' +
                 '  </div>' +
+                '</div>' +
+                '<div class="salon-owner-work-toggle-box mt-3">' +
+                '  <label class="auth-remember-row" style="margin-bottom:0">' +
+                '    <input id="salon-cfg-owner-works" type="checkbox"' + (isOwnerWorksDirectlyEnabled() ? ' checked' : '') + roAttrs + ' />' +
+                '    <span><strong>Chủ salon có trực tiếp làm việc (Ghi sổ cá nhân)</strong></span>' +
+                '  </label>' +
+                '  <div class="small text-muted mt-1">Bật để hiển thị nút chuyển nhanh sang chế độ Ghi sổ cá nhân (không cần mã đăng nhập 10 chữ).</div>' +
                 '</div>',
               buttons: modalButtons,
               onMount: function (bodyEl) {
@@ -28614,14 +28755,31 @@
           renderEmployeePortal();
           return;
         }
+        if (action === 'toggle-owner-work-mode') {
+          const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+          if (!supaAuth || supaAuth.mode !== 'owner') return;
+          if (!isOwnerWorksDirectlyEnabled()) {
+            utils.showToast('Vui lòng bật "Chủ salon có trực tiếp làm việc" trong Cài đặt salon.', 'info');
+            return;
+          }
+          const ownerEmp = ensureOwnerWorkingEmployee();
+          storage.saveStateRaw(state);
+          uiState.employeePortalMode = true;
+          uiState.employeePortalEmpId = ownerEmp.id;
+          uiState.empPortalTab = loadSavedStaffPortalTab(supaAuth, ownerEmp.id);
+          saveOwnerWorkMode(true, supaAuth);
+          renderAll();
+          return;
+        }
         if (action === 'exit-employee-portal') {
           const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
           if (supaAuth && supaAuth.mode === 'staff') return;
+          saveOwnerWorkMode(false, supaAuth);
           if (uiState) {
-        uiState.employeePortalMode = false;
-        uiState.overviewTodayKpiEditMode = false;
-        uiState.overviewTodayKpiOrderSnapshot = null;
-      }
+            uiState.employeePortalMode = false;
+            uiState.overviewTodayKpiEditMode = false;
+            uiState.overviewTodayKpiOrderSnapshot = null;
+          }
           renderAll();
           return;
         }
@@ -32339,12 +32497,13 @@
     }
     if (nextMode === 'owner') {
       if (uiState) {
-        uiState.employeePortalMode = false;
         uiState.overviewTodayKpiEditMode = false;
         uiState.overviewTodayKpiOrderSnapshot = null;
       }
-      uiState.employeePortalEmpId = '';
       if (isFreshLogin && !isKioskModeActive()) {
+        saveOwnerWorkMode(false, authState);
+        if (uiState) uiState.employeePortalMode = false;
+        uiState.employeePortalEmpId = '';
         if (authState.isAdmin) {
           if (authState.adminView !== 'dashboard' && App.supabaseSync && typeof App.supabaseSync.exitAdminSalon === 'function') {
             App.supabaseSync.exitAdminSalon();
@@ -32355,8 +32514,20 @@
           saveActiveTab('overview', authState);
         }
       } else if (!isKioskModeActive()) {
-        const restoredOwnerTab = loadSavedActiveTab(authState);
-        uiState.activeTab = VALID_TABS.indexOf(restoredOwnerTab) !== -1 ? restoredOwnerTab : 'overview';
+        if (isOwnerWorksDirectlyEnabled() && loadSavedOwnerWorkMode(authState)) {
+          const ownerEmp = ensureOwnerWorkingEmployee();
+          uiState.employeePortalMode = true;
+          uiState.employeePortalEmpId = ownerEmp.id;
+          uiState.empPortalTab = loadSavedStaffPortalTab(authState, ownerEmp.id);
+        } else {
+          if (uiState) uiState.employeePortalMode = false;
+          uiState.employeePortalEmpId = '';
+          const restoredOwnerTab = loadSavedActiveTab(authState);
+          uiState.activeTab = VALID_TABS.indexOf(restoredOwnerTab) !== -1 ? restoredOwnerTab : 'overview';
+        }
+      } else {
+        if (uiState) uiState.employeePortalMode = false;
+        uiState.employeePortalEmpId = '';
       }
       document.querySelectorAll('.nav-btn').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);

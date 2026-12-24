@@ -130,6 +130,7 @@
             (!o.clearLastUid && /^so_luong_5nv_active_tab_v1/i.test(k)) ||
             (!o.clearLastUid && /^so_luong_mgr_tab_/i.test(k)) ||
             (!o.clearLastUid && /^so_luong_staff_portal_tab_v1_/i.test(k)) ||
+            (!o.clearLastUid && /^so_luong_owner_work_mode_v1_/i.test(k)) ||
             (!o.clearSalonNames && (k === SALON_NAME_CACHE_KEY || k === 'so_luong_salon_logos_cache_v1')) ||
             (!o.clearSavedCreds &&
               (k === 'soluong_saved_staff_creds_v1' || k === 'soluong_saved_owner_creds_v1')) ||
@@ -5121,9 +5122,12 @@
         .eq('salon_owner_id', ownerId)
         .eq('salon_id', salonId);
 
+      const scopedEmpId = !isStaff && o.employeeId ? String(o.employeeId).trim() : '';
       if (isStaff) {
         const empId = String(authState.staffAccess.employee_id || authState.staffAccess.staff_id || '');
         if (empId) query = query.eq('employee_id', empId);
+      } else if (scopedEmpId) {
+        query = query.eq('employee_id', scopedEmpId);
       } else if (o.dateISO) {
         query = query.eq('work_date', String(o.dateISO));
       }
@@ -5156,7 +5160,11 @@
           createdAt: r.created_at || ''
         };
       });
-      authState.attendanceLogs = mapped;
+      if (scopedEmpId) {
+        authState.ownerSelfAttendanceLogs = mapped;
+      } else {
+        authState.attendanceLogs = mapped;
+      }
       return { ok: true, logs: mapped };
     } catch (err) {
       console.error('loadAttendanceLogs exception:', err);
