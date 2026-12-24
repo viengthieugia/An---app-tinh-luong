@@ -3384,7 +3384,318 @@
     return found ? found.label : SALARY_RACE_STATUS_CONFIG[0].label;
   }
 
-  function getRaceBossSVG(isClapping) {
+  const BOSS_LAB_STORAGE_KEY = 'so_luong_boss_lab_status_v1';
+
+  function loadBossLabStatusMap() {
+    try {
+      const raw = localStorage.getItem(BOSS_LAB_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveBossLabStatusMap(map) {
+    try {
+      localStorage.setItem(BOSS_LAB_STORAGE_KEY, JSON.stringify(map || {}));
+    } catch (e) { /* ignore */ }
+  }
+
+  function openBossIconPreviewLabModal(initialFilter) {
+    const bossMod = App.bossIcons;
+    if (!bossMod || !Array.isArray(bossMod.BOSS_ICONS)) {
+      utils.showToast('Chưa tải được registry bossIcons.js.', 'error');
+      return;
+    }
+    const labState = {
+      filter: initialFilter || 'all', // 'all' | 'female' | 'male' | 'pairs'
+      speed: 1,
+      isPaused: false,
+      isClapping: false,
+      facing: 'right',
+      statusMap: loadBossLabStatusMap()
+    };
+
+    const renderLabContent = function (bodyEl) {
+      if (!bodyEl) return;
+      const isPairsView = labState.filter === 'pairs';
+      const approvedIds = Array.isArray(bossMod.APPROVED_BOSS_IDS) ? bossMod.APPROVED_BOSS_IDS : [];
+      const list = isPairsView
+        ? bossMod.BOSS_ICONS.filter(function (b) { return approvedIds.indexOf(b.id) !== -1; })
+        : bossMod.BOSS_ICONS.filter(function (b) {
+            if (labState.filter === 'female') return b.gender === 'female';
+            if (labState.filter === 'male') return b.gender === 'male';
+            return true;
+          });
+      let approvedCount = 0;
+      let needsFixCount = 0;
+      let disabledCount = 0;
+      bossMod.BOSS_ICONS.forEach(function (b) {
+        const st = labState.statusMap[b.id] || '';
+        if (st === 'approved') approvedCount++;
+        else if (st === 'needs_fix') needsFixCount++;
+        else if (st === 'disabled') disabledCount++;
+      });
+
+      const cardsHTML = list
+        .map(function (b, idx) {
+          if (isPairsView) {
+            const racingSVG = bossMod.renderBossSVG(b, {
+              speedMultiplier: labState.speed,
+              isPaused: labState.isPaused,
+              isClapping: false,
+              facing: labState.facing
+            });
+            const finishedSVG = bossMod.renderBossSVG(b, {
+              speedMultiplier: labState.speed,
+              isPaused: labState.isPaused,
+              isClapping: true,
+              facing: labState.facing
+            });
+            return (
+              '<div class="boss-lab-card is-approved" data-boss-id="' + utils.escapeHTML(b.id) + '">' +
+              '  <div style="display:flex;gap:8px;align-items:center;justify-content:center">' +
+              '    <div style="text-align:center">' +
+              '      <div class="boss-lab-stage">' + racingSVG + '</div>' +
+              '      <div class="small text-muted" style="font-size:10px;margin-top:2px">Đang đua</div>' +
+              '    </div>' +
+              '    <span style="font-weight:700;color:#64748b">→</span>' +
+              '    <div style="text-align:center">' +
+              '      <div class="boss-lab-stage">' + finishedSVG + '</div>' +
+              '      <div class="small text-success" style="font-size:10px;margin-top:2px">Về đích</div>' +
+              '    </div>' +
+              '  </div>' +
+              '  <div class="boss-lab-name">' + (b.gender === 'female' ? '👩 ' : '👨 ') + utils.escapeHTML(b.name) + '</div>' +
+              '  <div class="boss-lab-meta">' +
+              '    <div><code>' + utils.escapeHTML(b.id) + '</code> · ' + utils.escapeHTML(b.outfitLabel) + '</div>' +
+              '  </div>' +
+              '</div>'
+            );
+          }
+          const st = labState.statusMap[b.id] || '';
+          const cardCls = st ? ' is-' + st : '';
+          const svgHTML = bossMod.renderBossSVG(b, {
+            speedMultiplier: labState.speed,
+            isPaused: labState.isPaused,
+            isClapping: labState.isClapping,
+            facing: labState.facing
+          });
+          return (
+            '<div class="boss-lab-card' + cardCls + '" data-boss-id="' + utils.escapeHTML(b.id) + '">' +
+            '  <div class="boss-lab-stage">' + svgHTML + '</div>' +
+            '  <div class="boss-lab-name">' + (b.gender === 'female' ? '👩 ' : '👨 ') + utils.escapeHTML(b.name) + '</div>' +
+            '  <div class="boss-lab-meta">' +
+            '    <div><code>' + utils.escapeHTML(b.id) + '</code> · ' + utils.escapeHTML(b.outfitLabel) + '</div>' +
+            '    <div>Đạo cụ: <strong>' + utils.escapeHTML(b.propLabel) + '</strong></div>' +
+            '  </div>' +
+            '  <div class="boss-lab-status-row">' +
+            '    <button type="button" class="boss-lab-status-btn' + (st === 'approved' ? ' is-active-approved' : '') + '" data-lab-status="approved" data-boss-id="' + utils.escapeHTML(b.id) + '">✓ Duyệt</button>' +
+            '    <button type="button" class="boss-lab-status-btn' + (st === 'needs_fix' ? ' is-active-needs_fix' : '') + '" data-lab-status="needs_fix" data-boss-id="' + utils.escapeHTML(b.id) + '">✎ Sửa</button>' +
+            '    <button type="button" class="boss-lab-status-btn' + (st === 'disabled' ? ' is-active-disabled' : '') + '" data-lab-status="disabled" data-boss-id="' + utils.escapeHTML(b.id) + '">✕ Tắt</button>' +
+            '  </div>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      bodyEl.innerHTML =
+        '<div class="boss-lab-toolbar">' +
+        '  <div class="boss-lab-ctrl-group">' +
+        '    <button type="button" class="btn btn-xs ' + (labState.filter === 'all' ? 'btn-primary' : 'btn-outline') + '" data-lab-filter="all">Tất cả (20)</button>' +
+        '    <button type="button" class="btn btn-xs ' + (labState.filter === 'female' ? 'btn-primary' : 'btn-outline') + '" data-lab-filter="female">10 Nữ</button>' +
+        '    <button type="button" class="btn btn-xs ' + (labState.filter === 'male' ? 'btn-primary' : 'btn-outline') + '" data-lab-filter="male">10 Nam</button>' +
+        '    <button type="button" class="btn btn-xs ' + (labState.filter === 'pairs' ? 'btn-primary' : 'btn-outline') + '" data-lab-filter="pairs">✨ 15 Cặp đã chốt</button>' +
+        '  </div>' +
+        '  <div class="boss-lab-ctrl-group">' +
+        '    <span class="small fw-600">Tốc độ:</span>' +
+        [0.5, 1, 1.5, 2]
+          .map(function (spd) {
+            return '<button type="button" class="btn btn-xs ' + (labState.speed === spd ? 'btn-primary' : 'btn-outline') + '" data-lab-speed="' + spd + '">' + spd + 'x</button>';
+          })
+          .join('') +
+        '    <button type="button" class="btn btn-xs ' + (labState.isClapping ? 'btn-primary' : 'btn-outline') + '" data-lab-toggle-state="1">' + (labState.isClapping ? '👏 Về đích (Vỗ tay)' : '🥢 Đang đua (Vụt gậy)') + '</button>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-lab-toggle-pause="1">' + (labState.isPaused ? '▶ Chạy' : '⏸ Tạm dừng') + '</button>' +
+        '    <button type="button" class="btn btn-xs btn-outline" data-lab-toggle-facing="1">' + (labState.facing === 'right' ? '➡ Hướng phải (Chuẩn)' : '⬅ Lật trái (Test)') + '</button>' +
+        '  </div>' +
+        '</div>' +
+        '<div class="small text-muted mb-2" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">' +
+        '  <span>Trạng thái duyệt: <strong class="text-success">' + approvedCount + ' Duyệt</strong> · <strong style="color:#d97706">' + needsFixCount + ' Cần sửa</strong> · <strong>' + disabledCount + ' Tắt</strong></span>' +
+        '  <button type="button" class="btn btn-xs btn-outline" data-lab-approve-all="1">✓ Duyệt tất cả (20)</button>' +
+        '</div>' +
+        '<div class="boss-lab-grid">' + cardsHTML + '</div>';
+    };
+
+    openModal({
+      title: '🧪 Boss Icon Preview Lab (10 Nữ + 10 Nam)',
+      bodyHTML: '<div id="boss-lab-root"></div>',
+      size: 'lg',
+      onMount: function (bodyEl) {
+        const rootEl = bodyEl.querySelector('#boss-lab-root') || bodyEl;
+        renderLabContent(rootEl);
+        rootEl.addEventListener('click', function (e) {
+          const t = e.target;
+          if (!t || !t.closest) return;
+          const filterBtn = t.closest('[data-lab-filter]');
+          if (filterBtn) {
+            labState.filter = filterBtn.getAttribute('data-lab-filter') || 'all';
+            renderLabContent(rootEl);
+            return;
+          }
+          const spdBtn = t.closest('[data-lab-speed]');
+          if (spdBtn) {
+            labState.speed = parseFloat(spdBtn.getAttribute('data-lab-speed') || '1') || 1;
+            renderLabContent(rootEl);
+            return;
+          }
+          if (t.closest('[data-lab-toggle-state]')) {
+            labState.isClapping = !labState.isClapping;
+            renderLabContent(rootEl);
+            return;
+          }
+          if (t.closest('[data-lab-toggle-pause]')) {
+            labState.isPaused = !labState.isPaused;
+            renderLabContent(rootEl);
+            return;
+          }
+          if (t.closest('[data-lab-toggle-facing]')) {
+            labState.facing = labState.facing === 'right' ? 'left' : 'right';
+            renderLabContent(rootEl);
+            return;
+          }
+          if (t.closest('[data-lab-approve-all]')) {
+            bossMod.BOSS_ICONS.forEach(function (b) {
+              labState.statusMap[b.id] = 'approved';
+            });
+            saveBossLabStatusMap(labState.statusMap);
+            renderLabContent(rootEl);
+            utils.showToast('Đã đánh dấu Duyệt cả 20 icon Boss!', 'success');
+            return;
+          }
+          const stBtn = t.closest('[data-lab-status]');
+          if (stBtn) {
+            const bid = stBtn.getAttribute('data-boss-id');
+            const nextSt = stBtn.getAttribute('data-lab-status');
+            if (bid && nextSt) {
+              labState.statusMap[bid] = labState.statusMap[bid] === nextSt ? '' : nextSt;
+              if (!labState.statusMap[bid]) delete labState.statusMap[bid];
+              saveBossLabStatusMap(labState.statusMap);
+              renderLabContent(rootEl);
+            }
+          }
+        });
+      },
+      buttons: [
+        {
+          label: '📋 Copy ID đã duyệt',
+          className: 'btn-outline',
+          onClick: function () {
+            const approvedIds = bossMod.BOSS_ICONS
+              .filter(function (b) { return labState.statusMap[b.id] === 'approved'; })
+              .map(function (b) { return b.id; });
+            const jsonText = JSON.stringify(approvedIds);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(jsonText).then(function () {
+                utils.showToast('Đã copy ' + approvedIds.length + ' ID đã duyệt!', 'success');
+              });
+            } else {
+              utils.showToast('Đã duyệt ' + approvedIds.length + ' ID: ' + jsonText, 'info', 5000);
+            }
+          }
+        },
+        { label: 'Đóng', className: 'btn-primary' }
+      ]
+    });
+  }
+
+  App.openBossIconPreviewLab = openBossIconPreviewLabModal;
+
+  let raceBossLastMinuteSlot = Math.floor(Date.now() / 60000);
+  let raceBossRotationTimer = null;
+  let raceBossListenersBound = false;
+
+  function getSalonRaceBossGender() {
+    const g = state && state.settings ? String(state.settings.raceBossGender || 'female').trim().toLowerCase() : 'female';
+    return g === 'male' ? 'male' : g === 'mixed' ? 'mixed' : 'female';
+  }
+
+  function syncActiveRaceBossIconsNow(force) {
+    const cards = document.querySelectorAll('.salary-race-card');
+    if (!cards || !cards.length) return;
+    if (document.hidden && !force) return;
+    const curMinuteSlot = Math.floor(Date.now() / 60000);
+    if (!force && curMinuteSlot === raceBossLastMinuteSlot) return;
+    raceBossLastMinuteSlot = curMinuteSlot;
+    const gender = getSalonRaceBossGender();
+    const bossDef =
+      App.bossIcons && typeof App.bossIcons.getRotatedBossForRace === 'function'
+        ? App.bossIcons.getRotatedBossForRace(gender, 0, curMinuteSlot)
+        : null;
+    const racingEls = document.querySelectorAll('.salary-race-card .salary-race-boss[data-race-is-over="0"]');
+    racingEls.forEach(function (bossEl) {
+      const rIdx = parseInt(bossEl.getAttribute('data-race-row-idx') || '0', 10) || 0;
+      if (bossDef) bossEl.setAttribute('data-boss-id', bossDef.id);
+      bossEl.innerHTML = getRaceBossSVG(false, rIdx, curMinuteSlot, '');
+    });
+    console.log('[BOSS_TICK]', {
+      minuteSlot: curMinuteSlot,
+      gender: gender,
+      bossId: bossDef ? bossDef.id : 'legacy',
+      bossName: bossDef ? bossDef.name : 'legacy',
+      racingLanes: racingEls.length,
+      totalCards: cards.length
+    });
+  }
+
+  function ensureRaceBossRotationTimer() {
+    if (!raceBossListenersBound) {
+      raceBossListenersBound = true;
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+          syncActiveRaceBossIconsNow(false);
+        }
+      });
+      window.addEventListener('focus', function () {
+        syncActiveRaceBossIconsNow(false);
+      });
+    }
+    if (raceBossRotationTimer) return;
+    raceBossRotationTimer = setInterval(function () {
+      syncActiveRaceBossIconsNow(false);
+    }, 1000);
+  }
+
+  function resolveFinishDateForSummary(s, targetRev, fallbackDateISO) {
+    const days = Array.isArray(s && s.dailyBreakdown) ? s.dailyBreakdown.slice() : [];
+    if (days.length && targetRev > 0) {
+      days.sort(function (a, b) {
+        return String((a && a.date) || '').localeCompare(String((b && b.date) || ''));
+      });
+      let cum = 0;
+      for (let i = 0; i < days.length; i++) {
+        cum += Math.max(0, Number(days[i] && days[i].revenue) || 0);
+        if (cum >= targetRev && days[i] && days[i].date) {
+          return String(days[i].date);
+        }
+      }
+    }
+    return String((s && s.lastWorkDate) || fallbackDateISO || utils.todayISO());
+  }
+
+  function getRaceBossSVG(isClapping, rowIdx, rotationTick, finishDateISO) {
+    if (App.bossIcons && typeof App.bossIcons.renderBossSVG === 'function') {
+      const gender = getSalonRaceBossGender();
+      const bossDef = isClapping && typeof App.bossIcons.getFinishedBossForSummary === 'function'
+        ? App.bossIcons.getFinishedBossForSummary(gender, rowIdx || 0, finishDateISO)
+        : typeof App.bossIcons.getRotatedBossForRace === 'function'
+        ? App.bossIcons.getRotatedBossForRace(
+            gender,
+            rowIdx || 0,
+            rotationTick !== undefined ? rotationTick : Math.floor(Date.now() / 60000)
+          )
+        : App.bossIcons.BOSS_ICONS[0];
+      return App.bossIcons.renderBossSVG(bossDef, { isClapping: Boolean(isClapping) });
+    }
     if (isClapping) {
       return (
         '<svg class="salary-race-boss-svg is-clapping" viewBox="0 0 60 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -3451,6 +3762,15 @@
         '  </g>' +
         '</svg>'
       );
+    }
+
+    if (App.bossIcons && typeof App.bossIcons.getRotatedBossForRace === 'function' && typeof App.bossIcons.renderBossSVG === 'function') {
+      const bossDef = App.bossIcons.getRotatedBossForRace(
+        getSalonRaceBossGender(),
+        rowIdx || 0,
+        rotationTick !== undefined ? rotationTick : raceBossRotationTick
+      );
+      return App.bossIcons.renderBossSVG(bossDef);
     }
 
     return (
@@ -3573,7 +3893,7 @@
       '</svg>';
 
     const rowsHTML = list
-      .map(function (s) {
+      .map(function (s, rowIdx) {
         const isOtherInMgr = Boolean(isMgrRace && String(s.employeeId || '') !== ownEmpIdRace);
         const baseSal = isOtherInMgr ? 0 : Math.max(0, Math.trunc(Number(s.baseSalary) || 0));
         const targetRev = baseSal * 2;
@@ -3646,6 +3966,10 @@
         }
         const daysInfoText = 'Đã làm: ' + workedDays + ' / Còn lại: ' + remainingDays;
 
+        const finishDateISO = isOver ? resolveFinishDateForSummary(s, targetRev, today) : '';
+        const curMinuteSlot = Math.floor(Date.now() / 60000);
+        raceBossLastMinuteSlot = curMinuteSlot;
+
         return (
           '<div class="salary-race-row' + rowCls + '">' +
           '  <div class="salary-race-info">' +
@@ -3657,7 +3981,7 @@
           '  </div>' +
           '  <div class="salary-race-track-col">' +
           '    <div class="salary-race-lane">' +
-          '      <div class="salary-race-boss" aria-hidden="true">' + getRaceBossSVG(isOver) + '</div>' +
+          '      <div class="salary-race-boss" data-race-row-idx="' + rowIdx + '" data-race-is-over="' + (isOver ? '1' : '0') + '" data-race-finish-date="' + utils.escapeHTML(finishDateISO) + '" aria-hidden="true">' + getRaceBossSVG(isOver, rowIdx, curMinuteSlot, finishDateISO) + '</div>' +
           '      <div class="salary-race-track">' +
           '        <div class="salary-race-fill" style="width:' + rabbitPct.toFixed(1) + '%"></div>' +
           '        <div class="salary-race-finish-line" style="left:' + finishPosPct + '%"></div>' +
@@ -3678,6 +4002,7 @@
       .join('');
 
     const extraFooterHTML = opts && typeof opts.footerHTML === 'string' ? opts.footerHTML : '';
+    setTimeout(ensureRaceBossRotationTimer, 0);
     return (
       '<div id="overview-salary-race-card" class="salary-race-card mb-3 is-anim-forced">' +
       '  <h3 class="salary-race-title">Linh thú săn lương</h3>' +
@@ -5055,7 +5380,9 @@
                     '    <div class="emp-resigned-actions-row">' +
                     '      <button type="button" class="btn btn-xs btn-outline" data-action="view-resigned-emp-info" data-emp-id="' + utils.escapeHTML(emp.id) + '">👁️ Xem thông tin</button>' +
                     '      <button type="button" class="btn btn-xs btn-outline" data-action="restore-resigned-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↩️ Khôi phục</button>' +
-                    '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>' +
+                    (isEmployeeOwner(emp)
+                      ? ''
+                      : '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>') +
                     '    </div>' +
                     '  </td>' +
                     '</tr>'
@@ -12008,6 +12335,14 @@
       const matchedActive = activeEmps.find(function (e) {
         return e.id === item.employee_id || String(e.email || '').trim().toLowerCase() === em;
       });
+      if (
+        em === ownerEmail ||
+        em === 'viengthieugia@gmail.com' ||
+        isEmployeeOwner(item.employee_id) ||
+        (matchedActive && isEmployeeOwner(matchedActive))
+      ) {
+        return;
+      }
       const isActiveAccess = item.is_active !== false && !item.deleted_at;
       if (matchedActive && isActiveAccess) {
         const curCode = String(
@@ -12049,6 +12384,7 @@
       if (!e || !e.email) return;
       const em = String(e.email).trim().toLowerCase();
       if (!em || seenEmails.has(em)) return;
+      if (em === ownerEmail || em === 'viengthieugia@gmail.com' || isEmployeeOwner(e)) return;
       seenEmails.add(em);
       activeRows.push({
         rowId: '',
@@ -12108,6 +12444,14 @@
           '    <tbody>' +
           rows
             .map(function (r) {
+              const supaOwnerEmail = String(
+                (supaAuth && supaAuth.session && supaAuth.session.user && supaAuth.session.user.email) || ''
+              ).trim().toLowerCase();
+              const isOwnerProtected = Boolean(
+                isEmployeeOwner(r.empId) ||
+                (supaOwnerEmail && String(r.email || '').trim().toLowerCase() === supaOwnerEmail) ||
+                String(r.email || '').trim().toLowerCase() === 'viengthieugia@gmail.com'
+              );
               const isNewLetterCode = /^[A-Z]{10}$/.test(r.loginCode || '');
               const isLegacyNumCode = /^\d{10}$/.test(r.loginCode || '');
               const codeBadge = (isNewLetterCode || isLegacyNumCode)
@@ -12122,10 +12466,12 @@
                 '  <td><span class="badge badge-success">Đang hoạt động</span></td>' +
                 '  <td class="text-right">' +
                 '    <div class="btn-group" style="justify-content:flex-end">' +
-                (r.empId
-                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="rotate-emp-list-code" data-emp-id="' + utils.escapeHTML(r.empId) + '">' + (isLegacyNumCode ? '🔄 Đổi sang 10 chữ' : '🔄 Đổi mã') + '</button>'
-                  : '') +
-                '      <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
+                (isOwnerProtected
+                  ? '<span class="badge badge-info" title="Email Chủ salon được khóa bảo vệ, không thể xóa tại đây">🛡️ Chủ salon (Đã khóa)</span>'
+                  : (r.empId
+                      ? '<button type="button" class="btn btn-xs btn-outline" data-action="rotate-emp-list-code" data-emp-id="' + utils.escapeHTML(r.empId) + '">' + (isLegacyNumCode ? '🔄 Đổi sang 10 chữ' : '🔄 Đổi mã') + '</button>'
+                      : '') +
+                    '      <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>') +
                 '    </div>' +
                 '  </td>' +
                 '</tr>'
@@ -20253,28 +20599,116 @@
     const emp = getEmployee(empId);
     if (!emp) return;
 
-    const empDaily = (state.dailyEntries || []).filter(function (x) { return x.employeeId === empId; });
-    const empAdvances = (state.advances || []).filter(function (x) { return x.employeeId === empId; });
-    const empRatings = (state.ratings || []).filter(function (x) { return x.employeeId === empId; });
-    const empBonuses = (state.bonuses || []).filter(function (x) { return x.employeeId === empId; });
-    const empPenalties = (state.penalties || []).filter(function (x) { return x.employeeId === empId; });
-    const empClosed = (state.closedPeriods || []).filter(function (x) { return x.employeeId === empId; });
-    const totalLinkedRecords =
-      empDaily.length + empAdvances.length + empRatings.length + empBonuses.length + empPenalties.length + empClosed.length;
+    // Quy tắc 1: Không cho xóa vĩnh viễn mục Chủ salon
+    if (isEmployeeOwner(emp)) {
+      openModal({
+        title: '🔒 Không thể xóa vĩnh viễn Chủ salon',
+        bodyHTML:
+          '<p class="mb-0">Không thể xóa vĩnh viễn mục <strong>Chủ salon</strong> vì sẽ làm mất toàn bộ doanh thu và lịch sử các kỳ lương trước đây của Chủ salon. Nếu không trực tiếp làm việc nữa, bạn chỉ cần giữ ở mục <strong>Nhân viên nghỉ việc</strong> (hoặc tắt tùy chọn trong <strong>Cài đặt Salon</strong>).</p>',
+        buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
+      });
+      return;
+    }
 
-    const conf = await askConfirm({
-      title: '⚠️ Cảnh báo — Xóa vĩnh viễn nhân viên',
-      message:
-        'Xóa vĩnh viễn sẽ làm mất dữ liệu của "' +
-        emp.name +
-        '" (' +
-        totalLinkedRecords +
-        ' bản ghi liên quan) và ảnh hưởng đến thông tin thu chi, báo cáo trước đó. Nên để nguyên để bảo toàn số liệu. Bạn có chắc chắn muốn xóa vĩnh viễn?',
-      requireReason: false,
-      confirmLabel: '🗑️ Xác nhận xóa vĩnh viễn',
-      confirmClass: 'btn-danger'
-    });
-    if (!conf.confirmed) return;
+    const empDaily = (state.dailyEntries || []).filter(function (x) { return x && x.employeeId === empId; });
+    const empStaffDays = (state.staffDayEntries || []).filter(function (x) { return x && x.employeeId === empId; });
+    const empAdvances = (state.advances || []).filter(function (x) { return x && x.employeeId === empId; });
+    const empRatings = (state.ratings || []).filter(function (x) { return x && x.employeeId === empId; });
+    const empBonuses = (state.bonuses || []).filter(function (x) { return x && x.employeeId === empId; });
+    const empPenalties = (state.penalties || []).filter(function (x) { return x && x.employeeId === empId; });
+    const empClosed = (state.closedPeriods || []).filter(function (x) { return x && x.employeeId === empId; });
+    const totalLinkedRecords =
+      empDaily.length + empStaffDays.length + empAdvances.length + empRatings.length + empBonuses.length + empPenalties.length + empClosed.length;
+
+    if (totalLinkedRecords === 0) {
+      // Quy tắc 2: Nhân viên tạo nhầm (chưa có dữ liệu lịch sử) -> xác nhận 1 lần
+      const confClean = await askConfirm({
+        title: '🗑️ Xóa nhân viên tạo nhầm',
+        message:
+          'Nhân viên "' +
+          emp.name +
+          '" chưa có dữ liệu doanh thu, lương hay kỳ chốt nào. Bạn có chắc chắn muốn xóa hẳn khỏi danh sách không?',
+        requireReason: false,
+        confirmLabel: '🗑️ Xóa hẳn',
+        confirmClass: 'btn-danger'
+      });
+      if (!confClean || !confClean.confirmed) return;
+    } else {
+      // Quy tắc 3: Nhân viên đã có dữ liệu lịch sử -> cảnh báo bắt buộc 2 lần
+      const confStep1 = await askConfirm({
+        title: '⚠️ Cảnh báo (1/2) — Nhân viên đã có dữ liệu lịch sử',
+        message:
+          'Nhân viên "' +
+          emp.name +
+          '" hiện đang có ' +
+          totalLinkedRecords +
+          ' bản ghi lịch sử (bao gồm doanh thu các ca làm, thưởng/phạt, tạm ứng, đánh giá sao và các kỳ lương đã chốt trước đó).\n\n' +
+          'Nếu xóa vĩnh viễn, toàn bộ dữ liệu trên sẽ bị mất sạch, tài khoản đăng nhập của nhân viên cũng bị xóa, và tổng doanh thu / tổng lương / lợi nhuận của các tháng cũ trên Trang chủ sẽ bị hụt theo.\n\n' +
+          'Khuyên dùng: Bấm Hủy và giữ nguyên trong mục Nhân viên nghỉ việc để bảo toàn sổ sách cũ. Bạn vẫn muốn tiếp tục xóa?',
+        requireReason: false,
+        cancelLabel: 'Hủy (Giữ lại số liệu)',
+        confirmLabel: 'Tiếp tục xóa →',
+        confirmClass: 'btn-danger'
+      });
+      if (!confStep1 || !confStep1.confirmed) return;
+
+      const confStep2 = await new Promise(function (resolve) {
+        let settled = false;
+        const done = function (val) {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        };
+        openModal({
+          title: '🚨 Xác nhận lần cuối (2/2) — Không thể hoàn tác',
+          bodyHTML:
+            '<p class="mb-2">Thao tác này sẽ <strong>xóa vĩnh viễn</strong> toàn bộ hồ sơ của <strong>' +
+            utils.escapeHTML(emp.name || '') +
+            '</strong> và <strong>không thể khôi phục lại</strong>.</p>' +
+            '<div class="banner banner-danger mb-2"><span>Lưu ý: <strong>Doanh thu các tháng trước sẽ bị lệch đi</strong> vì toàn bộ thu nhập, tiền lương và các kỳ đã chốt của nhân viên này sẽ bị xóa khỏi hệ thống.</span></div>' +
+            '<p class="small text-muted mb-2">Để mở nút xóa thật, vui lòng tick vào ô xác nhận bên dưới:</p>' +
+            '<label class="auth-remember-row" style="margin-bottom:0">' +
+            '  <input id="perm-del-confirm-chk" type="checkbox" />' +
+            '  <span>Tôi hiểu doanh thu các tháng trước sẽ bị lệch và toàn bộ thu nhập, tiền lương của nhân viên này sẽ bị xóa vĩnh viễn khỏi hệ thống.</span>' +
+            '</label>',
+          onMount: function (bodyEl) {
+            const chk = bodyEl.querySelector('#perm-del-confirm-chk');
+            const finalBtn = document.getElementById('perm-del-final-btn');
+            if (chk && finalBtn) {
+              chk.addEventListener('change', function () {
+                finalBtn.disabled = !chk.checked;
+              });
+            }
+          },
+          onClose: function () {
+            done(false);
+          },
+          buttons: [
+            {
+              label: 'Quay lại',
+              className: 'btn-outline',
+              onClick: function (close) {
+                close();
+                done(false);
+              }
+            },
+            {
+              id: 'perm-del-final-btn',
+              label: '🗑️ Xóa vĩnh viễn ngay',
+              className: 'btn-danger',
+              disabled: true,
+              onClick: function (close, bodyEl) {
+                const chk = bodyEl.querySelector('#perm-del-confirm-chk');
+                if (!chk || !chk.checked) return;
+                close();
+                done(true);
+              }
+            }
+          ]
+        });
+      });
+      if (!confStep2) return;
+    }
 
     const empSnapPerm = {
       id: emp.id,
@@ -20308,6 +20742,7 @@
       mutate: function (st) {
         st.employees = st.employees.filter(function (x) { return x.id !== empId; });
         st.dailyEntries = (st.dailyEntries || []).filter(function (x) { return x.employeeId !== empId; });
+        st.staffDayEntries = (st.staffDayEntries || []).filter(function (x) { return x.employeeId !== empId; });
         st.bonuses = (st.bonuses || []).filter(function (x) { return x.employeeId !== empId; });
         st.penalties = (st.penalties || []).filter(function (x) { return x.employeeId !== empId; });
         st.advances = (st.advances || []).filter(function (x) { return x.employeeId !== empId; });
@@ -21582,6 +22017,109 @@
       totalTip: totalTip,
       advanceAmount: Math.max(0, Math.trunc(Number(rec && rec.advanceAmount) || 0))
     };
+  }
+
+  const STAFF_LOG_TOAST_BAG_KEY = 'so_luong_staff_log_toast_bag_v1';
+  const STAFF_LOG_BTN_BAG_KEY = 'so_luong_staff_log_btn_bag_v1';
+  const STAFF_LOG_SUCCESS_MESSAGES = [
+    'Vào sổ rồi nhé, làm tiếp khách khác thôi.',
+    'Phiếu đã vào sổ, điểm tích lũy đang nhích lên — mời khách kế tiếp vào ghế!',
+    'Chốt đơn đẹp! Nghỉ thở 2 giây rồi săn tiếp khách mới nào.',
+    'Đã ghi sổ! Linh thú vừa ăn thêm một miếng — tiếp tục bứt tốc thôi.',
+    'Xong 1 kèo! Giữ nhịp tay nghề, đưa khách tiếp theo về đích.',
+    'Đã ghi phiếu vào sổ — sẵn sàng cho khách tiếp theo.'
+  ];
+  const STAFF_LOG_CONFIRM_BUTTONS = [
+    'OK, sếp!',
+    'Rõ rồi sếp!',
+    'Chốt luôn, sếp!',
+    'Đã nhận lệnh!',
+    'Tiếp chiêu khách mới!',
+    'Chiến tiếp nào!',
+    'Đẩy tiếp tốc độ!',
+    'Lên ga thôi!',
+    'Ngon lành, tiếp!',
+    'Đã vào guồng!',
+    'Triển tiếp!',
+    'Chốt gọn!',
+    'Quá đã!',
+    'Chuẩn bài!'
+  ];
+
+  function pickFromShuffleBag(storageKey, items) {
+    const list = Array.isArray(items) && items.length ? items : ['OK'];
+    const total = list.length;
+    let bag = { queue: [], lastIdx: -1 };
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed.queue)) {
+            bag.queue = parsed.queue.filter(function (n) {
+              return Number.isInteger(n) && n >= 0 && n < total;
+            });
+          }
+          if (Number.isInteger(parsed.lastIdx)) {
+            bag.lastIdx = parsed.lastIdx;
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+
+    if (!bag.queue.length) {
+      const fresh = [];
+      for (let i = 0; i < total; i++) fresh.push(i);
+      for (let i = fresh.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = fresh[i];
+        fresh[i] = fresh[j];
+        fresh[j] = tmp;
+      }
+      if (fresh.length > 1 && fresh[0] === bag.lastIdx) {
+        const swapIdx = 1 + Math.floor(Math.random() * (fresh.length - 1));
+        const tmp = fresh[0];
+        fresh[0] = fresh[swapIdx];
+        fresh[swapIdx] = tmp;
+      }
+      bag.queue = fresh;
+    }
+
+    const pickedIdx = bag.queue.shift();
+    bag.lastIdx = pickedIdx;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(bag));
+    } catch (e) { /* ignore */ }
+    return list[pickedIdx] || list[0];
+  }
+
+  function openStaffLogSuccessPopup(emp) {
+    const msg = pickFromShuffleBag(STAFF_LOG_TOAST_BAG_KEY, STAFF_LOG_SUCCESS_MESSAGES);
+    const btnLabel = pickFromShuffleBag(STAFF_LOG_BTN_BAG_KEY, STAFF_LOG_CONFIRM_BUTTONS);
+    const logoUrl = typeof getSalonLogo === 'function' ? getSalonLogo() : '';
+    const salonLogoHTML = logoUrl
+      ? '<img class="staff-log-success-salon-logo" src="' + utils.escapeHTML(logoUrl) + '" alt="Logo salon" />'
+      : '<div class="staff-log-success-salon-fallback" aria-hidden="true">$</div>';
+    const empAvatarHTML = renderEmployeeAvatarHTML(emp, 'emp-avatar-lg');
+
+    openModal({
+      title: '✅ Đã ghi phiếu dịch vụ',
+      bodyHTML:
+        '<div class="staff-log-success-popup">' +
+        '  <div class="staff-log-success-duo">' +
+        salonLogoHTML +
+        '    <span class="staff-log-success-heart" aria-hidden="true">❤️</span>' +
+        empAvatarHTML +
+        '  </div>' +
+        '  <p class="staff-log-success-msg">' + utils.escapeHTML(msg) + '</p>' +
+        '</div>',
+      buttons: [
+        {
+          label: btnLabel,
+          className: 'btn-primary staff-log-success-ok-btn'
+        }
+      ]
+    });
   }
 
   async function saveStaffDayRecordAndSync(emp, dateISO, nextRecord, successMsg) {
@@ -25312,9 +25850,18 @@
                   const ownerWorksEl = bodyEl.querySelector('#salon-cfg-owner-works');
                   const nextOwnerWorks = Boolean(ownerWorksEl && ownerWorksEl.checked);
                   state.settings.ownerWorksDirectly = nextOwnerWorks;
+                  const bossGenderEl = bodyEl.querySelector('#salon-cfg-boss-gender');
+                  if (bossGenderEl) {
+                    const bgVal = String(bossGenderEl.value || 'female').trim().toLowerCase();
+                    state.settings.raceBossGender = bgVal === 'male' ? 'male' : bgVal === 'mixed' ? 'mixed' : 'female';
+                  }
                   if (nextOwnerWorks) {
                     ensureOwnerWorkingEmployee();
                   } else {
+                    const ownerEmp = getOwnerEmployee(true);
+                    if (ownerEmp) {
+                      ownerEmp.isHidden = true;
+                    }
                     if (uiState && uiState.employeePortalMode && isEmployeeOwner(uiState.employeePortalEmpId)) {
                       uiState.employeePortalMode = false;
                       uiState.employeePortalEmpId = '';
@@ -25342,6 +25889,10 @@
                   }
                   close();
                   renderSystemChrome();
+                  if (uiState.activeTab === 'overview') renderOverview();
+                  if (uiState.activeTab === 'daily') renderDaily();
+                  if (uiState.activeTab === 'payroll') renderPayroll();
+                  if (uiState.activeTab === 'employees') renderEmployees();
                   if (uiState.activeTab === 'settings') renderSettings();
                   if (isKioskModeActive()) renderAttendance();
                   utils.showToast('Đã lưu cài đặt salon "' + nameVal + '".', 'success');
@@ -25411,6 +25962,15 @@
                 '    <span><strong>Chủ salon có trực tiếp làm việc (Ghi sổ cá nhân)</strong></span>' +
                 '  </label>' +
                 '  <div class="small text-muted mt-1">Bật để hiển thị nút chuyển nhanh sang chế độ Ghi sổ cá nhân (không cần mã đăng nhập 10 chữ).</div>' +
+                '</div>' +
+                '<div class="form-group mt-3 mb-0">' +
+                '  <label class="form-label" for="salon-cfg-boss-gender">Giới tính Boss (Linh thú săn lương)</label>' +
+                '  <select id="salon-cfg-boss-gender" class="select"' + roAttrs + '>' +
+                '    <option value="female"' + (getSalonRaceBossGender() === 'female' ? ' selected' : '') + '>👩 Boss Nữ (8 mẫu đã duyệt)</option>' +
+                '    <option value="male"' + (getSalonRaceBossGender() === 'male' ? ' selected' : '') + '>👨 Boss Nam (7 mẫu đã duyệt)</option>' +
+                '    <option value="mixed"' + (getSalonRaceBossGender() === 'mixed' ? ' selected' : '') + '>👥 Cả Nam &amp; Nữ (15 mẫu đã duyệt)</option>' +
+                '  </select>' +
+                '  <div class="small text-muted mt-1">Boss trên đường đua Linh thú săn lương sẽ tự động quay vòng lần lượt theo giới tính đã chọn.</div>' +
                 '</div>',
               buttons: modalButtons,
               onMount: function (bodyEl) {
@@ -27194,12 +27754,13 @@
               }
             ])
           });
-          const okSaved = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, 'Đã xác nhận phiếu & đồng bộ!');
+          const okSaved = await saveStaffDayRecordAndSync(emp, dateISO, nextRec, '');
           if (okSaved) {
             uiState.empPortalLogPayMethod = '';
             uiState.empPortalLogTipPayMethod = '';
             uiState.empPortalLogCustomerNoteDraft = '';
             renderEmployeePortal();
+            openStaffLogSuccessPopup(emp);
           }
           return;
         }
@@ -29209,6 +29770,20 @@
           const staffEmail = String(actEl.getAttribute('data-staff-email') || '').trim().toLowerCase();
           const empId = actEl.getAttribute('data-emp-id') || '';
           const empName = actEl.getAttribute('data-emp-name') || staffEmail;
+          const curOwnerEmail = String(
+            (App.supabaseSync.authState &&
+              App.supabaseSync.authState.session &&
+              App.supabaseSync.authState.session.user &&
+              App.supabaseSync.authState.session.user.email) || ''
+          ).trim().toLowerCase();
+          if (
+            isEmployeeOwner(empId) ||
+            (curOwnerEmail && staffEmail === curOwnerEmail) ||
+            staffEmail === 'viengthieugia@gmail.com'
+          ) {
+            utils.showToast('Không thể xóa hoặc thu hồi email của Chủ salon.', 'warning', 4500);
+            return;
+          }
           if (!rowId && !staffEmail) return;
           askConfirm({
             title: '🗑️ Xóa tài khoản nhân viên',
@@ -32627,6 +33202,15 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     bindGlobalEvents();
+    try {
+      const urlParams = new URLSearchParams(window.location.search || '');
+      const previewParam = urlParams.get('preview');
+      if (previewParam === 'boss-lab' || previewParam === 'boss-pairs') {
+        setTimeout(function () {
+          openBossIconPreviewLabModal(previewParam === 'boss-pairs' ? 'pairs' : 'all');
+        }, 180);
+      }
+    } catch (e) { /* ignore */ }
     document.addEventListener('submit', function (e) {
       const form = e.target;
       if (!form || !form.id) return;
@@ -32858,7 +33442,7 @@
       setTimeout(function () {
         const st = App.supabaseSync && App.supabaseSync.authState;
         if (st && !st.initialized) renderAuthGateScreen({ mode: 'offline' });
-      }, 10000);
+      }, 20000);
     }
 
     if (App.supabaseSync && typeof App.supabaseSync.init === 'function') {

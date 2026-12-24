@@ -1873,6 +1873,7 @@
   async function forceSignOutWithMessage(message) {
     try {
       const client = getClient();
+      authState.manualSignOut = true;
       const prevUid = authState.session && authState.session.user ? authState.session.user.id : '';
       clearTimeout(authState.syncTimer);
       authState.pendingDates.clear();
@@ -4779,6 +4780,7 @@
 
   async function signOut() {
     const client = getClient();
+    authState.manualSignOut = true;
     const prevUid = authState.session && authState.session.user ? authState.session.user.id : '';
     cleanupRealtime();
     cleanupProfileRealtime();
@@ -5863,8 +5865,18 @@
     const opts = typeof target === 'object' && target !== null ? target : { email: target };
     const rowId = String(opts.id || opts.rowId || '').trim();
     const normEmail = normalizeEmail(opts.email || opts.staffEmail || '');
+    const targetEmpId = String(opts.employeeId || opts.empId || '').trim();
+    const curOwnerEmail = normalizeEmail(authState.session && authState.session.user && authState.session.user.email);
     const targetSalonId = String(opts.salonId || opts.salon_id || getEffectiveSalonId() || DEFAULT_SALON_ID).trim();
     const targetOwnerId = String(opts.salonOwnerId || opts.salon_owner_id || ownerId).trim();
+
+    if (
+      (curOwnerEmail && normEmail && normEmail === curOwnerEmail) ||
+      normEmail === PRIMARY_ADMIN_EMAIL ||
+      targetEmpId.indexOf('emp_owner_') === 0
+    ) {
+      return { ok: false, error: 'Không thể xóa hoặc thu hồi email của Chủ salon.' };
+    }
 
     if (!rowId && (!normEmail || normEmail.indexOf('@') === -1)) {
       return { ok: false, error: 'Thiếu ID bản ghi hoặc email nhân viên hợp lệ để xóa.' };
@@ -6785,7 +6797,11 @@
     }
 
     try {
-      const sessRes = await client.auth.getSession();
+      let sessRes = await client.auth.getSession();
+      if ((!sessRes || !sessRes.data || !sessRes.data.session) && navigator.onLine !== false) {
+        await new Promise(function (r) { setTimeout(r, 250); });
+        sessRes = await client.auth.getSession();
+      }
       const session = sessRes && sessRes.data ? sessRes.data.session : null;
       authState.initialized = true;
       await resolveAuthenticatedSession(session, getStateFn);
@@ -6793,16 +6809,45 @@
     } catch (err) {
       console.error('Supabase init getSession error:', err);
       authState.initialized = true;
-      authState.mode = 'anonymous';
-      if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+      const lastUid = getLastActiveUserId() || getActiveSalonOwnerId();
+      if (lastUid) {
+        applyUnverifiedFallback({ user: { id: lastUid, email: '' } }, '');
+      } else {
+        authState.mode = 'anonymous';
+        if (typeof authState.onAuthChanged === 'function') authState.onAuthChanged(authState);
+      }
     }
 
     client.auth.onAuthStateChange(function (event, session) {
       if (event === 'SIGNED_OUT') {
-        if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
-          clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+        if (authState.manualSignOut) {
+          authState.manualSignOut = false;
+          if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
+            clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+          }
+          resolveAuthenticatedSession(null, getStateFn);
+          return;
         }
-        resolveAuthenticatedSession(session, getStateFn);
+        // Guard against cross-tab refresh-token race or transient wake-up SIGNED_OUT
+        setTimeout(async function () {
+          try {
+            const checkRes = await client.auth.getSession();
+            const recovered = checkRes && checkRes.data ? checkRes.data.session : null;
+            if (recovered && recovered.user) {
+              const curUid = authState.session && authState.session.user ? authState.session.user.id : '';
+              if (curUid === recovered.user.id && (authState.mode === 'owner' || authState.mode === 'staff')) {
+                authState.session = recovered;
+                return;
+              }
+              await resolveAuthenticatedSession(recovered, getStateFn);
+              return;
+            }
+          } catch (e) { /* ignore */ }
+          if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
+            clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+          }
+          resolveAuthenticatedSession(session, getStateFn);
+        }, 250);
         return;
       }
       if (event === 'TOKEN_REFRESHED') {
@@ -6816,6 +6861,7 @@
         return;
       }
       if (event === 'SIGNED_IN') {
+        authState.manualSignOut = false;
         const curUid = authState.session && authState.session.user ? authState.session.user.id : '';
         const nextUid = session && session.user ? session.user.id : '';
         if (curUid && nextUid && curUid === nextUid && (authState.mode === 'owner' || authState.mode === 'staff')) {
