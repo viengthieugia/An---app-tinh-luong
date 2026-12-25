@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="v4-ivory-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#F4EFE6" />
+      <stop offset="100%" stop-color="#E7DEC8" />
+    </linearGradient>
+    <linearGradient id="v4-gold-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCE38A" />
+      <stop offset="50%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#A67C1E" />
+    </linearGradient>
+    <linearGradient id="v4-gold-3d" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCE38A" />
+      <stop offset="50%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#8C6208" />
+    </linearGradient>
+    <filter id="v4-emboss" x="-18%" y="-18%" width="136%" height="140%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="0.9" flood-color="#7A5206" flood-opacity="0.34" />
+    </filter>
+    <filter id="v4-card-shadow" x="-15%" y="-15%" width="130%" height="136%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.2" flood-color="#8C6208" flood-opacity="0.22" />
+    </filter>
+  </defs>
+  <g filter="url(#v4-card-shadow)">
+    <circle cx="32" cy="32" r="28" fill="url(#v4-ivory-bg)" stroke="url(#v4-gold-rim)" stroke-width="2.4" />
+    <circle cx="32" cy="32" r="26" fill="none" stroke="#FFFFFF" stroke-width="0.95" stroke-opacity="0.88" />
+  </g>
+  <g filter="url(#v4-emboss)">
+    <rect x="20" y="16" width="23" height="31" rx="3.5" fill="#FFFFFF" stroke="url(#v4-gold-3d)" stroke-width="2.2" />
+    <circle cx="19.5" cy="22" r="1.8" fill="url(#v4-gold-3d)" />
+    <circle cx="19.5" cy="28.5" r="1.8" fill="url(#v4-gold-3d)" />
+    <circle cx="19.5" cy="35" r="1.8" fill="url(#v4-gold-3d)" />
+    <circle cx="19.5" cy="41.5" r="1.8" fill="url(#v4-gold-3d)" />
+    <line x1="25" y1="24" x2="38" y2="24" stroke="url(#v4-gold-3d)" stroke-width="2" stroke-linecap="round" />
+    <line x1="25" y1="30" x2="34" y2="30" stroke="url(#v4-gold-3d)" stroke-width="2" stroke-linecap="round" />
+    <path d="M40 33 L42 37.2 L46.5 37.8 L43.2 41 L44 45.5 L40 43.3 L36 45.5 L36.8 41 L33.5 37.8 L38 37.2 Z" fill="url(#v4-gold-3d)" />
+  </g>
+</svg>

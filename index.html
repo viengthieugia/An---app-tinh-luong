@@ -4,14 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sổ Lương</title>
-  <link rel="manifest" href="/manifest.json?v=14" />
+  <link rel="manifest" href="/manifest.json?v=15" />
   <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Sổ Lương" />
-  <link rel="icon" type="image/png" href="/icon-512.png?v=14" />
-  <link rel="shortcut icon" type="image/png" href="/icon-512.png?v=14" />
-  <link rel="apple-touch-icon" href="/icon-512.png?v=14" />
+  <link rel="icon" type="image/svg+xml" href="/icons/logo-v4.svg?v=15" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=15" />
+  <link rel="shortcut icon" href="/favicon.ico?v=15" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=15" />
   <link rel="stylesheet" href="css/styles.css?v=20261225a" />
 </head>
 <body>
@@ -38,7 +39,7 @@
   <header class="app-header no-print">
     <div class="header-inner">
       <div class="brand">
-        <div id="header-brand-logo" class="brand-logo" aria-hidden="true">$</div>
+        <div id="header-brand-logo" class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>
         <button id="btn-inspect-exit-logo" class="btn btn-sm btn-outline btn-inspect-exit hidden" type="button" data-action="admin-exit-inspect-to-super-admin" title="Thoát chế độ xem salon">Thoát</button>
         <div>
           <div style="display:flex;align-items:center;gap:4px">
@@ -130,25 +131,140 @@
     <section id="view-admin-dashboard" class="tab-view" aria-label="Trang chủ Admin"></section>
   </main>
 
-  <!-- Mobile Bottom Navigation -->
+  <!-- Mobile Bottom Navigation (Ivory Gold 3D Floating Orb + Curved SVG Notch) -->
   <nav class="mobile-nav no-print" aria-label="Điều hướng di động">
-    <button class="nav-btn nav-btn-manager-portal" data-tab="employee-portal">
-      <span class="nav-icon">👤</span><span>Cá nhân</span>
+    <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+      <defs>
+        <linearGradient id="ig-squircle-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="55%" stop-color="#F4EFE6" />
+          <stop offset="100%" stop-color="#E7DEC8" />
+        </linearGradient>
+        <linearGradient id="ig-gold-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FCE38A" />
+          <stop offset="50%" stop-color="#D4AF37" />
+          <stop offset="100%" stop-color="#A67C1E" />
+        </linearGradient>
+        <linearGradient id="ig-gold-3d" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FCE38A" />
+          <stop offset="50%" stop-color="#D4AF37" />
+          <stop offset="100%" stop-color="#8C6208" />
+        </linearGradient>
+        <filter id="ig-emboss" x="-15%" y="-15%" width="130%" height="135%">
+          <feDropShadow dx="0" dy="0.9" stdDeviation="0.6" flood-color="#7A5206" flood-opacity="0.34" />
+        </filter>
+      </defs>
+    </svg>
+
+    <div class="mobile-nav-notch-track" aria-hidden="true">
+      <div id="mobile-nav-notch-slider" class="mobile-nav-notch-slider">
+        <div class="mobile-nav-wing"></div>
+        <svg class="mobile-nav-notch-svg" width="120" height="66" viewBox="0 0 120 66" preserveAspectRatio="none">
+          <path d="M 0 0 L 12 0 C 30 0, 34 23, 60 23 C 86 23, 90 0, 108 0 L 120 0 L 120 66 L 0 66 Z" fill="#ffffff"></path>
+        </svg>
+        <div class="mobile-nav-wing"></div>
+      </div>
+    </div>
+    <div id="mobile-nav-orb" class="mobile-nav-orb" aria-hidden="true"></div>
+
+    <button class="nav-btn nav-btn-manager-portal" data-tab="employee-portal" type="button">
+      <span class="nav-icon">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4" />
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8" />
+          <g filter="url(#ig-emboss)" fill="url(#ig-gold-3d)">
+            <circle cx="16" cy="11.5" r="4" />
+            <path d="M8.8 23.5c0-3.8 3.2-6.4 7.2-6.4s7.2 2.6 7.2 6.4v.8H8.8v-.8z" />
+          </g>
+        </svg>
+      </span>
+      <span class="nav-label">Cá nhân</span>
     </button>
-    <button class="nav-btn" data-tab="overview">
-      <span class="nav-icon" data-app-icon="overview">📊</span><span>Tổng quan</span>
+
+    <button class="nav-btn" data-tab="overview" type="button">
+      <span class="nav-icon">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4" />
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8" />
+          <g filter="url(#ig-emboss)">
+            <rect x="7.5" y="18.5" width="3.8" height="6.2" rx="1.1" fill="url(#ig-gold-3d)" />
+            <rect x="13.8" y="15" width="3.8" height="9.7" rx="1.1" fill="url(#ig-gold-3d)" />
+            <rect x="20.1" y="11.2" width="3.8" height="13.5" rx="1.1" fill="url(#ig-gold-3d)" />
+            <path d="M7.5 14.2 L13.5 10.6 L17.2 12.2 L23.5 7.4" fill="none" stroke="url(#ig-gold-3d)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M20.2 7.2 L23.8 7.2 L23.8 10.8" fill="none" stroke="url(#ig-gold-3d)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M9.6 7.5 L10.3 9.1 L12 9.8 L10.3 10.5 L9.6 12.1 L8.9 10.5 L7.2 9.8 L8.9 9.1 Z" fill="url(#ig-gold-3d)" />
+          </g>
+        </svg>
+      </span>
+      <span class="nav-label">Tổng quan</span>
     </button>
-    <button class="nav-btn" data-tab="daily">
-      <span class="nav-icon" data-app-icon="daily">📝</span><span>Ghi sổ</span>
+
+    <button class="nav-btn" data-tab="daily" type="button">
+      <span class="nav-icon">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4" />
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8" />
+          <g filter="url(#ig-emboss)">
+            <rect x="9" y="7" width="13.5" height="18" rx="2.4" fill="#FFFFFF" stroke="url(#ig-gold-3d)" stroke-width="1.5" />
+            <circle cx="8.6" cy="10.5" r="1.25" fill="url(#ig-gold-3d)" />
+            <circle cx="8.6" cy="14.2" r="1.25" fill="url(#ig-gold-3d)" />
+            <circle cx="8.6" cy="17.9" r="1.25" fill="url(#ig-gold-3d)" />
+            <circle cx="8.6" cy="21.6" r="1.25" fill="url(#ig-gold-3d)" />
+            <line x1="12" y1="11.5" x2="18.2" y2="11.5" stroke="url(#ig-gold-3d)" stroke-width="1.3" stroke-linecap="round" />
+            <line x1="12" y1="15.2" x2="16.2" y2="15.2" stroke="url(#ig-gold-3d)" stroke-width="1.3" stroke-linecap="round" />
+            <path d="M16.2 21.6 L23.8 14 L25.6 15.8 L18 23.4 L15.4 24 Z" fill="url(#ig-gold-3d)" />
+          </g>
+        </svg>
+      </span>
+      <span class="nav-label">Ghi sổ</span>
     </button>
-    <button class="nav-btn" data-tab="salon">
-      <span class="nav-icon" data-app-icon="salon">🏪</span><span>Salon</span>
+
+    <button class="nav-btn" data-tab="salon" type="button">
+      <span class="nav-icon">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4" />
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8" />
+          <g filter="url(#ig-emboss)">
+            <path d="M16 5.6 L16.7 7.1 L18.3 7.8 L16.7 8.5 L16 10 L15.3 8.5 L13.7 7.8 L15.3 7.1 Z" fill="url(#ig-gold-3d)" />
+            <path d="M7.5 11.2 H24.5 L25.5 14.2 C24.3 15.6 22.3 15.6 21.2 14.2 C20 15.6 18 15.6 16.8 14.2 C15.6 15.6 13.6 15.6 12.4 14.2 C11.2 15.6 9.2 15.6 8 14.2 Z" fill="url(#ig-gold-3d)" />
+            <rect x="8.8" y="15.2" width="14.4" height="8.2" rx="1" fill="#FFFFFF" stroke="url(#ig-gold-3d)" stroke-width="1.4" />
+            <path d="M11 23.4 V18.6 C11 17.3 12.1 16.4 13.4 16.4 C14.7 16.4 15.8 17.3 15.8 18.6 V23.4 Z" fill="url(#ig-gold-3d)" />
+            <rect x="17.5" y="17.2" width="4" height="3.6" rx="0.8" fill="url(#ig-gold-3d)" opacity="0.85" />
+            <rect x="7" y="23.4" width="18" height="2" rx="1" fill="url(#ig-gold-3d)" />
+          </g>
+        </svg>
+      </span>
+      <span class="nav-label">Salon</span>
     </button>
-    <button class="nav-btn" data-tab="employees">
-      <span class="nav-icon" data-app-icon="employees">👥</span><span>Nhân viên</span>
+
+    <button class="nav-btn" data-tab="employees" type="button">
+      <span class="nav-icon">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4" />
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8" />
+          <g filter="url(#ig-emboss)" fill="url(#ig-gold-3d)">
+            <circle cx="19.8" cy="12.2" r="2.7" opacity="0.82" />
+            <path d="M15.4 22.8c0-2.6 2-4.4 4.5-4.4s4.5 1.8 4.5 4.4v.6h-9v-.6z" opacity="0.82" />
+            <circle cx="13" cy="11.8" r="3.4" />
+            <path d="M7.2 23.6c0-3.3 2.6-5.4 5.8-5.4s5.8 2.1 5.8 5.4v.7H7.2v-.7z" />
+            <path d="M24 6.6 L24.6 8 L26 8.6 L24.6 9.2 L24 10.6 L23.4 9.2 L22 8.6 L23.4 8 Z" />
+          </g>
+        </svg>
+      </span>
+      <span class="nav-label">Nhân viên</span>
     </button>
-    <button class="nav-btn" data-tab="settings">
-      <span class="nav-icon" data-app-icon="settings">⚙️</span><span>Cài đặt</span>
+
+    <button class="nav-btn" data-tab="settings" type="button">
+      <span class="nav-icon">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4" />
+          <rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8" />
+          <g filter="url(#ig-emboss)">
+            <path fill-rule="evenodd" clip-rule="evenodd" fill="url(#ig-gold-3d)" d="M14.4 7.2h3.2l.5 2.1c.6.2 1.2.4 1.7.8l1.8-1.1 2.3 2.3-1.1 1.8c.4.5.6 1.1.8 1.7l2.1.5v3.2l-2.1.5c-.2.6-.4 1.2-.8 1.7l1.1 1.8-2.3 2.3-1.8-1.1c-.5.4-1.1.6-1.7.8l-.5 2.1h-3.2l-.5-2.1c-.6-.2-1.2-.4-1.7-.8l-1.8 1.1-2.3-2.3 1.1-1.8c-.4-.5-.6-1.1-.8-1.7l-2.1-.5v-3.2l2.1-.5c.2-.6.4-1.2.8-1.7L8.1 11.3 10.4 9l1.8 1.1c.5-.4 1.1-.6 1.7-.8l.5-2.1zM16 12.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" />
+          </g>
+        </svg>
+      </span>
+      <span class="nav-label">Cài đặt</span>
     </button>
   </nav>
 

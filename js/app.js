@@ -1787,99 +1787,16 @@
   /* =========================================================
      MODAL SYSTEM
      ========================================================= */
-  const APP_ICON_PACK_KEY = 'salon_app_icon_pack_v1';
-  const APP_ICON_PACK_DELETED_KEY = 'salon_app_icon_pack_deleted_v1';
-  const APP_ICON_PACKS = [
-    {
-      id: 'default',
-      name: 'Nút nổi có chiều sâu (Mặc định)',
-      desc: 'Nút tròn nổi khối 3D · Viền sáng tinh tế · Nét đậm tương phản cao',
-      isLarge: true
-    },
-    {
-      id: 'swiss-sharp',
-      name: 'Swiss Sharp (Vuông sắc nét)',
-      desc: 'Nét mảnh 1.6px · Góc vuông sắc cạnh · Đen trắng phẳng tương phản cao',
-      isLarge: true,
-      isXL: true,
-      isExtra: true
-    },
-    {
-      id: 'soft-pastel',
-      name: 'Pastel Pill (Viên thuốc dịu mắt)',
-      desc: 'Nét bo tròn 2px · Khung viên thuốc bo mạnh · Tím pastel nhẹ nhàng',
-      isLarge: true,
-      isXL: true,
-      isExtra: true
-    },
-    {
-      id: 'cyber-neon',
-      name: 'Neon Gradient (Rực rỡ phát sáng)',
-      desc: 'Nét chuyển sắc Hồng–Cyan 2.2px · Góc vát đa giác · Nền tối phát sáng',
-      isLarge: true,
-      isXL: true,
-      isExtra: true
-    },
-    {
-      id: 'solid-clay',
-      name: 'Solid 3D (Khối đặc nổi khối)',
-      desc: 'Khối đặc không viền khoét rỗng · Xanh ngọc · Hiệu ứng nổi 3D',
-      isLarge: true,
-      isXL: true,
-      isExtra: true
-    },
-    {
-      id: 'warm-layered',
-      name: 'Layered Sketch (Hai lớp ấm áp)',
-      desc: 'Nét kép lệch tầng · Hình khối hữu cơ · Cam đất & vàng hổ phách',
-      isLarge: true,
-      isXL: true,
-      isExtra: true
-    }
-  ];
-
-  function getDeletedIconPacks() {
-    try {
-      const raw = localStorage.getItem(APP_ICON_PACK_DELETED_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (err) { /* ignore */ }
-    return [];
+  function isLargeIconPack() {
+    return true;
   }
 
-  function saveDeletedIconPacks(list) {
-    try {
-      localStorage.setItem(APP_ICON_PACK_DELETED_KEY, JSON.stringify(Array.isArray(list) ? list : []));
-    } catch (err) { /* ignore */ }
-  }
-
-  function isLargeIconPack(packId) {
-    const found = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
-    return Boolean(found && found.isLarge);
-  }
-
-  function isXLIconPack(packId) {
-    const found = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
-    return Boolean(found && found.isXL);
+  function isXLIconPack() {
+    return false;
   }
 
   function getSavedIconPack() {
-    try {
-      const val = localStorage.getItem(APP_ICON_PACK_KEY);
-      const deleted = getDeletedIconPacks();
-      if (val && deleted.indexOf(val) === -1 && APP_ICON_PACKS.some(function (p) { return p.id === val; })) {
-        return val;
-      }
-    } catch (err) { /* ignore */ }
     return 'default';
-  }
-
-  function saveIconPack(packId) {
-    try {
-      localStorage.setItem(APP_ICON_PACK_KEY, packId);
-    } catch (err) { /* ignore */ }
   }
 
   function renderAppIcon(iconKey, packOverride) {
@@ -1984,80 +1901,16 @@
     const pBody = basePaths[iconKey];
     if (!pBody) return defaultEmojis[iconKey] || '';
 
-    if (pack === 'default') {
-      return (
-        '<span class="tactile-icon-btn" data-icon-key="' +
-        iconKey +
-        '">' +
-        '<svg class="app-svg-icon is-pack-tactile' +
-        sizeCls +
-        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        pBody +
-        '</svg>' +
-        '</span>'
-      );
-    }
-
-    if (pack === 'swiss-sharp') {
-      return (
-        '<svg class="app-svg-icon is-pack-swiss-sharp' +
-        sizeCls +
-        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">' +
-        pBody +
-        '</svg>'
-      );
-    }
-
-    if (pack === 'soft-pastel') {
-      return (
-        '<svg class="app-svg-icon is-pack-soft-pastel' +
-        sizeCls +
-        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        pBody +
-        '</svg>'
-      );
-    }
-
-    if (pack === 'cyber-neon') {
-      const gradId = 'cnGrad_' + iconKey;
-      return (
-        '<svg class="app-svg-icon is-pack-cyber-neon' +
-        sizeCls +
-        '" viewBox="0 0 24 24" fill="none" stroke="url(#' +
-        gradId +
-        ')" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="bevel" aria-hidden="true">' +
-        '<defs><linearGradient id="' +
-        gradId +
-        '" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
-        '<stop offset="0%" stop-color="#f472b6"/><stop offset="50%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#22d3ee"/>' +
-        '</linearGradient></defs>' +
-        pBody +
-        '</svg>'
-      );
-    }
-
-    if (pack === 'warm-layered') {
-      return (
-        '<svg class="app-svg-icon is-pack-warm-layered' +
-        sizeCls +
-        '" viewBox="0 0 24 24" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<g transform="translate(1.8 1.8)" stroke="#fbbf24" opacity="0.75">' +
-        pBody +
-        '</g>' +
-        '<g stroke="currentColor">' +
-        pBody +
-        '</g>' +
-        '</svg>'
-      );
-    }
-
     return (
-      '<svg class="app-svg-icon is-pack-' +
-      pack +
+      '<span class="tactile-icon-btn" data-icon-key="' +
+      iconKey +
+      '">' +
+      '<svg class="app-svg-icon is-pack-tactile' +
       sizeCls +
-      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       pBody +
-      '</svg>'
+      '</svg>' +
+      '</span>'
     );
   }
 
@@ -2597,11 +2450,12 @@
         brandLogoEl.innerHTML =
           '<img class="header-salon-logo-img" src="' +
           utils.escapeHTML(headerLogo) +
-          '" alt="Logo" onerror="this.parentNode.classList.remove(\'has-custom-logo\');this.parentNode.textContent=\'$\'" />';
+          '" alt="Logo" onerror="this.onerror=null;this.src=\'/icons/logo-v4.svg?v=15\'" />';
         brandLogoEl.classList.add('has-custom-logo');
       } else {
-        brandLogoEl.textContent = '$';
-        brandLogoEl.classList.remove('has-custom-logo');
+        brandLogoEl.innerHTML =
+          '<img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" />';
+        brandLogoEl.classList.add('has-custom-logo');
       }
     }
     if (inspectExitLogoBtn) {
@@ -3779,7 +3633,7 @@
 
     const todayKpiCardsMap = {
       todayRevenue: kpiCard(
-        'Doanh thu ngày hiện tại',
+        'Doanh thu hôm nay',
         utils.formatPLN(todaySummary.todayRevenue),
         'Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · TM + Thẻ',
         'highlight kpi-value-black',
@@ -3902,6 +3756,64 @@
       '<div id="overview-today-kpi-grid" class="grid kpi-grid mb-3' + (isOverviewTodayKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
       orderedTodayKPICardsHTML +
       '</div>' +
+
+      (function () {
+        const todayISO = todaySummary.todayISO;
+        const todayEmps = getActiveEmployees();
+        const todayEntries = Array.isArray(state && state.dailyEntries) ? state.dailyEntries : [];
+        const todayEmpRows = todayEmps.map(function (emp) {
+          const staffRec = typeof getStaffDayRecord === 'function' ? getStaffDayRecord(emp.id, todayISO) : null;
+          const staffRev = staffRec && typeof computeStaffDayTotals === 'function'
+            ? Math.max(0, Math.trunc(Number(computeStaffDayTotals(staffRec).totalRevenue) || 0))
+            : 0;
+          const dailyEnt = todayEntries.find(function (d) {
+            return d && d.employeeId === emp.id && d.date === todayISO;
+          });
+          let dailyRev = 0;
+          if (dailyEnt && !dailyEnt.isOffDay) {
+            const hasSplit = dailyEnt.cash !== undefined || dailyEnt.card !== undefined;
+            dailyRev = hasSplit
+              ? Math.max(0, Math.trunc(Number(dailyEnt.cash) || 0)) + Math.max(0, Math.trunc(Number(dailyEnt.card) || 0))
+              : Math.max(0, Math.trunc(Number(dailyEnt.revenue) || 0));
+          }
+          return {
+            id: emp.id,
+            name: emp.name || 'Nhân viên',
+            amount: Math.max(staffRev, dailyRev)
+          };
+        });
+        const isExpanded = Boolean(uiState.overviewTodayDetailExpanded);
+        const visibleRows = isExpanded ? todayEmpRows : todayEmpRows.slice(0, 4);
+        const hasMore = todayEmpRows.length > 4;
+        return (
+          '<div id="overview-today-emp-detail-card" class="card mb-3 overview-today-detail-card">' +
+          '  <div class="overview-today-detail-head">' +
+          '    <h3 class="card-title">Chi tiết</h3>' +
+          '  </div>' +
+          (visibleRows.length
+            ? '  <div class="overview-today-detail-grid">' +
+              visibleRows
+                .map(function (r) {
+                  return (
+                    '<div class="overview-today-detail-item">' +
+                    '  <span class="overview-today-detail-name" title="' + utils.escapeHTML(r.name) + '">' + utils.escapeHTML(r.name) + '</span>' +
+                    '  <strong class="overview-today-detail-amt money ' + (r.amount > 0 ? 'text-primary' : 'text-muted') + '">' + utils.formatPLN(r.amount, true) + '</strong>' +
+                    '</div>'
+                  );
+                })
+                .join('') +
+              '  </div>'
+            : '  <div class="small text-muted">Chưa có nhân viên.</div>') +
+          (hasMore
+            ? '  <div class="overview-today-detail-footer">' +
+              '    <button type="button" class="btn btn-outline btn-xs" data-action="toggle-overview-today-detail">' +
+              (isExpanded ? '▲ Thu gọn' : '▼ Mở rộng') +
+              '</button>' +
+              '  </div>'
+            : '') +
+          '</div>'
+        );
+      })() +
 
       '<div class="page-header">' +
       '  <div>' +
@@ -11846,81 +11758,6 @@
         );
       })() +
 
-      // Appearance: Collapsible Icon Pack Selector
-      (function () {
-        const deletedPacks = getDeletedIconPacks();
-        const visiblePacks = APP_ICON_PACKS.filter(function (p) {
-          return !p.isExtra || deletedPacks.indexOf(p.id) === -1;
-        });
-        const hasDeletedExtra = deletedPacks.length > 0;
-        const savedPack = getSavedIconPack();
-        const selectedPack = visiblePacks.some(function (p) { return p.id === uiState.pendingIconPack; })
-          ? uiState.pendingIconPack
-          : savedPack;
-        const activePackObj = visiblePacks.find(function (p) { return p.id === savedPack; }) || visiblePacks[0];
-        const isExpanded = Boolean(uiState.iconPackExpanded);
-        const previewKeys = ['overview', 'payroll', 'salon', 'employees', 'settings'];
-        const optionsHTML = isExpanded
-          ? visiblePacks.map(function (p) {
-              const isSel = selectedPack === p.id;
-              const isLarge = Boolean(p.isLarge);
-              const previewHTML = previewKeys
-                .map(function (k) {
-                  return '<span>' + renderAppIcon(k, p.id) + '</span>';
-                })
-                .join('');
-              return (
-                '<div class="icon-pack-option' +
-                (isSel ? ' is-selected' : '') +
-                (isLarge ? ' is-large-icons' : '') +
-                '" role="button" tabindex="0" data-action="select-icon-pack" data-pack-id="' +
-                p.id +
-                '">' +
-                '  <div class="icon-pack-head">' +
-                '    <span class="icon-pack-title">' + utils.escapeHTML(p.name) + '</span>' +
-                '    <span class="icon-pack-option-actions">' +
-                (p.isExtra
-                  ? '<button type="button" class="icon-pack-del-btn" data-action="delete-icon-pack" data-pack-id="' + utils.escapeHTML(p.id) + '" title="Xóa bộ icon này">🗑️ Xóa</button>'
-                  : '') +
-                '      <span class="icon-pack-check" aria-hidden="true">' + (isSel ? '✓' : '') + '</span>' +
-                '    </span>' +
-                '  </div>' +
-                '  <div class="small text-muted">' + utils.escapeHTML(p.desc) + '</div>' +
-                '  <div class="icon-pack-preview' + (isLarge ? ' is-large-preview' : '') + '">' + previewHTML + '</div>' +
-                '</div>'
-              );
-            }).join('')
-          : '';
-
-        return (
-          '<div class="card mb-3">' +
-          '  <button type="button" class="icon-pack-accordion-btn" data-action="toggle-icon-pack-expand" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' +
-          '    <span class="icon-pack-acc-left">' +
-          '      <span class="fw-bold">🎨 Giao diện</span>' +
-          '      <span class="badge badge-neutral">' + utils.escapeHTML(activePackObj.name) + '</span>' +
-          '    </span>' +
-          '    <span class="small text-muted">' + (isExpanded ? '▲ Thu gọn' : '▼ Đổi bộ icon') + '</span>' +
-          '  </button>' +
-          (isExpanded
-            ? '<div class="icon-pack-body">' +
-              '  <div class="icon-pack-grid">' +
-              optionsHTML +
-              '  </div>' +
-              '  <div class="icon-pack-footer">' +
-              '    <span class="small text-muted">Đang áp dụng: <strong>' + utils.escapeHTML(activePackObj.name) + '</strong></span>' +
-              '    <div class="btn-group">' +
-              (hasDeletedExtra
-                ? '<button type="button" class="btn btn-outline btn-xs" data-action="restore-deleted-icon-packs">↺ Khôi phục bộ icon đã xóa</button>'
-                : '') +
-              '      <button type="button" class="btn btn-primary btn-sm" data-action="save-icon-pack">' + renderAppIcon('save') + ' Lưu</button>' +
-              '    </div>' +
-              '  </div>' +
-              '</div>'
-            : '') +
-          '</div>'
-        );
-      })() +
-
       // Review Bonus Toggle & Per-Star Bonus/Penalty Rules (collapsed when off or saved; expands when turned on or editing)
       (function () {
         const isEditingReview = Boolean(uiState.reviewBonusEditMode);
@@ -19638,9 +19475,8 @@
     const empName = String(o.empName || '').trim();
     const salonName = String((state && state.settings && state.settings.appName) || 'Salon của tôi').trim();
     const salonLogo = typeof getSalonLogo === 'function' ? getSalonLogo() : '';
-    const logoHTML = salonLogo
-      ? '<img src="' + utils.escapeHTML(salonLogo) + '" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid var(--border)" />'
-      : '<div style="width:40px;height:40px;border-radius:50%;background:var(--primary,#2563eb);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">$</div>';
+    const logoHTML =
+      '<img src="' + utils.escapeHTML(salonLogo || '/icons/logo-v4.svg?v=15') + '" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover" onerror="this.onerror=null;this.src=\'/icons/logo-v4.svg?v=15\'" />';
 
     openModal({
       title: '🔑 Thông tin đăng nhập nhân viên',
@@ -23227,32 +23063,6 @@
         '</button>'
       : '';
 
-    const renderSalonCardWatermarkHTML = function (sid) {
-      let logoUrl = '';
-      if (supaAuth && supaAuth.salonLogosById && typeof supaAuth.salonLogosById[sid] === 'string') {
-        const fromServer = supaAuth.salonLogosById[sid].trim();
-        if (isValidSalonLogoSrc(fromServer)) logoUrl = fromServer;
-      }
-      if (!logoUrl) {
-        try {
-          const rawMap = localStorage.getItem(SALON_LOGOS_CACHE_KEY);
-          if (rawMap) {
-            const map = JSON.parse(rawMap);
-            const cached = map && typeof map[sid] === 'string' ? map[sid].trim() : '';
-            if (isValidSalonLogoSrc(cached)) logoUrl = cached;
-          }
-        } catch (e) { /* ignore */ }
-      }
-      if (logoUrl) {
-        return (
-          '<img class="admin-salon-tile-watermark" src="' +
-          utils.escapeHTML(logoUrl) +
-          '" alt="" aria-hidden="true" onerror="this.outerHTML=\'<div class=\\\'admin-salon-tile-watermark-default\\\' aria-hidden=\\\'true\\\'>$</div>\'" />'
-        );
-      }
-      return '<div class="admin-salon-tile-watermark-default" aria-hidden="true">$</div>';
-    };
-
     const salonGridHTML = salons.length
       ? '<div class="admin-salon-grid-3">' +
         emptySlotsHTML +
@@ -23261,11 +23071,9 @@
             const sid = String(salon.id || 'default');
             const sname = String(salon.name || 'Salon của tôi');
             const netVal = Math.trunc(Number(netMap[sid]) || 0);
-            const watermarkHTML = renderSalonCardWatermarkHTML(sid);
             if (isReorder) {
               return (
                 '<div class="admin-salon-tile is-editing" data-drag-group="salon" data-drag-key="' + utils.escapeHTML(sid) + '">' +
-                watermarkHTML +
                 '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
                 formatDashboardNetHTML(netVal, netLoading && !(sid in netMap)) +
                 '</div>'
@@ -23273,7 +23081,6 @@
             }
             return (
               '<button type="button" class="admin-salon-tile" data-action="admin-open-salon" data-salon-id="' + utils.escapeHTML(sid) + '" data-salon-name="' + utils.escapeHTML(sname) + '">' +
-              watermarkHTML +
               '  <div class="admin-salon-tile-name">' + utils.escapeHTML(sname) + '</div>' +
               formatDashboardNetHTML(netVal, netLoading && !(sid in netMap)) +
               '</button>'
@@ -23366,7 +23173,7 @@
     dashEl.innerHTML =
       '<div class="admin-home-wrap">' +
       '  <div class="admin-home-header">' +
-      '    <div class="admin-home-logo" aria-hidden="true">$</div>' +
+      '    <div class="admin-home-logo has-custom-logo" aria-hidden="true"><img src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" style="width:100%;height:100%;object-fit:contain;display:block" /></div>' +
       '    <h1 class="admin-home-title">Sổ Lương</h1>' +
       '  </div>' +
       '  <div class="admin-home-salons">' +
@@ -23415,6 +23222,26 @@
     if (isReorder) {
       attachAdminHomeDragAndDrop(dashEl);
     }
+  }
+
+  function syncMobileNavIndicator() {
+    const navEl = document.querySelector('.mobile-nav');
+    const orbEl = document.getElementById('mobile-nav-orb');
+    const sliderEl = document.getElementById('mobile-nav-notch-slider');
+    if (!navEl || !orbEl || !sliderEl) return;
+    const activeBtn = navEl.querySelector('.nav-btn.active');
+    if (!activeBtn) {
+      orbEl.style.opacity = '0';
+      return;
+    }
+    const navRect = navEl.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    if (!navRect.width || !btnRect.width) return;
+    const centerX = (btnRect.left - navRect.left) + (btnRect.width / 2);
+    const tx = 'translate3d(' + centerX.toFixed(2) + 'px, 0, 0)';
+    orbEl.style.opacity = '1';
+    orbEl.style.transform = tx;
+    sliderEl.style.transform = tx;
   }
 
   function renderActiveTab() {
@@ -23485,6 +23312,7 @@
     document.querySelectorAll('.nav-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);
     });
+    requestAnimationFrame(syncMobileNavIndicator);
     document.querySelectorAll('.tab-view').forEach(function (v) {
       v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
     });
@@ -24147,7 +23975,7 @@
             '</div>'
           : '<div class="empty-state">Chưa có nhân viên đang làm việc.</div>';
 
-        const kioskLogo = getSalonLogo();
+        const kioskLogo = getSalonLogo() || '/icons/logo-v4.svg?v=15';
         rootEl.innerHTML =
           '<div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
           '  <div style="display:flex;align-items:center;gap:12px;min-width:0">' +
@@ -26196,22 +26024,6 @@
           }
           return;
         }
-        if (action === 'toggle-icon-pack-expand') {
-          uiState.iconPackExpanded = !uiState.iconPackExpanded;
-          if (uiState.iconPackExpanded) {
-            uiState.pendingIconPack = getSavedIconPack();
-          }
-          renderSettings();
-          return;
-        }
-        if (action === 'select-icon-pack') {
-          const packId = actEl.getAttribute('data-pack-id');
-          if (packId) {
-            uiState.pendingIconPack = packId;
-            renderSettings();
-          }
-          return;
-        }
         if (action === 'open-ledger-guide') {
           openModal({
             title: '📖 Hướng dẫn ghi sổ & Quét ảnh sổ giấy',
@@ -26246,42 +26058,6 @@
               '</div>',
             buttons: [{ label: 'Đã hiểu', className: 'btn-primary' }]
           });
-          return;
-        }
-        if (action === 'delete-icon-pack') {
-          const packId = actEl.getAttribute('data-pack-id');
-          if (!packId) return;
-          const deleted = getDeletedIconPacks();
-          if (deleted.indexOf(packId) === -1) {
-            deleted.push(packId);
-            saveDeletedIconPacks(deleted);
-          }
-          if (getSavedIconPack() === packId) {
-            saveIconPack('default');
-            applyAppIconPackToChrome();
-          }
-          if (uiState.pendingIconPack === packId) {
-            uiState.pendingIconPack = 'default';
-          }
-          const packObj = APP_ICON_PACKS.find(function (p) { return p.id === packId; });
-          utils.showToast('Đã xóa bộ icon "' + (packObj ? packObj.name : packId) + '" (đã chuyển về Mặc định nếu đang dùng).', 'info');
-          renderSettings();
-          return;
-        }
-        if (action === 'restore-deleted-icon-packs') {
-          saveDeletedIconPacks([]);
-          utils.showToast('Đã khôi phục các bộ icon bổ sung!', 'success');
-          renderSettings();
-          return;
-        }
-        if (action === 'save-icon-pack') {
-          const packToSave = uiState.pendingIconPack || getSavedIconPack();
-          saveIconPack(packToSave);
-          applyAppIconPackToChrome();
-          uiState.iconPackExpanded = false;
-          renderSettings();
-          const packObj = APP_ICON_PACKS.find(function (p) { return p.id === packToSave; });
-          utils.showToast('Đã lưu bộ icon "' + (packObj ? packObj.name : packToSave) + '"!', 'success');
           return;
         }
         if (action === 'enter-employee-portal') {
@@ -26340,6 +26116,11 @@
         if (action === 'toggle-emp-portal-rev-logs') {
           uiState.empPortalRevLogsOpen = !uiState.empPortalRevLogsOpen;
           renderEmployeePortal();
+          return;
+        }
+        if (action === 'toggle-overview-today-detail') {
+          uiState.overviewTodayDetailExpanded = !uiState.overviewTodayDetailExpanded;
+          renderOverview();
           return;
         }
         if (action === 'collapse-accordion') {
@@ -32546,7 +32327,11 @@
     });
 
     let resizeTimer = null;
+    window.addEventListener('orientationchange', function () {
+      requestAnimationFrame(syncMobileNavIndicator);
+    });
     window.addEventListener('resize', function () {
+      requestAnimationFrame(syncMobileNavIndicator);
       if (uiState.activeTab !== 'overview' && uiState.activeTab !== 'salon' && uiState.activeTab !== 'employees' && uiState.activeTab !== 'payroll') return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
@@ -32655,7 +32440,7 @@
       gateEl.innerHTML =
         '<div class="auth-gate-card">' +
         '  <div class="auth-gate-brand">' +
-        '    <div class="brand-logo" aria-hidden="true">$</div>' +
+        '    <div class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>' +
         '    <h2>Không thể xác thực tài khoản</h2>' +
         '    <p class="small text-muted">Không tải được thành phần đăng nhập hoặc chưa xác thực được quyền truy cập. Dữ liệu lương chỉ hiển thị sau khi xác thực. Hãy kiểm tra kết nối mạng rồi tải lại.</p>' +
         '  </div>' +
@@ -32674,7 +32459,7 @@
       gateEl.innerHTML =
         '<div class="auth-gate-card">' +
         '  <div class="auth-gate-brand">' +
-        '    <div class="brand-logo" aria-hidden="true">$</div>' +
+        '    <div class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>' +
         '    <h2>Tài khoản bị tạm khóa</h2>' +
         '    <p class="small text-muted">Tài khoản của bạn đang bị tạm khóa.</p>' +
         '  </div>' +
@@ -32698,7 +32483,7 @@
       gateEl.innerHTML =
         '<div class="auth-gate-card">' +
         '  <div class="auth-gate-brand">' +
-        '    <div class="brand-logo" aria-hidden="true">$</div>' +
+        '    <div class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>' +
         '    <h2>Hết hạn dùng thử / Chờ kích hoạt</h2>' +
         '    <p class="small text-muted">Bạn đã hết hạn dùng thử, vui lòng liên hệ admin để kích hoạt.</p>' +
         '  </div>' +
@@ -32724,7 +32509,7 @@
     gateEl.innerHTML =
       '<div class="auth-gate-card">' +
       '  <div class="auth-gate-brand">' +
-      '    <div class="brand-logo" aria-hidden="true">$</div>' +
+      '    <div class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>' +
       '    <h2>Sổ Lương</h2>' +
       '    <p class="small text-muted">Đăng nhập để quản lý tiệm hoặc xem bảng lương cá nhân</p>' +
       '  </div>' +
@@ -32734,7 +32519,15 @@
       '  <div class="auth-section-box mb-3">' +
       '    <h3 class="auth-section-title">👑 Chủ Salon</h3>' +
       '    <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail).</p>' +
-      '    <button type="button" class="btn btn-primary" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>' +
+      '    <button type="button" class="btn btn-google-ivory-gold" style="width:100%" data-action="supabase-login-google">' +
+      '      <svg class="btn-google-ivory-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
+      '        <path fill="#EA4335" d="M12 5c1.6 0 3.1.6 4.2 1.7l3.1-3.1C17.4 1.8 14.9 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>' +
+      '        <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/>' +
+      '        <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.1 0 10 0 12s.6 3.9 1.6 5.6l3.7-2.8z"/>' +
+      '        <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 20.4 7.4 23 12 23z"/>' +
+      '      </svg>' +
+      '      <span>Đăng nhập bằng Google (Gmail)</span>' +
+      '    </button>' +
       '  </div>' +
       (function () {
         const rawSaved = savedStaff ? String(savedStaff.email || '').replace(/\s+/g, '').toUpperCase() : '';
@@ -32873,6 +32666,7 @@
       document.querySelectorAll('.nav-btn').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);
       });
+      requestAnimationFrame(syncMobileNavIndicator);
       document.querySelectorAll('.tab-view').forEach(function (v) {
         v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
       });
