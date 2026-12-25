@@ -33098,12 +33098,13 @@
         getState: function () { return state; },
         onStateReplaced: function (newState) {
           const prevCfgId = uiState.employeesConfigSelectedId;
-          const keepCfgOpen = Boolean(
-            prevCfgId &&
-            uiState.activeTab === 'employees' &&
-            Array.isArray(newState && newState.employees) &&
-            newState.employees.some(function (e) { return e && e.id === prevCfgId; })
-          );
+          const prevSelectedEmpId = uiState.selectedEmpId;
+          const prevOverviewEmpId = uiState.overviewEmpDetailId;
+          const empList = Array.isArray(newState && newState.employees) ? newState.employees : [];
+          const hasEmp = function (id) {
+            return Boolean(id && empList.some(function (e) { return e && e.id === id; }));
+          };
+          const keepCfgOpen = hasEmp(prevCfgId) && uiState.activeTab === 'employees';
           state = newState;
           if (typeof syncSalonFinanceFromDailyEntries === 'function' && !isStaffManagerMode()) {
             const todayIsoSync = utils.todayISO();
@@ -33114,7 +33115,7 @@
               syncSalonFinanceFromDailyEntries(state, todayIsoSync);
             }
           }
-          uiState.selectedEmpId = '';
+          uiState.selectedEmpId = hasEmp(prevSelectedEmpId) ? prevSelectedEmpId : '';
           uiState.employeesConfigSelectedId = keepCfgOpen ? prevCfgId : '';
           uiState.employeesInfoSelectedId = '';
           if (!keepCfgOpen) {
@@ -33127,9 +33128,11 @@
           uiState.salonMonthlyHistoryOpen = false;
           uiState.salonCashHistoryOpen = false;
           uiState.auditLogExpanded = false;
-          uiState.overviewEmpDetailId = '';
+          uiState.overviewEmpDetailId = hasEmp(prevOverviewEmpId) ? prevOverviewEmpId : '';
           uiState.payslipSnapshotId = '';
-          uiState.payrollViewPeriod = {};
+          if (!uiState.payrollViewPeriod || typeof uiState.payrollViewPeriod !== 'object') {
+            uiState.payrollViewPeriod = {};
+          }
           uiState.payslipCustomPeriod = null;
           uiState.expandedPayslips = {};
           uiState.pasteJsonOpen = false;
@@ -33148,7 +33151,10 @@
         },
         onAttendanceChanged: function () {
           uiState.ownerAttLoadedKey = '';
-          if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode) {
+          uiState.empAttLoadedKey = '';
+          if (uiState.employeePortalMode) {
+            renderEmployeePortal();
+          } else if (uiState.activeTab === 'attendance' || (uiState.activeTab === 'salon' && uiState.salonAttendanceOpen)) {
             renderAttendance();
           }
         }

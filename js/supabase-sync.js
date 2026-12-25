@@ -245,6 +245,15 @@
     realtimeChannel: null,
     profileChannel: null,
     staffChannel: null,
+    staffSettingsChannel: null,
+    ownerPollTimer: null,
+    staffPollTimer: null,
+    staffSettingsTimer: null,
+    resumeSyncTimer: null,
+    ownerRealtimeConnected: false,
+    staffRealtimeConnected: false,
+    ownerRefreshInFlight: false,
+    lastStaffSyncAt: 0,
     applyingRemote: false,
     lastSyncedDatesJson: {},
     lastSyncedSettingsJson: '',
@@ -1850,6 +1859,29 @@
   }
 
   function cleanupRealtime() {
+    if (authState.staffPollTimer) {
+      clearInterval(authState.staffPollTimer);
+      authState.staffPollTimer = null;
+    }
+    if (authState.staffSettingsTimer) {
+      clearTimeout(authState.staffSettingsTimer);
+      authState.staffSettingsTimer = null;
+    }
+    authState.staffRealtimeConnected = false;
+    if (authState.ownerPollTimer) {
+      clearInterval(authState.ownerPollTimer);
+      authState.ownerPollTimer = null;
+    }
+    if (authState.staffSettingsTimer) {
+      clearTimeout(authState.staffSettingsTimer);
+      authState.staffSettingsTimer = null;
+    }
+    if (authState.resumeSyncTimer) {
+      clearTimeout(authState.resumeSyncTimer);
+      authState.resumeSyncTimer = null;
+    }
+    authState.ownerRealtimeConnected = false;
+    authState.staffRealtimeConnected = false;
     const client = getClient();
     if (!client) return;
     if (authState.realtimeChannel) {
@@ -1863,10 +1895,6 @@
     if (authState.staffSettingsChannel) {
       try { client.removeChannel(authState.staffSettingsChannel); } catch (e) { /* ignore */ }
       authState.staffSettingsChannel = null;
-    }
-    if (authState.staffPollTimer) {
-      clearInterval(authState.staffPollTimer);
-      authState.staffPollTimer = null;
     }
   }
 
@@ -2061,6 +2089,54 @@
     } catch (e) { /* ignore */ }
   }
 
+  async function refreshOwnerStateSilently(getStateFn) {
+    if (
+      authState.mode !== 'owner' ||
+      authState.inspectingOwner ||
+      authState.cloudLoadFailed ||
+      authState.syncInFlight ||
+      authState.pushInFlight ||
+      authState.ownerRefreshInFlight ||
+      authState.pendingSettings ||
+      (authState.pendingDates && authState.pendingDates.size > 0)
+    ) {
+      return false;
+    }
+    const ownerUserId = getEffectiveOwnerId();
+    const salonId = getEffectiveSalonId();
+    if (!ownerUserId || !salonId) return false;
+    authState.ownerRefreshInFlight = true;
+    try {
+      const curState = getStateFn ? getStateFn() : storage.loadState();
+      const prevSettingsJson = authState.lastSyncedSettingsJson || '';
+      const prevDatesJsonStr = JSON.stringify(authState.lastSyncedDatesJson || {});
+      const cloudRes = await fetchCloudStateForOwner(ownerUserId, curState, salonId);
+      if (!cloudRes || !cloudRes.hasCloudData || !cloudRes.state) return false;
+      const nextSettingsJson = authState.lastSyncedSettingsJson || '';
+      const nextDatesJsonStr = JSON.stringify(authState.lastSyncedDatesJson || {});
+      if (prevSettingsJson === nextSettingsJson && prevDatesJsonStr === nextDatesJsonStr) {
+        return false;
+      }
+      if (cloudRes.state.settings && cloudRes.state.settings.appName) {
+        setCachedSalonName(salonId, cloudRes.state.settings.appName);
+      }
+      authState.applyingRemote = true;
+      try {
+        storage.saveStateRaw(cloudRes.state);
+        if (typeof authState.onStateReplaced === 'function') {
+          authState.onStateReplaced(cloudRes.state);
+        }
+      } finally {
+        authState.applyingRemote = false;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      authState.ownerRefreshInFlight = false;
+    }
+  }
+
   function subscribeOwnerDataRealtime(ownerUserId, getStateFn, salonId) {
     const client = getClient();
     const sid = salonId || DEFAULT_SALON_ID;
@@ -2068,6 +2144,11 @@
     if (authState.realtimeChannel) {
       try { client.removeChannel(authState.realtimeChannel); } catch (e) { /* ignore */ }
     }
+    if (authState.ownerPollTimer) {
+      clearInterval(authState.ownerPollTimer);
+      authState.ownerPollTimer = null;
+    }
+    authState.ownerRealtimeConnected = false;
 
     authState.realtimeChannel = client
       .channel('salon-sync-' + ownerUserId + '-' + sid)
@@ -2177,7 +2258,17 @@
           authState.applyingRemote = false;
         }
       })
-      .subscribe();
+      .subscribe(function (status) {
+        authState.ownerRealtimeConnected = status === 'SUBSCRIBED';
+      });
+
+    authState.ownerPollTimer = setInterval(function () {
+      if (authState.mode !== 'owner' || authState.inspectingOwner) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (authState.ownerRealtimeConnected) return;
+      refreshOwnerStateSilently(getStateFn);
+    }, 25000);
   }
 
   async function handleStaffCodeVersionChanged() {
@@ -2210,6 +2301,11 @@
       clearInterval(authState.staffPollTimer);
       authState.staffPollTimer = null;
     }
+    if (authState.staffSettingsTimer) {
+      clearTimeout(authState.staffSettingsTimer);
+      authState.staffSettingsTimer = null;
+    }
+    authState.staffRealtimeConnected = false;
     const filterExpr = staffRow.id
       ? 'id=eq.' + staffRow.id
       : 'email=eq.' + normalizeEmail(staffRow.email);
@@ -2282,11 +2378,10 @@
         }
       );
 
-      let staffSettingsTimer = null;
       const scheduleStaffSettingsReload = function () {
         if (authState.mode !== 'staff') return;
-        clearTimeout(staffSettingsTimer);
-        staffSettingsTimer = setTimeout(function () {
+        clearTimeout(authState.staffSettingsTimer);
+        authState.staffSettingsTimer = setTimeout(function () {
           loadStaffStateFromServer();
         }, 250);
       };
@@ -2308,6 +2403,27 @@
           function (payload) {
             const row = (payload && (payload.new || payload.old)) || null;
             if (row && (row.salon_id || DEFAULT_SALON_ID) !== staffSalonId) return;
+            scheduleStaffSettingsReload();
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'daily_records', filter: 'user_id=eq.' + staffOwnerId },
+          function (payload) {
+            const row = (payload && (payload.new || payload.old)) || null;
+            if (row && (row.salon_id || DEFAULT_SALON_ID) !== staffSalonId) return;
+            const isMgrLive = Boolean(
+              authState.staffAccess &&
+              (authState.staffAccess.is_manager === true || String(authState.staffAccess.role || '').trim().toLowerCase() === 'manager')
+            );
+            if (
+              isMgrLive &&
+              row &&
+              row.work_date === utils.todayISO() &&
+              (authState.managerSaveInFlight || Date.now() - (authState.lastManagerSaveTs || 0) < 2500)
+            ) {
+              return;
+            }
             scheduleStaffSettingsReload();
           }
         )
@@ -2347,13 +2463,17 @@
           authState.applyingRemote = false;
         }
       })
-      .subscribe();
+      .subscribe(function (status) {
+        authState.staffRealtimeConnected = status === 'SUBSCRIBED';
+      });
 
       authState.staffPollTimer = setInterval(function () {
         if (authState.mode !== 'staff') return;
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (authState.staffRealtimeConnected && Date.now() - (authState.lastStaffSyncAt || 0) < 60000) return;
         loadStaffStateFromServer();
-      }, 60000);
+      }, 20000);
     }
 
     authState.staffChannel = channel.subscribe();
@@ -3122,6 +3242,7 @@
           }
         });
       }      if (typeof authState.onStateReplaced === 'function') authState.onStateReplaced(base);
+      authState.lastStaffSyncAt = Date.now();
       return true;
     } catch (err) {
       console.error('loadStaffStateFromServer error:', err);
@@ -6829,38 +6950,65 @@
       }
     });
 
-    window.addEventListener('online', async function () {
-      // Connection is back: push offline edits first, then re-verify the role / reload cloud data.
-      if (!authState.offlineFallback && !authState.cloudLoadFailed) return;
-      try {
-        if (authState.mode === 'owner' && !authState.cloudLoadFailed) {
-          await flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
+    const scheduleResumeBackgroundSync = function () {
+      if (authState.mode !== 'owner' && authState.mode !== 'staff') return;
+      clearTimeout(authState.resumeSyncTimer);
+      authState.resumeSyncTimer = setTimeout(function () {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (authState.mode === 'staff') {
+          verifyStaffCodeVersionOnResume();
+          loadStaffStateFromServer();
+        } else if (authState.mode === 'owner' && !authState.cloudLoadFailed && !authState.inspectingOwner) {
+          if (authState.pendingSettings || (authState.pendingDates && authState.pendingDates.size > 0)) {
+            flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
+          } else {
+            refreshOwnerStateSilently(getStateFn);
+          }
         }
-      } catch (e) { /* ignore */ }
-      try {
-        await resolveAuthenticatedSession(authState.session, getStateFn);
-      } catch (e) {
-        console.error('online re-verify error:', e);
-      }
-    });
+      }, 350);
+    };
 
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') {
-        verifyStaffCodeVersionOnResume();
-      } else if (document.visibilityState === 'hidden') {
+    if (typeof window !== 'undefined' && !window.__soLuongRealtimeFallbackBound) {
+      window.__soLuongRealtimeFallbackBound = true;
+      window.addEventListener('online', async function () {
+        // Connection is back: push offline edits first, then re-verify or silently sync.
+        if (authState.offlineFallback || authState.cloudLoadFailed) {
+          try {
+            if (authState.mode === 'owner' && !authState.cloudLoadFailed) {
+              await flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
+            }
+          } catch (e) { /* ignore */ }
+          try {
+            await resolveAuthenticatedSession(authState.session, getStateFn);
+          } catch (e) {
+            console.error('online re-verify error:', e);
+          }
+          return;
+        }
+        scheduleResumeBackgroundSync();
+      });
+
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            scheduleResumeBackgroundSync();
+          } else if (document.visibilityState === 'hidden') {
+            if (authState.pendingSettings || authState.pendingDates.size > 0) {
+              clearTimeout(authState.syncTimer);
+              flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
+            }
+          }
+        });
+      }
+
+      window.addEventListener('pagehide', function () {
         if (authState.pendingSettings || authState.pendingDates.size > 0) {
           clearTimeout(authState.syncTimer);
           flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
         }
-      }
-    });
-
-    window.addEventListener('pagehide', function () {
-      if (authState.pendingSettings || authState.pendingDates.size > 0) {
-        clearTimeout(authState.syncTimer);
-        flushPendingSync(authState.latestStateToSync || (getStateFn ? getStateFn() : null));
-      }
-    });
+      });
+    }
   }
 
   async function createBackupTransferCode(fromOwnerUserId, toEmail, hours) {
