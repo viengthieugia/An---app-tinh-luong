@@ -1972,6 +1972,45 @@ body {
 .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
 #overview-kpi-grid,
 #overview-today-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#overview-today-kpi-grid { align-items: start; }
+
+.today-emp-kpi-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 2px 0;
+}
+
+.today-emp-kpi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(15, 23, 42, 0.08);
+}
+
+.today-emp-kpi-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.today-emp-kpi-name {
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.today-emp-kpi-val {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
 
 .kpi-card {
   background: var(--surface);
@@ -5292,16 +5331,24 @@ button.emp-stat-box.is-clickable:active {
   }
   .emp-daily-grid { grid-template-columns: minmax(0, 1fr); }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #overview-kpi-grid,
-  #overview-today-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  #overview-kpi-grid .kpi-card,
-  #overview-today-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
-  #overview-kpi-grid .kpi-label,
-  #overview-today-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
-  #overview-kpi-grid .kpi-value,
-  #overview-today-kpi-grid .kpi-value { font-size: 17.5px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
-  #overview-kpi-grid .kpi-sub,
-  #overview-today-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
+  #overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #overview-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
+  #overview-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
+  #overview-kpi-grid .kpi-value { font-size: 17.5px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
+  #overview-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
+  #overview-today-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+  }
+  #overview-today-kpi-grid .kpi-card {
+    padding: 11px 12px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+  #overview-today-kpi-grid .kpi-label { font-size: 12px; line-height: 1.25; }
+  #overview-today-kpi-grid .kpi-value { font-size: 20px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.18; word-break: break-word; overflow-wrap: anywhere; }
+  #overview-today-kpi-grid .kpi-sub { font-size: 11px; line-height: 1.25; }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
   .btn { min-height: 40px; }

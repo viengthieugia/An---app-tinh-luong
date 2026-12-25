@@ -4099,6 +4099,28 @@
     const totalExpenseVal = revSalExpense + bonusExpense + opExpVal + reviewExpense;
 
     const todaySummary = getOverviewTodayFinanceSummary();
+    const todayEmpRows = Array.isArray(todaySummary.employeeRows) ? todaySummary.employeeRows : [];
+    const todayEmpListHTML = todayEmpRows.length
+      ? '<div class="today-emp-kpi-list">' +
+        todayEmpRows
+          .map(function (r) {
+            const valText = r.isOffDay && r.revenue === 0 ? 'Nghỉ' : utils.formatPLN(r.revenue);
+            const valCls =
+              r.isOffDay && r.revenue === 0
+                ? 'text-muted'
+                : r.revenue > 0
+                ? 'text-primary fw-700'
+                : 'text-muted';
+            return (
+              '<div class="today-emp-kpi-row">' +
+              '  <span class="today-emp-kpi-name">' + utils.escapeHTML(r.employeeName) + '</span>' +
+              '  <span class="today-emp-kpi-val money ' + valCls + '">' + utils.escapeHTML(valText) + '</span>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '<div class="small text-muted">Chưa có nhân viên</div>';
 
     const todayKpiCardsMap = {
       todayRevenue: kpiCard(
@@ -4107,16 +4129,7 @@
         'Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · TM + Thẻ',
         'highlight kpi-value-black',
         'todayRevenue'
-      )
-    };
-    const todayKpiOrder = getOverviewTodayKPIOrder();
-    const hasCustomTodayKPIOrder = isOverviewTodayKPIOrderCustomized(todayKpiOrder);
-    const isOverviewTodayKpiEdit = Boolean(uiState.overviewTodayKpiEditMode);
-    const orderedTodayKPICardsHTML = todayKpiOrder
-      .map(function (key) { return todayKpiCardsMap[key] || ''; })
-      .join('');
-
-    const kpiCardsMap = {
+      ),
       totalCashRemaining: kpiCard(
         'Tổng tiền mặt còn lại',
         todaySummary.totalCashRemaining < 0
@@ -4126,6 +4139,21 @@
         todaySummary.totalCashRemaining < 0 ? 'loss-card kpi-value-red' : 'owner-card kpi-value-green',
         'totalCashRemaining'
       ),
+      todayEmployees:
+        '<div class="kpi-card highlight kpi-value-black today-employees-kpi-card" data-kpi-key="todayEmployees">' +
+        '  <div class="kpi-label">Các nhân viên</div>' +
+        todayEmpListHTML +
+        '  <div class="kpi-sub">Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · Tiền làm từng NV</div>' +
+        '</div>'
+    };
+    const todayKpiOrder = getOverviewTodayKPIOrder();
+    const hasCustomTodayKPIOrder = isOverviewTodayKPIOrderCustomized(todayKpiOrder);
+    const isOverviewTodayKpiEdit = Boolean(uiState.overviewTodayKpiEditMode);
+    const orderedTodayKPICardsHTML = todayKpiOrder
+      .map(function (key) { return todayKpiCardsMap[key] || ''; })
+      .join('');
+
+    const kpiCardsMap = {
       revenue: kpiCard(
         'Tổng doanh thu',
         utils.formatPLN(totals.revenue),
@@ -4229,10 +4257,6 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Tổng quan hoạt động tháng hiện tại</h2>' +
-      '  </div>' +
-      '  <div class="btn-group">' +
-      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">' + renderAppIcon('daily') + ' Ghi sổ</button>' +
-      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">' + renderAppIcon('payroll') + ' Xem bảng lương</button>' +
       '  </div>' +
       '</div>' +
 
@@ -5528,11 +5552,12 @@
 
   const OVERVIEW_TODAY_KPI_ORDER_KEY = 'salon_overview_today_kpi_order_v1';
   const DEFAULT_OVERVIEW_TODAY_KPI_ORDER = [
-    'todayRevenue'
+    'todayRevenue',
+    'totalCashRemaining',
+    'todayEmployees'
   ];
   const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
   const DEFAULT_OVERVIEW_KPI_ORDER = [
-    'totalCashRemaining',
     'revenue',
     'bonus',
     'tip',
@@ -5994,6 +6019,44 @@
     );
     const totalCashRemaining = uncollectedCash + todayAvailableCash;
 
+    const activeEmps = getActiveEmployees();
+    const employeeRows = activeEmps.map(function (emp) {
+      const empEntries = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).filter(function (e) {
+        return e && e.date === todayISO && e.employeeId === emp.id;
+      });
+      let empCash = 0;
+      let empCard = 0;
+      let empRev = 0;
+      let empTip = 0;
+      let hasWorkEntry = false;
+      let hasOffDayEntry = false;
+      empEntries.forEach(function (e) {
+        if (e.isOffDay === true) {
+          hasOffDayEntry = true;
+          return;
+        }
+        hasWorkEntry = true;
+        const hasSplit = e.cash !== undefined || e.card !== undefined;
+        const cVal = hasSplit ? Math.max(0, Math.trunc(Number(e.cash) || 0)) : 0;
+        const kVal = hasSplit ? Math.max(0, Math.trunc(Number(e.card) || 0)) : 0;
+        const rVal = hasSplit ? (cVal + kVal) : Math.max(0, Math.trunc(Number(e.revenue) || 0));
+        const tVal = Math.max(0, Math.trunc(Number(e.tip) || 0));
+        empCash += cVal;
+        empCard += kVal;
+        empRev += rVal;
+        empTip += tVal;
+      });
+      return {
+        employeeId: emp.id,
+        employeeName: emp.name || 'Nhân viên',
+        cash: empCash,
+        card: empCard,
+        revenue: empRev,
+        tip: empTip,
+        isOffDay: !hasWorkEntry && hasOffDayEntry
+      };
+    });
+
     return {
       todayISO: todayISO,
       todayCash: todayCash,
@@ -6002,7 +6065,8 @@
       todayExpenses: todayExpenses,
       todayAvailableCash: todayAvailableCash,
       uncollectedCash: uncollectedCash,
-      totalCashRemaining: totalCashRemaining
+      totalCashRemaining: totalCashRemaining,
+      employeeRows: employeeRows
     };
   }
 
@@ -6018,6 +6082,47 @@
           '  <div class="summary-line"><span>Tiền chi tiêu trong ngày</span><strong class="money text-danger">' + (td.todayExpenses > 0 ? '-' + utils.formatPLN(td.todayExpenses, true) : '0') + '</strong></div>' +
           '  <div class="summary-line"><span>Tiền mặt hiện có trong ngày <span class="small text-muted">(TM − Chi tiêu)</span></span><strong class="money ' + (td.todayAvailableCash < 0 ? 'text-danger' : 'text-success') + '">' + utils.formatSignedPLN(td.todayAvailableCash, true) + '</strong></div>' +
           '  <div class="summary-line total"><span>Tổng doanh thu ngày <span class="small text-muted">(TM + Thẻ)</span></span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(td.todayRevenue, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
+    if (kpiKey === 'todayEmployees') {
+      const td = getOverviewTodayFinanceSummary();
+      const rows = Array.isArray(td.employeeRows) ? td.employeeRows : [];
+      let sumEmpRev = 0;
+      const rowsHTML = rows.length
+        ? rows
+            .map(function (r) {
+              sumEmpRev += r.revenue || 0;
+              const subParts = [];
+              if (r.cash > 0) subParts.push('TM: ' + utils.formatPLN(r.cash));
+              if (r.card > 0) subParts.push('Thẻ: ' + utils.formatPLN(r.card));
+              if (r.tip > 0) subParts.push('Tip: +' + utils.formatPLN(r.tip));
+              if (r.isOffDay && r.revenue === 0) subParts.push('Nghỉ phép');
+              return (
+                '<div class="cash-history-item">' +
+                '  <div class="cash-history-main">' +
+                '    <div class="fw-600">' + utils.escapeHTML(r.employeeName) + '</div>' +
+                (subParts.length ? '    <div class="small text-muted">' + utils.escapeHTML(subParts.join(' · ')) + '</div>' : '') +
+                '  </div>' +
+                '  <div class="money fw-700 ' + (r.revenue > 0 ? 'text-primary' : 'text-muted') + '">' +
+                (r.isOffDay && r.revenue === 0 ? 'Nghỉ' : utils.formatPLN(r.revenue, true)) +
+                '  </div>' +
+                '</div>'
+              );
+            })
+            .join('')
+        : '<div class="empty-state">Chưa có nhân viên đang làm việc.</div>';
+      openModal({
+        title: '👥 Tiền làm hôm nay (' + utils.formatDateVN(td.todayISO).slice(0, 5) + ')',
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          rowsHTML +
+          '</div>' +
+          '<div class="payslip-summary-box mt-2">' +
+          '  <div class="summary-line total"><span>Tổng doanh thu các nhân viên</span><strong class="money text-primary">' + utils.formatPLN(sumEmpRev, true) + '</strong></div>' +
           '</div>',
         buttons: [{ label: 'Đóng', className: 'btn-primary' }]
       });
@@ -9387,18 +9492,13 @@
     'netPay',
     'revenueSalary',
     'totalRevenue',
-    'baseSalary',
     'unpaidTip',
     'review',
     'penalty',
     'advance',
     'support',
     'bonus',
-    'ownerRemaining',
-    'actions',
-    'period',
-    'status',
-    'offDays'
+    'ownerRemaining'
   ];
   let payrollColOrderCache = null;
 
