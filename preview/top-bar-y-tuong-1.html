@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Duyệt 10 Mẫu Top Bar Mobile (390×844) — Ý tưởng 1: Vòm trung tâm lồi xuống</title>
+  <style>
+    :root {
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --gold-dark: #8c6208;
+      --gold-mid: #d4af37;
+      --gold-light: #fce38a;
+      --ivory-1: #ffffff;
+      --ivory-2: #f4efe6;
+      --ivory-3: #e7dec8;
+      --nav-muted: #8a93a2;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 60px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page-head {
+      max-width: 1360px;
+      margin: 0 auto 22px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 18px 22px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+    .page-head h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      color: var(--gold-dark);
+    }
+    .page-head p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+    .flow-note {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #fbf7ee;
+      border: 1px solid #e7dec8;
+      color: var(--gold-dark);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .gallery {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(390px, 1fr));
+      gap: 24px;
+      justify-items: center;
+    }
+
+    .sample-wrap {
+      width: 390px;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sample-meta {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sample-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sample-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      white-space: nowrap;
+    }
+    .sample-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* 390px Phone Viewport Card */
+    .phone-frame {
+      width: 390px;
+      max-width: 100%;
+      height: 360px;
+      background: #f1f5f9;
+      border-radius: 26px;
+      border: 2px solid #cbd5e1;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Top Bar Common Base (Always flush with top edge, arch ONLY curves DOWNWARD) */
+    .top-bar-zone {
+      position: relative;
+      width: 100%;
+      z-index: 5;
+      flex-shrink: 0;
+    }
+
+    .top-bar-bg {
+      position: relative;
+      width: 100%;
+      height: 64px;
+      display: flex;
+      align-items: stretch;
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.06));
+    }
+
+    .top-wing {
+      flex: 1;
+      height: 64px;
+      background: #ffffff;
+    }
+
+    .top-arch-svg {
+      width: 132px;
+      height: 88px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .top-bar-content {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 64px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 94px 1fr 1fr;
+      align-items: center;
+      padding: 0 6px;
+      z-index: 6;
+    }
+
+    /* Squircle 3D Nav Button (Synced 100% with .mobile-nav) */
+    .tb-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 4px 0 2px;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      color: var(--nav-muted);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tb-btn .tb-icon {
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.92;
+      transition: transform 0.16s ease;
+    }
+    .tb-btn:hover .tb-icon {
+      transform: translateY(-1px);
+    }
+    .tb-btn .tb-label {
+      font-size: 11px;
+      line-height: 1.1;
+      font-weight: 500;
+      color: var(--nav-muted);
+      white-space: nowrap;
+    }
+    .tb-btn.is-active .tb-label {
+      color: var(--gold-dark);
+      font-weight: 700;
+    }
+
+    /* Center Circular Logo Orb (Strict 1:1 Circle, never squished) */
+    .tb-center-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      position: relative;
+      height: 100%;
+    }
+    .tb-orb {
+      width: 56px;
+      height: 56px;
+      aspect-ratio: 1 / 1;
+      margin-top: 12px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #FFFFFF 0%, #F4EFE6 52%, #D4AF37 100%);
+      box-shadow:
+        0 8px 20px rgba(166, 124, 30, 0.35),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+        inset 0 -2px 4px rgba(140, 98, 8, 0.25);
+      display: grid;
+      place-items: center;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .tb-orb img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      display: block;
+      background: #fff;
+    }
+
+    /* Salon Name Variants */
+    .salon-name-row {
+      display: flex;
+      justify-content: center;
+      margin-top: 14px;
+      padding: 0 12px;
+      position: relative;
+      z-index: 4;
+    }
+    .salon-name-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid #e7dec8;
+      box-shadow: 0 2px 6px rgba(140, 98, 8, 0.1);
+      color: var(--gold-dark);
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Sample Body Content */
+    .mock-body {
+      padding: 10px 14px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+    }
+    .mock-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .mock-card strong { color: var(--text); font-size: 13px; }
+
+    /* Matching Bottom Tab Bar (Synced Reference) */
+    .mock-bottom-nav {
+      position: relative;
+      height: 62px;
+      width: 100%;
+      display: flex;
+      align-items: flex-end;
+      flex-shrink: 0;
+    }
+    .mock-bottom-bg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      filter: drop-shadow(0 -4px 12px rgba(0, 0, 0, 0.06));
+      pointer-events: none;
+    }
+    .mock-bottom-wing { flex: 1; height: 62px; background: #fff; }
+    .mock-bottom-notch { width: 120px; height: 62px; display: block; flex-shrink: 0; }
+    .mock-bottom-orb {
+      position: absolute;
+      top: -20px;
+      left: 50%;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #FFFFFF 0%, #F4EFE6 52%, #D4AF37 100%);
+      box-shadow: 0 8px 20px rgba(166, 124, 30, 0.35), inset 0 1.5px 2px rgba(255, 255, 255, 0.9);
+      pointer-events: none;
+    }
+    .mock-bottom-items {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 62px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      align-items: center;
+      text-align: center;
+      font-size: 10.5px;
+      color: var(--nav-muted);
+      font-weight: 500;
+    }
+    .mock-bottom-items .b-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .mock-bottom-items .b-item.active {
+      color: var(--gold-dark);
+      font-weight: 700;
+      transform: translateY(-10px);
+    }
+
+    /* ==================== VARIANT OVERRIDES ==================== */
+    /* V2: Deep Arch + 62px Orb */
+    .v2 .top-arch-svg { width: 142px; height: 96px; }
+    .v2 .tb-orb { width: 62px; height: 62px; margin-top: 10px; }
+    .v2 .salon-name-row { margin-top: 18px; }
+
+    /* V3: Wide Arch enclosing Logo + Salon Name inside the arch */
+    .v3 .top-bar-content { grid-template-columns: 1fr 1fr 136px 1fr 1fr; }
+    .v3 .top-arch-svg { width: 156px; height: 98px; }
+    .v3 .tb-orb { width: 46px; height: 46px; margin-top: 8px; }
+    .v3 .tb-inner-name {
+      margin-top: 4px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--gold-dark);
+      white-space: nowrap;
+      text-shadow: 0 1px 0 #fff;
+    }
+
+    /* V4: Horizontal Ivory-Gold Pill Buttons */
+    .v4 .top-bar-content {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 66px minmax(0, 1fr) minmax(0, 1fr);
+      gap: 3px;
+      padding: 0 4px;
+    }
+    .v4 .tb-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 28px;
+      min-width: 0;
+      padding: 0 4px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #F4EFE6 65%, #E7DEC8 100%);
+      border: 1px solid #D4AF37;
+      box-shadow: 0 2px 5px rgba(140, 98, 8, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--gold-dark);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .v4 .tb-pill svg { width: 12px; height: 12px; flex-shrink: 0; }
+    .v4 .tb-orb { width: 52px; height: 52px; margin-top: 10px; }
+
+    /* V5: Ribbon Subtitle Strip below bar */
+    .v5 .salon-ribbon {
+      margin-top: 18px;
+      text-align: center;
+      padding: 4px 12px;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, #FBF7EE 25%, #FBF7EE 75%, rgba(255,255,255,0) 100%);
+      border-bottom: 1px solid rgba(212, 175, 55, 0.28);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--gold-dark);
+    }
+
+    /* V6: Bold 3D Gold Rim */
+    .v6 .top-wing { border-bottom: 1.5px solid #e6c66a; }
+    .v6 .tb-orb {
+      width: 58px;
+      height: 58px;
+      margin-top: 10px;
+      border: 2px solid #d4af37;
+      box-shadow:
+        0 10px 22px rgba(166, 124, 30, 0.42),
+        0 0 0 3px rgba(255, 255, 255, 0.92),
+        inset 0 2px 3px rgba(255, 255, 255, 0.95);
+    }
+    .v6 .salon-name-row { margin-top: 16px; }
+
+    /* V7: Ultra-Compact (Name tucked right below orb) */
+    .v7 .top-bar-bg, .v7 .top-wing, .v7 .top-bar-content { height: 58px; }
+    .v7 .top-bar-content { grid-template-columns: 1fr 1fr 106px 1fr 1fr; }
+    .v7 .top-arch-svg { width: 132px; height: 86px; }
+    .v7 .tb-orb { width: 46px; height: 46px; margin-top: 6px; }
+    .v7 .tb-inner-name {
+      margin-top: 3px;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--gold-dark);
+      background: rgba(255, 255, 255, 0.95);
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid #e7dec8;
+      white-space: nowrap;
+    }
+
+    /* V8: Larger 34px Squircle Icons + Crisp Dark Slate Labels */
+    .v8 .tb-btn .tb-icon { width: 34px; height: 34px; }
+    .v8 .tb-btn .tb-label { font-size: 10.5px; font-weight: 700; color: #5b6472; }
+    .v8 .tb-orb { width: 58px; height: 58px; margin-top: 10px; }
+    .v8 .salon-name-row { margin-top: 16px; }
+
+    /* V9: Warm Ivory Gradient Top Bar */
+    .v9 .top-wing {
+      background: linear-gradient(180deg, #FFFFFF 0%, #FBF8F1 100%);
+    }
+    .v9 .tb-orb { width: 56px; height: 56px; margin-top: 11px; }
+    .v9 .salon-name-pill {
+      background: linear-gradient(180deg, #FFFFFF 0%, #F4EFE6 100%);
+      border-color: #d4af37;
+    }
+
+    /* V10: Shallow Elegant Curve + Minimal White-Gold Badge */
+    .v10 .top-bar-bg, .v10 .top-wing, .v10 .top-bar-content { height: 60px; }
+    .v10 .top-arch-svg { width: 124px; height: 76px; }
+    .v10 .tb-orb { width: 52px; height: 52px; margin-top: 10px; }
+    .v10 .salon-name-row { margin-top: 10px; }
+    .v10 .salon-name-pill {
+      font-size: 12px;
+      padding: 2px 10px;
+      border-color: rgba(212, 175, 55, 0.55);
+    }
+
+    /* Preview Toast */
+    .preview-toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 99;
+      text-align: center;
+      max-width: 90vw;
+    }
+    .preview-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Shared Ivory Gold 3D SVG Defs (Synced with index.html .mobile-nav) -->
+  <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <defs>
+      <linearGradient id="ig-squircle-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FFFFFF" />
+        <stop offset="55%" stop-color="#F4EFE6" />
+        <stop offset="100%" stop-color="#E7DEC8" />
+      </linearGradient>
+      <linearGradient id="ig-gold-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FCE38A" />
+        <stop offset="50%" stop-color="#D4AF37" />
+        <stop offset="100%" stop-color="#A67C1E" />
+      </linearGradient>
+      <linearGradient id="ig-gold-3d" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FCE38A" />
+        <stop offset="50%" stop-color="#D4AF37" />
+        <stop offset="100%" stop-color="#8C6208" />
+      </linearGradient>
+      <filter id="ig-emboss" x="-15%" y="-15%" width="130%" height="135%">
+        <feDropShadow dx="0" dy="0.9" stdDeviation="0.6" flood-color="#7A5206" flood-opacity="0.34" />
+      </filter>
+    </defs>
+  </svg>
+
+  <div class="page-head">
+    <h1>Duyệt 10 Mẫu Top Bar Mobile (390×844) — Ý tưởng 1: Vòm trung tâm lồi xuống</h1>
+    <p>
+      Đồng bộ 100% bảng màu Trắng / Kem Ivory / Vàng Gold 3D &amp; bóng đổ với thanh điều hướng dưới cùng (<code>.mobile-nav</code>).
+      Mép trên bám sát cạnh trên màn hình; phần vòm trung tâm <strong>chỉ lồi xuống dưới</strong> chứa logo tròn 1:1.
+      Bên trái: <strong>Trang chủ</strong> + <strong>Hoàn tác</strong>; bên phải: <strong>Làm việc</strong> + <strong>Chấm công</strong>.
+    </p>
+    <div class="flow-note">💡 Luồng nút Chấm công (đã đổi từ Cài đặt): Bấm "Chấm công" → Chuyển sang máy chấm công (bạn có thể bấm thử trực tiếp trên các mẫu bên dưới).</div>
+  </div>
+
+  <div id="gallery" class="gallery"></div>
+  <div id="preview-toast" class="preview-toast"></div>
+
+  <script>
+    (function () {
+      const variants = [
+        {
+          cls: 'v1',
+          num: 'Mẫu 01',
+          tag: 'Sát Bottom Bar nhất',
+          desc: 'Vòm lồi xuống 22px, orb logo 56px, 4 nút squircle 3D giống hệt thanh dưới, tên salon pill gọn ngay dưới vòm.',
+          archPath: 'M 0 0 L 132 0 L 132 64 L 118 64 C 98 64, 94 86, 66 86 C 38 86, 34 64, 14 64 L 0 64 Z',
+          archFill: '#ffffff',
+          nameMode: 'pill'
+        },
+        {
+          cls: 'v2',
+          num: 'Mẫu 02',
+          tag: 'Orb lớn 62px',
+          desc: 'Vòm lồi sâu hơn (28px) chứa orb 62×62px bằng đúng kích thước orb nổi của thanh dưới, logo nổi bật nhất.',
+          archPath: 'M 0 0 L 142 0 L 142 64 L 128 64 C 106 64, 102 92, 71 92 C 40 92, 36 64, 14 64 L 0 64 Z',
+          archFill: '#ffffff',
+          nameMode: 'pill'
+        },
+        {
+          cls: 'v3',
+          num: 'Mẫu 03',
+          tag: 'Tên salon trong vòm',
+          desc: 'Vòm lồi rộng hơn ôm gọn cả logo tròn 46px và tên salon ngay bên dưới logo bên trong phần vòm trắng.',
+          archPath: 'M 0 0 L 156 0 L 156 64 L 144 64 C 122 64, 118 96, 78 96 C 38 96, 34 64, 12 64 L 0 64 Z',
+          archFill: '#ffffff',
+          nameMode: 'inside'
+        },
+        {
+          cls: 'v4',
+          num: 'Mẫu 04',
+          tag: 'Nút Pill ngang 3D',
+          desc: '4 nút dạng pill ngang nền kem viền vàng 3D (icon cạnh chữ), cảm giác bấm chắc tay, vòm trung tâm gọn.',
+          archPath: 'M 0 0 L 132 0 L 132 64 L 118 64 C 98 64, 94 86, 66 86 C 38 86, 34 64, 14 64 L 0 64 Z',
+          archFill: '#ffffff',
+          pillButtons: true,
+          nameMode: 'pill'
+        },
+        {
+          cls: 'v5',
+          num: 'Mẫu 05',
+          tag: 'Ruy-băng tên salon',
+          desc: 'Vòm lồi chuẩn + dải ruy-băng kem vàng mỏng trải ngang ngay bên dưới để tên salon thoáng và dễ đọc.',
+          archPath: 'M 0 0 L 132 0 L 132 64 L 118 64 C 98 64, 94 86, 66 86 C 38 86, 34 64, 14 64 L 0 64 Z',
+          archFill: '#ffffff',
+          nameMode: 'ribbon'
+        },
+        {
+          cls: 'v6',
+          num: 'Mẫu 06',
+          tag: 'Viền Gold 3D đậm',
+          desc: 'Thêm đường chỉ vàng gold mảnh dưới mép thanh và viền kép vàng cho orb trung tâm, tăng độ sang trọng & nổi khối.',
+          archPath: 'M 0 0 L 132 0 L 132 64 L 118 64 C 98 64, 94 88, 66 88 C 38 88, 34 64, 14 64 L 0 64 Z',
+          archFill: '#ffffff',
+          goldStroke: true,
+          nameMode: 'pill'
+        },
+        {
+          cls: 'v7',
+          num: 'Mẫu 07',
+          tag: 'Siêu gọn tiết kiệm chỗ',
+          desc: 'Thanh cao 58px, logo 48px và badge tên salon ôm sát ngay chân vòm, dành tối đa diện tích cho nội dung bên dưới.',
+          archPath: 'M 0 0 L 132 0 L 132 58 L 118 58 C 98 58, 94 82, 66 82 C 38 82, 34 58, 14 58 L 0 58 Z',
+          archFill: '#ffffff',
+          nameMode: 'inside'
+        },
+        {
+          cls: 'v8',
+          num: 'Mẫu 08',
+          tag: 'Icon 34px + Chữ đậm',
+          desc: 'Phóng nhẹ nút squircle lên 34px và chữ nhãn đậm màu xám xanh để dễ nhìn, dễ bấm nhanh khi thao tác 1 tay.',
+          archPath: 'M 0 0 L 132 0 L 132 64 L 118 64 C 98 64, 94 88, 66 88 C 38 88, 34 64, 14 64 L 0 64 Z',
+          archFill: '#ffffff',
+          nameMode: 'pill'
+        },
+        {
+          cls: 'v9',
+          num: 'Mẫu 09',
+          tag: 'Nền Ivory ấm đồng bộ',
+          desc: 'Nền thanh chuyển nhẹ từ trắng xuống kem ngà #FBF8F1 đồng điệu với bảng màu Ivory-Gold của các icon.',
+          archPath: 'M 0 0 L 132 0 L 132 64 L 118 64 C 98 64, 94 86, 66 86 C 38 86, 34 64, 14 64 L 0 64 Z',
+          archFill: '#FCF9F3',
+          nameMode: 'pill'
+        },
+        {
+          cls: 'v10',
+          num: 'Mẫu 10',
+          tag: 'Vòm nông thanh thoát',
+          desc: 'Vòm lồi xuống nhẹ nhàng (16px), logo 52px cân đối, tổng thể thanh mảnh, nhẹ mắt.',
+          archPath: 'M 0 0 L 124 0 L 124 60 L 112 60 C 94 60, 90 76, 62 76 C 34 76, 30 60, 12 60 L 0 60 Z',
+          archFill: '#ffffff',
+          nameMode: 'pill'
+        }
+      ];
+
+      function squircleIcon(kind) {
+        let inner = '';
+        if (kind === 'home') {
+          inner = '<path d="M16 7.5L7.5 14.5v9.8a1 1 0 0 0 1 1h5v-6h5v6h5a1 1 0 0 0 1-1v-9.8L16 7.5z"/>';
+        } else if (kind === 'undo') {
+          inner = '<path d="M12.5 11.5L7.5 16l5 4.5v-3h5.2a4.3 4.3 0 0 1 0 8.6H14v2.6h3.7a6.9 6.9 0 0 0 0-13.8h-5.2v-3.4z" transform="translate(0 -2)"/>';
+        } else if (kind === 'work') {
+          inner = '<rect x="8.2" y="12" width="15.6" height="11.5" rx="2.2"/><path d="M12.5 12V9.8a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5V12"/>';
+        } else if (kind === 'kiosk') {
+          inner = '<circle cx="16" cy="16" r="7.5"/><path d="M16 11.8v4.5l3 1.8" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" fill="none"/>';
+        }
+        return (
+          '<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">' +
+            '<rect x="2" y="2" width="28" height="28" rx="8" fill="url(#ig-squircle-bg)" stroke="url(#ig-gold-rim)" stroke-width="1.4"/>' +
+            '<rect x="3.2" y="3.2" width="25.6" height="25.6" rx="6.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="0.8"/>' +
+            '<g filter="url(#ig-emboss)" fill="url(#ig-gold-3d)">' + inner + '</g>' +
+          '</svg>'
+        );
+      }
+
+      function miniIcon(kind) {
+        if (kind === 'home') return '<svg viewBox="0 0 24 24" fill="url(#ig-gold-3d)"><path d="M12 4L4 11v9h5v-6h6v6h5v-9z"/></svg>';
+        if (kind === 'undo') return '<svg viewBox="0 0 24 24" fill="url(#ig-gold-3d)"><path d="M9 7L4 12l5 5v-3.2h5.2a3.2 3.2 0 1 1 0 6.4H12v2.4h2.2a5.6 5.6 0 0 0 0-11.2H9V7z"/></svg>';
+        if (kind === 'work') return '<svg viewBox="0 0 24 24" fill="url(#ig-gold-3d)"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8"/></svg>';
+        return '<svg viewBox="0 0 24 24" fill="url(#ig-gold-3d)"><circle cx="12" cy="12" r="8"/><path d="M12 7.5v5l3.2 2" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>';
+      }
+
+      function renderBtn(kind, label, v, active) {
+        const actionAttr = kind === 'kiosk' ? ' data-preview-kiosk="1"' : '';
+        if (v.pillButtons) {
+          return '<button type="button" class="tb-pill"' + actionAttr + '>' + miniIcon(kind) + '<span>' + label + '</span></button>';
+        }
+        return (
+          '<button type="button" class="tb-btn' + (active ? ' is-active' : '') + '"' + actionAttr + '>' +
+            '<span class="tb-icon">' + squircleIcon(kind) + '</span>' +
+            '<span class="tb-label">' + label + '</span>' +
+          '</button>'
+        );
+      }
+
+      const gallery = document.getElementById('gallery');
+      gallery.innerHTML = variants.map(function (v) {
+        const vw = v.archPath.match(/L (\d+) 0/);
+        const svgW = vw ? vw[1] : '132';
+        const svgH = v.cls === 'v2' ? '96' : (v.cls === 'v3' ? '98' : (v.cls === 'v10' ? '76' : '88'));
+        const goldLine = v.goldStroke
+          ? '<path d="' + v.archPath.replace(/^M 0 0 L \d+ 0 L \d+ \d+ /, 'M ' + svgW + ' 64 ') .replace(/ L 0 64 Z$/, '') + '" fill="none" stroke="#e6c66a" stroke-width="1.5"/>'
+          : '';
+
+        const nameAfter = v.nameMode === 'pill'
+          ? '<div class="salon-name-row"><span class="salon-name-pill">🏪 An Nails &amp; Spa</span></div>'
+          : (v.nameMode === 'ribbon'
+            ? '<div class="salon-ribbon">🏪 An Nails &amp; Spa</div>'
+            : '');
+
+        const nameInside = v.nameMode === 'inside'
+          ? '<div class="tb-inner-name">An Nails &amp; Spa</div>'
+          : '';
+
+        return (
+          '<div class="sample-wrap">' +
+            '<div class="sample-meta">' +
+              '<div class="sample-title"><span>' + v.num + '</span><span class="sample-tag">' + v.tag + '</span></div>' +
+              '<div class="sample-desc">' + v.desc + '</div>' +
+            '</div>' +
+            '<div class="phone-frame ' + v.cls + '">' +
+              '<div class="top-bar-zone">' +
+                '<div class="top-bar-bg">' +
+                  '<div class="top-wing"></div>' +
+                  '<svg class="top-arch-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" preserveAspectRatio="none">' +
+                    '<path d="' + v.archPath + '" fill="' + v.archFill + '"></path>' +
+                    goldLine +
+                  '</svg>' +
+                  '<div class="top-wing"></div>' +
+                '</div>' +
+                '<div class="top-bar-content">' +
+                  renderBtn('home', 'Trang chủ', v, false) +
+                  renderBtn('undo', 'Hoàn tác', v, false) +
+                  '<div class="tb-center-slot">' +
+                    '<div class="tb-orb"><img src="/icons/logo-v4.svg?v=15" alt="Logo Salon" /></div>' +
+                    nameInside +
+                  '</div>' +
+                  renderBtn('work', 'Làm việc', v, true) +
+                  renderBtn('kiosk', 'Chấm công', v, false) +
+                '</div>' +
+                nameAfter +
+              '</div>' +
+              '<div class="mock-body">' +
+                '<div class="mock-card"><span>Doanh thu hôm nay</span><strong>12.450 PLN</strong></div>' +
+                '<div class="mock-card"><span>Nhân viên đang làm</span><strong>4 / 5 thợ</strong></div>' +
+              '</div>' +
+              '<div class="mock-bottom-nav" aria-hidden="true">' +
+                '<div class="mock-bottom-bg">' +
+                  '<div class="mock-bottom-wing"></div>' +
+                  '<svg class="mock-bottom-notch" viewBox="0 0 120 66" preserveAspectRatio="none">' +
+                    '<path d="M 0 0 L 12 0 C 30 0, 34 23, 60 23 C 86 23, 90 0, 108 0 L 120 0 L 120 66 L 0 66 Z" fill="#ffffff"></path>' +
+                  '</svg>' +
+                  '<div class="mock-bottom-wing"></div>' +
+                '</div>' +
+                '<div class="mock-bottom-orb"></div>' +
+                '<div class="mock-bottom-items">' +
+                  '<div class="b-item"><span>Salon</span></div>' +
+                  '<div class="b-item"><span>Ghi sổ</span></div>' +
+                  '<div class="b-item active"><span>Tổng quan</span></div>' +
+                  '<div class="b-item"><span>Nhân viên</span></div>' +
+                  '<div class="b-item"><span>Cài đặt</span></div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      const toast = document.getElementById('preview-toast');
+      let toastTimer = null;
+      document.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-preview-kiosk="1"]');
+        if (!btn) return;
+        toast.textContent = '⏱️ Nút "Chấm công" → Chuyển sang máy chấm công (mẫu duyệt, chưa sửa app thật)';
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+      });
+    })();
+  </script>
+</body>
+</html>

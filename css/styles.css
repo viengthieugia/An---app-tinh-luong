@@ -2032,6 +2032,166 @@ body {
   font-weight: 700;
 }
 
+/* Mobile Top Navigation (Mẫu 2: Ivory Gold 3D Downward Arch + 62px Circular Logo Orb) */
+.mobile-top-nav {
+  display: none;
+  position: relative;
+  width: 100%;
+  z-index: 45;
+  padding-bottom: 4px;
+}
+
+.mobile-top-bg {
+  position: relative;
+  width: 100%;
+  height: 64px;
+  display: flex;
+  align-items: stretch;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.06));
+  pointer-events: none;
+}
+
+.mobile-top-wing {
+  flex: 1;
+  height: 64px;
+  background: #ffffff;
+}
+
+.mobile-top-arch-svg {
+  width: 142px;
+  height: 96px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.mobile-top-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 94px 1fr 1fr;
+  align-items: center;
+  padding: 0 6px;
+  z-index: 6;
+}
+
+.mtb-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 4px 0 2px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  color: #8A93A2;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mtb-btn:disabled,
+.mtb-btn.is-disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.mtb-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.92;
+  transition: transform 0.16s ease;
+}
+
+.mtb-btn:not(:disabled):active .mtb-icon {
+  transform: scale(0.95);
+}
+
+.mtb-label {
+  font-size: 11px;
+  line-height: 1.1;
+  font-weight: 500;
+  color: #8A93A2;
+  white-space: nowrap;
+}
+
+.mtb-btn.is-active .mtb-label {
+  color: #8C6208;
+  font-weight: 700;
+}
+
+.mtb-center-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  position: relative;
+  height: 100%;
+}
+
+.mtb-orb {
+  width: 62px;
+  height: 62px;
+  aspect-ratio: 1 / 1;
+  margin-top: 10px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #FFFFFF 0%, #F4EFE6 52%, #D4AF37 100%);
+  box-shadow:
+    0 8px 20px rgba(166, 124, 30, 0.35),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 4px rgba(140, 98, 8, 0.25);
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.mtb-orb img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  background: #ffffff;
+}
+
+.mobile-top-salon-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+  padding: 0 12px;
+  position: relative;
+  z-index: 4;
+}
+
+.mobile-top-salon-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e7dec8;
+  box-shadow: 0 2px 6px rgba(140, 98, 8, 0.1);
+  color: #8C6208;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
 .app-main {
   padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
 }
@@ -2286,6 +2446,32 @@ body {
 }
 
 /* Overview & Salon KPI Long-Press Drag Reorder */
+.overview-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  margin-bottom: 10px;
+}
+
+.overview-section-header .page-title {
+  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview-section-actions {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.overview-kpi-edit-hint {
+  margin: -4px 0 8px;
+}
+
 .overview-kpi-toolbar {
   display: flex;
   align-items: center;
@@ -4775,9 +4961,9 @@ button.emp-stat-box.is-clickable:active {
 }
 
 .emp-info-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .emp-info-pill {
@@ -4788,9 +4974,10 @@ button.emp-stat-box.is-clickable:active {
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  min-width: 78px;
-  max-width: 104px;
-  padding: 10px 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 10px 6px;
   border-radius: 14px;
   border: 1px solid var(--border-strong);
   background: var(--surface-alt);
@@ -4820,11 +5007,15 @@ button.emp-stat-box.is-clickable:active {
 
 .emp-info-pill-name {
   display: block;
+  width: 100%;
+  max-width: 100%;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .emp-info-pill:hover {
@@ -5417,6 +5608,33 @@ button.emp-stat-box.is-clickable:active {
 
 @media (max-width: 600px) {
   .hide-sm { display: none; }
+  .app-header {
+    background: transparent;
+    border-bottom: none;
+    box-shadow: none;
+  }
+  .app-header::before {
+    background: #ffffff;
+  }
+  .app-header .header-inner { display: none; }
+  .mobile-top-nav { display: block; }
+  body.is-employee-portal .app-header,
+  body.is-inspect-multi-salon .app-header,
+  body.is-staff-manager .app-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  }
+  body.is-employee-portal .app-header .header-inner,
+  body.is-inspect-multi-salon .app-header .header-inner,
+  body.is-staff-manager .app-header .header-inner {
+    display: flex;
+  }
+  body.is-employee-portal .mobile-top-nav,
+  body.is-inspect-multi-salon .mobile-top-nav,
+  body.is-staff-manager .mobile-top-nav {
+    display: none !important;
+  }
   .header-inner { min-height: 64px; padding: 10px 12px; gap: 8px; }
   .header-actions .btn-sm { white-space: nowrap; padding: 7px 10px; font-size: 12px; }
   .brand-logo {
@@ -5431,6 +5649,11 @@ button.emp-stat-box.is-clickable:active {
   .brand-sub { display: none; }
   .app-main { padding: 10px 10px calc(100px + env(safe-area-inset-bottom, 0px)); }
   .page-header { margin-bottom: 12px; }
+  .overview-section-header { margin-bottom: 8px; }
+  .overview-section-header .page-title { font-size: 15.5px; }
+  .emp-info-picker { gap: 6px; }
+  .emp-info-pill { padding: 8px 4px; border-radius: 12px; }
+  .emp-info-pill-name { font-size: 11.5px; }
   .ai-scan-box { padding: 12px; gap: 10px; margin-bottom: 12px; }
   .ai-scan-actions {
     width: 100%;
@@ -6028,8 +6251,10 @@ body.is-employee-portal #btn-admin-home,
 body.is-employee-portal #btn-header-apikey,
 body.is-employee-portal #btn-edit-app-name,
 body.is-employee-portal #system-banners,
+body.is-kiosk-mode .app-header,
 body.is-kiosk-mode .desktop-nav,
 body.is-kiosk-mode .mobile-nav,
+body.is-kiosk-mode .mobile-top-nav,
 body.is-kiosk-mode #btn-global-undo,
 body.is-kiosk-mode #btn-header-apikey,
 body.is-kiosk-mode #btn-edit-app-name,
@@ -8802,21 +9027,78 @@ body.is-kiosk-mode.kiosk-dark .toast {
   display: block;
 }
 
+.kiosk-hero-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-top: 4px;
+}
+
 .kiosk-salon-logo {
-  width: 60px;
-  height: 60px;
+  width: 72px;
+  height: 72px;
+  aspect-ratio: 1 / 1;
   object-fit: cover;
   border-radius: 50%;
   background: #ffffff;
-  padding: 2px;
-  border: 1px solid #cbd5e1;
+  padding: 3px;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
   flex-shrink: 0;
   display: block;
 }
 
+.kiosk-salon-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.kiosk-status-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.kiosk-footer-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.kiosk-theme-btn {
+  width: 100%;
+  min-height: 44px;
+  font-weight: 700;
+  justify-content: center;
+}
+
+.kiosk-exit-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
 body.is-kiosk-mode.kiosk-dark .kiosk-salon-logo {
   border-color: #475569;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-salon-name {
+  color: #f8fafc;
+}
+
+body.is-kiosk-mode.kiosk-dark .kiosk-status-desc {
+  color: #cbd5e1;
 }
 
 /* Hide header rename pencil icon (renaming remains in Cài đặt -> Cài đặt salon) */

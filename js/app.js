@@ -2378,6 +2378,10 @@
     if (titleEl) {
       titleEl.textContent = appName;
     }
+    const mobileTopNameEl = document.getElementById('mobile-top-salon-name');
+    if (mobileTopNameEl) {
+      mobileTopNameEl.textContent = appName || 'Salon của tôi';
+    }
     document.title = (appName || 'Salon của tôi') + ' — Quản Lý Doanh Thu & Tính Lương';
 
     // Undo & Inspect buttons
@@ -2406,6 +2410,16 @@
         !uiState.employeePortalMode
       );
       ownerWorkBtn.classList.toggle('hidden', !showOwnerWorkBtn);
+    }
+    const exitPortalBtn = document.getElementById('btn-exit-employee-portal');
+    if (exitPortalBtn) {
+      const showExitPortalBtn = Boolean(
+        supaAuth &&
+        supaAuth.mode === 'owner' &&
+        uiState.employeePortalMode &&
+        !isKioskModeActive()
+      );
+      exitPortalBtn.classList.toggle('hidden', !showExitPortalBtn);
     }
     const isInspectingSalon = Boolean(
       supaAuth &&
@@ -2457,6 +2471,12 @@
           '<img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" />';
         brandLogoEl.classList.add('has-custom-logo');
       }
+      const mobileTopLogoEl = document.getElementById('mobile-top-logo');
+      if (mobileTopLogoEl) {
+        mobileTopLogoEl.innerHTML = headerLogo
+          ? '<img src="' + utils.escapeHTML(headerLogo) + '" alt="Logo" onerror="this.onerror=null;this.src=\'/icons/logo-v4.svg?v=15\'" />'
+          : '<img src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" />';
+      }
     }
     if (inspectExitLogoBtn) {
       inspectExitLogoBtn.classList.toggle('hidden', !isInspectMulti);
@@ -2479,6 +2499,24 @@
           ? 'Hoàn tác: ' + latestUndo.description
           : 'Chưa có thao tác để hoàn tác';
     }
+    const mobileUndoBtn = document.getElementById('btn-mobile-top-undo');
+    if (mobileUndoBtn) {
+      mobileUndoBtn.disabled = isReadOnlyInspect || !latestUndo;
+      mobileUndoBtn.title = undoBtn ? undoBtn.title : 'Hoàn tác';
+    }
+    const mobileWorkBtn = document.getElementById('btn-mobile-top-work');
+    if (mobileWorkBtn) {
+      const canWork = Boolean(
+        supaAuth &&
+        supaAuth.mode === 'owner' &&
+        !isAdminDashboardActive() &&
+        !isKioskModeActive() &&
+        isOwnerWorksDirectlyEnabled() &&
+        !uiState.employeePortalMode
+      );
+      mobileWorkBtn.disabled = !canWork;
+      mobileWorkBtn.classList.toggle('is-disabled', !canWork);
+    }
 
     const adminHomeBtn = document.getElementById('btn-admin-home');
     const logoutBtn = document.getElementById('btn-header-logout');
@@ -2500,7 +2538,12 @@
       adminHomeBtn.classList.toggle('hidden', !isAdminSalon || isKioskModeActive() || Boolean(uiState && uiState.employeePortalMode));
     }
     if (logoutBtn) {
-      logoutBtn.classList.toggle('hidden', !showHeaderLogout || isKioskModeActive());
+      logoutBtn.classList.toggle(
+        'hidden',
+        !showHeaderLogout ||
+          isKioskModeActive() ||
+          Boolean(supaAuth && supaAuth.mode === 'owner' && uiState && uiState.employeePortalMode)
+      );
     }
     syncKioskThemeClass();
 
@@ -3731,19 +3774,9 @@
       .join('');
 
     rootEl.innerHTML =
-      '<div class="page-header">' +
-      '  <div>' +
-      '    <h2 class="page-title">Tổng quan ngày hôm nay</h2>' +
-      '  </div>' +
-      '</div>' +
-
-      '<div class="overview-kpi-toolbar">' +
-      '  <span class="small ' + (isOverviewTodayKpiEdit ? 'text-primary fw-600' : 'text-light') + '">' +
-      (isOverviewTodayKpiEdit
-        ? 'Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả'
-        : '') +
-      '  </span>' +
-      '  <div class="btn-group">' +
+      '<div class="page-header overview-section-header">' +
+      '  <h2 class="page-title">Tổng quan ngày hôm nay</h2>' +
+      '  <div class="btn-group overview-section-actions">' +
       '    <button type="button" id="overview-today-kpi-reset-btn" class="btn btn-xs btn-outline' +
       (hasCustomTodayKPIOrder ? '' : ' hidden') +
       '" data-action="reset-overview-today-kpi-order">↺ Đặt lại</button>' +
@@ -3753,6 +3786,9 @@
         : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-overview-today-kpi-edit">↕️ Sửa vị trí</button>') +
       '  </div>' +
       '</div>' +
+      (isOverviewTodayKpiEdit
+        ? '<div class="overview-kpi-edit-hint small text-primary fw-600">Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả</div>'
+        : '') +
       '<div id="overview-today-kpi-grid" class="grid kpi-grid mb-3' + (isOverviewTodayKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
       orderedTodayKPICardsHTML +
       '</div>' +
@@ -3815,19 +3851,9 @@
         );
       })() +
 
-      '<div class="page-header">' +
-      '  <div>' +
-      '    <h2 class="page-title">Tổng quan tháng hiện tại</h2>' +
-      '  </div>' +
-      '</div>' +
-
-      '<div class="overview-kpi-toolbar">' +
-      '  <span class="small ' + (isOverviewKpiEdit ? 'text-primary fw-600' : 'text-light') + '">' +
-      (isOverviewKpiEdit
-        ? 'Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả'
-        : '') +
-      '  </span>' +
-      '  <div class="btn-group">' +
+      '<div class="page-header overview-section-header">' +
+      '  <h2 class="page-title">Tổng quan tháng hiện tại</h2>' +
+      '  <div class="btn-group overview-section-actions">' +
       '    <button type="button" id="overview-kpi-reset-btn" class="btn btn-xs btn-outline' +
       (hasCustomKPIOrder ? '' : ' hidden') +
       '" data-action="reset-overview-kpi-order">↺ Đặt lại</button>' +
@@ -3837,6 +3863,9 @@
         : '<button type="button" class="btn btn-xs btn-outline" data-action="toggle-overview-kpi-edit">↕️ Sửa vị trí</button>') +
       '  </div>' +
       '</div>' +
+      (isOverviewKpiEdit
+        ? '<div class="overview-kpi-edit-hint small text-primary fw-600">Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả</div>'
+        : '') +
       '<div id="overview-kpi-grid" class="grid kpi-grid mb-3' + (isOverviewKpiEdit ? ' is-kpi-edit-mode' : '') + '">' +
       orderedKPICardsHTML +
       '</div>' +
@@ -3961,12 +3990,12 @@
           (hasUnlockReq ? ' has-unlock-request' : '') +
           '" data-action="select-emp-info-profile" data-emp-id="' +
           utils.escapeHTML(e.id) +
-          '">' +
+          '" title="' + utils.escapeHTML(e.name || '') + '">' +
           '  <span class="emp-info-avatar-wrap">' +
           renderEmployeeAvatarHTML(e, 'emp-avatar-brand') +
           renderEmployeeRoleBadgeHTML(e, 'emp-info-crown-corner') +
           '  </span>' +
-          '  <span class="emp-info-pill-name">' + utils.escapeHTML(e.name) + '</span>' +
+          '  <span class="emp-info-pill-name" title="' + utils.escapeHTML(e.name || '') + '">' + utils.escapeHTML(e.name) + '</span>' +
           (e.isHidden ? '<span class="badge-resigned">Đã nghỉ việc</span>' : '') +
           (hasUnlockReq ? '<span class="emp-info-pill-sub">chờ xác nhận</span>' : '') +
           '</button>'
@@ -4318,7 +4347,7 @@
       '<div class="payslip-summary-box mt-2">' +
       '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">' +
       '    <span class="fw-bold">⚖️ Lịch sử phạt nguội (' + list.length + ')</span>' +
-      '    <button type="button" class="btn btn-xs btn-outline" data-action="open-cold-penalty-modal" data-emp-id="' + utils.escapeHTML(empId) + '">➕ Phạt nguội</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline" data-action="open-cold-penalty-modal" data-emp-id="' + utils.escapeHTML(empId) + '">Phạt nguội</button>' +
       '  </div>' +
       (list.length
         ? '<div class="sub-items-list">' +
@@ -4817,15 +4846,15 @@
       ? '<button type="button" class="btn btn-primary btn-sm" data-action="save-emp-reorder">💾 Lưu vị trí</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-emp-reorder">Hủy</button>'
       : '<button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
-        '<button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.filter(function (e) { return !isEmployeeOwner(e); }).length === 0 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-action="toggle-emp-reorder-mode"' + (emps.length <= 1 ? ' disabled' : '') + '>↕️ Sửa vị trí</button>';
+        '<button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.filter(function (e) { return !isEmployeeOwner(e); }).length === 0 ? ' disabled' : '') + '>Xóa nhân viên</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="toggle-emp-reorder-mode"' + (emps.length <= 1 ? ' disabled' : '') + '>Sửa vị trí</button>';
 
     return (
       '<details class="card payroll-accordion mb-3" id="emp-settings-accordion"' +
       (uiState.empSettingsAccordionOpen ? ' open' : '') +
       '>' +
       '  <summary class="payroll-accordion-summary">' +
-      '    <h3 class="card-title">' + renderAppIcon('employees') + ' Cài đặt nhân viên (' + emps.length + ' người)</h3>' +
+      '    <h3 class="card-title">Cài đặt nhân viên (' + emps.length + ' người)</h3>' +
       '    <span class="payroll-accordion-meta">' +
       '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
       '    </span>' +
@@ -5007,16 +5036,6 @@
                 : '')
             );
           })()) +
-      '</div>' +
-
-      '<div class="card">' +
-      '  <div class="card-header" style="margin-bottom:0">' +
-      '    <div>' +
-      '      <h3 class="card-title">👤 Xem thử giao diện nhân viên</h3>' +
-      '      <div class="small text-muted">Xem trước màn hình lương cá nhân khi nhân viên đăng nhập vào ứng dụng.</div>' +
-      '    </div>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="enter-employee-portal">👤 Xem thử giao diện nhân viên</button>' +
-      '  </div>' +
       '</div>';
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
@@ -6769,21 +6788,21 @@
       '">Đóng/Mở salon</button>' +
       '    <button type="button" class="btn btn-xs btn-outline btn-salon-manual-entry" data-action="open-manual-daily-entry-selected" data-date="' +
       utils.escapeHTML(safeDate) +
-      '">✏️ Nhập thủ công</button>' +
+      '">Nhập thủ công</button>' +
       '    <button type="button" class="btn btn-xs btn-outline" data-action="open-salon-daily-expenses" data-date="' +
       utils.escapeHTML(safeDate) +
-      '">💸 Chi tiêu</button>' +
+      '">Chi tiêu</button>' +
       '  </div>' +
       '  <div class="salon-status-btns">' +
       '    <button type="button" class="btn btn-xs ' +
       (uiState.dayInspectMode ? 'btn-primary' : 'btn-outline') +
-      '" data-action="toggle-daily-day-inspect">👁️ Xem ngày</button>' +
+      '" data-action="toggle-daily-day-inspect">Xem ngày</button>' +
       '    <button type="button" class="btn btn-xs btn-outline" data-action="export-salon-day-png" data-date="' +
       utils.escapeHTML(safeDate) +
-      '">📸 Ảnh chốt ngày</button>' +
+      '">Ảnh chốt ngày</button>' +
       '    <button type="button" class="btn btn-xs btn-outline" data-action="open-cold-penalty-modal" data-date="' +
       utils.escapeHTML(safeDate) +
-      '">⚖️ Phạt nguội</button>' +
+      '">Phạt nguội</button>' +
       '  </div>' +
       '</div>'
     );
@@ -7384,10 +7403,10 @@
       (isCollectMode ? ' active' : '') +
       '" data-action="toggle-cash-collect-mode" data-month="' +
       ymPrefix +
-      '">💵 Thu tiền mặt</button>' +
+      '">Thu tiền mặt</button>' +
       '      <button type="button" class="btn btn-xs btn-outline btn-cash-history" data-action="open-cash-collection-history" data-month="' +
       ymPrefix +
-      '">📜 Lịch sử thu</button>' +
+      '">Lịch sử thu</button>' +
       '    </div>' +
       '  </div>' +
       collectBarHTML +
@@ -7919,8 +7938,8 @@
           buildManagerBackupStaffLogCardHTML(activeEmps, d) +
           '<div class="ai-scan-box mb-3">' +
           '  <div class="btn-group ai-scan-actions">' +
-          '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
-          '    <button type="button" class="btn btn-outline btn-sm" data-action="open-salon-daily-expenses" data-date="' + utils.escapeHTML(d) + '">💸 Chi tiêu</button>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">Nhập thủ công</button>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="open-salon-daily-expenses" data-date="' + utils.escapeHTML(d) + '">Chi tiêu</button>' +
           '  </div>' +
           '</div>'
         : '') +
@@ -9087,7 +9106,7 @@
         : 'btn-outline'
       : 'btn-outline';
     const rateBtnLabel =
-      selectedStars >= 1 && selectedStars <= 5 ? '⭐ ' + selectedStars + '★' : '⭐ Đánh giá sao';
+      selectedStars >= 1 && selectedStars <= 5 ? selectedStars + '★' : 'Đánh giá sao';
 
     const tipStats = getEmployeePeriodTipStats(emp) || {};
     const periodTipTotal = Math.max(0, Math.trunc(Number(tipStats.total) || 0));
@@ -9178,7 +9197,7 @@
           '" data-action="toggle-emp-cal-view-mode" data-emp-id="' +
           utils.escapeHTML(emp.id) +
           '">' +
-          (isPeriodView ? '📅 Về lịch tháng' : '📆 Xem theo kỳ lương') +
+          (isPeriodView ? 'Về lịch tháng' : 'Xem theo kỳ lương') +
           '</button>'
         : '') +
       '  </div>' +
@@ -9201,7 +9220,7 @@
       utils.escapeHTML(emp.id) +
       '" data-month="' +
       ymPrefix +
-      '" title="Bấm để chọn các ngày trả tiền tip">🪙 Trả tip</button>' +
+      '" title="Bấm để chọn các ngày trả tiền tip">Trả tip</button>' +
       '      <button type="button" class="btn btn-xs btn-outline btn-tip-history" data-action="open-tip-payment-history" data-emp-id="' +
       utils.escapeHTML(emp.id) +
       '" data-month="' +
@@ -9210,7 +9229,7 @@
       (month + 1) +
       '/' +
       year +
-      '">📜 Lịch sử</button>' +
+      '">Lịch sử</button>' +
       '    </div>' +
       '  </div>' +
       tipPayBarHTML +
@@ -9243,7 +9262,7 @@
         ? '    <button type="button" class="btn btn-xs btn-primary emp-cal-action-btn" data-action="override-auto-off-work" data-emp-id="' + utils.escapeHTML(emp.id) + '">🔄 Đổi thành đi làm</button>'
         : '') +
       '    <button type="button" class="btn btn-xs ' + (selectedIsManualOff ? 'btn-warning' : 'btn-outline') + ' emp-cal-action-btn" data-action="toggle-offday" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (selectedIsManualOff ? '↩️ Bỏ nghỉ' : '🏖️ Đánh dấu nghỉ') +
+      (selectedIsManualOff ? 'Bỏ nghỉ' : 'Đánh dấu nghỉ') +
       '</button>' +
       '    <button type="button" class="btn btn-xs ' +
       (selectedIsOffDeduct ? 'is-active' : 'btn-outline') +
@@ -9257,11 +9276,11 @@
         : '') +
       '>' +
       (selectedIsOffDeduct
-        ? '↩️ Hủy trừ lương'
-        : '💸 Nghỉ trừ lương') +
+        ? 'Hủy trừ lương'
+        : 'Nghỉ trừ lương') +
       '</button>' +
       '    <button type="button" class="btn btn-xs ' + (selectedIsOvertime ? 'btn-overtime-active' : 'btn-outline') + ' emp-cal-action-btn" data-action="toggle-overtime-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
-      (selectedIsOvertime ? '⚡ Bỏ làm thêm' : '⚡ Ngày làm thêm') +
+      (selectedIsOvertime ? 'Bỏ làm thêm' : 'Ngày làm thêm') +
       '</button>' +
       (reviewEnabled
         ? '    <button type="button" class="btn btn-xs ' + rateBtnCls + ' emp-cal-action-btn" data-action="rate-employee-day" data-emp-id="' + utils.escapeHTML(emp.id) + '">' +
@@ -9269,9 +9288,9 @@
           '</button>'
         : '') +
       '    <button type="button" class="btn btn-xs ' + (selectedNoteText ? 'btn-note-has-content' : 'btn-outline') + ' emp-cal-action-btn" data-action="open-emp-note-modal" data-emp-id="' + utils.escapeHTML(emp.id) + '" data-date="' + utils.escapeHTML(selectedDateISO) + '">' +
-      (selectedNoteText ? '📝 Ghi chú •' : '📝 Ghi chú') +
+      (selectedNoteText ? 'Ghi chú •' : 'Ghi chú') +
       '</button>' +
-      '    <button type="button" class="btn btn-xs btn-outline emp-cal-action-btn" data-action="open-cold-penalty-modal" data-emp-id="' + utils.escapeHTML(emp.id) + '" data-date="' + utils.escapeHTML(selectedDateISO) + '">⚖️ Phạt nguội</button>' +
+      '    <button type="button" class="btn btn-xs btn-outline emp-cal-action-btn" data-action="open-cold-penalty-modal" data-emp-id="' + utils.escapeHTML(emp.id) + '" data-date="' + utils.escapeHTML(selectedDateISO) + '">Phạt nguội</button>' +
       '  </div>' +
       '</div>'
     );
@@ -10482,10 +10501,10 @@
         ? '<div class="payslip-actions-row no-print">' +
           '  <button class="btn btn-xs ' + (isExpanded ? 'btn-outline' : 'btn-primary') + '" data-action="toggle-payslip-expand" data-key="' + utils.escapeHTML(key) + '">' + (isExpanded ? '▲ Rút gọn' : '▼ Xem toàn bộ') + '</button>' +
           (!s.isSnapshot
-            ? '  <button class="btn btn-xs btn-warning" data-action="payslip-save-snapshot" data-key="' + utils.escapeHTML(key) + '">💾 Chốt phiếu</button>'
+            ? '  <button class="btn btn-xs btn-warning" data-action="payslip-save-snapshot" data-key="' + utils.escapeHTML(key) + '">Chốt phiếu</button>'
             : '') +
-          '  <button class="btn btn-xs btn-primary" data-action="payslip-pdf" data-key="' + utils.escapeHTML(key) + '">🖨️ In PDF</button>' +
-          '  <button class="btn btn-xs btn-indigo" data-action="payslip-png" data-key="' + utils.escapeHTML(key) + '">🖼️ PNG</button>' +
+          '  <button class="btn btn-xs btn-primary" data-action="payslip-pdf" data-key="' + utils.escapeHTML(key) + '">In PDF</button>' +
+          '  <button class="btn btn-xs btn-indigo" data-action="payslip-png" data-key="' + utils.escapeHTML(key) + '">PNG</button>' +
           '</div>'
         : '') +
       '  </div>' +
@@ -10651,7 +10670,7 @@
         ? '      <div class="payslip-note-editor no-print">' +
           '        <div class="payslip-note-editor-head">' +
           '          <label class="small fw-600 text-muted" for="payslip-note-input-' + utils.escapeHTML(key) + '">📝 Ghi chú của salon</label>' +
-          '          <button type="button" class="btn btn-xs btn-primary" data-action="save-payslip-note" data-key="' + utils.escapeHTML(key) + '">💾 Lưu ghi chú</button>' +
+          '          <button type="button" class="btn btn-xs btn-primary" data-action="save-payslip-note" data-key="' + utils.escapeHTML(key) + '">Lưu ghi chú</button>' +
           '        </div>' +
           '        <textarea id="payslip-note-input-' + utils.escapeHTML(key) + '" class="input payslip-note-input" data-payslip-note-input="' + utils.escapeHTML(key) + '" rows="2" placeholder="Nhập ghi chú gửi nhân viên...">' + utils.escapeHTML(payslipNoteText) + '</textarea>' +
           '      </div>' +
@@ -11632,12 +11651,12 @@
       '  </div>' +
       '  <div class="salon-filter-bar">' +
       '    <button type="button" class="salon-month-picker-btn" data-action="toggle-salon-month-picker">' +
-      '      <span>📅 Tháng ' + monthLabel + '</span>' +
+      '      <span>Tháng ' + monthLabel + '</span>' +
       '      <span class="small text-muted">' + (pickerOpen ? '▲' : '▼') + '</span>' +
       '    </button>' +
       '    <button type="button" class="btn btn-outline btn-sm" data-action="salon-this-month">Tháng này</button>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="export-salon-period-csv">📊 Xuất Excel/CSV</button>' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="quick-backup-json">💾 Sao lưu JSON</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="export-salon-period-csv">Xuất Excel/CSV</button>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="quick-backup-json">Sao lưu JSON</button>' +
       '  </div>' +
       '</div>' +
 
@@ -11933,9 +11952,9 @@
           '      <span id="salon-exp-total-badge" class="badge badge-open money">Tổng chi phí: ' + utils.formatPLN(s.totalOperatingExpenses, true) + '</span>' +
           (isExpEdit
             ? '<button type="button" class="btn btn-outline btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">' + renderAppIcon('save') + ' Lưu</button>'
+              '<button type="button" class="btn btn-primary btn-sm" data-action="save-salon-expenses">Lưu</button>'
             : '<button type="button" class="btn btn-outline btn-sm" data-action="add-salon-expense">+ Thêm khoản chi</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">' + renderAppIcon('edit') + ' Chỉnh sửa</button>') +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="edit-salon-expenses">Chỉnh sửa</button>') +
           '    </div>' +
           '  </div>' +
           '<div class="salon-expense-list' +
@@ -12153,7 +12172,7 @@
           '      <span class="badge badge-neutral">' + utils.escapeHTML(curName) + '</span>' +
           '    </span>' +
           '    <button type="button" class="btn btn-outline btn-xs" data-action="open-salon-settings-modal">' +
-          (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
+          (isLockedInspectView ? '👁️ Xem' : 'Chỉnh sửa') +
           '</button>' +
           '  </div>' +
           '</div>' +
@@ -12168,7 +12187,7 @@
           '        <span class="badge badge-neutral">' + getSalonServiceCatalog().length + ' dịch vụ</span>' +
           '      </span>' +
           '      <button type="button" class="btn btn-outline btn-xs" data-action="open-service-catalog-modal">' +
-          (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
+          (isLockedInspectView ? '👁️ Xem' : 'Chỉnh sửa') +
           '</button>' +
           '    </div>' +
           '    <div class="icon-pack-accordion-btn" style="cursor:default">' +
@@ -12177,7 +12196,7 @@
           '        <span class="badge badge-neutral">' + getSalonCustomerTypes().length + ' loại</span>' +
           '      </span>' +
           '      <button type="button" class="btn btn-outline btn-xs" data-action="open-customer-types-modal">' +
-          (isLockedInspectView ? '👁️ Xem' : renderAppIcon('edit') + ' Chỉnh sửa') +
+          (isLockedInspectView ? '👁️ Xem' : 'Chỉnh sửa') +
           '</button>' +
           '    </div>' +
           '  </div>' +
@@ -12222,7 +12241,7 @@
           '        <span class="toggle-switch-label ' + (reviewEnabled ? 'is-on' : 'is-off') + '">' + (reviewEnabled ? 'Đang Bật' : 'Đang Tắt') + '</span>' +
           '      </label>' +
           (reviewEnabled && !isEditingReview
-            ? '<button type="button" class="btn btn-outline btn-xs" data-action="edit-review-bonus-mode">' + renderAppIcon('edit') + ' Chỉnh sửa</button>'
+            ? '<button type="button" class="btn btn-outline btn-xs" data-action="edit-review-bonus-mode">Chỉnh sửa</button>'
             : '') +
           '    </div>' +
           '  </div>' +
@@ -12368,7 +12387,7 @@
       '      <div class="small text-muted">Xóa toàn bộ doanh thu, tip, thưởng/phạt, tạm ứng, kỳ lương đã chốt và khôi phục về mặc định.</div>' +
       '    </div>' +
       '  </div>' +
-      '  <button class="btn btn-danger btn-sm" id="btn-reset-all-data">🗑️ Đặt lại dữ liệu gốc</button>' +
+      '  <button class="btn btn-danger btn-sm" id="btn-reset-all-data">Đặt lại dữ liệu gốc</button>' +
       '</div>' +
 
       '<div class="card mb-3">' +
@@ -12380,7 +12399,7 @@
       '    <div class="btn-group">' +
       '      <button type="button" class="btn btn-outline btn-sm" data-action="undo-last"' +
       (storage.getLatestUndoItem() ? '' : ' disabled') +
-      '>↩️ Hoàn tác gần nhất</button>' +
+      '>Hoàn tác gần nhất</button>' +
       '      <button type="button" class="btn ' + (uiState.auditLogExpanded ? 'btn-primary' : 'btn-outline') + ' btn-sm" id="btn-toggle-audit-log" data-action="toggle-audit-log">' +
       (uiState.auditLogExpanded ? '▲ Thu gọn' : '▼ Xem / Mở rộng') +
       '</button>' +
@@ -12558,8 +12577,8 @@
       '      <div class="small text-muted">Chỉ hiển thị tài khoản của nhân viên hiện đang hoạt động trong salon</div>' +
       '    </div>' +
       '    <div class="btn-group">' +
-      '      <button type="button" class="btn btn-outline btn-xs" data-action="salon-review-unused-staff">🧹 Dọn rác tài khoản cũ (nếu còn sót)' + (unusedRows.length ? ' · ' + unusedRows.length : '') + '</button>' +
-      '      <button type="button" class="btn btn-outline btn-xs" data-action="salon-refresh-staff">🔄 Tải lại</button>' +
+      '      <button type="button" class="btn btn-outline btn-xs" data-action="salon-review-unused-staff">Dọn rác tài khoản cũ (nếu còn sót)' + (unusedRows.length ? ' · ' + unusedRows.length : '') + '</button>' +
+      '      <button type="button" class="btn btn-outline btn-xs" data-action="salon-refresh-staff">Tải lại</button>' +
       '    </div>' +
       '  </div>' +
       (rows.length
@@ -12584,9 +12603,9 @@
                 '  <td class="text-right">' +
                 '    <div class="btn-group" style="justify-content:flex-end">' +
                 (r.empId
-                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="rotate-emp-list-code" data-emp-id="' + utils.escapeHTML(r.empId) + '">' + (isLegacyNumCode ? '🔄 Đổi sang 10 chữ' : '🔄 Đổi mã') + '</button>'
+                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="rotate-emp-list-code" data-emp-id="' + utils.escapeHTML(r.empId) + '">' + (isLegacyNumCode ? 'Đổi sang 10 chữ' : 'Đổi mã') + '</button>'
                   : '') +
-                '      <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">🗑️ Xóa</button>' +
+                '      <button type="button" class="btn btn-xs btn-danger" data-action="salon-delete-staff" data-staff-row-id="' + utils.escapeHTML(r.rowId || '') + '" data-salon-id="' + utils.escapeHTML(r.salonId || '') + '" data-salon-owner-id="' + utils.escapeHTML(r.salonOwnerId || '') + '" data-staff-email="' + utils.escapeHTML(r.email) + '" data-emp-id="' + utils.escapeHTML(r.empId) + '" data-emp-name="' + utils.escapeHTML(r.empName) + '">Xóa</button>' +
                 '    </div>' +
                 '  </td>' +
                 '</tr>'
@@ -12644,7 +12663,7 @@
           '      <div class="fw-bold">🛡️ Quản lý tài khoản Chủ salon</div>' +
           '      <div class="small text-muted">Kích hoạt, khóa, phân quyền hoặc xóa tài khoản Chủ tiệm (đã lọc bỏ email nhân viên)</div>' +
           '    </div>' +
-          '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">Tải lại</button>' +
           '  </div>' +
           (adminProfiles.length
             ? '<div class="table-wrap">' +
@@ -12677,7 +12696,7 @@
                       ? '      <button type="button" class="btn btn-xs btn-outline" data-action="admin-toggle-role" data-profile-id="' + utils.escapeHTML(p.id) + '" data-next-role="' + (isRowAdmin ? 'user' : 'super_admin') + '" title="' + (isRowAdmin ? 'Hạ xuống user' : 'Nâng lên Super Admin') + '">' +
                         (isRowAdmin ? '⬇️ User' : '⬆️ Admin') +
                         '</button>' +
-                        '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">🗑️ Xóa</button>'
+                        '      <button type="button" class="btn btn-xs btn-danger" data-action="admin-delete-user" data-profile-id="' + utils.escapeHTML(p.id) + '" data-profile-email="' + utils.escapeHTML(p.email || '') + '">Xóa</button>'
                       : '<span class="badge badge-info">Admin chính</span>') +
                     '    </div>' +
                     '  </td>' +
@@ -12696,7 +12715,7 @@
           '      <div class="fw-bold">👥 Quản lý tài khoản Nhân viên các salon</div>' +
           '      <div class="small text-muted">Danh sách tài khoản nhân viên xem lương từ bảng staff_access</div>' +
           '    </div>' +
-          '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">🔄 Tải lại</button>' +
+          '    <button type="button" class="btn btn-outline btn-xs" data-action="admin-refresh-profiles">Tải lại</button>' +
           '  </div>' +
           (adminStaffAccounts.length
             ? '<div class="table-wrap">' +
@@ -14972,7 +14991,7 @@
       buttons: [
         { label: 'Đóng', className: 'btn-outline' },
         {
-          label: '💾 Lưu ghi chú',
+          label: 'Lưu ghi chú',
           className: 'btn-primary',
           onClick: function (close, bodyEl) {
             const ta = bodyEl.querySelector('#day-inspect-note-input');
@@ -21292,11 +21311,7 @@
         .toLowerCase();
 
       const isOwnerSelfMode = Boolean(!isStaffOnly && supaAuth && supaAuth.mode === 'owner' && uiState.employeePortalMode && isOwnerWorksDirectlyEnabled());
-      const topActionBtnHTML = isStaffOnly
-        ? ''
-        : isOwnerSelfMode
-        ? '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại Quản lý</button>'
-        : '<button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>';
+      const topActionBtnHTML = '';
 
       if (!selectableEmps.length) {
         portalEl.innerHTML =
@@ -21969,7 +21984,6 @@
       portalEl.innerHTML =
         '<div class="emp-portal-topbar">' +
         '  <h2 class="page-title">👤 Lương của tôi</h2>' +
-        '  <button type="button" class="btn btn-primary btn-sm" data-action="exit-employee-portal">← Quay lại giao diện Chủ tiệm</button>' +
         '</div>' +
         '<div class="card">' +
         '  <p class="text-danger mb-1">Không thể hiển thị dữ liệu lương. Vui lòng quay lại giao diện Chủ tiệm.</p>' +
@@ -22620,7 +22634,7 @@
           '  <div class="form-group mb-2">' +
           '    <div class="staff-log-inline-row">' +
           '      <input id="emp-log-customer-note" class="input" type="text" placeholder="Ghi chú khách hàng" value="' + utils.escapeHTML(uiState.empPortalLogCustomerNoteDraft || '') + '" />' +
-          '      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap" data-action="emp-log-save-customer-note"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>💾 Lưu ghi chú</button>' +
+          '      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap" data-action="emp-log-save-customer-note"' + (uiState.empPortalLogSaving ? ' disabled' : '') + '>Lưu ghi chú</button>' +
           '    </div>' +
           '  </div>' +
           '  <div style="display:flex;justify-content:flex-end;margin-top:10px">' +
@@ -24630,19 +24644,12 @@
 
         const kioskLogo = getSalonLogo() || '/icons/logo-v4.svg?v=15';
         rootEl.innerHTML =
-          '<div class="page-header" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
-          '  <div style="display:flex;align-items:center;gap:12px;min-width:0">' +
+          '<div class="kiosk-hero-header">' +
           (kioskLogo
-            ? '    <img class="kiosk-salon-logo" src="' + utils.escapeHTML(kioskLogo) + '" alt="Logo salon" onerror="this.style.display=\'none\'" />'
+            ? '  <img class="kiosk-salon-logo" src="' + utils.escapeHTML(kioskLogo) + '" alt="Logo salon" onerror="this.style.display=\'none\'" />'
             : '') +
-          '    <div>' +
-          '      <h2 class="page-title">🖥️ Chế độ máy chấm công — ' + utils.escapeHTML(qrSalonName) + '</h2>' +
-          '      <p class="page-desc">Ngày ' + utils.formatDateVN(todayISO) + ' · Mã QR hoạt động tự động 06:00–23:00 (offline)</p>' +
-          '    </div>' +
-          '  </div>' +
-          '  <button type="button" class="btn btn-outline btn-sm" data-action="kiosk-toggle-theme" title="Đổi giao diện Sáng / Tối máy chấm công">' +
-          (isKioskDark ? '☀️ Sáng' : '🌙 Tối') +
-          '  </button>' +
+          '  <h2 class="kiosk-salon-name">' + utils.escapeHTML(qrSalonName) + '</h2>' +
+          '  <p class="kiosk-status-desc">Ngày ' + utils.formatDateVN(todayISO) + ' · Mã QR hoạt động tự động 06:00–23:00 (offline)</p>' +
           '</div>' +
           '<div class="card mb-3">' +
           '  <div class="card-header"><h3 class="card-title">📱 Mã QR Chấm Công</h3></div>' +
@@ -24673,7 +24680,12 @@
           '  <p class="small text-muted mb-2">Bấm vào ô nhân viên (biểu tượng 👁️) để xem nhanh số tiền hôm nay (tự ẩn sau 5 giây).</p>' +
           empCardsHTML +
           '</div>' +
-          '<button type="button" class="btn btn-danger" style="width:100%" data-action="kiosk-open-exit">🔓 Thoát chế độ</button>';
+          '<div class="kiosk-footer-actions">' +
+          '  <button type="button" class="btn btn-outline kiosk-theme-btn" data-action="kiosk-toggle-theme" title="Đổi giao diện Sáng / Tối máy chấm công">' +
+          (isKioskDark ? '☀️ Chế độ Sáng' : '🌙 Chế độ Tối') +
+          '  </button>' +
+          '  <button type="button" class="btn btn-danger kiosk-exit-btn" data-action="kiosk-open-exit">🔓 Thoát chế độ</button>' +
+          '</div>';
 
         if (qrUnlockedNow) {
           drawLocalQrMatrix(document.getElementById('attendance-qr-canvas'), token);
@@ -25046,6 +25058,32 @@
     });
 
     document.getElementById('btn-global-undo').addEventListener('click', handleUndoLast);
+    const mobileUndoBtnEl = document.getElementById('btn-mobile-top-undo');
+    if (mobileUndoBtnEl) mobileUndoBtnEl.addEventListener('click', handleUndoLast);
+    const mobileHomeBtnEl = document.getElementById('btn-mobile-top-home');
+    if (mobileHomeBtnEl) {
+      mobileHomeBtnEl.addEventListener('click', function () {
+        const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+        const isAdminSalon = Boolean(
+          supaAuth &&
+          supaAuth.mode === 'owner' &&
+          (supaAuth.isAdmin || supaAuth.isMultiSalonOwner) &&
+          supaAuth.adminView === 'salon'
+        );
+        if (isAdminSalon && App.supabaseSync && typeof App.supabaseSync.exitAdminSalon === 'function') {
+          mobileHomeBtnEl.disabled = true;
+          App.supabaseSync.exitAdminSalon(function () { return state; }).finally(function () {
+            mobileHomeBtnEl.disabled = false;
+          });
+        } else {
+          switchTab('overview');
+        }
+      });
+    }
+    const mobileSalonNameEl = document.getElementById('mobile-top-salon-name');
+    if (mobileSalonNameEl) mobileSalonNameEl.addEventListener('click', openRenameAppModal);
+    const mobileTopLogoEl = document.getElementById('mobile-top-logo');
+    if (mobileTopLogoEl) mobileTopLogoEl.addEventListener('click', openRenameAppModal);
     document.getElementById('btn-edit-app-name').addEventListener('click', openRenameAppModal);
 
     document.querySelectorAll('.nav-btn').forEach(function (btn) {
@@ -26140,7 +26178,21 @@
               onMount: function (bodyEl) {
                 if (!isReadOnly) {
                   const inp = bodyEl.querySelector('#salon-cfg-name');
-                  if (inp) setTimeout(function () { inp.focus(); }, 40);
+                  if (inp) {
+                    const fallbackName = curName && curName.trim() ? curName.trim() : 'Salon của tôi';
+                    inp.placeholder = 'Salon của tôi';
+                    inp.addEventListener('focus', function () {
+                      if (inp.value.trim().toLowerCase() === 'salon của tôi') {
+                        inp.value = '';
+                      }
+                    });
+                    inp.addEventListener('blur', function () {
+                      if (!inp.value.trim()) {
+                        inp.value = fallbackName;
+                      }
+                    });
+                    setTimeout(function () { inp.focus(); }, 40);
+                  }
                   const logoInput = bodyEl.querySelector('#salon-cfg-logo-input');
                   const pickBtn = bodyEl.querySelector('#salon-cfg-logo-pick-btn');
                   const clearBtn = bodyEl.querySelector('#salon-cfg-logo-clear-btn');
