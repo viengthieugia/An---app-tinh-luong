@@ -6376,6 +6376,40 @@ body.is-auth-gated .mobile-nav {
   font-weight: 800;
 }
 
+.auth-public-intro {
+  background: #faf6ee;
+  border: 1px solid #e7dec8;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #3b2c11;
+}
+
+.auth-public-intro ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.auth-public-intro li + li {
+  margin-top: 4px;
+}
+
+.auth-privacy-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.auth-privacy-footer a {
+  color: #8c6208;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .auth-section-box {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

@@ -33,8 +33,30 @@
       } catch (e) {}
     })();
   </script>
-  <!-- Auth Gate Screen (Login / Pending Activation) -->
-  <section id="auth-gate-screen" class="auth-gate hidden no-print" aria-label="Đăng nhập"></section>
+  <!-- Public Landing & Login Screen -->
+  <section id="auth-gate-screen" class="auth-gate no-print" aria-label="Trang chủ Sổ Lương">
+    <div class="auth-gate-card">
+      <div class="auth-gate-brand">
+        <div class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>
+        <h2>Sổ Lương</h2>
+        <p class="small text-muted">Ứng dụng quản lý doanh thu, chấm công QR và tính lương minh bạch dành cho chủ salon &amp; nhân viên.</p>
+      </div>
+      <div class="auth-public-intro">
+        <ul>
+          <li><strong>Ghi sổ doanh thu &amp; chi tiêu:</strong> Theo dõi thu tiền mặt, tiền thẻ và tip hàng ngày.</li>
+          <li><strong>Chấm công QR &amp; Bảng lương:</strong> Tự động tổng hợp ngày công, ăn chia doanh thu và xuất phiếu lương.</li>
+        </ul>
+      </div>
+      <div class="auth-section-box mb-3">
+        <h3 class="auth-section-title">👑 Chủ Salon</h3>
+        <p class="small text-muted mb-2">Đăng nhập bằng Google (Gmail).</p>
+        <button type="button" class="btn btn-google-ivory-gold" style="width:100%" data-action="supabase-login-google">Đăng nhập bằng Google (Gmail)</button>
+      </div>
+      <div class="auth-privacy-footer">
+        <a href="/privacy.html">Chính sách quyền riêng tư</a>
+      </div>
+    </div>
+  </section>
 
   <!-- Header & Navigation (Hidden when printing) -->
   <header class="app-header no-print">

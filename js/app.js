@@ -32621,7 +32621,13 @@
       '  <div class="auth-gate-brand">' +
       '    <div class="brand-logo has-custom-logo" aria-hidden="true"><img class="header-salon-logo-img" src="/icons/logo-v4.svg?v=15" alt="Sổ Lương" /></div>' +
       '    <h2>Sổ Lương</h2>' +
-      '    <p class="small text-muted">Đăng nhập để quản lý tiệm hoặc xem bảng lương cá nhân</p>' +
+      '    <p class="small text-muted">Ứng dụng quản lý doanh thu, chấm công QR và tính lương minh bạch dành cho chủ salon &amp; nhân viên.</p>' +
+      '  </div>' +
+      '  <div class="auth-public-intro">' +
+      '    <ul>' +
+      '      <li><strong>Ghi sổ doanh thu &amp; chi tiêu:</strong> Theo dõi thu tiền mặt, tiền thẻ và tip hàng ngày.</li>' +
+      '      <li><strong>Chấm công QR &amp; Bảng lương:</strong> Tự động tổng hợp ngày công, ăn chia doanh thu và xuất phiếu lương.</li>' +
+      '    </ul>' +
       '  </div>' +
       (forcedMsg
         ? '<div class="banner banner-danger mb-3"><span>⚠️ ' + utils.escapeHTML(forcedMsg) + '</span></div>'
@@ -32658,6 +32664,9 @@
           '  </form>'
         );
       })() +
+      '  <div class="auth-privacy-footer">' +
+      '    <a href="/privacy.html">Chính sách quyền riêng tư</a>' +
+      '  </div>' +
       '</div>';
     const staffRememberEl = gateEl.querySelector('#auth-staff-remember');
     if (staffRememberEl && !staffRememberEl._remBound) {
