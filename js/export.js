@@ -184,15 +184,18 @@
         );
       });
     }
-    const penEmpShareTxt = Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
-    const penSalonShareTxt = Math.max(0, Math.trunc(Number(s.totalPenaltySalon) || 0));
+    const penEmpTxt = Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
+    const penFineTxt =
+      s.totalPenaltyAmount !== undefined && s.totalPenaltyAmount !== null
+        ? Math.max(0, Math.trunc(Number(s.totalPenaltyAmount) || 0))
+        : penEmpTxt;
+    const penWaivedTxt = Math.min(Math.max(0, Math.trunc(Number(s.totalPenaltyWaived) || 0)), penFineTxt);
     lines.push(
-      '• Phạt nguội (NV chịu: ' +
-        (penEmpShareTxt > 0 ? '-' + utils.formatPLN(penEmpShareTxt, true) : '0') +
-        ' | Salon: ' +
-        (penSalonShareTxt > 0 ? utils.formatPLN(penSalonShareTxt, true) : '0 (không thu)') +
-        '): ' +
-        (penEmpShareTxt > 0 ? '-' + utils.formatPLN(penEmpShareTxt, true) : '0')
+      penFineTxt > 0 && penWaivedTxt >= penFineTxt
+        ? '• Phạt nguội: Tha toàn bộ (0)'
+        : penFineTxt > 0
+          ? '• Phạt nguội: -' + utils.formatPLN(penEmpTxt, true) + ' (Tha: ' + utils.formatPLN(penWaivedTxt, true) + ')'
+          : '• Phạt nguội: 0 (Tha: 0)'
     );
     if (Number(s.totalOffDeduction) > 0) {
       lines.push('• Trừ lương ngày nghỉ (-): -' + utils.formatPLN(s.totalOffDeduction, true));

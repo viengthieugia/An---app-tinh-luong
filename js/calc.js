@@ -251,19 +251,22 @@
 
   function normalizePenaltyItem(p) {
     const item = p && typeof p === 'object' ? p : {};
-    const amount = Math.max(0, Math.trunc(Number(item.amount) || 0));
-    const employeeShare =
-      item.employeeShare !== undefined && item.employeeShare !== null && Number.isFinite(Number(item.employeeShare))
-        ? Math.max(0, Math.trunc(Number(item.employeeShare)))
-        : amount;
-    const salonShare =
-      item.salonShare !== undefined && item.salonShare !== null && Number.isFinite(Number(item.salonShare))
-        ? Math.max(0, Math.trunc(Number(item.salonShare)))
-        : 0;
+    const fineAmount = Math.max(0, Math.trunc(Number(item.amount) || 0));
+    let rawWaived = 0;
+    if (item.waivedAmount !== undefined && item.waivedAmount !== null && Number.isFinite(Number(item.waivedAmount))) {
+      rawWaived = Math.trunc(Number(item.waivedAmount));
+    } else if (item.tha !== undefined && item.tha !== null && Number.isFinite(Number(item.tha))) {
+      rawWaived = Math.trunc(Number(item.tha));
+    } else if (item.employeeShare !== undefined && item.employeeShare !== null && Number.isFinite(Number(item.employeeShare))) {
+      rawWaived = fineAmount - Math.max(0, Math.trunc(Number(item.employeeShare)));
+    }
+    const waivedAmount = Math.min(Math.max(rawWaived, 0), fineAmount);
+    const employeePenalty = fineAmount - waivedAmount;
     return {
-      amount: amount,
-      employeeShare: employeeShare,
-      salonShare: salonShare
+      amount: fineAmount,
+      fineAmount: fineAmount,
+      waivedAmount: waivedAmount,
+      employeePenalty: employeePenalty
     };
   }
 
@@ -612,7 +615,7 @@
         entryId: entry ? entry.id : null,
         note: note,
         bonusTotal: dayBonuses.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
-        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + normalizePenaltyItem(x).employeeShare; }, 0),
+        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + normalizePenaltyItem(x).employeePenalty; }, 0),
         advanceTotal: dayAdvances.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
         bonuses: dayBonuses,
         penalties: dayPenalties,
@@ -624,13 +627,13 @@
       return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
     const totalPenaltyAmount = penalties.reduce(function (s, x) {
-      return s + normalizePenaltyItem(x).amount;
+      return s + normalizePenaltyItem(x).fineAmount;
+    }, 0);
+    const totalPenaltyWaived = penalties.reduce(function (s, x) {
+      return s + normalizePenaltyItem(x).waivedAmount;
     }, 0);
     const totalPenalty = penalties.reduce(function (s, x) {
-      return s + normalizePenaltyItem(x).employeeShare;
-    }, 0);
-    const totalPenaltySalon = penalties.reduce(function (s, x) {
-      return s + normalizePenaltyItem(x).salonShare;
+      return s + normalizePenaltyItem(x).employeePenalty;
     }, 0);
     const totalAdvance = advances.reduce(function (s, x) {
       return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
@@ -775,7 +778,7 @@
       reviewMode2: mode2,
       totalPenalty: totalPenalty,
       totalPenaltyAmount: totalPenaltyAmount,
-      totalPenaltySalon: totalPenaltySalon,
+      totalPenaltyWaived: totalPenaltyWaived,
       totalOffDeduction: totalOffDeduction,
       offDeductDaysCount: offDeductDaysCount,
       holidayOffDays: holidayOffDays,
@@ -905,7 +908,10 @@
       snap.totalPenaltyAmount !== undefined && snap.totalPenaltyAmount !== null
         ? Math.max(0, Math.trunc(Number(snap.totalPenaltyAmount) || 0))
         : totalPenalty;
-    const totalPenaltySalon = Math.max(0, Math.trunc(Number(snap.totalPenaltySalon) || 0));
+    const totalPenaltyWaived = Math.min(
+      Math.max(0, Math.trunc(Number(snap.totalPenaltyWaived) || 0)),
+      totalPenaltyAmount
+    );
     const totalAdvance = Math.max(0, Math.trunc(Number(snap.totalAdvance) || 0));
     const supportAmount = Math.max(0, Math.trunc(Number(snap.supportAmount) || 0));
     const supportLabel =
@@ -978,7 +984,7 @@
         reviewNet: rNetSnap,
         totalPenalty: totalPenalty,
         totalPenaltyAmount: totalPenaltyAmount,
-        totalPenaltySalon: totalPenaltySalon,
+        totalPenaltyWaived: totalPenaltyWaived,
         totalOffDeduction: Math.max(0, Math.trunc(Number(snap.totalOffDeduction) || 0)),
         offDeductDaysCount: Math.max(0, Math.trunc(Number(snap.offDeductDaysCount) || 0)),
         totalAdvance: totalAdvance,
@@ -1201,7 +1207,7 @@
       let totalReviewPenalty = 0;
       let totalReviewNet = 0;
       let totalPenalty = 0;
-      let totalPenaltySalon = 0;
+      let totalPenaltyWaived = 0;
       let totalAdvance = 0;
       let totalEmployeeSupport = 0;
       let legacyZusSalonSupport = 0;
@@ -1222,7 +1228,7 @@
         totalReviewPenalty += rp;
         totalReviewNet += rNet;
         totalPenalty += Math.max(0, Math.trunc(Number(summary.totalPenalty) || 0));
-        totalPenaltySalon += Math.max(0, Math.trunc(Number(summary.totalPenaltySalon) || 0));
+        totalPenaltyWaived += Math.max(0, Math.trunc(Number(summary.totalPenaltyWaived) || 0));
         totalAdvance += Math.max(0, Math.trunc(Number(summary.totalAdvance) || 0));
         totalEmployeeSupport += Math.max(0, Math.trunc(Number(summary.supportAmount) || 0));
         if (summary.isSnapshot) {
@@ -1250,7 +1256,7 @@
       const totalAllBonus = totalBonus + totalReviewNet;
       const totalEmployeeCost = totalSalary + totalAllBonus;
       const salonNetIncome =
-        totalRevenue - totalEmployeeCost - totalOperatingExpenses + totalPenaltySalon;
+        totalRevenue - totalEmployeeCost - totalOperatingExpenses;
 
       return {
         year: year,
@@ -1267,7 +1273,7 @@
         totalAllBonus: totalAllBonus,
         totalEmployeeCost: totalEmployeeCost,
         totalPenalty: totalPenalty,
-        totalPenaltySalon: totalPenaltySalon,
+        totalPenaltyWaived: totalPenaltyWaived,
         totalAdvance: totalAdvance,
         totalEmployeeSupport: totalEmployeeSupport,
         totalNetPay: totalNetPay,
