@@ -3638,6 +3638,9 @@
     if (!client) return { error: 'Supabase SDK chưa sẵn sàng.' };
     authState.forcedLogoutMessage = '';
     authState.forceLandingOnLogin = true;
+    try {
+      sessionStorage.setItem('so_luong_fresh_login_pending', '1');
+    } catch (e) { /* ignore */ }
     const res = await client.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin }

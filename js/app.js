@@ -19,7 +19,7 @@
   }
 
   const ACTIVE_TAB_STORAGE_KEY = 'so_luong_5nv_active_tab_v1';
-  const VALID_TABS = ['overview', 'daily', 'payroll', 'salon', 'employees', 'attendance', 'settings'];
+  const VALID_TABS = ['overview', 'daily', 'salon', 'employees', 'settings'];
   // Temporary test flag for staff "Hủy chấm công hôm nay" button (set false to disable after testing)
   const ENABLE_CANCEL_CHECKIN_TEST = true;
 
@@ -876,7 +876,7 @@
   }
 
   function isOwnerWorksDirectlyEnabled() {
-    return Boolean(state && state.settings && state.settings.ownerWorksDirectly === true);
+    return true;
   }
 
   function getOwnerWorkModeStorageKey(authState) {
@@ -1708,21 +1708,24 @@
 
   async function fetchEffectiveKioskConfig() {
     const localCfg = getLocalKioskConfigFallback();
-    if (App.supabaseSync && typeof App.supabaseSync.fetchCurrentSalonKioskConfig === 'function') {
-      const res = await App.supabaseSync.fetchCurrentSalonKioskConfig();
-      if (res && res.ok) {
-        state.settings = state.settings || {};
-        state.settings.kiosk_pin = res.kiosk_pin || '';
-        state.settings.kiosk_pin_reset = Boolean(res.kiosk_pin_reset);
-        state.settings.kiosk_recovery_code = res.kiosk_recovery_code || '';
-        storage.saveStateRaw(state);
-        return {
-          kiosk_pin: res.kiosk_pin || '',
-          kiosk_pin_reset: Boolean(res.kiosk_pin_reset),
-          kiosk_recovery_code: res.kiosk_recovery_code || ''
-        };
+    try {
+      if (App.supabaseSync && typeof App.supabaseSync.fetchCurrentSalonKioskConfig === 'function') {
+        const res = await App.supabaseSync.fetchCurrentSalonKioskConfig();
+        if (res && res.ok) {
+          const normPin = String(res.kiosk_pin || '').trim();
+          state.settings = state.settings || {};
+          state.settings.kiosk_pin = normPin;
+          state.settings.kiosk_pin_reset = Boolean(res.kiosk_pin_reset);
+          state.settings.kiosk_recovery_code = String(res.kiosk_recovery_code || '').trim().toUpperCase();
+          storage.saveStateRaw(state);
+          return {
+            kiosk_pin: normPin,
+            kiosk_pin_reset: Boolean(res.kiosk_pin_reset),
+            kiosk_recovery_code: state.settings.kiosk_recovery_code
+          };
+        }
       }
-    }
+    } catch (e) { /* fallback to localCfg */ }
     return localCfg;
   }
 
@@ -3071,6 +3074,12 @@
     }
     const activeEmps = getActiveEmployees();
     sec.innerHTML = buildOverviewEmployeeChartInnerHTML(activeEmps);
+    const empSettingsAcc = document.getElementById('emp-settings-accordion');
+    if (empSettingsAcc) {
+      empSettingsAcc.addEventListener('toggle', function () {
+        uiState.empSettingsAccordionOpen = Boolean(empSettingsAcc.open);
+      });
+    }
     requestAnimationFrame(drawOverviewEmployeeCharts);
   }
 
@@ -3140,7 +3149,6 @@
         '  <div class="emp-yearly-detail-head">' +
         '    <div>' +
         '      <h4 class="emp-yearly-detail-title">📋 Chi tiết tháng ' + utils.escapeHTML(detailMonth.label) + '</h4>' +
-        '      <div class="small text-muted">Số liệu tổng hợp &amp; lợi nhuận ròng của tháng</div>' +
         '    </div>' +
         '    <button type="button" class="btn btn-xs btn-outline" data-action="close-overview-monthly-detail">✕ Đóng</button>' +
         '  </div>' +
@@ -3168,7 +3176,6 @@
           '    <span class="fw-bold small">' + renderAppIcon('calendar') + ' ' + utils.escapeHTML(rangeLabel) + '</span>' +
           '    <button type="button" class="cal-nav-btn" data-action="overview-monthly-chart-next" title="Các tháng sau"' + (!pageInfo.hasNext ? ' disabled' : '') + '>▶</button>' +
           '  </div>' +
-          '  <span class="small text-light">↔ Vuốt trái/phải</span>' +
           '</div>'
         : '';
 
@@ -3182,9 +3189,6 @@
       '  <canvas id="chart-monthly-rev"></canvas>' +
       '  <div id="tooltip-monthly-rev" class="chart-tooltip hidden"></div>' +
       '</div>' +
-      (visible.length
-        ? '<div class="small text-muted mt-1">Bấm vào cụm 2 cột của một tháng để xem bảng chi tiết tháng đó</div>'
-        : '') +
       detailBoxHTML
     );
   }
@@ -3632,8 +3636,8 @@
 
         const workedDays = Math.max(0, Math.trunc(Number(s.workingDays) || 0));
         let remainingDays = 0;
-        const pStart = s.periodStart || (empObj && empObj.periodStart) || '';
-        const pEnd = s.periodEnd || (empObj && empObj.periodEnd) || '';
+        const pStart = s.startDate || s.periodStart || (empObj && empObj.periodStart) || '';
+        const pEnd = s.endDate || s.periodEnd || (empObj && empObj.periodEnd) || '';
         if (utils.parseISODate(pEnd)) {
           if (today >= pEnd) {
             remainingDays = 0;
@@ -3697,10 +3701,11 @@
       return;
     }
 
-    const activeEmps = getActiveEmployees();
-    const summaries = activeEmps.map(function (emp) {
-      return calc.getActivePeriodSummary(emp, state);
-    });
+    const todayParts = utils.todayISO().split('-');
+    const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
+    const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
+    const monthData = calc.getMonthlySummariesForMonth(ovYear, ovMonth, state);
+    const summaries = Array.isArray(monthData && monthData.summaries) ? monthData.summaries : [];
     const reviewEnabled = calc.isReviewFeatureEnabled(state);
     const showReview =
       reviewEnabled ||
@@ -3736,9 +3741,6 @@
 
     const allMonthlyData = calc.calculateMonthlyAggregates(state);
 
-    const todayParts = utils.todayISO().split('-');
-    const ovYear = Number(uiState.salonYear) || parseInt(todayParts[0], 10);
-    const ovMonth = Number(uiState.salonMonth) || parseInt(todayParts[1], 10);
     let salonMonthSum = {
       totalOperatingExpenses: 0,
       salonNetIncome: 0,
@@ -3782,6 +3784,15 @@
         'Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · TM + Thẻ',
         'highlight kpi-value-black',
         'todayRevenue'
+      ),
+      totalCashRemaining: kpiCard(
+        'Tổng tiền mặt còn lại',
+        todaySummary.totalCashRemaining < 0
+          ? utils.formatSignedPLN(todaySummary.totalCashRemaining)
+          : utils.formatPLN(todaySummary.totalCashRemaining),
+        'TM chưa thu + TM hiện có ngày',
+        todaySummary.totalCashRemaining < 0 ? 'loss-card kpi-value-red' : 'owner-card kpi-value-green',
+        'totalCashRemaining'
       )
     };
     const todayKpiOrder = getOverviewTodayKPIOrder();
@@ -3792,15 +3803,6 @@
       .join('');
 
     const kpiCardsMap = {
-      totalCashRemaining: kpiCard(
-        'Tổng tiền mặt còn lại',
-        todaySummary.totalCashRemaining < 0
-          ? utils.formatSignedPLN(todaySummary.totalCashRemaining)
-          : utils.formatPLN(todaySummary.totalCashRemaining),
-        'TM chưa thu + TM hiện có ngày',
-        todaySummary.totalCashRemaining < 0 ? 'loss-card kpi-value-red' : 'owner-card kpi-value-green',
-        'totalCashRemaining'
-      ),
       revenue: kpiCard(
         'Tổng doanh thu',
         utils.formatPLN(totals.revenue),
@@ -3885,8 +3887,8 @@
       '  <span class="small ' + (isOverviewTodayKpiEdit ? 'text-primary fw-600' : 'text-light') + '">' +
       (isOverviewTodayKpiEdit
         ? 'Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả'
-        : 'Chạm xem chi tiết') +
-      '</span>' +
+        : '') +
+      '  </span>' +
       '  <div class="btn-group">' +
       '    <button type="button" id="overview-today-kpi-reset-btn" class="btn btn-xs btn-outline' +
       (hasCustomTodayKPIOrder ? '' : ' hidden') +
@@ -3903,11 +3905,7 @@
 
       '<div class="page-header">' +
       '  <div>' +
-      '    <h2 class="page-title">Tổng quan hoạt động tháng hiện tại</h2>' +
-      '  </div>' +
-      '  <div class="btn-group">' +
-      '    <button class="btn btn-primary btn-sm" data-goto-tab="daily">' + renderAppIcon('daily') + ' Ghi sổ</button>' +
-      '    <button class="btn btn-outline btn-sm" data-goto-tab="payroll">' + renderAppIcon('payroll') + ' Xem bảng lương</button>' +
+      '    <h2 class="page-title">Tổng quan tháng hiện tại</h2>' +
       '  </div>' +
       '</div>' +
 
@@ -3915,8 +3913,8 @@
       '  <span class="small ' + (isOverviewKpiEdit ? 'text-primary fw-600' : 'text-light') + '">' +
       (isOverviewKpiEdit
         ? 'Đang bật sửa vị trí · Giữ 1 giây trên ô rồi kéo-thả'
-        : 'Chạm xem chi tiết') +
-      '</span>' +
+        : '') +
+      '  </span>' +
       '  <div class="btn-group">' +
       '    <button type="button" id="overview-kpi-reset-btn" class="btn btn-xs btn-outline' +
       (hasCustomKPIOrder ? '' : ' hidden') +
@@ -4069,7 +4067,6 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">' + renderAppIcon('idcard') + ' Thông tin nhân viên (' + allEmps.length + ')</h3>' +
-      '      <div class="small text-muted">Bấm vào tên nhân viên để mở bảng chi tiết hồ sơ, hoàn tác chốt sổ và tài khoản</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="emp-info-picker">' +
@@ -4899,27 +4896,34 @@
       ? '<button type="button" class="btn btn-primary btn-sm" data-action="save-emp-reorder">💾 Lưu vị trí</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="cancel-emp-reorder">Hủy</button>'
       : '<button class="btn btn-outline btn-sm" id="btn-add-employee">➕ Thêm nhân viên</button>' +
-        '<button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.length <= 1 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
+        '<button class="btn btn-danger btn-sm" id="btn-delete-employee-modal"' + (emps.filter(function (e) { return !isEmployeeOwner(e); }).length === 0 ? ' disabled' : '') + '>🗑️ Xóa nhân viên</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="toggle-emp-reorder-mode"' + (emps.length <= 1 ? ' disabled' : '') + '>↕️ Sửa vị trí</button>';
 
     return (
-      '<div class="card mb-3">' +
-      '  <div class="card-header">' +
-      '    <div>' +
-      '      <h3 class="card-title">' + renderAppIcon('employees') + ' Cài đặt nhân viên (' + emps.length + ' người)</h3>' +
+      '<details class="card payroll-accordion mb-3" id="emp-settings-accordion"' +
+      (uiState.empSettingsAccordionOpen ? ' open' : '') +
+      '>' +
+      '  <summary class="payroll-accordion-summary">' +
+      '    <h3 class="card-title">' + renderAppIcon('employees') + ' Cài đặt nhân viên (' + emps.length + ' người)</h3>' +
+      '    <span class="payroll-accordion-meta">' +
+      '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+      '    </span>' +
+      '  </summary>' +
+      '  <div class="payroll-accordion-body">' +
+      '    <div class="card-header">' +
       '      <div class="small text-muted">' +
       (isReorderMode
         ? 'Nhấn giữ 1 giây vào ô nhân viên rồi kéo để đổi vị trí, sau đó bấm <strong>Lưu vị trí</strong>.'
         : 'Bấm vào từng nhân viên để xem và chỉnh sửa chi tiết hồ sơ, lương cứng, kỳ tính lương và mã đăng nhập.') +
-      '</div>' +
-      '    </div>' +
-      '    <div class="btn-group">' +
+      '      </div>' +
+      '      <div class="btn-group">' +
       headerButtonsHTML +
+      '      </div>' +
       '    </div>' +
-      '  </div>' +
       gridHTML +
       detailHTML +
-      '</div>'
+      '  </div>' +
+      '</details>'
     );
   }
 
@@ -4939,7 +4943,13 @@
         '<div class="card mb-3" id="overview-emp-chart-section">' +
         buildOverviewEmployeeChartInnerHTML(workingEmps) +
         '</div>';
-      requestAnimationFrame(drawOverviewEmployeeCharts);
+      const empSettingsAcc = document.getElementById('emp-settings-accordion');
+    if (empSettingsAcc) {
+      empSettingsAcc.addEventListener('toggle', function () {
+        uiState.empSettingsAccordionOpen = Boolean(empSettingsAcc.open);
+      });
+    }
+    requestAnimationFrame(drawOverviewEmployeeCharts);
       return;
     }
     const resignedEmps = (state.employees || []).filter(function (e) { return Boolean(e.isHidden); });
@@ -4951,7 +4961,6 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">' + renderAppIcon('employees') + ' Nhân viên</h2>' +
-      '    <p class="page-desc">So sánh doanh thu, tình hình kỳ lương hiện tại và quản lý nhân sự (' + workingEmps.length + ' đang làm' + (resignedEmps.length ? ' · ' + resignedEmps.length + ' nghỉ việc' : '') + ')</p>' +
       '  </div>' +
       '</div>' +
 
@@ -4960,7 +4969,6 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">Bảng lương kỳ hiện tại (' + workingEmps.length + ' nhân viên)</h3>' +
-      '      <div class="small text-muted">Tổng hợp lương nhận, doanh thu, lương cứng và tổng hợp đánh giá (1–5 sao) trong kỳ</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="table-wrap">' +
@@ -5011,13 +5019,13 @@
 
       buildEmployeeInfoCardHTML(workingEmps) +
 
+      // Khối 3: Cài đặt nhân viên (thu gọn mặc định)
+      buildEmployeeSettingsCardHTML(workingEmps) +
+
       // Khối 2 (ở giữa): Biểu đồ so sánh doanh thu giữa các nhân viên trong tháng
       '<div id="overview-emp-chart-section" class="card mb-3 cal-swipeable" data-cal-type="overview-emp-chart">' +
       buildOverviewEmployeeChartInnerHTML(workingEmps) +
       '</div>' +
-
-      // Khối 3: Cài đặt nhân viên & Nhân viên nghỉ việc
-      buildEmployeeSettingsCardHTML(workingEmps) +
 
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
@@ -5055,7 +5063,9 @@
                     '    <div class="emp-resigned-actions-row">' +
                     '      <button type="button" class="btn btn-xs btn-outline" data-action="view-resigned-emp-info" data-emp-id="' + utils.escapeHTML(emp.id) + '">👁️ Xem thông tin</button>' +
                     '      <button type="button" class="btn btn-xs btn-outline" data-action="restore-resigned-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">↩️ Khôi phục</button>' +
-                    '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>' +
+                    (isEmployeeOwner(emp)
+                      ? ''
+                      : '      <button type="button" class="btn btn-xs btn-danger" data-action="permanent-delete-emp" data-emp-id="' + utils.escapeHTML(emp.id) + '">🗑️ Xóa vĩnh viễn</button>') +
                     '    </div>' +
                     '  </td>' +
                     '</tr>'
@@ -5195,25 +5205,31 @@
         });
       }
     }
+    const empSettingsAcc = document.getElementById('emp-settings-accordion');
+    if (empSettingsAcc) {
+      empSettingsAcc.addEventListener('toggle', function () {
+        uiState.empSettingsAccordionOpen = Boolean(empSettingsAcc.open);
+      });
+    }
     requestAnimationFrame(drawOverviewEmployeeCharts);
     applyInspectLockToDom();
   }
 
   const OVERVIEW_TODAY_KPI_ORDER_KEY = 'salon_overview_today_kpi_order_v1';
   const DEFAULT_OVERVIEW_TODAY_KPI_ORDER = [
-    'todayRevenue'
+    'todayRevenue',
+    'totalCashRemaining'
   ];
-  const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
+  const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v2';
   const DEFAULT_OVERVIEW_KPI_ORDER = [
-    'totalCashRemaining',
-    'revenue',
-    'bonus',
-    'tip',
     'revenueSalary',
-    'review',
     'advance',
-    'ownerRemaining',
+    'revenue',
     'salonExpenses',
+    'tip',
+    'ownerRemaining',
+    'bonus',
+    'review',
     'salonNetIncome'
   ];
   const SALON_KPI_ORDER_KEY = 'salon_finance_kpi_order_v1';
@@ -5712,10 +5728,11 @@
       return;
     }
 
-    const activeEmps = getActiveEmployees();
-    const summaries = activeEmps.map(function (emp) {
-      return calc.getActivePeriodSummary(emp, state);
-    });
+    const todayPartsModal = utils.todayISO().split('-');
+    const ovYearModal = Number(uiState.salonYear) || parseInt(todayPartsModal[0], 10);
+    const ovMonthModal = Number(uiState.salonMonth) || parseInt(todayPartsModal[1], 10);
+    const monthDataModal = calc.getMonthlySummariesForMonth(ovYearModal, ovMonthModal, state);
+    const summaries = Array.isArray(monthDataModal && monthDataModal.summaries) ? monthDataModal.summaries : [];
 
     const formatShortRange = function (startISO, endISO) {
       return utils.formatDateVN(startISO).slice(0, 5) + '–' + utils.formatDateVN(endISO).slice(0, 5);
@@ -7563,6 +7580,80 @@
     );
   }
 
+  function getAIScanUnlockStorageKey() {
+    const a = App.supabaseSync && App.supabaseSync.authState ? App.supabaseSync.authState : null;
+    const sid = (a && a.activeSalonId) || 'default';
+    return 'so_luong_ai_scan_unlocked_v1_' + sid;
+  }
+
+  function isAIScanUnlocked() {
+    const key = getAIScanUnlockStorageKey();
+    if (uiState.aiScanUnlockedKey === key && uiState.aiScanUnlocked === true) return true;
+    try {
+      return sessionStorage.getItem(key) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setAIScanUnlocked() {
+    const key = getAIScanUnlockStorageKey();
+    uiState.aiScanUnlockedKey = key;
+    uiState.aiScanUnlocked = true;
+    try {
+      sessionStorage.setItem(key, '1');
+    } catch (e) { /* ignore */ }
+  }
+
+  function openUnlockAIScanModal(targetKind) {
+    openModal({
+      title: '🔒 Mở khóa Quét ảnh sổ',
+      bodyHTML:
+        '<p class="small text-muted mb-2">Tính năng <strong>Chụp ảnh sổ</strong> và <strong>Tải ảnh sổ</strong> đang tạm khóa. Vui lòng nhập mã mở khóa để sử dụng.</p>' +
+        '<div class="form-group mb-0">' +
+        '  <label class="form-label" for="ai-scan-unlock-code-input">Mã mở khóa</label>' +
+        '  <input id="ai-scan-unlock-code-input" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Nhập mã mở khóa..." />' +
+        '  <div id="ai-scan-unlock-error" class="small text-danger mt-1 hidden"></div>' +
+        '</div>',
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: 'Mở khóa',
+          className: 'btn-primary',
+          closeOnClick: false,
+          onClick: function () {
+            const inp = document.getElementById('ai-scan-unlock-code-input');
+            const errEl = document.getElementById('ai-scan-unlock-error');
+            const code = inp ? String(inp.value || '').trim() : '';
+            if (code !== '515151555') {
+              if (errEl) {
+                errEl.textContent = 'Mã mở khóa không đúng. Vui lòng thử lại.';
+                errEl.classList.remove('hidden');
+              }
+              if (inp) inp.focus();
+              return;
+            }
+            setAIScanUnlocked();
+            closeModal();
+            utils.showToast('Đã mở khóa Chụp ảnh sổ & Tải ảnh sổ!', 'success');
+            renderDaily();
+            const targetId = targetKind === 'camera' ? 'ai-camera-input' : targetKind === 'file' ? 'ai-file-input' : '';
+            if (targetId) {
+              setTimeout(function () {
+                const el = document.getElementById(targetId);
+                if (el) el.click();
+              }, 80);
+            }
+          }
+        }
+      ]
+    });
+    setTimeout(function () {
+      const inp = document.getElementById('ai-scan-unlock-code-input');
+      if (inp) inp.focus();
+    }, 60);
+  }
+
   function renderDaily() {
     const rootEl = document.getElementById('view-daily');
     if (!rootEl) return;
@@ -7626,6 +7717,22 @@
       : (currentSalonName ? 'Nhập dữ liệu ' + currentSalonName : 'Nhập dữ liệu');
 
     rootEl.innerHTML =
+      (!isMgrDaily
+        ? '<details class="card payroll-accordion mb-3" id="daily-payroll-accordion"' +
+          (uiState.dailyPayrollOpen ? ' open' : '') +
+          '>' +
+          '  <summary class="payroll-accordion-summary">' +
+          '    <h3 class="card-title">' + renderAppIcon('payroll') + ' Bảng lương</h3>' +
+          '    <span class="payroll-accordion-meta">' +
+          '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+          '    </span>' +
+          '  </summary>' +
+          '  <div class="payroll-accordion-body" id="daily-payroll-body"></div>' +
+          '  <div class="payroll-accordion-footer">' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="collapse-accordion" data-target="daily-payroll-accordion">▲ Thu gọn</button>' +
+          '  </div>' +
+          '</details>'
+        : '') +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">' + utils.escapeHTML(dailyPageTitle) + '</h2>' +
@@ -7634,33 +7741,14 @@
 
       (isMgrDaily
         ? '<div class="banner banner-info mb-3"><span>📅 <strong>Chế độ Quản lý:</strong> Chỉ xem và chỉnh sửa dữ liệu của ngày hôm nay (' + utils.formatDateVN(d) + ').</span></div>' +
-          buildManagerBackupStaffLogCardHTML(activeEmps, d)
+          buildManagerBackupStaffLogCardHTML(activeEmps, d) +
+          '<div class="ai-scan-box mb-3">' +
+          '  <div class="btn-group ai-scan-actions">' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
+          '    <button type="button" class="btn btn-outline btn-sm" data-action="open-salon-daily-expenses" data-date="' + utils.escapeHTML(d) + '">💸 Chi tiêu</button>' +
+          '  </div>' +
+          '</div>'
         : '') +
-
-      // AI Scan Banner Box (hidden for Manager - manual entry only)
-      '<div class="ai-scan-box mb-3">' +
-      '  <div class="btn-group ai-scan-actions">' +
-      (!isMgrDaily
-        ? '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
-          '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
-          '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
-          '    </label>' +
-          '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
-          '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
-          '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
-          '    </label>'
-        : '') +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="open-manual-daily-entry">✏️ Nhập thủ công</button>' +
-      (isMgrDaily
-        ? '    <button type="button" class="btn btn-outline btn-sm" data-action="open-salon-daily-expenses" data-date="' + utils.escapeHTML(d) + '">💸 Chi tiêu</button>'
-        : '') +
-      (!isMgrDaily
-        ? '    <button type="button" class="btn btn-sm ' +
-          (uiState.historyInspectMode ? 'btn-primary' : 'btn-outline') +
-          '" data-action="toggle-daily-history-mode">📜 Lịch sử chốt sổ</button>'
-        : '') +
-      '  </div>' +
-      '</div>' +
       (!isMgrDaily && uiState.pasteJsonOpen
         ? '<div id="daily-paste-json-panel" class="card mb-3 paste-json-panel">' +
           '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
@@ -7766,7 +7854,31 @@
           })()
         : activeEmps.map(function (emp) { return renderEmployeeDailyCard(emp, d); }).join('')) +
       '</div>' +
-      buildDailyCloseHistorySectionHTML(isMgrDaily);
+      buildDailyCloseHistorySectionHTML(isMgrDaily) +
+      (!isMgrDaily
+        ? '<div class="ai-scan-box ai-scan-box-bottom mt-3 mb-3">' +
+          '  <div class="ai-scan-actions ai-scan-actions-3">' +
+          (isAIScanUnlocked()
+            ? '    <label class="btn btn-primary btn-sm" style="cursor:pointer">' +
+              '      ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
+              '      <input id="ai-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />' +
+              '    </label>' +
+              '    <label class="btn btn-indigo btn-sm" style="cursor:pointer">' +
+              '      ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
+              '      <input id="ai-file-input" type="file" accept="image/*" class="hidden" />' +
+              '    </label>'
+            : '    <button type="button" class="btn btn-primary btn-sm is-ai-scan-locked" data-action="unlock-ai-scan" data-ai-target="camera">' +
+              '      🔒 ' + renderAppIcon('camera') + ' Chụp ảnh sổ' +
+              '    </button>' +
+              '    <button type="button" class="btn btn-indigo btn-sm is-ai-scan-locked" data-action="unlock-ai-scan" data-ai-target="file">' +
+              '      🔒 ' + renderAppIcon('photo') + ' Tải ảnh sổ' +
+              '    </button>') +
+          '    <button type="button" class="btn btn-sm ' +
+          (uiState.historyInspectMode ? 'btn-primary' : 'btn-outline') +
+          '" data-action="toggle-daily-history-mode">📜 Lịch sử chốt sổ</button>' +
+          '  </div>' +
+          '</div>'
+        : '');
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
       if (!inp.readOnly && !inp.disabled) {
@@ -7778,6 +7890,19 @@
       bindDailySplitRevenueInputs(rootEl);
     } catch (bindErr) {
       console.warn('bindDailySplitRevenueInputs error:', bindErr);
+    }
+    const dailyPayrollAcc = document.getElementById('daily-payroll-accordion');
+    if (dailyPayrollAcc) {
+      dailyPayrollAcc.addEventListener('toggle', function () {
+        uiState.dailyPayrollOpen = Boolean(dailyPayrollAcc.open);
+        if (uiState.dailyPayrollOpen) {
+          renderPayroll();
+          applyInspectLockToDom();
+        }
+      });
+      if (uiState.dailyPayrollOpen) {
+        renderPayroll();
+      }
     }
     requestAnimationFrame(drawSalonMonthlyChart);
     } catch (err) {
@@ -9054,24 +9179,19 @@
     return labels.length > 3 ? preview + ' +' + (labels.length - 3) : preview;
   }
 
-  const PAYROLL_COL_ORDER_KEY = 'salon_payroll_current_col_order_v1';
+  const PAYROLL_COL_ORDER_KEY = 'salon_payroll_current_col_order_v3';
   const DEFAULT_PAYROLL_COL_ORDER = [
     'employee',
     'netPay',
-    'revenueSalary',
     'totalRevenue',
-    'baseSalary',
-    'unpaidTip',
+    'ownerRemaining',
     'review',
     'penalty',
-    'advance',
     'support',
     'bonus',
-    'ownerRemaining',
-    'actions',
-    'period',
-    'status',
-    'offDays'
+    'advance',
+    'unpaidTip',
+    'revenueSalary'
   ];
   let payrollColOrderCache = null;
 
@@ -9118,7 +9238,7 @@
   }
 
   function renderPayroll() {
-    const rootEl = document.getElementById('view-payroll');
+    const rootEl = document.getElementById('daily-payroll-body') || document.getElementById('view-payroll');
     if (!rootEl) return;
     if (isStaffManagerMode()) {
       rootEl.innerHTML = '';
@@ -9139,7 +9259,7 @@
         uiState.ownerAttLoading = true;
         Promise.resolve(supaSyncPayroll.loadAttendanceLogs({})).then(function () {
           uiState.ownerAttLoading = false;
-          if (uiState.activeTab === 'payroll') {
+          if (uiState.activeTab === 'payroll' || (uiState.activeTab === 'daily' && uiState.dailyPayrollOpen)) {
             renderPayroll();
           }
         }).catch(function () {
@@ -9148,15 +9268,21 @@
       }
     }
 
+    const todayPartsPr = utils.todayISO().split('-');
+    const prYear = Number(uiState.salonYear) || parseInt(todayPartsPr[0], 10);
+    const prMonth = Number(uiState.salonMonth) || parseInt(todayPartsPr[1], 10);
+    const prMonthData = calc.getMonthlySummariesForMonth(prYear, prMonth, state);
+    const prMonthSummaries = Array.isArray(prMonthData && prMonthData.summaries) ? prMonthData.summaries : [];
+    const prMonthSumByEmpId = {};
+    prMonthSummaries.forEach(function (ms) {
+      if (ms && ms.employeeId) prMonthSumByEmpId[ms.employeeId] = ms;
+    });
+
     const activeEmps = getActiveEmployees();
-    const empPastOptionsMap = {};
     let pastViewCount = 0;
     let firstPastRange = null;
 
     const summaries = activeEmps.map(function (emp) {
-      const pastOpts = buildEmployeePastPeriodOptions(emp);
-      empPastOptionsMap[emp.id] = pastOpts;
-
       const override = uiState.payrollViewPeriod && uiState.payrollViewPeriod[emp.id];
       if (
         override &&
@@ -9169,11 +9295,32 @@
         const s = getPeriodSummaryForRange(emp, override.startDate, override.endDate);
         return Object.assign({}, s, { _isViewingPast: true, _isResigned: false, _empActiveStart: emp.periodStart, _empActiveEnd: emp.periodEnd });
       }
-      const activeSum = calc.getActivePeriodSummary(emp, state);
-      return Object.assign({}, activeSum, { _isViewingPast: false, _isResigned: false, _empActiveStart: emp.periodStart, _empActiveEnd: emp.periodEnd });
+      const monthSum =
+        prMonthSumByEmpId[emp.id] ||
+        calc.calculateEmployeePayroll(emp, prMonthData.startDate, prMonthData.endDate, state);
+      return Object.assign({}, monthSum, {
+        _isViewingPast: false,
+        _isResigned: false,
+        _empActiveStart: prMonthData.startDate,
+        _empActiveEnd: prMonthData.endDate
+      });
     });
 
-    if (firstPastRange) {
+    if (!firstPastRange) {
+      prMonthSummaries.forEach(function (ms) {
+        if (!ms || !ms.employeeId) return;
+        const emp = getEmployee(ms.employeeId);
+        if (!emp || !emp.isHidden) return;
+        summaries.push(
+          Object.assign({}, ms, {
+            _isViewingPast: false,
+            _isResigned: true,
+            _empActiveStart: prMonthData.startDate,
+            _empActiveEnd: prMonthData.endDate
+          })
+        );
+      });
+    } else {
       (state.employees || []).forEach(function (emp) {
         if (!emp.isHidden) return;
         const override = uiState.payrollViewPeriod && uiState.payrollViewPeriod[emp.id];
@@ -9182,7 +9329,6 @@
         if (!calc.hasEmployeeDataInPeriod(emp.id, targetRange.startDate, targetRange.endDate, state)) {
           return;
         }
-        empPastOptionsMap[emp.id] = buildEmployeePastPeriodOptions(emp);
         const s = getPeriodSummaryForRange(emp, targetRange.startDate, targetRange.endDate);
         summaries.push(
           Object.assign({}, s, {
@@ -9228,12 +9374,12 @@
     });
 
     const supportLabel = calc.getSupportLabel(state);
+    const displaySupportLabel = supportLabel === 'Hỗ trợ ăn nhậu' ? 'Ăn nhậu' : supportLabel;
     const payrollHeaderMap = {
       employee: { cls: '', label: 'Nhân viên' },
       netPay: { cls: 'text-right', label: 'Thực lãnh' },
       revenueSalary: { cls: 'text-right', label: 'Lương theo DT' },
-      totalRevenue: { cls: 'text-right', label: 'Tổng doanh thu' },
-      baseSalary: { cls: 'text-right', label: 'Lương cứng (Mốc)' },
+      totalRevenue: { cls: 'text-right', label: 'Tổng làm' },
       unpaidTip: { cls: 'text-right', label: 'Tip chưa trả' },
       review: { cls: 'text-right', label: 'Thưởng/Phạt ĐG' },
       penalty: { cls: 'text-right', label: 'Phạt' },
@@ -9241,15 +9387,11 @@
       support: {
         cls: 'text-right',
         label:
-          utils.escapeHTML(supportLabel) +
-          ' <button type="button" class="btn btn-xs btn-outline emp-cfg-zus-edit-btn" data-action="edit-support-label" title="Đổi tên mục ' + utils.escapeHTML(supportLabel) + '">✏️</button>'
+          utils.escapeHTML(displaySupportLabel) +
+          ' <button type="button" class="btn btn-xs btn-outline emp-cfg-zus-edit-btn" data-action="edit-support-label" title="Đổi tên mục ' + utils.escapeHTML(displaySupportLabel) + '">✏️</button>'
       },
       bonus: { cls: 'text-right', label: 'Tiền thưởng' },
-      ownerRemaining: { cls: 'text-right', label: 'Chủ còn lại' },
-      actions: { cls: 'text-right', label: 'Thao tác' },
-      period: { cls: '', label: 'Kỳ tính lương' },
-      status: { cls: '', label: 'Trạng thái' },
-      offDays: { cls: 'text-right', label: 'Ngày nghỉ' }
+      ownerRemaining: { cls: 'text-right', label: 'Chủ còn lại' }
     };
 
     const payrollHeadHTML = visibleColKeys
@@ -9273,17 +9415,12 @@
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">Bảng lương &amp; Chốt kỳ lương riêng</h2>' +
-      '    <p class="page-desc">Quy tắc chia đôi: ' + calc.roundingModeLabel(roundingMode) + ' · Tip cộng thẳng 100%' + (reviewEnabled && mode2.enabled ? ' · Thưởng không dính ' + mode2.excludeMin + '–' + mode2.excludeMax + '★: ' + utils.formatPLN(configuredReviewBonus, true) : '') + ' · Bấm vào ô Tiền thưởng để nhập nhanh</p>' +
-      '  </div>' +
-      '  <div class="btn-group">' +
-      '    <button type="button" class="btn btn-outline btn-sm" data-action="scroll-to-payslips">' + renderAppIcon('receipt') + ' Xuống Phiếu lương</button>' +
       '  </div>' +
       '</div>' +
 
       '<div class="card mb-3">' +
       '  <div class="card-header">' +
-      '    <h3 class="card-title">Bảng lương kỳ hiện tại (' + activeEmps.length + ' nhân viên)</h3>' +
-      '    <span class="small text-muted">Bấm vào ô Tiền thưởng (gồm CN 1, CN 2, CN 3) để chỉnh · Chốt lương sẽ lưu snapshot cố định</span>' +
+      '    <h3 class="card-title">Bảng lương kỳ hiện tại (' + summaries.length + ' nhân viên · Tháng ' + prMonth + '/' + prYear + ')</h3>' +
       '  </div>' +
       '  <div class="overview-kpi-toolbar">' +
       '    <span class="small text-light">' +
@@ -9359,70 +9496,6 @@
               ? '<span class="text-danger fw-600">0</span><br><span class="small text-danger">' + (badCnt || m2BadCnt) + ' lần sao xấu</span>'
               : '<span class="text-muted">0</span>';
 
-          const pastOpts = empPastOptionsMap[s.employeeId] || [];
-          const selectedPeriodKey = s._isViewingPast ? s.startDate + '|' + s.endDate : 'active';
-          const hasSelectedInOpts = pastOpts.some(function (o) { return o.key === selectedPeriodKey; });
-
-          const periodSelectHTML =
-            '<select class="payroll-period-select" data-payroll-period-emp="' + utils.escapeHTML(s.employeeId) + '" aria-label="Chọn kỳ xem cho ' + utils.escapeHTML(s.employeeName) + '">' +
-            '  <option value="active"' + (selectedPeriodKey === 'active' ? ' selected' : '') + '>Kỳ hiện tại (' + utils.formatDateVN(s._empActiveStart).slice(0, 5) + '–' + utils.formatDateVN(s._empActiveEnd).slice(0, 5) + ')</option>' +
-            (s._isViewingPast && !hasSelectedInOpts
-              ? '  <option value="' + utils.escapeHTML(selectedPeriodKey) + '" selected>Kỳ trước: ' + utils.formatDateVN(s.startDate) + ' – ' + utils.formatDateVN(s.endDate) + (s.isSnapshot ? ' [Đã chốt]' : '') + '</option>'
-              : '') +
-            pastOpts
-              .map(function (o) {
-                const tag = o.snapshot
-                  ? o.snapshot.status === 'paid'
-                    ? ' [Đã TT]'
-                    : ' [Đã chốt]'
-                  : o.hasData
-                  ? ' • Có DL'
-                  : '';
-                return (
-                  '<option value="' +
-                  utils.escapeHTML(o.key) +
-                  '"' +
-                  (selectedPeriodKey === o.key ? ' selected' : '') +
-                  '>' +
-                  utils.formatDateVN(o.startDate) +
-                  ' – ' +
-                  utils.formatDateVN(o.endDate) +
-                  tag +
-                  '</option>'
-                );
-              })
-              .join('') +
-            '</select>';
-
-          let actionBtns = '';
-          if (s._isViewingPast) {
-            actionBtns =
-              '<button class="btn btn-xs btn-primary" data-action="reset-emp-view-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">↩️ Kỳ hiện tại</button>' +
-              '<button class="btn btn-xs btn-outline" data-action="view-past-periods" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">⬅️ Kỳ trước đây</button>' +
-              '<button class="btn btn-xs btn-outline" data-action="open-past-payslip" data-emp-id="' + utils.escapeHTML(s.employeeId) + '" data-start="' + utils.escapeHTML(s.startDate) + '" data-end="' + utils.escapeHTML(s.endDate) + '" data-snapshot-id="' + utils.escapeHTML(s.snapshotId || '') + '">🧾 Phiếu lương</button>';
-            if (s.status === 'locked' && s.snapshotId) {
-              actionBtns +=
-                '<button class="btn btn-xs btn-success" data-action="mark-paid" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">✅ Thanh toán</button>';
-            }
-          } else if (s.status === 'open') {
-            actionBtns =
-              '<button class="btn btn-xs btn-outline" data-action="view-past-periods" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">⬅️ Kỳ trước đây</button>' +
-              '<button class="btn btn-xs btn-outline" data-action="edit-emp-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">📅 Đổi kỳ</button>' +
-              '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>' +
-              '<button class="btn btn-xs btn-indigo" data-action="lock-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">🔒 Chốt lương</button>';
-          } else if (s.status === 'locked') {
-            actionBtns =
-              '<button class="btn btn-xs btn-outline" data-action="view-past-periods" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">⬅️ Kỳ trước đây</button>' +
-              '<button class="btn btn-xs btn-success" data-action="mark-paid" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">✅ Thanh toán</button>' +
-              '<button class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">🔓 Mở khóa</button>' +
-              '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>';
-          } else {
-            actionBtns =
-              '<button class="btn btn-xs btn-outline" data-action="view-past-periods" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">⬅️ Kỳ trước đây</button>' +
-              '<button class="btn btn-xs btn-warning" data-action="unlock-snapshot" data-snapshot-id="' + utils.escapeHTML(s.snapshotId) + '">🔓 Mở khóa</button>' +
-              '<button class="btn btn-xs btn-outline" data-action="advance-next-period" data-emp-id="' + utils.escapeHTML(s.employeeId) + '">➡️ Kỳ kế tiếp</button>';
-          }
-
           const cellMap = {
             employee: {
               cls: 'fw-bold',
@@ -9442,10 +9515,6 @@
             totalRevenue: {
               cls: 'text-right money fw-bold',
               html: utils.formatPLN(s.totalRevenue, true)
-            },
-            baseSalary: {
-              cls: 'text-right money',
-              html: utils.formatPLN(s.baseSalary, true) + '<br><span class="small text-light">Mốc: ' + utils.formatPLN(s.splitThreshold, true) + '</span>'
             },
             unpaidTip: {
               cls: 'text-right money text-success',
@@ -9475,28 +9544,6 @@
               cls: 'text-right money fw-bold',
               style: 'color:var(--indigo)',
               html: utils.formatPLN(s.ownerRemaining, true)
-            },
-            actions: {
-              cls: 'text-right',
-              html: '<div class="payroll-actions-group">' + actionBtns + '</div>'
-            },
-            period: {
-              cls: 'small payroll-period-cell',
-              html:
-                '<div class="payroll-period-dates">' +
-                utils.formatDateVN(s.startDate) +
-                ' → ' +
-                utils.formatDateVN(s.endDate) +
-                '</div>' +
-                periodSelectHTML
-            },
-            status: {
-              cls: '',
-              html: statusBadgeHTML(s.status) + (s.isSnapshot ? '<br><span class="small text-light">Snapshot</span>' : '')
-            },
-            offDays: {
-              cls: 'text-right num fw-600',
-              html: String(s.offDays || 0)
             }
           };
 
@@ -9527,6 +9574,106 @@
         })
         .join('') +
       '      </tbody>' +
+      (function () {
+        let sumNetPay = 0;
+        let sumTotalRevenue = 0;
+        let sumOwnerRemaining = 0;
+        let sumReviewNet = 0;
+        let sumPenalty = 0;
+        let sumSupport = 0;
+        let sumBonus = 0;
+        let sumAdvance = 0;
+
+        summaries.forEach(function (s) {
+          sumNetPay += Math.trunc(Number(s.netPay) || 0);
+          sumTotalRevenue += Math.trunc(Number(s.totalRevenue) || 0);
+          sumOwnerRemaining += Math.trunc(Number(s.ownerRemaining) || 0);
+          const rNetVal =
+            s.reviewNet !== undefined
+              ? Math.trunc(Number(s.reviewNet) || 0)
+              : Math.trunc(Number(s.reviewBonus) || 0) - Math.trunc(Number(s.reviewPenalty) || 0);
+          sumReviewNet += rNetVal;
+          sumPenalty += Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
+          sumSupport += Math.max(0, Math.trunc(Number(s.supportAmount) || 0));
+          sumBonus += Math.max(0, Math.trunc(Number(s.totalBonus) || 0));
+          sumAdvance += Math.max(0, Math.trunc(Number(s.totalAdvance) || 0));
+        });
+
+        const currentSalonName = String(getAppName() || 'Salon của tôi').trim() || 'Salon của tôi';
+        const summaryCellMap = {
+          employee: {
+            cls: 'fw-bold',
+            html: utils.escapeHTML(currentSalonName)
+          },
+          netPay: {
+            cls: 'text-right money payroll-netpay-cell',
+            html: utils.formatPLN(sumNetPay, true)
+          },
+          totalRevenue: {
+            cls: 'text-right money fw-bold',
+            html: utils.formatPLN(sumTotalRevenue, true)
+          },
+          ownerRemaining: {
+            cls: 'text-right money fw-bold',
+            style: 'color:var(--indigo)',
+            html: utils.formatPLN(sumOwnerRemaining, true)
+          },
+          revenueSalary: {
+            cls: 'text-right',
+            html: ''
+          },
+          review: {
+            cls: 'text-right money fw-600 ' + (sumReviewNet > 0 ? 'text-success' : sumReviewNet < 0 ? 'text-danger' : 'text-muted'),
+            html:
+              sumReviewNet > 0
+                ? '+' + utils.formatPLN(sumReviewNet, true)
+                : sumReviewNet < 0
+                ? '-' + utils.formatPLN(Math.abs(sumReviewNet), true)
+                : '0'
+          },
+          penalty: {
+            cls: 'text-right money fw-600 text-danger',
+            html: sumPenalty > 0 ? '-' + utils.formatPLN(sumPenalty, true) : '0'
+          },
+          support: {
+            cls: 'text-right money fw-600 ' + (sumSupport > 0 ? 'text-success' : 'text-muted'),
+            html: sumSupport > 0 ? '+' + utils.formatPLN(sumSupport, true) : '0'
+          },
+          bonus: {
+            cls: 'text-right money fw-600 ' + (sumBonus > 0 ? 'text-success' : 'text-muted'),
+            html: sumBonus > 0 ? '+' + utils.formatPLN(sumBonus, true) : '0'
+          },
+          advance: {
+            cls: 'text-right money fw-600 text-warning',
+            html: sumAdvance > 0 ? '-' + utils.formatPLN(sumAdvance) : '0'
+          },
+          unpaidTip: {
+            cls: 'text-right',
+            html: ''
+          }
+        };
+
+        const summaryCellsHTML = visibleColKeys
+          .map(function (key, idx) {
+            const sc = summaryCellMap[key] || { cls: '', html: '' };
+            const stickyCls = key === 'employee' && idx === 0 ? ' sticky-col' : '';
+            return (
+              '<td class="' +
+              sc.cls +
+              stickyCls +
+              '" data-payroll-col="' +
+              key +
+              '"' +
+              (sc.style ? ' style="' + sc.style + '"' : '') +
+              '>' +
+              sc.html +
+              '</td>'
+            );
+          })
+          .join('');
+
+        return '      <tfoot><tr class="payroll-summary-row">' + summaryCellsHTML + '</tr></tfoot>';
+      })() +
       '    </table>' +
       '  </div>' +
       '</div>' +
@@ -11126,6 +11273,20 @@
       : '';
 
     rootEl.innerHTML =
+      '<details class="card payroll-accordion mb-3" id="salon-attendance-accordion"' +
+      (uiState.salonAttendanceOpen ? ' open' : '') +
+      '>' +
+      '  <summary class="payroll-accordion-summary">' +
+      '    <h3 class="card-title">' + renderAppIcon('attendance') + ' Chấm công</h3>' +
+      '    <span class="payroll-accordion-meta">' +
+      '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+      '    </span>' +
+      '  </summary>' +
+      '  <div class="payroll-accordion-body" id="salon-attendance-body"></div>' +
+      '  <div class="payroll-accordion-footer">' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="collapse-accordion" data-target="salon-attendance-accordion">▲ Thu gọn</button>' +
+      '  </div>' +
+      '</details>' +
       '<div class="page-header">' +
       '  <div>' +
       '    <h2 class="page-title">' + renderAppIcon('salon') + ' Tài chính Salon — Tháng ' + monthLabel + '</h2>' +
@@ -11480,6 +11641,20 @@
       utils.attachMoneyInputBehavior(inp);
     });
     bindDailySplitRevenueInputs(rootEl);
+    const salonAttAcc = document.getElementById('salon-attendance-accordion');
+    if (salonAttAcc) {
+      salonAttAcc.addEventListener('toggle', function () {
+        uiState.salonAttendanceOpen = Boolean(salonAttAcc.open);
+        if (uiState.salonAttendanceOpen) {
+          renderAttendance();
+        } else {
+          stopAttendanceQrTimer();
+        }
+      });
+      if (uiState.salonAttendanceOpen) {
+        renderAttendance();
+      }
+    }
     requestAnimationFrame(drawSalonMonthlyChart);
   }
 
@@ -11858,8 +12033,17 @@
         );
       })() +
 
-      '<div class="card mb-3">' +
-      '  <div class="card-header"><h3 class="card-title">' + renderAppIcon('sparkles') + ' Cài đặt Gemini API (Quét ảnh sổ)</h3></div>' +
+      '<details class="card payroll-accordion mb-3" id="settings-gemini-accordion">' +
+      '  <summary class="payroll-accordion-summary">' +
+      '    <h3 class="card-title">' + renderAppIcon('sparkles') + ' Cài đặt Gemini API (Quét ảnh sổ)</h3>' +
+      '    <span class="payroll-accordion-meta">' +
+      '      <span class="small ' + (aiCfg.apiKey ? 'text-success fw-600' : 'text-muted') + '">' +
+      (aiCfg.apiKey ? '✅ Đã cấu hình' : '⚠️ Chưa có API Key') +
+      '</span>' +
+      '      <span class="payroll-accordion-arrow" aria-hidden="true">▼</span>' +
+      '    </span>' +
+      '  </summary>' +
+      '  <div class="payroll-accordion-body">' +
       renderApiKeySectionHTML({
         inputId: 'settings-api-key',
         pasteBtnId: 'btn-paste-settings-api-key',
@@ -11869,7 +12053,8 @@
         model: aiCfg.model,
         showFormButtons: true
       }) +
-      '</div>' +
+      '  </div>' +
+      '</details>' +
 
       buildSettingsSalonStaffHTML() +
 
@@ -20063,9 +20248,9 @@
   }
 
   function handleDeleteEmployeePickerModal() {
-    const workingEmps = (state.employees || []).filter(function (e) { return !e.isHidden; });
-    if (workingEmps.length <= 1) {
-      utils.showToast('Không thể chuyển nhân viên đang làm cuối cùng sang nghỉ việc.', 'warning');
+    const workingEmps = (state.employees || []).filter(function (e) { return !e.isHidden && !isEmployeeOwner(e); });
+    if (workingEmps.length === 0) {
+      utils.showToast('Không có nhân viên nào khác để chuyển sang nghỉ việc (không thể xóa/ẩn Chủ salon).', 'warning');
       return;
     }
     let selectedId = workingEmps[0].id;
@@ -20156,6 +20341,10 @@
   async function handleDeleteEmployee(empId) {
     const emp = getEmployee(empId);
     if (!emp || emp.isHidden) return;
+    if (isEmployeeOwner(emp)) {
+      utils.showToast('Không thể xóa hoặc ẩn bản ghi Chủ salon.', 'warning');
+      return;
+    }
     const workingEmps = (state.employees || []).filter(function (e) { return !e.isHidden; });
     if (workingEmps.length <= 1) {
       utils.showToast('Không thể chuyển nhân viên đang làm cuối cùng sang nghỉ việc.', 'warning');
@@ -20252,6 +20441,10 @@
   async function handlePermanentDeleteEmployee(empId) {
     const emp = getEmployee(empId);
     if (!emp) return;
+    if (isEmployeeOwner(emp)) {
+      utils.showToast('Không thể xóa vĩnh viễn bản ghi Chủ salon.', 'warning');
+      return;
+    }
 
     const empDaily = (state.dailyEntries || []).filter(function (x) { return x.employeeId === empId; });
     const empAdvances = (state.advances || []).filter(function (x) { return x.employeeId === empId; });
@@ -23274,7 +23467,7 @@
       return;
     }
     if (isMgrActive) {
-      const mgrAllowedTabs = ['employee-portal', 'daily', 'salon', 'employees', 'attendance'];
+      const mgrAllowedTabs = ['employee-portal', 'daily', 'salon', 'employees'];
       if (mgrAllowedTabs.indexOf(uiState.activeTab) === -1) {
         uiState.employeePortalMode = true;
         uiState.activeTab = 'employee-portal';
@@ -23286,13 +23479,16 @@
         return;
       }
     }
+    if (VALID_TABS.indexOf(uiState.activeTab) === -1) {
+      uiState.activeTab = 'overview';
+    }
     document.querySelectorAll('.nav-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === uiState.activeTab);
     });
     document.querySelectorAll('.tab-view').forEach(function (v) {
       v.classList.toggle('active', v.id === 'view-' + uiState.activeTab);
     });
-    if (uiState.activeTab !== 'attendance') {
+    if (uiState.activeTab !== 'attendance' && !(uiState.activeTab === 'salon' && uiState.salonAttendanceOpen)) {
       stopAttendanceQrTimer();
     }
     if (uiState.activeTab === 'overview') renderOverview();
@@ -23762,8 +23958,21 @@
     }
   }
 
+  function getAttendanceOperatingStatus() {
+    const nowHour = new Date().getHours();
+    const isOperatingHours = nowHour >= 6 && nowHour < 23;
+    const qrUnlockedNow = isOperatingHours || Boolean(uiState.kioskManualQrUnlocked);
+    return {
+      nowHour: nowHour,
+      isOperatingHours: isOperatingHours,
+      qrUnlockedNow: qrUnlockedNow
+    };
+  }
+
   function renderAttendance() {
-    const rootEl = document.getElementById('view-attendance');
+    const rootEl = isKioskModeActive()
+      ? document.getElementById('view-attendance')
+      : (document.getElementById('salon-attendance-body') || document.getElementById('view-attendance'));
     if (!rootEl) return;
     try {
       stopAttendanceQrTimer();
@@ -23794,13 +24003,13 @@
             if (!res || !res.ok) {
               uiState.ownerAttError = (res && res.error) || 'Không tải được lượt chấm công từ Supabase.';
             }
-            if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode && !isAdminDashboardActive()) {
+            if ((uiState.activeTab === 'attendance' || (uiState.activeTab === 'salon' && uiState.salonAttendanceOpen)) && !uiState.employeePortalMode && !isAdminDashboardActive()) {
               renderAttendance();
             }
           }).catch(function (err) {
             uiState.ownerAttLoading = false;
             uiState.ownerAttError = (err && err.message) || 'Lỗi tải lượt chấm công.';
-            if (uiState.activeTab === 'attendance' && !uiState.employeePortalMode && !isAdminDashboardActive()) {
+            if ((uiState.activeTab === 'attendance' || (uiState.activeTab === 'salon' && uiState.salonAttendanceOpen)) && !uiState.employeePortalMode && !isAdminDashboardActive()) {
               renderAttendance();
             }
           });
@@ -23901,9 +24110,9 @@
       if (isKioskModeActive()) {
         syncKioskThemeClass();
         const isKioskDark = getSavedKioskTheme() === 'dark';
-        const nowHour = new Date().getHours();
-        const isOperatingHours = nowHour >= 6 && nowHour < 23;
-        const qrUnlockedNow = isOperatingHours || Boolean(uiState.kioskManualQrUnlocked);
+        const opStatus = getAttendanceOperatingStatus();
+        const isOperatingHours = opStatus.isOperatingHours;
+        const qrUnlockedNow = opStatus.qrUnlockedNow;
         const kioskEmps = getActiveEmployees();
         const empCardsHTML = kioskEmps.length
           ? '<div class="kiosk-emp-grid">' +
@@ -24023,11 +24232,14 @@
         return;
       }
 
+      const opStatus = getAttendanceOperatingStatus();
+      const isOperatingHours = opStatus.isOperatingHours;
+      const qrUnlockedNow = opStatus.qrUnlockedNow;
+
       rootEl.innerHTML =
         '<div class="page-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
         '  <div>' +
         '    <h2 class="page-title">' + renderAppIcon('attendance') + ' Chấm công QR — Quầy lễ tân</h2>' +
-        '    <p class="page-desc">Mã QR tự động đổi mỗi 60 giây tại trình duyệt (không gọi API máy chủ)</p>' +
         '  </div>' +
         '  <button type="button" class="btn btn-primary btn-sm" data-action="kiosk-open-setup"' + attDisAttr + '>🖥️ Chuyển sang máy chấm công</button>' +
         '</div>' +
@@ -24035,20 +24247,32 @@
         '  <div class="card">' +
         '    <div class="card-header"><h3 class="card-title">📱 Mã QR Điểm Danh</h3></div>' +
         '    <div class="qr-reception-box">' +
-        '      <div class="qr-canvas-frame' + (paused ? ' is-paused' : '') + '">' +
-        '        <canvas id="attendance-qr-canvas" width="210" height="210" aria-label="Mã QR chấm công"></canvas>' +
-        '      </div>' +
-        '      <div class="small fw-600" id="qr-countdown-text">' +
-        (paused ? '⏸️ Đang tạm khóa mã QR' : '⏳ Tự đổi mã sau: ' + remain + 's') +
-        '      </div>' +
-        '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>' +
-        '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrLabelText) + '</div>' +
-        '      <div class="btn-group"' + attLockWrapStyle + '>' +
-        '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr"' + attDisAttr + '>🔄 Làm mới mã</button>' +
-        '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause"' + attDisAttr + '>' +
-        (paused ? '▶️ Mở lại QR' : '⏸️ Khóa tạm') +
-        '</button>' +
-        '      </div>' +
+        (qrUnlockedNow
+          ? '      <div class="qr-canvas-frame' + (paused ? ' is-paused' : '') + '">' +
+            '        <canvas id="attendance-qr-canvas" width="210" height="210" aria-label="Mã QR chấm công"></canvas>' +
+            '      </div>' +
+            '      <div class="small fw-600" id="qr-countdown-text">' +
+            (paused
+              ? '⏸️ Đang tạm khóa mã QR'
+              : isOperatingHours
+              ? '⏳ Tự đổi mã sau: ' + remain + 's'
+              : '🔓 Đã mở mã tạm ngoài giờ (23:00–06:00)') +
+            '      </div>' +
+            (isOperatingHours
+              ? '      <div class="qr-countdown-track"><div id="qr-countdown-fill" class="qr-countdown-fill" style="width:' + Math.round((remain / 60) * 100) + '%"></div></div>'
+              : '') +
+            '      <div class="small fw-600 text-muted" id="attendance-qr-salon-label">' + utils.escapeHTML(qrLabelText) + '</div>' +
+            '      <div class="btn-group"' + attLockWrapStyle + '>' +
+            '        <button type="button" class="btn btn-outline btn-sm" data-action="attendance-refresh-qr"' + attDisAttr + '>🔄 Làm mới mã</button>' +
+            '        <button type="button" class="btn ' + (paused ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-action="attendance-toggle-qr-pause"' + attDisAttr + '>' +
+            (paused ? '▶️ Mở lại QR' : '⏸️ Khóa tạm') +
+            '</button>' +
+            '      </div>'
+          : '      <div class="kiosk-qr-offhours-box">' +
+            '        <div class="fw-bold mb-1">🌙 Đang ngoài giờ hoạt động (23:00 – 06:00)</div>' +
+            '        <p class="small text-muted mb-3">Mã QR tạm khóa để bảo mật vào ban đêm. Bấm nút bên dưới nếu cần lấy mã đột xuất.</p>' +
+            '        <button type="button" class="btn btn-primary btn-sm" data-action="kiosk-refresh-qr"' + attDisAttr + '>🔄 Làm mới mã</button>' +
+            '      </div>') +
         '    </div>' +
         '  </div>' +
         '  <div class="card">' +
@@ -24180,14 +24404,23 @@
         '</div>';
 
       const canvas = document.getElementById('attendance-qr-canvas');
-      drawLocalQrMatrix(canvas, token);
+      if (qrUnlockedNow && canvas) {
+        drawLocalQrMatrix(canvas, token);
+      }
 
-      if (!paused) {
+      if (!paused && isOperatingHours) {
         let lastSlot = slot;
         attendanceQrTimer = setInterval(function () {
           try {
-            if (uiState.activeTab !== 'attendance' || uiState.employeePortalMode || isAdminDashboardActive()) {
+            if ((uiState.activeTab !== 'attendance' && !(uiState.activeTab === 'salon' && uiState.salonAttendanceOpen)) || uiState.employeePortalMode || isAdminDashboardActive()) {
               stopAttendanceQrTimer();
+              return;
+            }
+            const hNow = new Date().getHours();
+            if (hNow < 6 || hNow >= 23) {
+              uiState.kioskManualQrUnlocked = false;
+              stopAttendanceQrTimer();
+              renderAttendance();
               return;
             }
             const curSec = Math.floor(Date.now() / 1000);
@@ -24317,6 +24550,10 @@
   }
 
   function renderAll() {
+    const supaAuthAll = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (supaAuthAll && supaAuthAll.mode === 'owner' && !isAdminDashboardActive()) {
+      ensureOwnerWorkingEmployee();
+    }
     renderSystemChrome();
     renderActiveTab();
   }
@@ -25196,12 +25433,6 @@
         return;
       }
 
-      const gotoBtn = e.target.closest('[data-goto-tab]');
-      if (gotoBtn) {
-        switchTab(gotoBtn.getAttribute('data-goto-tab'));
-        return;
-      }
-
       const actEl = e.target.closest('[data-action]');
       if (actEl) {
         const action = actEl.getAttribute('data-action');
@@ -25309,18 +25540,8 @@
                   state.settings.salonPostalCity = [postalCodeVal, cityVal].filter(Boolean).join(' ');
                   state.settings.salonEmail = String((bodyEl.querySelector('#salon-cfg-email') && bodyEl.querySelector('#salon-cfg-email').value) || '').trim();
                   state.settings.salonPhone = String((bodyEl.querySelector('#salon-cfg-phone') && bodyEl.querySelector('#salon-cfg-phone').value) || '').trim();
-                  const ownerWorksEl = bodyEl.querySelector('#salon-cfg-owner-works');
-                  const nextOwnerWorks = Boolean(ownerWorksEl && ownerWorksEl.checked);
-                  state.settings.ownerWorksDirectly = nextOwnerWorks;
-                  if (nextOwnerWorks) {
-                    ensureOwnerWorkingEmployee();
-                  } else {
-                    if (uiState && uiState.employeePortalMode && isEmployeeOwner(uiState.employeePortalEmpId)) {
-                      uiState.employeePortalMode = false;
-                      uiState.employeePortalEmpId = '';
-                      saveOwnerWorkMode(false);
-                    }
-                  }
+                  state.settings.ownerWorksDirectly = true;
+                  ensureOwnerWorkingEmployee();
                   setCachedSalonLogo(sid, state.settings.salonLogo);
                   if (App.supabaseSync && App.supabaseSync.authState) {
                     App.supabaseSync.authState.salonLogosById = App.supabaseSync.authState.salonLogosById || {};
@@ -25404,13 +25625,6 @@
                 '    <label class="form-label" for="salon-cfg-phone">Số điện thoại</label>' +
                 '    <input id="salon-cfg-phone" class="input" type="tel" value="' + utils.escapeHTML(curPhone) + '" placeholder="Nhập số điện thoại..."' + roAttrs + ' />' +
                 '  </div>' +
-                '</div>' +
-                '<div class="salon-owner-work-toggle-box mt-3">' +
-                '  <label class="auth-remember-row" style="margin-bottom:0">' +
-                '    <input id="salon-cfg-owner-works" type="checkbox"' + (isOwnerWorksDirectlyEnabled() ? ' checked' : '') + roAttrs + ' />' +
-                '    <span><strong>Chủ salon có trực tiếp làm việc (Ghi sổ cá nhân)</strong></span>' +
-                '  </label>' +
-                '  <div class="small text-muted mt-1">Bật để hiển thị nút chuyển nhanh sang chế độ Ghi sổ cá nhân (không cần mã đăng nhập 10 chữ).</div>' +
                 '</div>',
               buttons: modalButtons,
               onMount: function (bodyEl) {
@@ -26128,8 +26342,27 @@
           renderEmployeePortal();
           return;
         }
+        if (action === 'collapse-accordion') {
+          const targetId = actEl.getAttribute('data-target') || '';
+          const accEl = targetId ? document.getElementById(targetId) : actEl.closest('details.payroll-accordion');
+          if (accEl) {
+            accEl.open = false;
+            if (accEl.id === 'daily-payroll-accordion') {
+              uiState.dailyPayrollOpen = false;
+            } else if (accEl.id === 'salon-attendance-accordion') {
+              uiState.salonAttendanceOpen = false;
+              stopAttendanceQrTimer();
+            }
+            const summaryEl = accEl.querySelector('summary');
+            if (summaryEl && typeof summaryEl.scrollIntoView === 'function') {
+              summaryEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }
+          return;
+        }
         if (action === 'attendance-refresh-qr') {
           if (getSuperAdminInspectFlags().isLockedReadOnly) return;
+          uiState.kioskManualQrUnlocked = true;
           uiState.attendanceQrSalt = (Math.trunc(Number(uiState.attendanceQrSalt) || 0) + 1) % 100000;
           renderAttendance();
           return;
@@ -26394,8 +26627,11 @@
                       return;
                     }
                   } else {
-                    const cfg = await fetchEffectiveKioskConfig();
-                    const expected = cfg.kiosk_pin || getKioskExitPin();
+                    let cfg = null;
+                    try {
+                      cfg = await fetchEffectiveKioskConfig();
+                    } catch (e) { /* fallback */ }
+                    const expected = String((cfg && cfg.kiosk_pin) || getKioskExitPin() || '123456').trim();
                     if (entered !== expected) {
                       if (errEl) {
                         errEl.textContent = 'Mật khẩu không đúng. Vui lòng thử lại.';
@@ -26408,10 +26644,18 @@
                     clearTimeout(kioskRevealTimer);
                     kioskRevealTimer = null;
                   }
+                  stopAttendanceQrTimer();
                   try { localStorage.removeItem(KIOSK_MODE_ACTIVE_KEY); } catch (e) { /* ignore */ }
                   uiState.kioskModeActive = false;
                   uiState.kioskManualQrUnlocked = false;
                   uiState.kioskRevealedEmpId = '';
+                  if (isStaffManagerMode()) {
+                    uiState.employeePortalMode = true;
+                    uiState.activeTab = 'employee-portal';
+                  } else {
+                    const restored = loadSavedActiveTab();
+                    uiState.activeTab = VALID_TABS.indexOf(restored) !== -1 ? restored : 'overview';
+                  }
                   syncKioskHistoryLock(false);
                   close();
                   renderAll();
@@ -26445,6 +26689,17 @@
                   const expectedCode = String(cfg.kiosk_recovery_code || '').trim().toUpperCase();
                   if (!expectedCode || enteredCode !== expectedCode) {
                     if (errEl) {
+                      const isKioskDarkNow =
+                        document.body.classList.contains('kiosk-dark') ||
+                        document.documentElement.getAttribute('data-kiosk-theme') === 'dark' ||
+                        (isKioskModeActive() && getSavedKioskTheme() === 'dark');
+                      if (isKioskDarkNow) {
+                        errEl.classList.remove('text-danger');
+                        errEl.style.color = '#ffffff';
+                      } else {
+                        errEl.classList.add('text-danger');
+                        errEl.style.color = '';
+                      }
                       errEl.innerHTML =
                         '<div>Mã khôi phục không đúng hoặc đã hết hiệu lực, hãy thử lại mã khác. Nếu không được bạn có thể dùng Cách 2:</div>' +
                         '<div class="mt-1">Mở ứng dụng trên điện thoại/máy khác → Lựa chọn salon (nếu tài khoản của bạn có nhiều salon) → vào tab Cài đặt → mục Mật khẩu máy chấm công → bấm Reset mật khẩu để đưa mật khẩu về mặc định, sau đó quay lại máy này nhập mật khẩu mặc định để thoát.</div>';
@@ -26471,10 +26726,18 @@
                     clearTimeout(kioskRevealTimer);
                     kioskRevealTimer = null;
                   }
+                  stopAttendanceQrTimer();
                   try { localStorage.removeItem(KIOSK_MODE_ACTIVE_KEY); } catch (e) { /* ignore */ }
                   uiState.kioskModeActive = false;
                   uiState.kioskManualQrUnlocked = false;
                   uiState.kioskRevealedEmpId = '';
+                  if (isStaffManagerMode()) {
+                    uiState.employeePortalMode = true;
+                    uiState.activeTab = 'employee-portal';
+                  } else {
+                    const restored = loadSavedActiveTab();
+                    uiState.activeTab = VALID_TABS.indexOf(restored) !== -1 ? restored : 'overview';
+                  }
                   syncKioskHistoryLock(false);
                   close();
                   renderAll();
@@ -30264,6 +30527,10 @@
             actEl.disabled = false;
             if (!res || !res.ok) {
               utils.showToast((res && res.error) || 'Không thể mở salon.', 'error');
+            } else {
+              uiState.activeTab = 'overview';
+              saveActiveTab('overview', App.supabaseSync.authState);
+              renderActiveTab();
             }
           });
           return;
@@ -31026,6 +31293,10 @@
         }
         if (action === 'open-emp-tip-detail') {
           openEmpTipDetailModal(actEl.getAttribute('data-emp-id'));
+          return;
+        }
+        if (action === 'unlock-ai-scan') {
+          openUnlockAIScanModal(actEl.getAttribute('data-ai-target') || '');
           return;
         }
         if (action === 'salon-prev-month') {
@@ -32287,7 +32558,7 @@
           drawOverviewEmployeeCharts();
           return;
         }
-        if (uiState.activeTab === 'payroll') {
+        if (uiState.activeTab === 'payroll' || (uiState.activeTab === 'daily' && uiState.dailyPayrollOpen)) {
           const c = document.getElementById('chart-payroll-emp-rev');
           const tt = document.getElementById('tooltip-payroll-emp-rev');
           if (c) {
@@ -32470,7 +32741,7 @@
         const savedCode10 = (/^[A-Z]{10}$/.test(rawSaved) || /^\d{10}$/.test(rawSaved)) ? rawSaved : '';
         return (
           '  <form id="auth-staff-form" class="auth-section-box" novalidate>' +
-          '    <h3 class="auth-section-title">👤 Nhân viên xem lương</h3>' +
+          '    <h3 class="auth-section-title">👤 Quản lý - Nhân viên</h3>' +
           '    <div class="form-group">' +
           '      <label id="auth-staff-login-label" class="form-label" for="auth-staff-login-input">Mã đăng nhập (10 chữ cái A-Z)</label>' +
           '      <input id="auth-staff-login-input" type="text" inputmode="text" maxlength="10" autocapitalize="characters" autocorrect="off" spellcheck="false" class="input" value="' + utils.escapeHTML(savedCode10) + '" placeholder="Nhập 10 chữ cái (A-Z, không có số)" autocomplete="one-time-code" oninput="this.value=this.value.replace(/[^a-zA-Z0-9]/g,\'\').toUpperCase().slice(0,10);" />' +
@@ -32561,11 +32832,16 @@
       return;
     }
     if (nextMode === 'owner') {
+      let hasFreshOAuthPending = false;
+      try {
+        hasFreshOAuthPending = sessionStorage.getItem('so_luong_fresh_login_pending') === '1';
+        if (hasFreshOAuthPending) sessionStorage.removeItem('so_luong_fresh_login_pending');
+      } catch (e) { /* ignore */ }
       if (uiState) {
         uiState.overviewTodayKpiEditMode = false;
         uiState.overviewTodayKpiOrderSnapshot = null;
       }
-      if (isFreshLogin && !isKioskModeActive()) {
+      if ((isFreshLogin || hasFreshOAuthPending) && !isKioskModeActive()) {
         saveOwnerWorkMode(false, authState);
         if (uiState) uiState.employeePortalMode = false;
         uiState.employeePortalEmpId = '';
@@ -32675,12 +32951,12 @@
         if (target.closest('#modal-root') && document.getElementById('inspect-pin-input')) return true;
         if (target.closest('#modal-close-x, .modal-close, [data-action="close-modal"]')) return true;
         if (target.closest('#btn-inspect-edit, #btn-inspect-exit-logo, #btn-inspect-exit-action, #btn-admin-home')) return true;
-        if (target.closest('.nav-btn, [data-tab], [data-goto-tab], .quick-tab-btn, .cal-nav-btn, .ai-day-tab')) return true;
+        if (target.closest('.nav-btn, [data-tab], .quick-tab-btn, .cal-nav-btn, .ai-day-tab')) return true;
         if (target.closest('details, summary, .emp-settings-card-main, .emp-info-pill, .emp-info-past-row, .emp-cfg-accordion-btn, .salon-month-picker-btn, .emp-portal-month-picker-btn')) return true;
         if (target.closest('#past-period-select, #past-period-start, #past-period-end, #btn-past-apply-range, #btn-past-step-next, #btn-past-step-prev, #btn-print-all-payslips, [data-action="open-salon-settings-modal"], [data-action="toggle-payslip-expand"], [data-action="payslip-pdf"], [data-action="payslip-png"], [data-action="view-archive-payslip"], [data-action="view-past-periods"], [data-action="view-snapshot-payslip"], [data-action="open-past-payslip"]')) return true;
         if (
           target.closest('select') &&
-          !target.closest('#view-attendance') &&
+          !target.closest('#view-attendance, #salon-attendance-body') &&
           !target.closest('#settings-theme-select, #settings-icon-pack-select, #settings-review-mode2-min, #settings-review-mode2-max, #settings-rounding-mode, #settings-ai-model') &&
           !target.closest('[data-field]')
         ) {
@@ -32764,12 +33040,12 @@
         if (
           t.closest('#view-settings, #view-employees, #view-daily, #view-salon, #view-payroll, #view-attendance, #modal-root') &&
           (t.matches('input, textarea, select[data-field], #settings-theme-select, #settings-icon-pack-select, #settings-review-mode2-min, #settings-review-mode2-max, #settings-rounding-mode, #settings-ai-model, #restore-json-input') ||
-            t.closest('#view-attendance select') ||
+            t.closest('#view-attendance select, #salon-attendance-body select') ||
             t.closest('#daily-entry-form, #manual-entry-form, #salon-expense-form'))
         ) {
           e.preventDefault();
           e.stopPropagation();
-          if (!t.closest('#view-attendance')) notifyReadOnly();
+          if (!t.closest('#view-attendance, #salon-attendance-body')) notifyReadOnly();
         }
       }
 
@@ -32800,7 +33076,7 @@
           ) {
             e.preventDefault();
             e.stopPropagation();
-            if (!actEl.closest('#view-attendance')) notifyReadOnly();
+            if (!actEl.closest('#view-attendance, #salon-attendance-body')) notifyReadOnly();
           }
         }
       }, true);
