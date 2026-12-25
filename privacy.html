@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chính sách quyền riêng tư — Sổ Lương</title>
+  <link rel="icon" type="image/svg+xml" href="/icons/logo-v4.svg?v=15" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f3ed;
+      color: #2a2118;
+      line-height: 1.65;
+      padding: 24px 16px 56px;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1.5px solid #e7dec8;
+      border-radius: 16px;
+      padding: 28px 24px;
+      box-shadow: 0 6px 20px rgba(140, 98, 8, 0.08);
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #efe8d8;
+    }
+    .brand-row img {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: block;
+    }
+    h1 {
+      margin: 0;
+      font-size: 21px;
+      color: #8c6208;
+      line-height: 1.3;
+    }
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: #7a6f62;
+    }
+    h2 {
+      margin: 22px 0 8px;
+      font-size: 16px;
+      color: #3b2c11;
+    }
+    p, li {
+      font-size: 14.5px;
+      color: #3a3126;
+      margin: 0 0 10px;
+    }
+    ul {
+      margin: 6px 0 12px 20px;
+      padding: 0;
+    }
+    li { margin-bottom: 6px; }
+    .highlight-box {
+      background: #faf6ee;
+      border: 1px solid #e7dec8;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+    a {
+      color: #8c6208;
+      font-weight: 600;
+    }
+    .footer-actions {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid #efe8d8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .home-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1.5px solid #d4af37;
+      background: linear-gradient(145deg, #ffffff 0%, #f4efe6 55%, #e7dec8 100%);
+      color: #3b2c11;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow:
+        0 4px 12px rgba(166, 124, 30, 0.2),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.92),
+        inset 0 -2px 4px rgba(140, 98, 8, 0.14);
+    }
+    .home-btn:active { transform: translateY(1px); }
+    .updated {
+      font-size: 12.5px;
+      color: #7a6f62;
+    }
+    @media (max-width: 600px) {
+      .container { padding: 20px 16px; }
+      h1 { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="brand-row">
+      <img src="/icons/logo-v4.svg?v=15" alt="Logo Sổ Lương" />
+      <div>
+        <h1>Chính sách quyền riêng tư (Privacy Policy)</h1>
+        <p class="subtitle">Ứng dụng Sổ Lương · <a href="https://soluong.netlify.app/">https://soluong.netlify.app/</a></p>
+      </div>
+    </div>
+
+    <p>
+      Trang này giải thích cách ứng dụng <strong>Sổ Lương</strong> (truy cập tại
+      <a href="https://soluong.netlify.app/">https://soluong.netlify.app/</a>) thu thập, sử dụng và bảo vệ thông tin khi bạn đăng nhập và sử dụng dịch vụ quản lý doanh thu, chấm công và tính lương cho salon.
+    </p>
+
+    <h2>1. Dữ liệu đăng nhập qua Google OAuth</h2>
+    <p>
+      Khi chủ salon chọn đăng nhập bằng tài khoản Google, ứng dụng chỉ yêu cầu <strong>3 quyền cơ bản tối thiểu</strong> theo chuẩn OpenID Connect:
+    </p>
+    <ul>
+      <li><code>openid</code> — xác thực danh tính phiên đăng nhập.</li>
+      <li><code>email</code> — nhận địa chỉ email để định danh tài khoản và phân quyền salon của bạn.</li>
+      <li><code>profile</code> — nhận tên hiển thị và ảnh đại diện cơ bản (nếu có).</li>
+    </ul>
+
+    <div class="highlight-box">
+      <strong>Cam kết bảo mật Google API:</strong> Ứng dụng Sổ Lương <strong>không đọc email Gmail</strong>, <strong>không truy cập Google Drive</strong>, không thu thập danh bạ hay bất kỳ dữ liệu riêng tư nào khác từ tài khoản Google của bạn.
+    </div>
+
+    <h2>2. Mục đích sử dụng dữ liệu</h2>
+    <ul>
+      <li>Xác thực quyền truy cập vào dữ liệu salon của chính bạn (doanh thu ngày, bảng lương, nhân viên, chấm công).</li>
+      <li>Đồng bộ dữ liệu làm việc an toàn giữa các thiết bị của chủ salon và nhân viên được cấp quyền.</li>
+    </ul>
+
+    <h2>3. Chia sẻ và bảo vệ dữ liệu</h2>
+    <ul>
+      <li>Chúng tôi <strong>không bán, không cho thuê và không chia sẻ</strong> dữ liệu cá nhân hay dữ liệu kinh doanh salon của bạn cho bên thứ ba phục vụ quảng cáo hoặc tiếp thị.</li>
+      <li>Dữ liệu được lưu trữ và bảo vệ bằng cơ chế phân quyền theo tài khoản (Row-Level Security) trên hệ thống cơ sở dữ liệu đám mây.</li>
+    </ul>
+
+    <h2>4. Quyền của người dùng &amp; Yêu cầu xóa dữ liệu</h2>
+    <p>
+      Bạn có thể ngừng sử dụng hoặc thu hồi quyền đăng nhập Google của ứng dụng bất cứ lúc nào trong phần cài đặt bảo mật tài khoản Google. Nếu cần hỗ trợ kiểm tra hoặc xóa hoàn toàn dữ liệu tài khoản, vui lòng liên hệ trực tiếp qua email bên dưới.
+    </p>
+
+    <h2>5. Thông tin liên hệ</h2>
+    <p>
+      Mọi thắc mắc về Chính sách quyền riêng tư hoặc yêu cầu hỗ trợ dữ liệu, xin liên hệ:
+      <br />
+      Email: <a href="mailto:darkmoon.euro@gmail.com">darkmoon.euro@gmail.com</a>
+    </p>
+
+    <div class="footer-actions">
+      <a class="home-btn" href="/">← Quay về trang chủ</a>
+      <span class="updated">Cập nhật lần cuối: 25/12/2026</span>
+    </div>
+  </main>
+</body>
+</html>

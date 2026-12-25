@@ -20630,7 +20630,87 @@
   /* =========================================================
      NAVIGATION & GLOBAL EVENT DELEGATION
      ========================================================= */
+  let appAudioCtx = null;
+  let lastAppSoundTs = 0;
+
+  function ensureAppAudioCtx() {
+    try {
+      if (!appAudioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        appAudioCtx = new Ctx();
+      }
+      if (appAudioCtx.state === 'suspended') {
+        appAudioCtx.resume().catch(function () {});
+      }
+      return appAudioCtx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function playAppTone(opts) {
+    const ctx = ensureAppAudioCtx();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime + (opts.delay || 0);
+      const dur = opts.dur || 0.05;
+      const gainVal = Math.max(0.01, (opts.vol || 0.14) * 0.55);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = opts.type || 'sine';
+      osc.frequency.setValueAtTime(opts.f1, now);
+      if (opts.f2 && opts.f2 !== opts.f1) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.f2), now + dur);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainVal, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      if (opts.lp) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(opts.lp, now);
+        osc.connect(filter);
+        filter.connect(gain);
+      } else {
+        osc.connect(gain);
+      }
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.01);
+    } catch (e) { /* ignore */ }
+  }
+
+  function playAppSound(kind) {
+    const nowMs = Date.now();
+    if (nowMs - lastAppSoundTs < 30) return;
+    lastAppSoundTs = nowMs;
+    if (kind === 'tab') {
+      // Mẫu 2: Light Drop
+      playAppTone({ type: 'sine', f1: 620, f2: 360, dur: 0.055, vol: 0.14 });
+    } else if (kind === 'tap') {
+      // Mẫu 2: Crisp Tick
+      playAppTone({ type: 'triangle', f1: 980, f2: 640, dur: 0.022, lp: 1800, vol: 0.11 });
+    } else if (kind === 'save') {
+      // Mẫu 2: Crystal Ping
+      playAppTone({ type: 'sine', f1: 1046.5, f2: 1046.5, dur: 0.09, vol: 0.11, delay: 0 });
+      playAppTone({ type: 'sine', f1: 1567.98, f2: 1567.98, dur: 0.09, vol: 0.07, delay: 0.02 });
+    } else if (kind === 'cash') {
+      // Mẫu 2: Bright Success
+      playAppTone({ type: 'sine', f1: 659.25, f2: 659.25, dur: 0.05, vol: 0.13, delay: 0 });
+      playAppTone({ type: 'sine', f1: 987.77, f2: 987.77, dur: 0.09, vol: 0.13, delay: 0.042 });
+    } else if (kind === 'delete') {
+      // Mẫu 2: Soft Down
+      playAppTone({ type: 'sine', f1: 420, f2: 220, dur: 0.075, vol: 0.14 });
+    } else if (kind === 'toggle') {
+      // Mẫu 2: Double Micro Pop
+      playAppTone({ type: 'sine', f1: 420, f2: 460, dur: 0.02, vol: 0.11, delay: 0 });
+      playAppTone({ type: 'sine', f1: 630, f2: 680, dur: 0.024, vol: 0.12, delay: 0.028 });
+    }
+  }
+
   function switchTab(tabName) {
+    const prevTab = uiState.activeTab;
     if (App.supabaseSync && typeof App.supabaseSync.checkOwnerLockStatus === 'function') {
       App.supabaseSync.checkOwnerLockStatus();
     }
@@ -20667,6 +20747,7 @@
     const wantsPayslips = tabName === 'payslips';
     const normalized = wantsPayslips ? 'payroll' : tabName;
     const target = VALID_TABS.indexOf(normalized) !== -1 ? normalized : 'overview';
+    if (prevTab !== target) playAppSound('tab');
     uiState.activeTab = target;
     saveActiveTab(target);
     document.querySelectorAll('.nav-btn').forEach(function (b) {
@@ -24400,6 +24481,35 @@
         switchTab(btn.getAttribute('data-tab'));
       });
     });
+
+    document.addEventListener(
+      'click',
+      function (e) {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('.nav-btn')) return;
+        if (t.closest('details > summary, input[type="checkbox"], [data-action*="toggle"], [data-action="collapse-accordion"]')) {
+          playAppSound('toggle');
+          return;
+        }
+        if (t.closest('.btn-cash-collect, .btn-tip-pay, [data-action="mark-paid"], [data-action="collect-salon-cash"]')) {
+          playAppSound('cash');
+          return;
+        }
+        if (t.closest('.btn-danger, [data-action*="delete"], [data-action*="remove"], [data-action*="cancel"]')) {
+          playAppSound('delete');
+          return;
+        }
+        if (t.closest('[data-action*="save"], #btn-quick-save-day, #btn-save-manual-entry, #btn-save-review-bonus, #btn-save-ai-settings')) {
+          playAppSound('save');
+          return;
+        }
+        if (t.closest('button, .btn, .quick-tab-btn, .emp-info-pill, .salon-month-picker-btn, .cal-nav-btn, .admin-salon-tile, .admin-action-tile')) {
+          playAppSound('tap');
+        }
+      },
+      { passive: true }
+    );
 
     // Horizontal swipe left/right to change months on both Salon & Employee calendars
     // + 1-second long-press on Salon calendar day cells (edit TM/Card) & 'Thu tiền mặt' button (view monthly history)
