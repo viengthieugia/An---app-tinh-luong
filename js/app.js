@@ -32533,6 +32533,10 @@
   function renderAuthGateScreen(authState) {
     const gateEl = document.getElementById('auth-gate-screen');
     if (!gateEl) return;
+    if (authState && authState.initialized === false && document.body.classList.contains('is-auth-checking')) {
+      return;
+    }
+    document.body.classList.remove('is-auth-checking');
     const mode = authState ? authState.mode : 'offline';
 
     if (mode !== 'anonymous' && mode !== 'pending' && mode !== 'locked' && mode !== 'offline') {

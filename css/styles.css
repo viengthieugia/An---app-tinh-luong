@@ -6287,6 +6287,17 @@ body.is-employee-portal .app-main {
    SUPABASE AUTH GATE & STAFF ACCESS
    ========================================================= */
 body.is-auth-gated .app-header,
+body.is-auth-checking #auth-gate-screen {
+  display: none !important;
+}
+
+body.is-auth-checking .app-header,
+body.is-auth-checking .app-main,
+body.is-auth-checking .mobile-nav {
+  opacity: 0;
+  pointer-events: none;
+}
+
 body.is-auth-gated .app-main,
 body.is-auth-gated .mobile-nav {
   display: none !important;

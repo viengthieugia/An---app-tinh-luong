@@ -26,6 +26,17 @@
         if (isDash) {
           document.body.classList.add('is-admin-dashboard');
         }
+        var hasStoredSession = false;
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i) || '';
+          if ((/^sb-.*-auth-token/i.test(k) || /^supabase\.auth\./i.test(k)) && localStorage.getItem(k)) {
+            hasStoredSession = true;
+            break;
+          }
+        }
+        if (hasStoredSession) {
+          document.body.classList.add('is-auth-checking');
+        }
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
           meta.setAttribute('content', isDash ? '#f1f5f9' : '#ffffff');
