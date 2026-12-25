@@ -3774,6 +3774,7 @@
     const totalExpenseVal = revSalExpense + bonusExpense + opExpVal + reviewExpense;
 
     const todaySummary = getOverviewTodayFinanceSummary();
+    const todayEmployeeRows = getOverviewTodayEmployeeRows();
 
     const todayKpiCardsMap = {
       todayRevenue: kpiCard(
@@ -3782,7 +3783,8 @@
         'Hôm nay (' + utils.formatDateVN(todaySummary.todayISO).slice(0, 5) + ') · TM + Thẻ',
         'highlight kpi-value-black',
         'todayRevenue'
-      )
+      ),
+      todayEmployees: buildOverviewTodayEmployeesCardHTML(todayEmployeeRows, todaySummary.todayISO)
     };
     const todayKpiOrder = getOverviewTodayKPIOrder();
     const hasCustomTodayKPIOrder = isOverviewTodayKPIOrderCustomized(todayKpiOrder);
@@ -5201,7 +5203,8 @@
 
   const OVERVIEW_TODAY_KPI_ORDER_KEY = 'salon_overview_today_kpi_order_v1';
   const DEFAULT_OVERVIEW_TODAY_KPI_ORDER = [
-    'todayRevenue'
+    'todayRevenue',
+    'todayEmployees'
   ];
   const OVERVIEW_KPI_ORDER_KEY = 'salon_overview_kpi_order_v1';
   const DEFAULT_OVERVIEW_KPI_ORDER = [
@@ -5679,7 +5682,165 @@
     };
   }
 
+  function getOverviewTodayEmployeeRows() {
+    const todayISO = utils.todayISO();
+    const activeEmps = getActiveEmployees();
+    const entriesToday = (Array.isArray(state && state.dailyEntries) ? state.dailyEntries : []).filter(function (e) {
+      return e && e.date === todayISO;
+    });
+
+    return activeEmps.map(function (emp) {
+      const empId = String((emp && emp.id) || '');
+      const empEntries = entriesToday.filter(function (e) {
+        return String(e.employeeId || '') === empId;
+      });
+      let cash = 0;
+      let card = 0;
+      let revenue = 0;
+      let tip = 0;
+      let hasNonOffEntry = false;
+      let isOffDay = false;
+
+      if (empEntries.length > 0) {
+        empEntries.forEach(function (e) {
+          if (e.isOffDay === true) {
+            isOffDay = true;
+            return;
+          }
+          hasNonOffEntry = true;
+          const hasSplit = e.cash !== undefined || e.card !== undefined;
+          const cVal = hasSplit ? Math.max(0, Math.trunc(Number(e.cash) || 0)) : 0;
+          const kVal = hasSplit ? Math.max(0, Math.trunc(Number(e.card) || 0)) : 0;
+          const rVal = hasSplit ? (cVal + kVal) : Math.max(0, Math.trunc(Number(e.revenue) || 0));
+          const tVal = Math.max(0, Math.trunc(Number(e.tip) || 0));
+          cash += cVal;
+          card += kVal;
+          revenue += rVal;
+          tip += tVal;
+        });
+      }
+
+      if (!hasNonOffEntry && !isOffDay) {
+        const staffRec = getStaffDayRecord(empId, todayISO);
+        if (staffRec) {
+          const totals = computeStaffDayTotals(staffRec);
+          cash = totals.totalCash;
+          card = totals.totalCard;
+          revenue = totals.totalRevenue;
+          tip = totals.totalTip;
+        }
+      }
+
+      return {
+        employee: emp,
+        employeeId: empId,
+        name: (emp && emp.name) || 'Nhân viên',
+        cash: cash,
+        card: card,
+        revenue: revenue,
+        tip: tip,
+        isOffDay: isOffDay && !hasNonOffEntry
+      };
+    });
+  }
+
+  function buildOverviewTodayEmployeesCardHTML(rows, todayISO) {
+    const list = Array.isArray(rows) ? rows : [];
+    const dateShort = utils.formatDateVN(todayISO || utils.todayISO()).slice(0, 5);
+    const itemsHTML = list.length
+      ? list
+          .map(function (row) {
+            const avatar = renderEmployeeAvatarHTML(row.employee, 'emp-avatar-xs');
+            const badge = renderEmployeeRoleBadgeHTML(row.employee, 'overview-today-emp-badge');
+            const amountText = utils.formatPLN(row.revenue || 0);
+            const valClass = row.revenue > 0 ? 'has-val' : 'is-zero';
+            return (
+              '<div class="overview-today-emp-row">' +
+              '  <span class="overview-today-emp-name">' +
+              avatar +
+              '<span class="overview-today-emp-label">' +
+              utils.escapeHTML(row.name) +
+              '</span>' +
+              badge +
+              '</span>' +
+              '  <strong class="overview-today-emp-amount ' +
+              valClass +
+              '">' +
+              utils.escapeHTML(amountText) +
+              '</strong>' +
+              '</div>'
+            );
+          })
+          .join('')
+      : '<div class="small text-muted">Chưa có nhân viên đang làm việc.</div>';
+
+    return (
+      '<div class="kpi-card overview-today-employees-card" data-kpi-key="todayEmployees">' +
+      '  <div class="overview-today-employees-head">' +
+      '    <div class="kpi-label">Các nhân viên</div>' +
+      '    <span class="kpi-sub">Hôm nay (' +
+      utils.escapeHTML(dateShort) +
+      ') · ' +
+      list.length +
+      ' nhân viên</span>' +
+      '  </div>' +
+      '  <div class="overview-today-employees-list' +
+      (list.length > 6 ? ' is-many-employees' : '') +
+      '">' +
+      itemsHTML +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
   function openOverviewKPIDetailModal(kpiKey) {
+    if (kpiKey === 'todayEmployees') {
+      const todayISO = utils.todayISO();
+      const empRows = getOverviewTodayEmployeeRows();
+      let sumRev = 0;
+      const rowsHTML = empRows
+        .map(function (row, idx) {
+          sumRev += row.revenue || 0;
+          const avatar = renderEmployeeAvatarHTML(row.employee, 'emp-avatar-xs');
+          const badge = renderEmployeeRoleBadgeHTML(row.employee);
+          const subParts = [];
+          if (row.isOffDay) {
+            subParts.push('Nghỉ hôm nay');
+          } else {
+            subParts.push('TM: ' + utils.formatPLN(row.cash || 0, true));
+            subParts.push('Thẻ: ' + utils.formatPLN(row.card || 0, true));
+            if (row.tip > 0) subParts.push('Tip: +' + utils.formatPLN(row.tip, true));
+          }
+          return (
+            '<div class="cash-history-item">' +
+            '  <div class="cash-history-main">' +
+            '    <span class="cash-history-idx">' + (idx + 1) + '.</span>' +
+            avatar +
+            '    <div>' +
+            '      <div class="fw-600">' + utils.escapeHTML(row.name) + badge + '</div>' +
+            '      <div class="small text-light">' + subParts.join(' · ') + '</div>' +
+            '    </div>' +
+            '  </div>' +
+            '  <strong class="money ' + (row.revenue > 0 ? 'text-primary' : 'text-muted') + '">' + utils.formatPLN(row.revenue || 0, true) + '</strong>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      openModal({
+        title: '👥 Doanh thu nhân viên ngày ' + utils.formatDateVN(todayISO),
+        bodyHTML:
+          '<div class="cash-history-list">' +
+          (rowsHTML || '<div class="empty-state">Chưa có nhân viên đang làm việc.</div>') +
+          '</div>' +
+          '<div class="payslip-summary-box" style="margin-top:8px">' +
+          '  <div class="summary-line total"><span>Tổng doanh thu các nhân viên hôm nay</span><strong class="money text-primary" style="font-size:15px">' + utils.formatPLN(sumRev, true) + '</strong></div>' +
+          '</div>',
+        buttons: [{ label: 'Đóng', className: 'btn-primary' }]
+      });
+      return;
+    }
+
     if (kpiKey === 'todayRevenue') {
       const td = getOverviewTodayFinanceSummary();
       openModal({

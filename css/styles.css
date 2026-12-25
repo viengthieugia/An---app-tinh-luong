@@ -1972,6 +1972,7 @@ body {
 .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
 #overview-kpi-grid,
 #overview-today-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#overview-today-kpi-grid { align-items: start; }
 
 .kpi-card {
   background: var(--surface);
@@ -2048,6 +2049,72 @@ body {
   line-height: 1.18;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+#overview-today-kpi-grid .overview-today-employees-card {
+  grid-column: span 2;
+  gap: 8px;
+}
+
+.overview-today-employees-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.overview-today-employees-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 6px 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.overview-today-emp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.overview-today-emp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+}
+
+.overview-today-emp-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-today-emp-amount {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.overview-today-emp-amount.has-val {
+  color: var(--primary);
+}
+
+.overview-today-emp-amount.is-zero {
+  color: var(--text-light);
+  font-weight: 600;
 }
 
 /* Overview & Salon KPI Long-Press Drag Reorder */
@@ -5292,16 +5359,22 @@ button.emp-stat-box.is-clickable:active {
   }
   .emp-daily-grid { grid-template-columns: minmax(0, 1fr); }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #overview-kpi-grid,
-  #overview-today-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  #overview-kpi-grid .kpi-card,
-  #overview-today-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
-  #overview-kpi-grid .kpi-label,
-  #overview-today-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
-  #overview-kpi-grid .kpi-value,
-  #overview-today-kpi-grid .kpi-value { font-size: 17.5px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
-  #overview-kpi-grid .kpi-sub,
-  #overview-today-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
+  #overview-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #overview-today-kpi-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #overview-kpi-grid .kpi-card { padding: 9px 6px; gap: 2px; border-radius: 10px; }
+  #overview-today-kpi-grid .kpi-card { padding: 12px; gap: 4px; border-radius: 10px; }
+  #overview-kpi-grid .kpi-label { font-size: 10.5px; line-height: 1.2; }
+  #overview-today-kpi-grid .kpi-label { font-size: 12px; line-height: 1.25; }
+  #overview-kpi-grid .kpi-value { font-size: 17.5px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.15; word-break: break-word; overflow-wrap: anywhere; }
+  #overview-today-kpi-grid .kpi-value { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.16; }
+  #overview-kpi-grid .kpi-sub { font-size: 9.5px; line-height: 1.2; }
+  #overview-today-kpi-grid .kpi-sub { font-size: 11px; line-height: 1.25; }
+  #overview-today-kpi-grid .overview-today-employees-card { grid-column: 1 / -1; padding: 12px; gap: 8px; }
+  .overview-today-employees-list { grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: none; overflow-y: visible; }
+  .overview-today-employees-list.is-many-employees { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 6px; }
+  .overview-today-emp-row { padding: 6px 8px; }
+  .overview-today-emp-name { font-size: 12px; }
+  .overview-today-emp-amount { font-size: 12px; }
   .kpi-value { font-size: 16px; }
   .input, .select, .textarea { font-size: 16px; min-height: 44px; }
   .btn { min-height: 40px; }
