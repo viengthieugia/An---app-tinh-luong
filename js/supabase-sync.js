@@ -201,6 +201,7 @@
     profile: null,
     staffAccess: null,
     initialCodeVersion: 0,
+    manualSignOut: false,
     isAdmin: false,
     isMultiSalonOwner: false,
     isTrial: false,
@@ -1899,6 +1900,7 @@
   }
 
   async function forceSignOutWithMessage(message) {
+    authState.manualSignOut = true;
     try {
       const client = getClient();
       const prevUid = authState.session && authState.session.user ? authState.session.user.id : '';
@@ -2354,7 +2356,7 @@
           const updated = payload && payload.new ? payload.new : null;
           if (!updated) return;
           const serverVer = Number(updated.code_version) || 0;
-          if (serverVer > authState.initialCodeVersion) {
+          if (authState.initialCodeVersion > 0 && serverVer > authState.initialCodeVersion) {
             handleStaffCodeVersionChanged();
             return;
           }
@@ -2824,6 +2826,17 @@
     if (!dayRecord || !dayRecord.date) {
       return { ok: false, error: 'Thiếu ngày ghi sổ.' };
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offlineMsg = 'Đang mất kết nối mạng.';
+      enqueuePendingSyncItem({
+        salonId: (authState.staffAccess && authState.staffAccess.salon_id) || DEFAULT_SALON_ID,
+        type: 'staff_day',
+        workDate: dayRecord.date,
+        payload: dayRecord,
+        lastError: offlineMsg
+      });
+      return { ok: true, queued: true, error: offlineMsg };
+    }
     try {
       const res = await client.functions.invoke(fnName, {
         body: {
@@ -2841,7 +2854,7 @@
           payload: dayRecord,
           lastError: msg
         });
-        return { ok: false, error: msg };
+        return { ok: true, queued: true, error: msg };
       }
       const data = res.data;
       if (!data || data.error || data.ok !== true) {
@@ -2859,7 +2872,7 @@
         payload: dayRecord,
         lastError: msg
       });
-      return { ok: false, error: msg };
+      return { ok: true, queued: true, error: msg };
     }
   }
 
@@ -3274,7 +3287,7 @@
       }
       if (res && res.data) {
         const serverVer = Number(res.data.code_version) || 0;
-        if (serverVer > authState.initialCodeVersion) {
+        if (authState.initialCodeVersion > 0 && serverVer > authState.initialCodeVersion) {
           await handleStaffCodeVersionChanged();
           return;
         }
@@ -4902,6 +4915,7 @@
   }
 
   async function signOut() {
+    authState.manualSignOut = true;
     const client = getClient();
     const prevUid = authState.session && authState.session.user ? authState.session.user.id : '';
     cleanupRealtime();
@@ -6923,15 +6937,39 @@
 
     client.auth.onAuthStateChange(function (event, session) {
       if (event === 'SIGNED_OUT') {
-        if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
-          clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+        if (authState.manualSignOut) {
+          authState.manualSignOut = false;
+          if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
+            clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+          }
+          resolveAuthenticatedSession(session, getStateFn);
+          return;
         }
-        resolveAuthenticatedSession(session, getStateFn);
+        // Guard against transient SIGNED_OUT during offline blips, tab resume, or multi-tab token refresh.
+        setTimeout(async function () {
+          if (authState.manualSignOut) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+          try {
+            const recheck = await client.auth.getSession();
+            const liveSess = recheck && recheck.data ? recheck.data.session : null;
+            if (liveSess && liveSess.user) {
+              authState.session = liveSess;
+              return;
+            }
+          } catch (e) {
+            return;
+          }
+          if (getActiveSalonOwnerId() || getLastActiveUserId() || getDataOwnerUserId()) {
+            clearLocalAccountData({ clearLastUid: true, resetInMemoryState: true });
+          }
+          resolveAuthenticatedSession(null, getStateFn);
+        }, 250);
         return;
       }
       if (event === 'TOKEN_REFRESHED') {
+        if (!session || !session.user) return;
         const curUid = authState.session && authState.session.user ? authState.session.user.id : '';
-        const nextUid = session && session.user ? session.user.id : '';
+        const nextUid = session.user.id || '';
         if (curUid && nextUid && curUid === nextUid && authState.mode !== 'anonymous') {
           authState.session = session;
           return;
@@ -6940,6 +6978,7 @@
         return;
       }
       if (event === 'SIGNED_IN') {
+        authState.manualSignOut = false;
         const curUid = authState.session && authState.session.user ? authState.session.user.id : '';
         const nextUid = session && session.user ? session.user.id : '';
         if (curUid && nextUid && curUid === nextUid && (authState.mode === 'owner' || authState.mode === 'staff')) {

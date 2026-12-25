@@ -1556,6 +1556,9 @@
     let totalEmployeeReviewPenalty = 0;
     let totalEmployeeReviewNet = 0;
     let totalEmployeeOtherBonus = 0;
+    let totalEmployeeColdPenalty = 0;
+    let totalEmployeeColdPenaltyAmount = 0;
+    let totalEmployeeColdPenaltyWaived = 0;
     let totalEmployeeSupport = 0;
     let legacyZusSalonSupport = 0;
     const legacyZusByEmp = {};
@@ -1572,7 +1575,16 @@
           : reviewBonus - reviewPenalty;
       const otherBonus = Math.max(0, Math.trunc(Number(summary.totalBonus) || 0));
       const totalBonus = otherBonus + reviewNet;
-      const totalPayout = revenueSalary + totalBonus;
+      const coldPenalty = Math.max(0, Math.trunc(Number(summary.totalPenalty) || 0));
+      const coldPenaltyAmount =
+        summary.totalPenaltyAmount !== undefined && summary.totalPenaltyAmount !== null
+          ? Math.max(0, Math.trunc(Number(summary.totalPenaltyAmount) || 0))
+          : coldPenalty;
+      const coldPenaltyWaived = Math.min(
+        Math.max(0, Math.trunc(Number(summary.totalPenaltyWaived) || 0)),
+        coldPenaltyAmount
+      );
+      const totalPayout = revenueSalary + totalBonus - coldPenalty;
       const supportAmount = Math.max(0, Math.trunc(Number(summary.supportAmount) || 0));
 
       totalSalonRevenue += revenue;
@@ -1581,6 +1593,9 @@
       totalEmployeeReviewPenalty += reviewPenalty;
       totalEmployeeReviewNet += reviewNet;
       totalEmployeeOtherBonus += otherBonus;
+      totalEmployeeColdPenalty += coldPenalty;
+      totalEmployeeColdPenaltyAmount += coldPenaltyAmount;
+      totalEmployeeColdPenaltyWaived += coldPenaltyWaived;
       totalEmployeeSupport += supportAmount;
       if (summary.isSnapshot) {
         const legZus = Math.max(0, Math.trunc(Number(summary.zusSalon) || 0));
@@ -1609,6 +1624,9 @@
         goodRatingCount: summary.goodRatingCount || 0,
         otherBonus: otherBonus,
         totalBonus: totalBonus,
+        coldPenalty: coldPenalty,
+        coldPenaltyAmount: coldPenaltyAmount,
+        coldPenaltyWaived: coldPenaltyWaived,
         totalPayout: totalPayout,
         supportAmount: supportAmount
       };
@@ -1618,7 +1636,7 @@
     });
 
     const totalEmployeeBonus = totalEmployeeOtherBonus + totalEmployeeReviewNet;
-    const totalEmployeeCost = totalEmployeeRevenueSalary + totalEmployeeBonus;
+    const totalEmployeeCost = totalEmployeeRevenueSalary + totalEmployeeBonus - totalEmployeeColdPenalty;
 
     const expenses = getSalonExpensesForMonth(state, ym);
     const manualExpensesTotal = expenses.reduce(function (s, item) {
@@ -1649,6 +1667,9 @@
       totalEmployeeReviewNet: totalEmployeeReviewNet,
       totalEmployeeOtherBonus: totalEmployeeOtherBonus,
       totalEmployeeBonus: totalEmployeeBonus,
+      totalEmployeeColdPenalty: totalEmployeeColdPenalty,
+      totalEmployeeColdPenaltyAmount: totalEmployeeColdPenaltyAmount,
+      totalEmployeeColdPenaltyWaived: totalEmployeeColdPenaltyWaived,
       totalEmployeeCost: totalEmployeeCost,
       expenses: expenses,
       totalSalonDailyExpenses: dailyExpSummary.total,

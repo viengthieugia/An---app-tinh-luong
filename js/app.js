@@ -4341,7 +4341,8 @@
                 '  <div style="display:flex;align-items:center;gap:6px">' +
                 '    <span class="money ' + (normP.employeePenalty > 0 ? 'text-danger' : 'text-muted') + ' fw-bold">' + (normP.employeePenalty > 0 ? '-' + utils.formatPLN(normP.employeePenalty, true) : '0') + '</span>' +
                 (!isMgr
-                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="delete-emp-penalty" data-penalty-id="' + utils.escapeHTML(p.id || '') + '" title="Xóa khoản phạt">🗑️</button>'
+                  ? '<button type="button" class="btn btn-xs btn-outline" data-action="edit-penalty-waive" data-penalty-id="' + utils.escapeHTML(p.id || '') + '" title="Nhập / sửa tiền Tha">✏️ Tha</button>' +
+                    '<button type="button" class="btn btn-xs btn-outline" data-action="delete-emp-penalty" data-penalty-id="' + utils.escapeHTML(p.id || '') + '" title="Xóa khoản phạt">🗑️</button>'
                   : '') +
                 '  </div>' +
                 '</div>'
@@ -6554,6 +6555,206 @@
     });
   }
 
+  function handleEditPenaltyWaiveModal(penaltyId) {
+    const list = Array.isArray(state.penalties) ? state.penalties : [];
+    const pen = list.find(function (x) { return x && x.id === penaltyId; });
+    if (!pen) {
+      utils.showToast('Không tìm thấy khoản phạt nguội.', 'warning');
+      return;
+    }
+    const targetEmp = getEmployee(pen.employeeId);
+    const empName = targetEmp ? targetEmp.name : 'Nhân viên';
+    const norm = calc && typeof calc.normalizePenaltyItem === 'function'
+      ? calc.normalizePenaltyItem(pen)
+      : { fineAmount: Math.max(0, Math.trunc(Number(pen.amount) || 0)), waivedAmount: 0, employeePenalty: Math.max(0, Math.trunc(Number(pen.amount) || 0)) };
+
+    openModal({
+      title: '⚖️ Điều chỉnh Tha phạt nguội',
+      bodyHTML:
+        '<div class="small text-muted mb-2">Nhân viên: <strong>' + utils.escapeHTML(empName) + '</strong> · ' + utils.formatDateVN(pen.date || '') + '</div>' +
+        '<div class="small text-muted mb-3">Lý do: ' + utils.escapeHTML(pen.reason || 'Phạt nguội') + '</div>' +
+        '<div class="grid-2" style="gap:10px;margin-bottom:8px;">' +
+        '  <div class="form-group" style="margin-bottom:0">' +
+        '    <label class="form-label">Tiền phạt nguội</label>' +
+        '    <input class="input" type="text" value="' + utils.escapeHTML(utils.formatPLN(norm.fineAmount, true)) + '" disabled />' +
+        '  </div>' +
+        '  <div class="form-group" style="margin-bottom:0">' +
+        '    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+        '      <label class="form-label" for="edit-waive-amount" style="margin-bottom:0">Tha</label>' +
+        '      <button type="button" id="edit-waive-all-btn" class="btn btn-xs btn-outline" style="padding:2px 7px;font-size:11px;">Tha toàn bộ</button>' +
+        '    </div>' +
+        '    <input id="edit-waive-amount" class="input input-money" type="text" inputmode="numeric" value="' + utils.escapeHTML(String(norm.waivedAmount)) + '" style="margin-top:4px;" />' +
+        '  </div>' +
+        '</div>' +
+        '<div id="edit-waive-preview" class="small fw-600" style="margin-bottom:0;"></div>',
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const waivedEl = bodyEl.querySelector('#edit-waive-amount');
+        const waiveAllBtn = bodyEl.querySelector('#edit-waive-all-btn');
+        const previewEl = bodyEl.querySelector('#edit-waive-preview');
+        const updatePreview = function () {
+          if (!previewEl) return;
+          const rawTha = Math.trunc(utils.parsePLN(waivedEl ? waivedEl.value : '0', false) || 0);
+          const waived = Math.min(Math.max(rawTha, 0), norm.fineAmount);
+          const empPen = norm.fineAmount - waived;
+          if (norm.fineAmount > 0 && waived >= norm.fineAmount) {
+            previewEl.textContent = 'Tha toàn bộ (NV bị trừ: 0)';
+            previewEl.className = 'small text-success fw-600';
+          } else {
+            previewEl.textContent = 'Phạt nguội: -' + utils.formatPLN(empPen, true) + ' (Tha: ' + utils.formatPLN(waived, true) + ')';
+            previewEl.className = 'small text-danger fw-600';
+          }
+        };
+        updatePreview();
+        if (waivedEl) waivedEl.addEventListener('input', updatePreview);
+        if (waiveAllBtn && waivedEl) {
+          waiveAllBtn.addEventListener('click', function () {
+            waivedEl.value = utils.formatPLN(norm.fineAmount, false);
+            updatePreview();
+          });
+        }
+      },
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu Tha',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const waivedRaw = bodyEl.querySelector('#edit-waive-amount') ? bodyEl.querySelector('#edit-waive-amount').value : '0';
+            const rawWaived = waivedRaw.trim() === '' ? 0 : utils.parsePLN(waivedRaw, false);
+            const waivedAmount = Math.min(Math.max(Number.isFinite(rawWaived) ? Math.trunc(rawWaived) : 0, 0), norm.fineAmount);
+            const employeePenalty = norm.fineAmount - waivedAmount;
+            const prevCopy = Object.assign({}, pen);
+            storage.commitMutation(state, {
+              action: 'UPDATE',
+              entityType: 'penalty',
+              entityId: pen.id,
+              employeeId: pen.employeeId,
+              employeeName: empName,
+              date: pen.date || '',
+              oldValue: prevCopy,
+              newValue: Object.assign({}, prevCopy, { waivedAmount: waivedAmount, employeePenalty: employeePenalty }),
+              reason: 'Điều chỉnh Tha phạt nguội',
+              description:
+                'Cập nhật Tha phạt nguội ' +
+                empName +
+                ': ' +
+                (waivedAmount >= norm.fineAmount
+                  ? 'Tha toàn bộ'
+                  : '-' + utils.formatPLN(employeePenalty, true) + ' (Tha: ' + utils.formatPLN(waivedAmount, true) + ')'),
+              mutate: function (st) {
+                const target = (st.penalties || []).find(function (x) { return x && x.id === penaltyId; });
+                if (target) {
+                  target.waivedAmount = waivedAmount;
+                  target.employeePenalty = employeePenalty;
+                }
+              }
+            });
+            close();
+            utils.showToast(
+              waivedAmount >= norm.fineAmount
+                ? 'Đã cập nhật: Tha toàn bộ cho ' + empName + '.'
+                : 'Đã cập nhật phạt nguội: -' + utils.formatPLN(employeePenalty, true) + ' (Tha: ' + utils.formatPLN(waivedAmount, true) + ').',
+              'success'
+            );
+            renderAll();
+            refreshEmployeeInfoDetailModalIfOpen();
+          }
+        }
+      ]
+    });
+  }
+
+  function handleEditPayslipPenaltyWaiveModal(empId, startDate, endDate) {
+    const targetEmp = getEmployee(empId);
+    if (!targetEmp) return;
+    const list = (Array.isArray(state.penalties) ? state.penalties : []).filter(function (p) {
+      return p && p.employeeId === empId && (!startDate || (p.date || '') >= startDate) && (!endDate || (p.date || '') <= endDate);
+    });
+    if (!list.length) {
+      utils.showToast('Không có khoản phạt nguội nào trong kỳ này.', 'info');
+      return;
+    }
+    if (list.length === 1) {
+      handleEditPenaltyWaiveModal(list[0].id);
+      return;
+    }
+    const rowsHTML = list
+      .map(function (p) {
+        const norm = calc && typeof calc.normalizePenaltyItem === 'function'
+          ? calc.normalizePenaltyItem(p)
+          : { fineAmount: Math.max(0, Math.trunc(Number(p.amount) || 0)), waivedAmount: 0, employeePenalty: Math.max(0, Math.trunc(Number(p.amount) || 0)) };
+        return (
+          '<div class="payslip-summary-box mb-2" data-pen-row-id="' + utils.escapeHTML(p.id) + '">' +
+          '  <div class="small fw-600 mb-1">' + utils.formatDateVN(p.date || '') + ' — ' + utils.escapeHTML(p.reason || 'Phạt nguội') + ' (Phạt: ' + utils.formatPLN(norm.fineAmount, true) + ')</div>' +
+          '  <div style="display:flex;align-items:center;gap:8px;">' +
+          '    <span class="small">Tha:</span>' +
+          '    <input class="input input-money edit-multi-waive-input" data-pen-id="' + utils.escapeHTML(p.id) + '" data-fine="' + norm.fineAmount + '" type="text" inputmode="numeric" value="' + utils.escapeHTML(String(norm.waivedAmount)) + '" style="flex:1;" />' +
+          '    <button type="button" class="btn btn-xs btn-outline edit-multi-waive-all" data-pen-id="' + utils.escapeHTML(p.id) + '" data-fine="' + norm.fineAmount + '">Tha toàn bộ</button>' +
+          '  </div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    openModal({
+      title: '⚖️ Tha phạt nguội — ' + utils.escapeHTML(targetEmp.name),
+      bodyHTML: rowsHTML,
+      onMount: function (bodyEl) {
+        bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        bodyEl.querySelectorAll('.edit-multi-waive-all').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const pid = btn.getAttribute('data-pen-id');
+            const fine = Math.max(0, Math.trunc(Number(btn.getAttribute('data-fine')) || 0));
+            const inp = bodyEl.querySelector('.edit-multi-waive-input[data-pen-id="' + pid + '"]');
+            if (inp) inp.value = utils.formatPLN(fine, false);
+          });
+        });
+      },
+      buttons: [
+        { label: 'Hủy', className: 'btn-outline' },
+        {
+          label: '💾 Lưu tất cả',
+          className: 'btn-primary',
+          onClick: function (close, bodyEl) {
+            const updates = [];
+            bodyEl.querySelectorAll('.edit-multi-waive-input').forEach(function (inp) {
+              const pid = inp.getAttribute('data-pen-id');
+              const fine = Math.max(0, Math.trunc(Number(inp.getAttribute('data-fine')) || 0));
+              const rawWaived = inp.value.trim() === '' ? 0 : utils.parsePLN(inp.value, false);
+              const waived = Math.min(Math.max(Number.isFinite(rawWaived) ? Math.trunc(rawWaived) : 0, 0), fine);
+              updates.push({ id: pid, waivedAmount: waived, employeePenalty: fine - waived });
+            });
+            storage.commitMutation(state, {
+              action: 'UPDATE',
+              entityType: 'penalty',
+              entityId: empId,
+              employeeId: empId,
+              employeeName: targetEmp.name,
+              date: startDate || '',
+              oldValue: null,
+              newValue: updates,
+              reason: 'Điều chỉnh Tha phạt nguội nhiều khoản',
+              description: 'Cập nhật Tha phạt nguội cho ' + targetEmp.name,
+              mutate: function (st) {
+                updates.forEach(function (u) {
+                  const target = (st.penalties || []).find(function (x) { return x && x.id === u.id; });
+                  if (target) {
+                    target.waivedAmount = u.waivedAmount;
+                    target.employeePenalty = u.employeePenalty;
+                  }
+                });
+              }
+            });
+            close();
+            utils.showToast('Đã lưu điều chỉnh Tha phạt nguội.', 'success');
+            renderAll();
+          }
+        }
+      ]
+    });
+  }
+
   function renderSalonStatusBarHTML(selectedDateISO) {
     const safeDate =
       selectedDateISO && utils.parseISODate(selectedDateISO) ? selectedDateISO : utils.todayISO();
@@ -7406,7 +7607,10 @@
       '    </div>' +
       '    <div class="form-group mb-0">' +
       '      <label class="form-label" for="mgr-backup-service">Tên dịch vụ *</label>' +
-      '      <input id="mgr-backup-service" type="text" class="input" maxlength="80" placeholder="VD: Sơn gel, Đắp bột..." />' +
+      '      <div class="staff-svc-combo-wrap">' +
+      '        <input id="mgr-backup-service" type="text" class="input" maxlength="80" autocomplete="off" placeholder="' + (getSalonServiceCatalog().length ? 'Chọn hoặc nhập tên dịch vụ...' : 'VD: Sơn gel, Đắp bột...') + '" />' +
+      '        <div id="mgr-backup-service-dropdown" class="staff-svc-dropdown hidden"></div>' +
+      '      </div>' +
       '    </div>' +
       '    <div class="form-group mb-0">' +
       '      <label class="form-label" for="mgr-backup-amount">Giá (tối đa 6 chữ số) *</label>' +
@@ -7874,6 +8078,81 @@
       if (uiState.dailyPayrollOpen) {
         renderPayroll();
       }
+    }
+    const mgrSvcInp = document.getElementById('mgr-backup-service');
+    const mgrSvcDrop = document.getElementById('mgr-backup-service-dropdown');
+    const mgrSvcAmtInp = document.getElementById('mgr-backup-amount');
+    if (mgrSvcInp && mgrSvcDrop && !mgrSvcInp._mgrSvcComboBound) {
+      mgrSvcInp._mgrSvcComboBound = true;
+      let mgrHideTimer = null;
+      const resolveMgrOrderEmp = function () {
+        const supaA = App.supabaseSync ? App.supabaseSync.authState : null;
+        const selfId = (supaA && supaA.staffAccess && (supaA.staffAccess.employee_id || supaA.staffAccess.staff_id)) || '';
+        const selfEmp = selfId ? getEmployee(selfId) : null;
+        if (selfEmp) return selfEmp;
+        const empSel = document.getElementById('mgr-backup-emp-id');
+        return empSel && empSel.value ? getEmployee(empSel.value) : null;
+      };
+      const renderMgrSvcDropdown = function () {
+        const allSvcs = getOrderedServiceCatalogForEmployee(resolveMgrOrderEmp());
+        if (!allSvcs.length) {
+          mgrSvcDrop.innerHTML = '';
+          mgrSvcDrop.classList.add('hidden');
+          return;
+        }
+        const q = String(mgrSvcInp.value || '').trim().toLowerCase();
+        const filtered = q
+          ? allSvcs.filter(function (s) { return s.name.toLowerCase().indexOf(q) !== -1; })
+          : allSvcs;
+        if (!filtered.length) {
+          mgrSvcDrop.innerHTML = '';
+          mgrSvcDrop.classList.add('hidden');
+          return;
+        }
+        mgrSvcDrop.innerHTML = filtered
+          .map(function (s) {
+            return (
+              '<button type="button" class="staff-svc-opt" data-svc-name="' + utils.escapeHTML(s.name) + '" data-svc-price="' + s.defaultPrice + '">' +
+              '  <span>' + utils.escapeHTML(s.name) + '</span>' +
+              (s.defaultPrice > 0
+                ? '<span class="staff-svc-opt-price">' + utils.formatPLN(s.defaultPrice, true) + '</span>'
+                : '') +
+              '</button>'
+            );
+          })
+          .join('');
+        mgrSvcDrop.classList.remove('hidden');
+      };
+      mgrSvcInp.addEventListener('focus', function () {
+        if (mgrHideTimer) clearTimeout(mgrHideTimer);
+        renderMgrSvcDropdown();
+      });
+      mgrSvcInp.addEventListener('click', function () {
+        if (mgrHideTimer) clearTimeout(mgrHideTimer);
+        renderMgrSvcDropdown();
+      });
+      mgrSvcInp.addEventListener('input', renderMgrSvcDropdown);
+      mgrSvcInp.addEventListener('blur', function () {
+        mgrHideTimer = setTimeout(function () {
+          mgrSvcDrop.classList.add('hidden');
+        }, 160);
+      });
+      mgrSvcDrop.addEventListener('mousedown', function (e) {
+        const opt = e.target && e.target.closest ? e.target.closest('.staff-svc-opt') : null;
+        if (opt) e.preventDefault();
+      });
+      mgrSvcDrop.addEventListener('click', function (e) {
+        const opt = e.target && e.target.closest ? e.target.closest('.staff-svc-opt') : null;
+        if (!opt) return;
+        if (mgrHideTimer) clearTimeout(mgrHideTimer);
+        const sName = opt.getAttribute('data-svc-name') || '';
+        const sPrice = parseInt(opt.getAttribute('data-svc-price') || '0', 10) || 0;
+        mgrSvcInp.value = sName;
+        if (mgrSvcAmtInp && sPrice > 0) {
+          mgrSvcAmtInp.value = String(sPrice);
+        }
+        mgrSvcDrop.classList.add('hidden');
+      });
     }
     requestAnimationFrame(drawSalonMonthlyChart);
     } catch (err) {
@@ -10313,9 +10592,20 @@
       })() +
       (function () {
         const penInfo = buildColdPenaltySummaryDisplay(s);
+        const editPenBtn =
+          withActions && !s.isSnapshot && penInfo.fineAmount > 0
+            ? ' <button type="button" class="btn btn-xs btn-outline no-print" data-action="edit-payslip-penalty-waive" data-emp-id="' +
+              utils.escapeHTML(s.employeeId) +
+              '" data-start="' +
+              utils.escapeHTML(s.startDate) +
+              '" data-end="' +
+              utils.escapeHTML(s.endDate) +
+              '" title="Nhập / sửa tiền Tha phạt nguội">✏️ Tha</button>'
+            : '';
         return (
           '      <div class="summary-line"><span>' +
           utils.escapeHTML(penInfo.fullText) +
+          editPenBtn +
           '</span><span class="money fw-600 ' +
           (penInfo.employeePenalty > 0 ? 'text-danger' : 'text-muted') +
           '">' +
@@ -11457,7 +11747,7 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">1. Tổng doanh thu (Tháng ' + monthLabel + ')</h3>' +
-      '      <div class="small text-muted">Chỉ tính tổng doanh thu gốc làm được của các nhân viên — không cộng tiền tip, không trừ/cộng tạm ứng, không cộng thưởng</div>' +
+      '      <div class="small text-muted">Chỉ tính tổng doanh thu gốc làm được của các nhân viên — không cộng tiền tip, không trừ/cộng tạm ứng, không cộng thưởng/phạt</div>' +
       '    </div>' +
       '    <span class="badge badge-primary money">' + utils.formatPLN(s.totalSalonRevenue, true) + '</span>' +
       '  </div>' +
@@ -11495,7 +11785,7 @@
       '  <div class="card-header">' +
       '    <div>' +
       '      <h3 class="card-title">2. Các khoản chi trả cho nhân viên (Tách biệt tip &amp; tạm ứng)</h3>' +
-      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm tiền thưởng' + (showReviewCol ? ' và thưởng/phạt đánh giá sao' : '') + '</div>' +
+      '      <div class="small text-muted">Áp dụng quy tắc lương cứng tối thiểu hoặc ăn chia 50/50 nếu vượt mốc, kèm tiền thưởng và phạt</div>' +
       '    </div>' +
       '    <span class="badge badge-locked money">Tổng chi trả: ' + utils.formatPLN(s.totalEmployeeCost, true) + '</span>' +
       '  </div>' +
@@ -11505,10 +11795,11 @@
       '        <th>Nhân viên</th>' +
       '        <th>Chế độ tính</th>' +
       '        <th class="text-right">Lương theo DT</th>' +
+      '        <th class="text-right">Tổng chi trả NV</th>' +
       (showReviewCol ? '        <th class="text-right">ĐG sao</th>' : '') +
       '        <th class="text-right">Tiền thưởng</th>' +
       '        <th class="text-right">Tổng thưởng/ĐG</th>' +
-      '        <th class="text-right">Tổng chi trả NV</th>' +
+      '        <th class="text-right">Phạt nguội</th>' +
       '      </tr></thead>' +
       '      <tbody>' +
       s.employeeRows
@@ -11528,29 +11819,41 @@
               : '<span class="text-muted">0</span>';
           const totBonusCls = r.totalBonus > 0 ? 'text-success' : r.totalBonus < 0 ? 'text-danger' : 'text-muted';
           const totBonusTxt = r.totalBonus !== 0 ? utils.formatSignedPLN(r.totalBonus, true) : '0';
+          const penAmt = Math.max(0, Math.trunc(Number(r.coldPenalty) || 0));
+          const penGross = Math.max(0, Math.trunc(Number(r.coldPenaltyAmount) || 0));
+          const penWaived = Math.max(0, Math.trunc(Number(r.coldPenaltyWaived) || 0));
+          const penCellHTML =
+            penGross > 0 && penAmt === 0
+              ? '<span class="small text-muted">Tha toàn bộ</span>'
+              : (penAmt > 0 ? '-' + utils.formatPLN(penAmt, true) : '0') +
+                (penWaived > 0
+                  ? '<br><span class="small text-muted">Tha: ' + utils.formatPLN(penWaived, true) + '</span>'
+                  : '');
           return (
             '<tr>' +
             '  <td class="fw-600">' + utils.escapeHTML(r.employeeName) + (r.isResigned ? ' <span class="badge badge-neutral">Nghỉ việc</span>' : '') + '</td>' +
             '  <td>' + modeBadge + '</td>' +
             '  <td class="text-right money fw-600 text-primary">' + utils.formatPLN(r.revenueSalary, true) + '</td>' +
+            '  <td class="text-right money fw-bold">' + utils.formatPLN(r.totalPayout, true) + '</td>' +
             (showReviewCol ? '  <td class="text-right money">' + reviewBadge + '</td>' : '') +
             '  <td class="text-right money ' + (r.otherBonus > 0 ? 'text-success' : 'text-muted') + '">' + (r.otherBonus > 0 ? '+' + utils.formatPLN(r.otherBonus, true) : '0') + '</td>' +
             '  <td class="text-right money fw-600 ' + totBonusCls + '">' + totBonusTxt + '</td>' +
-            '  <td class="text-right money fw-bold">' + utils.formatPLN(r.totalPayout, true) + '</td>' +
+            '  <td class="text-right money ' + (penAmt > 0 ? 'text-danger' : 'text-muted') + '">' + penCellHTML + '</td>' +
             '</tr>'
           );
         })
         .join('') +
       '      </tbody>' +
       '      <tfoot><tr>' +
-      '        <td colspan="2">Tổng chi trả nhân viên (Lương DT + Thưởng' + (showReviewCol ? '/ĐG' : '') + ')</td>' +
+      '        <td colspan="2">Tổng chi trả nhân viên (Lương DT + Thưởng' + (showReviewCol ? '/ĐG' : '') + ' - Phạt nguội)</td>' +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeRevenueSalary, true) + '</td>' +
+      '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalEmployeeCost, true) + '</td>' +
       (showReviewCol
         ? '        <td class="text-right money">' + ((s.totalEmployeeReviewNet || 0) !== 0 ? utils.formatSignedPLN(s.totalEmployeeReviewNet || 0, true) : '0') + '</td>'
         : '') +
       '        <td class="text-right money">' + utils.formatPLN(s.totalEmployeeOtherBonus, true) + '</td>' +
       '        <td class="text-right money">' + (s.totalEmployeeBonus !== 0 ? utils.formatSignedPLN(s.totalEmployeeBonus, true) : '0') + '</td>' +
-      '        <td class="text-right money text-primary">' + utils.formatPLN(s.totalEmployeeCost, true) + '</td>' +
+      '        <td class="text-right money ' + ((s.totalEmployeeColdPenalty || 0) > 0 ? 'text-danger' : 'text-muted') + '">' + ((s.totalEmployeeColdPenalty || 0) > 0 ? '-' + utils.formatPLN(s.totalEmployeeColdPenalty, true) : '0') + '</td>' +
       '      </tr></tfoot>' +
       '    </table>' +
       '  </div>' +
@@ -21518,7 +21821,7 @@
                   : '') +
                 '  </div>' +
                 '  <div class="payslip-summary-box mt-2">' +
-                '    <div class="fw-bold mb-1">Lịch sử sao xấu theo tháng (1–3★)</div>' +
+                '    <div class="fw-bold mb-1">Lịch sử sao xấu</div>' +
                 buildEmployeeMonthlyBadStarsHTML(emp.id) +
                 '  </div>' +
                 '  <div class="payslip-summary-box mt-2">' +
@@ -21902,7 +22205,15 @@
       }
       applyLocal();
       storage.saveStateRaw(state);
-      if (successMsg) utils.showToast(successMsg, 'success');
+      if (res.queued) {
+        utils.showToast(
+          '📡 Đang mất mạng — Dữ liệu đã được lưu tạm trên máy và sẽ tự động đồng bộ lên Chủ salon khi có mạng lại.',
+          'info',
+          6500
+        );
+      } else if (successMsg) {
+        utils.showToast(successMsg, 'success');
+      }
       renderEmployeePortal();
       return true;
     }
@@ -23548,6 +23859,127 @@
     else if (uiState.activeTab === 'attendance') renderAttendance();
     else if (uiState.activeTab === 'settings') renderSettings();
     applyInspectLockToDom();
+    checkAndNotifyAllStaffClosedToday();
+  }
+
+  function checkAndNotifyAllStaffClosedToday() {
+    try {
+      const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+      if (
+        !supaAuth ||
+        supaAuth.mode !== 'owner' ||
+        isStaffManagerMode() ||
+        uiState.employeePortalMode ||
+        isKioskModeActive() ||
+        isAdminDashboardActive()
+      ) {
+        return;
+      }
+      const salonId = String(supaAuth.activeSalonId || 'default').trim() || 'default';
+      const todayISO = utils.todayISO();
+      const storageKey = 'so_luong_all_closed_notified_' + salonId + '_' + todayISO;
+      try {
+        if (localStorage.getItem(storageKey) === '1') return;
+      } catch (e) { /* ignore */ }
+
+      const emps = Array.isArray(state && state.employees) ? state.employees : [];
+      const workingEmps = emps.filter(function (e) {
+        if (!e || e.isHidden || e.isOwner) return false;
+        const daily = (Array.isArray(state.dailyEntries) ? state.dailyEntries : []).find(function (d) {
+          return d && d.employeeId === e.id && d.date === todayISO;
+        });
+        if (daily && daily.isOffDay === true) return false;
+        const rec = getStaffDayRecord(e.id, todayISO);
+        const hasStaffRecData = Boolean(
+          rec &&
+          (rec.isClosed === true ||
+            (Array.isArray(rec.items) && rec.items.length > 0) ||
+            Number(rec.advanceAmount) > 0)
+        );
+        const hasDailyData = Boolean(
+          daily &&
+          (Number(daily.revenue) > 0 || Number(daily.tip) > 0 || Number(daily.cash) > 0 || Number(daily.card) > 0)
+        );
+        return hasStaffRecData || hasDailyData;
+      });
+
+      if (!workingEmps.length) return;
+      const allClosed = workingEmps.every(function (e) {
+        const rec = getStaffDayRecord(e.id, todayISO);
+        return Boolean(rec && rec.isClosed === true);
+      });
+      if (!allClosed) return;
+
+      try {
+        localStorage.setItem(storageKey, '1');
+      } catch (e) { /* ignore */ }
+
+      if (
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted' &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        try {
+          new Notification('✅ Tất cả nhân viên đã chốt sổ hôm nay', {
+            body: 'Mọi nhân viên đều đã hoàn tất chốt sổ ngày. Bạn nên lưu lại ảnh/sổ ngày hôm nay để dễ đối chiếu sau này.',
+            icon: '/icon-192.png?v=15'
+          });
+        } catch (notifErr) { /* ignore */ }
+      }
+
+      const overlay = document.getElementById('modal-overlay');
+      const modalBusy = Boolean(overlay && !overlay.classList.contains('hidden'));
+      if (modalBusy) {
+        utils.showToast('✅ Tất cả nhân viên đã chốt sổ hôm nay! Bạn nên lưu lại ảnh/sổ ngày.', 'success', 7000);
+        return;
+      }
+
+      const canAskNotif = typeof Notification !== 'undefined' && Notification.permission === 'default';
+      openModal({
+        title: '✅ Tất cả nhân viên đã chốt sổ hôm nay',
+        bodyHTML:
+          '<p class="mb-2">Mọi nhân viên đều đã hoàn tất chốt sổ ngày. Bạn nên lưu lại ảnh/sổ ngày hôm nay để dễ đối chiếu sau này.</p>' +
+          (canAskNotif
+            ? '<div class="mt-2"><button type="button" id="btn-enable-web-notif" class="btn btn-xs btn-outline">🔔 Bật thông báo trình duyệt (khi mở tab khác)</button></div>'
+            : ''),
+        onMount: function (bodyEl) {
+          const btn = bodyEl.querySelector('#btn-enable-web-notif');
+          if (btn && typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function') {
+            btn.addEventListener('click', function () {
+              Notification.requestPermission().then(function (perm) {
+                if (perm === 'granted') {
+                  btn.textContent = '✅ Đã bật thông báo trình duyệt';
+                  btn.disabled = true;
+                } else {
+                  btn.classList.add('hidden');
+                }
+              }).catch(function () { /* ignore */ });
+            });
+          }
+        },
+        buttons: [
+          {
+            label: '📜 Xem Lịch sử chốt sổ',
+            className: 'btn-primary',
+            onClick: function (close) {
+              close();
+              uiState.activeTab = 'daily';
+              renderAll();
+              setTimeout(function () {
+                const sec = document.getElementById('daily-close-history-section');
+                if (sec && typeof sec.scrollIntoView === 'function') {
+                  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }, 80);
+            }
+          },
+          { label: 'Đã hiểu / Đóng', className: 'btn-outline' }
+        ]
+      });
+    } catch (err) {
+      console.error('checkAndNotifyAllStaffClosedToday error:', err);
+    }
   }
 
   let attendanceQrTimer = null;
@@ -31726,6 +32158,18 @@
           );
           return;
         }
+        if (action === 'edit-penalty-waive') {
+          handleEditPenaltyWaiveModal(actEl.getAttribute('data-penalty-id'));
+          return;
+        }
+        if (action === 'edit-payslip-penalty-waive') {
+          handleEditPayslipPenaltyWaiveModal(
+            actEl.getAttribute('data-emp-id'),
+            actEl.getAttribute('data-start'),
+            actEl.getAttribute('data-end')
+          );
+          return;
+        }
         if (action === 'deduct-offday-salary') {
           await handleDeductOffDaySalary(
             actEl.getAttribute('data-emp-id'),
@@ -32769,8 +33213,8 @@
       '  </div>' +
       '  <div class="auth-public-intro">' +
       '    <ul>' +
-      '      <li><strong>Ghi sổ doanh thu &amp; chi tiêu:</strong> Theo dõi thu tiền mặt, tiền thẻ và tip hàng ngày.</li>' +
-      '      <li><strong>Chấm công QR &amp; Bảng lương:</strong> Tự động tổng hợp ngày công, ăn chia doanh thu và xuất phiếu lương.</li>' +
+      '      <li><strong>Tính sổ &amp; Chấm công tự động:</strong> Thay thế sổ tay, tự động ghi nhận lương, ngày nghỉ và tăng ca.</li>' +
+      '      <li><strong>Bảng lương minh bạch:</strong> Tự động tính lương, chia doanh thu và xuất phiếu lương nhanh gọn.</li>' +
       '    </ul>' +
       '  </div>' +
       (forcedMsg
@@ -33054,6 +33498,8 @@
         'toggle-overtime-day-date': true,
         'override-auto-off-work': true,
         'edit-payslip-off-deduct': true,
+        'edit-penalty-waive': true,
+        'edit-payslip-penalty-waive': true,
         'deduct-offday-salary': true,
         'skip-offday-salary': true,
         'advance-next-period': true,
