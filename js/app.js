@@ -8339,6 +8339,22 @@
       }
     });
 
+    const penaltyMap = {};
+    (state && Array.isArray(state.penalties) ? state.penalties : []).forEach(function (p) {
+      const pDate = p && typeof p.date === 'string' ? p.date.trim().slice(0, 10) : '';
+      if (!p || String(p.employeeId) !== String(emp.id) || !inCalendarRange(pDate)) return;
+      const amt = Math.max(0, Math.trunc(Number(p.amount) || 0));
+      if (amt <= 0 && !p.reason) return;
+      if (!penaltyMap[pDate]) {
+        penaltyMap[pDate] = { total: 0, reasons: [] };
+      }
+      penaltyMap[pDate].total += amt;
+      const rTxt = typeof p.reason === 'string' ? p.reason.trim() : '';
+      if (rTxt && penaltyMap[pDate].reasons.indexOf(rTxt) === -1) {
+        penaltyMap[pDate].reasons.push(rTxt);
+      }
+    });
+
     const supaAuthCal = App.supabaseSync && App.supabaseSync.authState ? App.supabaseSync.authState : null;
     const attendanceInDateSet = new Set();
     const collectCalAttLogs = function (arr) {
@@ -8589,13 +8605,33 @@
         ? '<span class="off-deduct-dash" title="Nghỉ trừ lương">-</span>'
         : '';
 
+      const dayPenalty = penaltyMap[iso] || null;
+      const hasPenalty = Boolean(dayPenalty);
+      let penaltyBadgeHTML = '';
+      if (hasPenalty) {
+        const penAmtStr = dayPenalty.total > 0 ? '-' + utils.formatPLN(dayPenalty.total, true) : '';
+        const penReasonStr = dayPenalty.reasons.length ? dayPenalty.reasons.join(', ') : '';
+        const penTooltip =
+          'Phạt nguội' +
+          (penAmtStr ? ': ' + penAmtStr : '') +
+          (penReasonStr ? ' (' + penReasonStr + ')' : '');
+        titleText += ' · ⚠️ ' + penTooltip;
+        penaltyBadgeHTML =
+          '<span class="emp-cal-penalty-badge" title="' +
+          utils.escapeHTML(penTooltip) +
+          '" aria-label="' +
+          utils.escapeHTML(penTooltip) +
+          '">!</span>';
+      }
+
       const empTopHTML =
-        empHolidayBadgeHTML || empOvertimeBadgeHTML || empOffDeductDashHTML || noteDotHTML || starHTML || isTipSelected || isOvertime
+        empHolidayBadgeHTML || empOvertimeBadgeHTML || empOffDeductDashHTML || penaltyBadgeHTML || noteDotHTML || starHTML || isTipSelected || isOvertime
           ? '<div class="emp-cal-top">' +
             (isOvertime ? '<span class="emp-cal-day">' + day + '</span>' : '') +
             empHolidayBadgeHTML +
             empOvertimeBadgeHTML +
             empOffDeductDashHTML +
+            penaltyBadgeHTML +
             noteDotHTML +
             starHTML +
             (isTipSelected ? '<span class="salon-collect-check">✓</span>' : '') +
