@@ -184,7 +184,16 @@
         );
       });
     }
-    lines.push('• Tổng phạt (-): -' + utils.formatPLN(s.totalPenalty, true));
+    const penEmpShareTxt = Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
+    const penSalonShareTxt = Math.max(0, Math.trunc(Number(s.totalPenaltySalon) || 0));
+    lines.push(
+      '• Phạt nguội (NV chịu: ' +
+        (penEmpShareTxt > 0 ? '-' + utils.formatPLN(penEmpShareTxt, true) : '0') +
+        ' | Salon: ' +
+        (penSalonShareTxt > 0 ? utils.formatPLN(penSalonShareTxt, true) : '0 (không thu)') +
+        '): ' +
+        (penEmpShareTxt > 0 ? '-' + utils.formatPLN(penEmpShareTxt, true) : '0')
+    );
     if (Number(s.totalOffDeduction) > 0) {
       lines.push('• Trừ lương ngày nghỉ (-): -' + utils.formatPLN(s.totalOffDeduction, true));
     }

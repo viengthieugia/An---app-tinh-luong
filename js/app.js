@@ -4324,14 +4324,23 @@
         ? '<div class="sub-items-list">' +
           list
             .map(function (p) {
+              const normP = calc && typeof calc.normalizePenaltyItem === 'function'
+                ? calc.normalizePenaltyItem(p)
+                : { amount: Math.max(0, Math.trunc(Number(p.amount) || 0)), employeeShare: Math.max(0, Math.trunc(Number(p.amount) || 0)), salonShare: 0 };
+              const splitMeta =
+                'NV chịu: ' +
+                (normP.employeeShare > 0 ? '-' + utils.formatPLN(normP.employeeShare, true) : '0') +
+                ' | Salon: ' +
+                (normP.salonShare > 0 ? utils.formatPLN(normP.salonShare, true) : '0 (không thu)');
               return (
                 '<div class="sub-item-row penalty">' +
                 '  <div class="sub-item-meta">' +
                 '    <span class="badge badge-danger">' + utils.formatDateVN(p.date || '') + '</span>' +
                 '    <span>' + utils.escapeHTML(p.reason || 'Phạt nguội') + '</span>' +
+                '    <span class="small text-muted">(' + utils.escapeHTML(splitMeta) + ')</span>' +
                 '  </div>' +
                 '  <div style="display:flex;align-items:center;gap:6px">' +
-                '    <span class="money text-danger fw-bold">-' + utils.formatPLN(p.amount || 0, true) + '</span>' +
+                '    <span class="money text-danger fw-bold">-' + utils.formatPLN(normP.employeeShare, true) + '</span>' +
                 (!isMgr
                   ? '<button type="button" class="btn btn-xs btn-outline" data-action="delete-emp-penalty" data-penalty-id="' + utils.escapeHTML(p.id || '') + '" title="Xóa khoản phạt">🗑️</button>'
                   : '') +
@@ -6423,8 +6432,18 @@
         '  <input id="cold-penalty-date" class="input" type="date" value="' + utils.escapeHTML(defaultDate) + '" />' +
         '</div>' +
         '<div class="form-group">' +
-        '  <label class="form-label" for="cold-penalty-amount">Số tiền phạt *</label>' +
+        '  <label class="form-label" for="cold-penalty-amount">Tổng mức phạt *</label>' +
         '  <input id="cold-penalty-amount" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
+        '</div>' +
+        '<div class="grid-2" style="gap:10px;margin-bottom:12px;">' +
+        '  <div class="form-group" style="margin-bottom:0">' +
+        '    <label class="form-label" for="cold-penalty-emp-share">NV chịu (mặc định = tổng)</label>' +
+        '    <input id="cold-penalty-emp-share" class="input input-money" type="text" inputmode="numeric" placeholder="0" />' +
+        '  </div>' +
+        '  <div class="form-group" style="margin-bottom:0">' +
+        '    <label class="form-label" for="cold-penalty-salon-share">Salon (mặc định = 0)</label>' +
+        '    <input id="cold-penalty-salon-share" class="input input-money" type="text" inputmode="numeric" value="0" placeholder="0" />' +
+        '  </div>' +
         '</div>' +
         '<div class="form-group" style="margin-bottom:0">' +
         '  <label class="form-label" for="cold-penalty-reason">Nội dung phạt *</label>' +
@@ -6432,6 +6451,19 @@
         '</div>',
       onMount: function (bodyEl) {
         bodyEl.querySelectorAll('.input-money').forEach(utils.attachMoneyInputBehavior);
+        const amtEl = bodyEl.querySelector('#cold-penalty-amount');
+        const empShareEl = bodyEl.querySelector('#cold-penalty-emp-share');
+        if (amtEl && empShareEl) {
+          let empShareTouched = false;
+          empShareEl.addEventListener('input', function () {
+            empShareTouched = true;
+          });
+          amtEl.addEventListener('input', function () {
+            if (!empShareTouched) {
+              empShareEl.value = amtEl.value;
+            }
+          });
+        }
       },
       buttons: [
         { label: 'Hủy', className: 'btn-outline' },
@@ -6442,7 +6474,11 @@
             const empId = bodyEl.querySelector('#cold-penalty-emp') ? bodyEl.querySelector('#cold-penalty-emp').value : '';
             const dateVal = bodyEl.querySelector('#cold-penalty-date') ? bodyEl.querySelector('#cold-penalty-date').value : '';
             const amtRaw = bodyEl.querySelector('#cold-penalty-amount') ? bodyEl.querySelector('#cold-penalty-amount').value : '';
+            const empShareRaw = bodyEl.querySelector('#cold-penalty-emp-share') ? bodyEl.querySelector('#cold-penalty-emp-share').value : '';
+            const salonShareRaw = bodyEl.querySelector('#cold-penalty-salon-share') ? bodyEl.querySelector('#cold-penalty-salon-share').value : '0';
             const amount = utils.parsePLN(amtRaw, false);
+            const parsedEmpShare = empShareRaw.trim() === '' ? amount : utils.parsePLN(empShareRaw, false);
+            const parsedSalonShare = salonShareRaw.trim() === '' ? 0 : utils.parsePLN(salonShareRaw, false);
             const reason = bodyEl.querySelector('#cold-penalty-reason') ? bodyEl.querySelector('#cold-penalty-reason').value.trim() : '';
             const targetEmp = getEmployee(empId);
             if (!targetEmp) {
@@ -6454,7 +6490,11 @@
               return;
             }
             if (!Number.isFinite(amount) || amount <= 0) {
-              utils.showToast('Số tiền phạt phải lớn hơn 0.', 'warning');
+              utils.showToast('Tổng mức phạt phải lớn hơn 0.', 'warning');
+              return;
+            }
+            if (!Number.isFinite(parsedEmpShare) || parsedEmpShare < 0 || !Number.isFinite(parsedSalonShare) || parsedSalonShare < 0) {
+              utils.showToast('Phần chia NV chịu / Salon không hợp lệ.', 'warning');
               return;
             }
             if (!reason) {
@@ -6466,6 +6506,8 @@
               employeeId: targetEmp.id,
               date: dateVal,
               amount: Math.trunc(amount),
+              employeeShare: Math.trunc(parsedEmpShare),
+              salonShare: Math.trunc(parsedSalonShare),
               reason: reason,
               createdAt: new Date().toISOString()
             };
@@ -6479,14 +6521,29 @@
               oldValue: null,
               newValue: penItem,
               reason: 'Phạt nguội: ' + reason,
-              description: 'Phạt nguội ' + targetEmp.name + ' -' + utils.formatPLN(penItem.amount, true) + ' (' + reason + ')',
+              description:
+                'Phạt nguội ' +
+                targetEmp.name +
+                ' (NV chịu: -' +
+                utils.formatPLN(penItem.employeeShare, true) +
+                ' | Salon: ' +
+                (penItem.salonShare > 0 ? utils.formatPLN(penItem.salonShare, true) : '0 (không thu)') +
+                ') — ' +
+                reason,
               mutate: function (st) {
                 st.penalties = Array.isArray(st.penalties) ? st.penalties : [];
                 st.penalties.push(penItem);
               }
             });
             close();
-            utils.showToast('Đã lưu phạt nguội cho ' + targetEmp.name + ' (-' + utils.formatPLN(penItem.amount, true) + ').', 'success');
+            utils.showToast(
+              'Đã lưu phạt nguội cho ' +
+                targetEmp.name +
+                ' (NV chịu: -' +
+                utils.formatPLN(penItem.employeeShare, true) +
+                ').',
+              'success'
+            );
             renderAll();
             refreshEmployeeInfoDetailModalIfOpen();
           }
@@ -9474,7 +9531,11 @@
             },
             penalty: {
               cls: 'text-right money text-danger',
-              html: (s.totalPenalty > 0 ? '-' + utils.formatPLN(s.totalPenalty, true) : '0')
+              html:
+                (s.totalPenalty > 0 ? '-' + utils.formatPLN(s.totalPenalty, true) : '0') +
+                (Number(s.totalPenaltySalon) > 0
+                  ? '<div class="small text-muted" style="font-size:11px;line-height:1.1">Salon: +' + utils.formatPLN(s.totalPenaltySalon, true) + '</div>'
+                  : '')
             },
             advance: {
               cls: 'text-right money text-warning',
@@ -10247,12 +10308,14 @@
         );
       })() +
       (function () {
-        const penVal = Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
+        const penInfo = buildColdPenaltySummaryDisplay(s);
         return (
-          '      <div class="summary-line"><span>Phạt nguội (-)</span><span class="money fw-600 ' +
-          (penVal > 0 ? 'text-danger' : 'text-muted') +
+          '      <div class="summary-line"><span>' +
+          utils.escapeHTML(penInfo.fullText) +
+          '</span><span class="money fw-600 ' +
+          (penInfo.employeeShare > 0 ? 'text-danger' : 'text-muted') +
           '">' +
-          (penVal > 0 ? '-' + utils.formatPLN(penVal, true) : '0') +
+          (penInfo.employeeShare > 0 ? '-' + utils.formatPLN(penInfo.employeeShare, true) : '0') +
           '</span></div>'
         );
       })() +
@@ -10411,6 +10474,25 @@
 
     const gridCls = boxes.length === 1 ? 'grid mt-2' : boxes.length === 2 ? 'grid grid-2 mt-2' : 'grid grid-3 mt-2';
     return '<div class="' + gridCls + '">' + boxes.join('') + '</div>';
+  }
+
+  function buildColdPenaltySummaryDisplay(summary) {
+    const s = summary || {};
+    const employeeShare = Math.max(0, Math.trunc(Number(s.totalPenalty) || 0));
+    const salonShare = Math.max(0, Math.trunc(Number(s.totalPenaltySalon) || 0));
+    const totalAmount =
+      s.totalPenaltyAmount !== undefined && s.totalPenaltyAmount !== null
+        ? Math.max(0, Math.trunc(Number(s.totalPenaltyAmount) || 0))
+        : employeeShare;
+    const empText = employeeShare > 0 ? '-' + utils.formatPLN(employeeShare, true) : '0';
+    const salonText =
+      salonShare > 0 ? utils.formatPLN(salonShare, true) : '0 (không thu)';
+    return {
+      totalAmount: totalAmount,
+      employeeShare: employeeShare,
+      salonShare: salonShare,
+      fullText: 'Phạt nguội (NV chịu: ' + empText + ' | Salon: ' + salonText + ')'
+    };
   }
 
   function buildOffDeductSummaryDisplay(summary) {
@@ -20951,7 +21033,8 @@
       }
 
       const reviewNetPortal = (summary.totalBonus || 0) + (summary.reviewBonus || 0) - (summary.reviewPenalty || 0);
-      const coldPenaltyTotal = Math.max(0, summary.totalPenalty || 0);
+      const coldPenInfoPortal = buildColdPenaltySummaryDisplay(summary);
+      const coldPenaltyTotal = coldPenInfoPortal.employeeShare;
       const advTotal = Math.max(0, summary.totalAdvance || 0);
       const offDeductInfoPortal = buildOffDeductSummaryDisplay(summary);
       const offDeductTotal = offDeductInfoPortal.deductedTotal;
@@ -20980,7 +21063,7 @@
         cls: reviewNetPortal > 0 ? 'text-success fw-600' : reviewNetPortal < 0 ? 'text-danger fw-600' : 'text-muted'
       });
       adjustmentItems.push({
-        text: 'Phạt nguội (-): ' + (coldPenaltyTotal > 0 ? '-' + utils.formatPLN(coldPenaltyTotal, true) : '0'),
+        text: coldPenInfoPortal.fullText,
         cls: coldPenaltyTotal > 0 ? 'text-danger fw-600' : 'text-muted'
       });
       adjustmentItems.push({

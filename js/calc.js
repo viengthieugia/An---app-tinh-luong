@@ -249,6 +249,24 @@
     return Math.max(0, Math.trunc(Number(map[key]) || 0));
   }
 
+  function normalizePenaltyItem(p) {
+    const item = p && typeof p === 'object' ? p : {};
+    const amount = Math.max(0, Math.trunc(Number(item.amount) || 0));
+    const employeeShare =
+      item.employeeShare !== undefined && item.employeeShare !== null && Number.isFinite(Number(item.employeeShare))
+        ? Math.max(0, Math.trunc(Number(item.employeeShare)))
+        : amount;
+    const salonShare =
+      item.salonShare !== undefined && item.salonShare !== null && Number.isFinite(Number(item.salonShare))
+        ? Math.max(0, Math.trunc(Number(item.salonShare)))
+        : 0;
+    return {
+      amount: amount,
+      employeeShare: employeeShare,
+      salonShare: salonShare
+    };
+  }
+
   function isEntryOffDeductEnabledCalc(entry) {
     if (!entry || typeof entry !== 'object') return false;
     if (entry.offDeduct === false || entry.off_deduct === false) return false;
@@ -594,7 +612,7 @@
         entryId: entry ? entry.id : null,
         note: note,
         bonusTotal: dayBonuses.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
-        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
+        penaltyTotal: dayPenalties.reduce(function (s, x) { return s + normalizePenaltyItem(x).employeeShare; }, 0),
         advanceTotal: dayAdvances.reduce(function (s, x) { return s + Math.max(0, Math.trunc(Number(x.amount) || 0)); }, 0),
         bonuses: dayBonuses,
         penalties: dayPenalties,
@@ -605,8 +623,14 @@
     const totalBonus = bonuses.reduce(function (s, x) {
       return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
     }, 0);
+    const totalPenaltyAmount = penalties.reduce(function (s, x) {
+      return s + normalizePenaltyItem(x).amount;
+    }, 0);
     const totalPenalty = penalties.reduce(function (s, x) {
-      return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
+      return s + normalizePenaltyItem(x).employeeShare;
+    }, 0);
+    const totalPenaltySalon = penalties.reduce(function (s, x) {
+      return s + normalizePenaltyItem(x).salonShare;
     }, 0);
     const totalAdvance = advances.reduce(function (s, x) {
       return s + Math.max(0, Math.trunc(Number(x.amount) || 0));
@@ -750,6 +774,8 @@
       reviewMode1: mode1,
       reviewMode2: mode2,
       totalPenalty: totalPenalty,
+      totalPenaltyAmount: totalPenaltyAmount,
+      totalPenaltySalon: totalPenaltySalon,
       totalOffDeduction: totalOffDeduction,
       offDeductDaysCount: offDeductDaysCount,
       holidayOffDays: holidayOffDays,
@@ -875,6 +901,11 @@
         ? Math.trunc(Number(snap.reviewNet) || 0)
         : rbSnap - rpSnap;
     const totalPenalty = Math.max(0, Math.trunc(Number(snap.totalPenalty) || 0));
+    const totalPenaltyAmount =
+      snap.totalPenaltyAmount !== undefined && snap.totalPenaltyAmount !== null
+        ? Math.max(0, Math.trunc(Number(snap.totalPenaltyAmount) || 0))
+        : totalPenalty;
+    const totalPenaltySalon = Math.max(0, Math.trunc(Number(snap.totalPenaltySalon) || 0));
     const totalAdvance = Math.max(0, Math.trunc(Number(snap.totalAdvance) || 0));
     const supportAmount = Math.max(0, Math.trunc(Number(snap.supportAmount) || 0));
     const supportLabel =
@@ -946,6 +977,8 @@
         reviewPenalty: rpSnap,
         reviewNet: rNetSnap,
         totalPenalty: totalPenalty,
+        totalPenaltyAmount: totalPenaltyAmount,
+        totalPenaltySalon: totalPenaltySalon,
         totalOffDeduction: Math.max(0, Math.trunc(Number(snap.totalOffDeduction) || 0)),
         offDeductDaysCount: Math.max(0, Math.trunc(Number(snap.offDeductDaysCount) || 0)),
         totalAdvance: totalAdvance,
@@ -1168,6 +1201,7 @@
       let totalReviewPenalty = 0;
       let totalReviewNet = 0;
       let totalPenalty = 0;
+      let totalPenaltySalon = 0;
       let totalAdvance = 0;
       let totalEmployeeSupport = 0;
       let legacyZusSalonSupport = 0;
@@ -1188,6 +1222,7 @@
         totalReviewPenalty += rp;
         totalReviewNet += rNet;
         totalPenalty += Math.max(0, Math.trunc(Number(summary.totalPenalty) || 0));
+        totalPenaltySalon += Math.max(0, Math.trunc(Number(summary.totalPenaltySalon) || 0));
         totalAdvance += Math.max(0, Math.trunc(Number(summary.totalAdvance) || 0));
         totalEmployeeSupport += Math.max(0, Math.trunc(Number(summary.supportAmount) || 0));
         if (summary.isSnapshot) {
@@ -1215,7 +1250,7 @@
       const totalAllBonus = totalBonus + totalReviewNet;
       const totalEmployeeCost = totalSalary + totalAllBonus;
       const salonNetIncome =
-        totalRevenue - totalEmployeeCost - totalOperatingExpenses;
+        totalRevenue - totalEmployeeCost - totalOperatingExpenses + totalPenaltySalon;
 
       return {
         year: year,
@@ -1232,6 +1267,7 @@
         totalAllBonus: totalAllBonus,
         totalEmployeeCost: totalEmployeeCost,
         totalPenalty: totalPenalty,
+        totalPenaltySalon: totalPenaltySalon,
         totalAdvance: totalAdvance,
         totalEmployeeSupport: totalEmployeeSupport,
         totalNetPay: totalNetPay,
@@ -1934,6 +1970,7 @@
     calculateSalonMonthlyFinanceStats: calculateSalonMonthlyFinanceStats,
     calculateSalonYearlyMonthlyStats: calculateSalonYearlyMonthlyStats,
     calculateEmployeeYearlyMonthlyStats: calculateEmployeeYearlyMonthlyStats,
+    normalizePenaltyItem: normalizePenaltyItem,
     validateBackupPayload: validateBackupPayload
   };
 
