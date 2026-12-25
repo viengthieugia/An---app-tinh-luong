@@ -20950,8 +20950,8 @@
         summary.dailyBreakdown = Array.isArray(liveForBreakdown.dailyBreakdown) ? liveForBreakdown.dailyBreakdown : [];
       }
 
-      const bonusTotalAll = Math.max(0, (summary.totalBonus || 0) + (summary.reviewBonus || 0));
-      const penaltyTotalAll = Math.max(0, (summary.totalPenalty || 0) + (summary.reviewPenalty || 0));
+      const reviewNetPortal = (summary.totalBonus || 0) + (summary.reviewBonus || 0) - (summary.reviewPenalty || 0);
+      const coldPenaltyTotal = Math.max(0, summary.totalPenalty || 0);
       const advTotal = Math.max(0, summary.totalAdvance || 0);
       const offDeductInfoPortal = buildOffDeductSummaryDisplay(summary);
       const offDeductTotal = offDeductInfoPortal.deductedTotal;
@@ -20962,7 +20962,6 @@
           : calc.getSupportLabel(state);
       const legacyZusTotal = summary && summary.isSnapshot ? Math.max(0, summary.totalZus || 0) : 0;
 
-      const netBonusReview = bonusTotalAll - penaltyTotalAll;
       const adjustmentItems = [];
       adjustmentItems.push({
         text: supportLblPortal + ' (+): ' + (supportTotal > 0 ? '+' + utils.formatPLN(supportTotal, true) : '0'),
@@ -20975,10 +20974,14 @@
       adjustmentItems.push({
         text:
           'Thưởng / Đánh giá (' +
-          (netBonusReview >= 0 ? '+' : '-') +
+          (reviewNetPortal >= 0 ? '+' : '-') +
           '): ' +
-          (netBonusReview !== 0 ? utils.formatSignedPLN(netBonusReview, true) : '0'),
-        cls: netBonusReview > 0 ? 'text-success fw-600' : netBonusReview < 0 ? 'text-danger fw-600' : 'text-muted'
+          (reviewNetPortal !== 0 ? utils.formatSignedPLN(reviewNetPortal, true) : '0'),
+        cls: reviewNetPortal > 0 ? 'text-success fw-600' : reviewNetPortal < 0 ? 'text-danger fw-600' : 'text-muted'
+      });
+      adjustmentItems.push({
+        text: 'Phạt nguội (-): ' + (coldPenaltyTotal > 0 ? '-' + utils.formatPLN(coldPenaltyTotal, true) : '0'),
+        cls: coldPenaltyTotal > 0 ? 'text-danger fw-600' : 'text-muted'
       });
       adjustmentItems.push({
         text: 'Tạm ứng (-): ' + (advTotal > 0 ? '-' + utils.formatPLN(advTotal, true) : '0'),
@@ -20991,7 +20994,7 @@
         });
       }
 
-      const adjNet = bonusTotalAll + supportTotal - penaltyTotalAll - offDeductTotal - advTotal - legacyZusTotal;
+      const adjNet = reviewNetPortal + supportTotal - coldPenaltyTotal - offDeductTotal - advTotal - legacyZusTotal;
       const adjDisplay = utils.formatSignedPLN(adjNet, true);
       const adjustmentRowsHTML = adjustmentItems
         .map(function (it) {
