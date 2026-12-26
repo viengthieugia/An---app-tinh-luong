@@ -2545,6 +2545,23 @@
           Boolean(supaAuth && supaAuth.mode === 'owner' && uiState && uiState.employeePortalMode)
       );
     }
+    const mobileHomeBtn = document.getElementById('btn-mobile-top-home');
+    const mobileLogoutBtn = document.getElementById('btn-mobile-top-logout');
+    const showMobileSingleSalonLogout = Boolean(
+      supaAuth &&
+      !isInspectingSalon &&
+      !supaAuth.isAdmin &&
+      !supaAuth.isMultiSalonOwner &&
+      supaAuth.mode === 'owner' &&
+      !isKioskModeActive() &&
+      !(uiState && uiState.employeePortalMode)
+    );
+    if (mobileHomeBtn) {
+      mobileHomeBtn.classList.toggle('hidden', showMobileSingleSalonLogout);
+    }
+    if (mobileLogoutBtn) {
+      mobileLogoutBtn.classList.toggle('hidden', !showMobileSingleSalonLogout);
+    }
     syncKioskThemeClass();
 
     // System banners (wait until Supabase auth/sync finishes initializing to avoid transient flash on reload)
@@ -12420,7 +12437,8 @@
       '    </select>' +
       '  </div>' +
       '  <p class="small text-muted mt-1 mb-0">Ví dụ 25 ÷ 2: floor = 12, round = 13, ceil = 13.</p>' +
-      '</div>';
+      '</div>' +
+      buildSingleSalonAccountCardHTML();
 
     rootEl.querySelectorAll('.input-money').forEach(function (inp) {
       if (!inp.readOnly && !inp.disabled) {
@@ -12746,6 +12764,29 @@
         : '';
 
     return localMigrateHTML + cloudSyncHTML + adminSectionHTML;
+  }
+
+  function buildSingleSalonAccountCardHTML() {
+    const supaAuth = App.supabaseSync ? App.supabaseSync.authState : null;
+    if (!supaAuth || supaAuth.mode !== 'owner') return '';
+    if (supaAuth.isAdmin || supaAuth.isMultiSalonOwner) return '';
+    const isInspectingSalon = Boolean(supaAuth.isAdmin && supaAuth.inspectingOwner && supaAuth.adminView === 'salon');
+    if (isInspectingSalon) return '';
+    const cloudEmail =
+      (supaAuth.session && supaAuth.session.user && supaAuth.session.user.email) ||
+      (supaAuth.profile && supaAuth.profile.email) ||
+      '';
+    return (
+      '<div class="card mt-3" id="settings-single-salon-account">' +
+      '  <div class="card-header" style="margin-bottom:0;padding-bottom:0;border-bottom:none">' +
+      '    <div>' +
+      '      <h3 class="card-title">' + renderAppIcon('logout') + ' Tài khoản đang đăng nhập</h3>' +
+      '      <div class="small text-muted">' + (cloudEmail ? utils.escapeHTML(cloudEmail) : 'Tài khoản chủ salon') + '</div>' +
+      '    </div>' +
+      '    <button type="button" class="btn btn-outline btn-sm" data-action="supabase-logout">' + renderAppIcon('logout') + ' Đăng xuất</button>' +
+      '  </div>' +
+      '</div>'
+    );
   }
 
   function buildSettingsSupabaseAccordionHTML() {
